@@ -24,14 +24,25 @@ public static class Engine
 
             var context = new GameContext(assets, renderer, window, options);
             var clock = new FixedClock();
-            game.Init(context);
+            Exception? failure = null;
             try
             {
+                game.Init(context);
                 Loop(game, renderer, clock, options);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                throw;
             }
             finally
             {
-                game.Shutdown();
+                try { game.Shutdown(); }
+                catch (Exception ex) when (failure is not null)
+                {
+                    // Don't let a failing Shutdown hide the error that caused it.
+                    Log.Error($"IGame.Shutdown also failed: {ex}");
+                }
             }
             return 0;
         }
@@ -68,15 +79,17 @@ public static class Engine
 
             var steps = clock.Advance(elapsed);
             for (var i = 0; i < steps; i++)
-                game.FixedUpdate(clock.Snapshot());
+                game.FixedUpdate(clock.StepSnapshot(i, steps));
             var time = clock.Snapshot();
             game.Update(time);
             game.Render(time, renderer);
 
             frames++;
             var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames);
-            renderer.EndFrame(lastFrame ? options.CapturePath : null);
+            var presented = renderer.EndFrame(lastFrame ? options.CapturePath : null);
             if (lastFrame) running = false;
+            // Minimized or hidden: no swapchain image, so nothing paces the loop. Don't spin a core.
+            else if (!presented && options.FixedFrameDelta is null) SDL.Delay(16);
         }
     }
 }

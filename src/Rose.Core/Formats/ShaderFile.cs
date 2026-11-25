@@ -76,7 +76,7 @@ public sealed class ShaderFile
         {
             var format = (ShaderBlobFormat)r.U32();
             var entry = r.Utf8();
-            var code = r.Bytes(checked((int)r.U32())).ToArray();
+            var code = r.Bytes(r.Length()).ToArray();
             blobs.Add(new ShaderBlob(format, entry, code));
         }
         return new ShaderFile

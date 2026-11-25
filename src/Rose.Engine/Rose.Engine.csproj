@@ -4,4 +4,7 @@
     <PackageReference Include="SDL3-CS" />
     <PackageReference Include="SDL3-CS.Linux" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
 </Project>

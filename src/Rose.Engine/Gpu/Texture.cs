@@ -26,8 +26,8 @@ public sealed class Texture : IDisposable
     /// <summary>Create the GPU texture and queue its pixels on the uploader.</summary>
     public static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name)
     {
-        if (file.Format != TexturePixelFormat.Rgba8Premultiplied)
-            throw new NotSupportedException($"Texture format {file.Format} not supported yet");
+        if (file.Format == TexturePixelFormat.Rgba8Straight)
+            Rose.Log.Warn($"Texture '{name}' has straight alpha; sprites blend as premultiplied and will show dark fringes");
         var info = new SDL.GPUTextureCreateInfo
         {
             Type = SDL.GPUTextureType.TextureType2D,

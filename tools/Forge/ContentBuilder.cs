@@ -45,6 +45,8 @@ public sealed class ContentBuilder
         var sw = Stopwatch.StartNew();
         var outDir = Path.GetFullPath(options.OutputDirectory);
         Directory.CreateDirectory(outDir);
+        // One build per output folder at a time; a second build waits for the first.
+        using var buildLock = AcquireLock(Path.Combine(outDir, ".forge.lock"));
         var cachePath = Path.Combine(outDir, CacheFile);
         var cache = LoadCache(cachePath);
 
@@ -53,7 +55,9 @@ public sealed class ContentBuilder
         foreach (var root in options.Roots)
         {
             if (!Directory.Exists(root.Directory)) { errors.Add($"Content root '{root.Mount}' not found: {root.Directory}"); continue; }
-            foreach (var file in Directory.EnumerateFiles(root.Directory, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            // Skip symlinked folders and files: a link loop would otherwise recurse until the OS gives up.
+            var walk = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+            foreach (var file in Directory.EnumerateFiles(root.Directory, "*", walk).Order(StringComparer.Ordinal))
             {
                 if (file.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 var importer = _importers.FirstOrDefault(i => i.Handles(file));
@@ -89,7 +93,8 @@ public sealed class ContentBuilder
                 if (!seenIds.TryAdd(meta.Id, job.SourcePath))
                     throw new InvalidDataException($"duplicate guid {meta.Id}, also used by {seenIds[meta.Id]}. Delete one .meta to give it a new id.");
                 var source = File.ReadAllBytes(job.SourcePath);
-                var key = CacheKey(source, job.Importer, meta);
+                var input = new ImportInput(job.SourcePath, source, meta);
+                var key = CacheKey(source, job.Importer, meta, job.Importer.Dependencies(input));
                 (string Key, string File)? existing = cache.TryGetValue(meta.Id, out var c) ? c : null;
                 string fileName;
                 long size;
@@ -101,7 +106,7 @@ public sealed class ContentBuilder
                 }
                 else
                 {
-                    var output = job.Importer.Import(new ImportInput(job.SourcePath, source, meta));
+                    var output = job.Importer.Import(input);
                     fileName = meta.Id + output.Extension;
                     WriteAtomic(Path.Combine(outDir, fileName), output.Data);
                     size = output.Data.Length;
@@ -151,12 +156,27 @@ public sealed class ContentBuilder
         return new BuildResult(imported, cached, failed, total, byKind, errors.ToList());
     }
 
-    internal static string CacheKey(byte[] source, IImporter importer, MetaFile meta)
+    internal static string CacheKey(byte[] source, IImporter importer, MetaFile meta, IEnumerable<string>? dependencies = null)
     {
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         h.AppendData(source);
         h.AppendData(Encoding.UTF8.GetBytes($"\0{importer.Name}\0{importer.Version}\0{meta.CanonicalSettings}"));
+        foreach (var dep in dependencies ?? [])
+        {
+            h.AppendData(Encoding.UTF8.GetBytes($"\0dep\0{dep}\0"));
+            h.AppendData(File.ReadAllBytes(dep));
+        }
         return Convert.ToHexStringLower(h.GetHashAndReset());
+    }
+
+    private static FileStream AcquireLock(string path)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(5);
+        while (true)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (DateTime.UtcNow < deadline) { Thread.Sleep(50); }
+        }
     }
 
     private static string StripLastExtension(string rel)
@@ -195,7 +215,7 @@ public sealed class ContentBuilder
 
     private static void WriteAtomic(string path, byte[] data)
     {
-        var tmp = path + ".tmp";
+        var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
         File.WriteAllBytes(tmp, data);
         File.Move(tmp, path, overwrite: true);
     }

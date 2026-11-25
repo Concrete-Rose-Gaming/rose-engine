@@ -24,9 +24,20 @@ public sealed class MetaFile
             created = false;
             return Parse(File.ReadAllText(path), path);
         }
-        created = true;
         var meta = new MetaFile { Id = new AssetId(Guid.NewGuid()) };
-        File.WriteAllText(path, meta.Serialize());
+        try
+        {
+            // CreateNew: if someone else created the sidecar in the meantime, theirs wins.
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var writer = new StreamWriter(stream);
+            writer.Write(meta.Serialize());
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            created = false;
+            return Parse(File.ReadAllText(path), path);
+        }
+        created = true;
         return meta;
     }
 

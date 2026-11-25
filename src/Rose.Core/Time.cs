@@ -63,4 +63,11 @@ public sealed class FixedClock
     public float Alpha => (float)(_accumulator / FixedStep);
 
     public Time Snapshot() => new((float)FixedStep, Delta, Alpha, Total, Frame, Tick);
+
+    /// <summary>
+    /// The time to hand to fixed step <paramref name="index"/> (0-based) of the <paramref name="steps"/>
+    /// returned by the last <see cref="Advance"/>: each step sees its own tick number, and Alpha 0.
+    /// </summary>
+    public Time StepSnapshot(int index, int steps) =>
+        new((float)FixedStep, Delta, 0f, Total, Frame, Tick - steps + index + 1);
 }

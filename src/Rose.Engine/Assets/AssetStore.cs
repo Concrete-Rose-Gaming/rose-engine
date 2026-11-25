@@ -22,7 +22,7 @@ public sealed class AssetStore : IDisposable
     {
         _device = device;
         _uploader = uploader;
-        _root = Path.GetFullPath(builtDirectory);
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(builtDirectory));
         var manifestPath = Path.Combine(_root, Manifest.FileName);
         if (!File.Exists(manifestPath))
             throw new FileNotFoundException($"No content manifest at {manifestPath}. Run Forge first (scripts/build-content.sh).", manifestPath);
@@ -58,11 +58,17 @@ public sealed class AssetStore : IDisposable
 
     private byte[] ReadBytes(ManifestEntry entry)
     {
-        // The manifest is data from disk: never let it point outside Built/.
-        var path = Path.GetFullPath(Path.Combine(_root, entry.File));
-        if (!path.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            throw new InvalidDataException($"Manifest entry '{entry.Name}' points outside the content directory");
+        var path = ResolveInside(_root, entry.File)
+            ?? throw new InvalidDataException($"Manifest entry '{entry.Name}' points outside the content directory");
         return File.ReadAllBytes(path);
+    }
+
+    /// <summary>The manifest is data from disk: never let it point outside the content root.</summary>
+    internal static string? ResolveInside(string root, string relative)
+    {
+        var path = Path.GetFullPath(Path.Combine(root, relative));
+        var rel = Path.GetRelativePath(root, path);
+        return rel == "." || rel == ".." || rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(rel) ? null : path;
     }
 
     public void Dispose()

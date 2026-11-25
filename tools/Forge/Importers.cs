@@ -18,6 +18,8 @@ public interface IImporter
     AssetKind Kind { get; }
     bool Handles(string path);
     ImportOutput Import(ImportInput input);
+    /// <summary>Other files the output depends on (e.g. shader includes). Their contents join the cache key.</summary>
+    IEnumerable<string> Dependencies(ImportInput input) => [];
 }
 
 /// <summary>PNG to premultiplied RGBA8 (.rtex). Block compression (ASTC/BC7) arrives with the shipping milestone.</summary>
@@ -30,13 +32,32 @@ public sealed unsafe class TextureImporter : IImporter
 
     public ImportOutput Import(ImportInput input)
     {
-        var premultiply = input.Meta.Get("premultiply", "true") != "false";
+        var setting = input.Meta.Get("premultiply", "true");
+        if (!bool.TryParse(setting, out var premultiply))
+            throw new FormatException($"premultiply must be true or false, got '{setting}'");
+        CheckPngHeader(input.Source, input.SourcePath);
         var (w, h, rgba) = DecodePng(input.Source, input.SourcePath);
         if (premultiply) Premultiply(rgba);
-        var file = new TextureFile { Format = TexturePixelFormat.Rgba8Premultiplied, Width = w, Height = h, Mips = [rgba] };
+        var file = new TextureFile
+        {
+            Format = premultiply ? TexturePixelFormat.Rgba8Premultiplied : TexturePixelFormat.Rgba8Straight,
+            Width = w, Height = h, Mips = [rgba],
+        };
         using var ms = new MemoryStream();
         file.Write(ms);
         return new ImportOutput(ms.ToArray(), ".rtex");
+    }
+
+    /// <summary>Reject oversized images from the IHDR before decoding allocates anything.</summary>
+    internal static void CheckPngHeader(ReadOnlySpan<byte> png, string pathForErrors)
+    {
+        ReadOnlySpan<byte> signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        if (png.Length < 24 || !png[..8].SequenceEqual(signature) || !png.Slice(12, 4).SequenceEqual("IHDR"u8))
+            throw new InvalidDataException($"{pathForErrors}: not a PNG file");
+        var w = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(png[16..]);
+        var h = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(png[20..]);
+        if (w == 0 || h == 0 || w > TextureFile.MaxDimension || h > TextureFile.MaxDimension)
+            throw new InvalidDataException($"{pathForErrors}: {w}x{h} is outside the supported 1..{TextureFile.MaxDimension} per side");
     }
 
     internal static (int Width, int Height, byte[] Rgba) DecodePng(byte[] png, string pathForErrors)
@@ -55,7 +76,7 @@ public sealed unsafe class TextureImporter : IImporter
                 try
                 {
                     var s = Marshal.PtrToStructure<SDL.Surface>(converted);
-                    var rgba = new byte[s.Width * s.Height * 4];
+                    var rgba = new byte[checked(s.Width * s.Height * 4)];
                     for (var y = 0; y < s.Height; y++)
                         new ReadOnlySpan<byte>((byte*)s.Pixels + y * s.Pitch, s.Width * 4).CopyTo(rgba.AsSpan(y * s.Width * 4));
                     return (s.Width, s.Height, rgba);
@@ -88,7 +109,7 @@ public sealed unsafe class ShaderImporter : IImporter
     private static readonly Lock CompilerLock = new();
 
     public string Name => "shader";
-    public int Version => 2;
+    public int Version => 3;
     public AssetKind Kind => AssetKind.Shader;
     public bool Handles(string path) => path.EndsWith(".vert.hlsl", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".frag.hlsl", StringComparison.OrdinalIgnoreCase);
 
@@ -106,8 +127,8 @@ public sealed unsafe class ShaderImporter : IImporter
             var profile = (stage == ShaderStageKind.Vertex ? "vs" : "ps") + "_6_0";
             // SDL_GPU's register/space convention is the same for D3D12 and (through DXC's default
             // register->binding mapping) Vulkan, so both compile straight from the authored HLSL.
-            var spirv = CompileHlsl(source, input.SourcePath, entry, profile, includeDir, "-spirv", "-fspv-target-env=vulkan1.0");
-            var dxil = CompileHlsl(source, input.SourcePath, entry, profile, includeDir);
+            var spirv = CompileHlsl(source, Path.GetFullPath(input.SourcePath), entry, profile, includeDir, "-spirv", "-fspv-target-env=vulkan1.0");
+            var dxil = CompileHlsl(source, Path.GetFullPath(input.SourcePath), entry, profile, includeDir);
 
             var resources = Reflect(spirv, input.SourcePath);
             var blobs = new List<ShaderBlob> { new(ShaderBlobFormat.Spirv, entry, spirv), new(ShaderBlobFormat.Dxil, entry, dxil) };
@@ -143,9 +164,31 @@ public sealed unsafe class ShaderImporter : IImporter
         }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex IncludeLine =
+        new(@"^\s*#\s*include\s*[""<]([^"">]+)["">]", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>Every file reachable through #include, resolved relative to the including file.</summary>
+    public IEnumerable<string> Dependencies(ImportInput input)
+    {
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<(string Path, string Text)>();
+        queue.Enqueue((Path.GetFullPath(input.SourcePath), System.Text.Encoding.UTF8.GetString(input.Source)));
+        while (queue.Count > 0)
+        {
+            var (path, text) = queue.Dequeue();
+            foreach (System.Text.RegularExpressions.Match m in IncludeLine.Matches(text))
+            {
+                var dep = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, m.Groups[1].Value));
+                if (File.Exists(dep) && found.Add(dep))
+                    queue.Enqueue((dep, File.ReadAllText(dep)));
+            }
+        }
+        return found;
+    }
+
     private static byte[] CompileHlsl(string source, string path, string entry, string profile, string? includeDir, params string[] extra)
     {
-        var args = new List<string> { "-E", entry, "-T", profile, "-HV", "2021", "-Zpc" };
+        var args = new List<string> { path, "-E", entry, "-T", profile, "-HV", "2021", "-Zpc" };
         // -Zpc: column-major packing (the HLSL default), stated explicitly because the engine relies on it.
         if (includeDir is not null) { args.Add("-I"); args.Add(includeDir); }
         args.AddRange(extra);

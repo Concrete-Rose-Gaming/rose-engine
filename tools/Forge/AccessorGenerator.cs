@@ -35,7 +35,12 @@ public static class AccessorGenerator
         public string Name { get; } = name;
         public SortedDictionary<string, Node> Children { get; } = new(StringComparer.Ordinal);
         public List<(string Name, ManifestEntry Entry)> Leaves { get; } = new();
-        public Node Child(string n) => Children.TryGetValue(n, out var c) ? c : Children[n] = new Node(n);
+        public Node Child(string n)
+        {
+            // C# forbids a nested class named like the class around it (CS0542).
+            if (n == Name) n += "_";
+            return Children.TryGetValue(n, out var c) ? c : Children[n] = new Node(n);
+        }
     }
 
     private static void Write(StringBuilder sb, Node node, int depth)
@@ -43,17 +48,23 @@ public static class AccessorGenerator
         var pad = new string(' ', depth * 4);
         sb.AppendLine($"{pad}public static partial class {node.Name}");
         sb.AppendLine($"{pad}{{");
-        var used = new HashSet<string>(node.Children.Keys, StringComparer.Ordinal) { node.Name };
+        var used = new HashSet<string>(node.Children.Keys.Concat(ObjectMembers), StringComparer.Ordinal) { node.Name };
         foreach (var (name, entry) in node.Leaves.OrderBy(l => l.Name, StringComparer.Ordinal))
         {
             var id = name;
             for (var n = 2; !used.Add(id); n++) id = name + n;
-            sb.AppendLine($"{pad}    /// <summary>{entry.Kind}: {entry.Name}</summary>");
+            sb.AppendLine($"{pad}    /// <summary>{entry.Kind}: {CommentSafe(entry.Name)}</summary>");
             sb.AppendLine($"{pad}    public static readonly global::Rose.AssetId {id} = new(new global::System.Guid(\"{entry.Id}\"));");
         }
         foreach (var child in node.Children.Values) Write(sb, child, depth + 1);
         sb.AppendLine($"{pad}}}");
     }
+
+    // Members every class inherits from object; a field with one of these names hides it (CS0108).
+    private static readonly string[] ObjectMembers = ["Equals", "GetHashCode", "ToString", "GetType", "ReferenceEquals", "MemberwiseClone", "Finalize"];
+
+    private static string CommentSafe(string s) =>
+        System.Security.SecurityElement.Escape(new string(s.Select(c => char.IsControl(c) ? ' ' : c).ToArray()));
 
     internal static string Identifier(string raw)
     {

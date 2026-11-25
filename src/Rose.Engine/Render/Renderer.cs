@@ -17,9 +17,9 @@ public sealed unsafe class Renderer : IDisposable
     private readonly Window _window;
     private readonly AssetStore _assets;
     private readonly StagingUploader _uploader;
-    private readonly nint _vertexShader;
-    private readonly nint _fragmentShader;
-    private readonly nint _sampler;
+    private nint _vertexShader;
+    private nint _fragmentShader;
+    private nint _sampler;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
     private nint _instanceBuffer;
     private readonly nint[] _storageBinding = new nint[1];
@@ -45,8 +45,26 @@ public sealed unsafe class Renderer : IDisposable
         _window = window;
         _assets = assets;
         _uploader = uploader;
-        _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.vert"), "sprite.vert");
-        _fragmentShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.frag"), "sprite.frag");
+        try
+        {
+            _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.vert"), "sprite.vert");
+            _fragmentShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.frag"), "sprite.frag");
+            _sampler = CreateSampler(device);
+            // Create pipelines up front so nothing that can fail runs inside an open render pass.
+            Pipeline(device.SwapchainFormat);
+            Pipeline(CaptureFormat);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private const SDL.GPUTextureFormat CaptureFormat = SDL.GPUTextureFormat.R8G8B8A8Unorm;
+
+    private static nint CreateSampler(GpuDevice device)
+    {
         var samplerInfo = new SDL.GPUSamplerCreateInfo
         {
             // Nearest: sprites are pixel art at 128 px; filtering is a per-asset setting later.
@@ -56,8 +74,9 @@ public sealed unsafe class Renderer : IDisposable
             AddressModeU = SDL.GPUSamplerAddressMode.ClampToEdge,
             AddressModeV = SDL.GPUSamplerAddressMode.ClampToEdge,
             AddressModeW = SDL.GPUSamplerAddressMode.ClampToEdge,
+            MaxLod = 1000f, // allow every uploaded mip to be sampled
         };
-        _sampler = Sdl.Check(SDL.CreateGPUSampler(device.Handle, in samplerInfo), "SDL_CreateGPUSampler");
+        return Sdl.Check(SDL.CreateGPUSampler(device.Handle, in samplerInfo), "SDL_CreateGPUSampler");
     }
 
     /// <summary>Pipelines are immutable and expensive: create once per target format and cache.</summary>
@@ -105,42 +124,57 @@ public sealed unsafe class Renderer : IDisposable
     /// <summary>
     /// Render the sprites collected this frame. When <paramref name="capturePath"/> is set the same
     /// frame is also drawn to an offscreen RGBA target and written as a PNG (used by smoke tests).
+    /// Returns false when there was no swapchain image to present to (window minimized or hidden).
     /// </summary>
-    public void EndFrame(string? capturePath = null)
+    public bool EndFrame(string? capturePath = null)
     {
-        Sprites.Build();
         var cmd = Sdl.Check(SDL.AcquireGPUCommandBuffer(_device.Handle), "SDL_AcquireGPUCommandBuffer");
+        var submitted = false;
+        try
+        {
+            Sprites.Build();
+            if (Sprites.Count > 0)
+            {
+                EnsureInstanceBuffer(Sprites.Count);
+                _uploader.UploadBuffer(_instanceBuffer, 0, MemoryMarshal.AsBytes(Sprites.Instances));
+            }
+            _uploader.Flush(cmd);
 
-        if (Sprites.Count > 0)
-        {
-            EnsureInstanceBuffer(Sprites.Count);
-            _uploader.UploadBuffer(_instanceBuffer, 0, MemoryMarshal.AsBytes(Sprites.Instances));
-        }
-        _uploader.Flush(cmd);
+            if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
+                throw new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
 
-        if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
-        {
-            SDL.CancelGPUCommandBuffer(cmd);
-            throw new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
-        }
+            DrawCallsLastFrame = 0;
+            if (swapchain != 0)
+            {
+                Viewport = ((int)sw, (int)sh);
+                DrawPass(cmd, swapchain, _device.SwapchainFormat, sw, sh);
+            }
 
-        DrawCallsLastFrame = 0;
-        if (swapchain != 0)
-        {
-            Viewport = ((int)sw, (int)sh);
-            DrawPass(cmd, swapchain, _device.SwapchainFormat, sw, sh);
-        }
-
-        if (capturePath is null)
-        {
-            Sdl.Check(SDL.SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer");
-        }
-        else
-        {
             var (w, h) = swapchain != 0 ? ((uint)Viewport.Width, (uint)Viewport.Height) : ToUInt(_window.SizeInPixels);
-            Capture(cmd, w, h, capturePath);
+            if (capturePath is not null && w > 0 && h > 0)
+            {
+                submitted = true; // Capture submits (or cancels) the command buffer itself
+                Capture(cmd, w, h, capturePath);
+            }
+            else
+            {
+                if (capturePath is not null) Rose.Log.Warn("Frame capture skipped: the window has no size (minimized?)");
+                submitted = true;
+                Sdl.Check(SDL.SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer");
+            }
+            return swapchain != 0;
         }
-        Sprites.Clear();
+        catch when (!submitted)
+        {
+            // Never leave a recorded command buffer dangling. (A buffer that acquired a swapchain
+            // image can't be cancelled; SDL then reports the error and we still rethrow ours.)
+            SDL.CancelGPUCommandBuffer(cmd);
+            throw;
+        }
+        finally
+        {
+            Sprites.Clear();
+        }
     }
 
     private static (uint, uint) ToUInt((int W, int H) s) => ((uint)s.W, (uint)s.H);
@@ -181,20 +215,22 @@ public sealed unsafe class Renderer : IDisposable
 
     private void Capture(nint cmd, uint width, uint height, string path)
     {
-        const SDL.GPUTextureFormat format = SDL.GPUTextureFormat.R8G8B8A8Unorm;
-        var texInfo = new SDL.GPUTextureCreateInfo
-        {
-            Type = SDL.GPUTextureType.TextureType2D,
-            Format = format,
-            Usage = SDL.GPUTextureUsageFlags.ColorTarget | SDL.GPUTextureUsageFlags.Sampler,
-            Width = width, Height = height, LayerCountOrDepth = 1, NumLevels = 1,
-        };
-        var target = Sdl.Check(SDL.CreateGPUTexture(_device.Handle, in texInfo), "SDL_CreateGPUTexture(capture)");
-        var size = width * height * 4;
-        var dlInfo = new SDL.GPUTransferBufferCreateInfo { Usage = SDL.GPUTransferBufferUsage.Download, Size = size };
-        var download = Sdl.Check(SDL.CreateGPUTransferBuffer(_device.Handle, in dlInfo), "SDL_CreateGPUTransferBuffer(capture)");
+        const SDL.GPUTextureFormat format = CaptureFormat;
+        nint target = 0, download = 0;
+        var submitted = false;
         try
         {
+            var texInfo = new SDL.GPUTextureCreateInfo
+            {
+                Type = SDL.GPUTextureType.TextureType2D,
+                Format = format,
+                Usage = SDL.GPUTextureUsageFlags.ColorTarget | SDL.GPUTextureUsageFlags.Sampler,
+                Width = width, Height = height, LayerCountOrDepth = 1, NumLevels = 1,
+            };
+            target = Sdl.Check(SDL.CreateGPUTexture(_device.Handle, in texInfo), "SDL_CreateGPUTexture(capture)");
+            var dlInfo = new SDL.GPUTransferBufferCreateInfo { Usage = SDL.GPUTransferBufferUsage.Download, Size = checked(width * height * 4) };
+            download = Sdl.Check(SDL.CreateGPUTransferBuffer(_device.Handle, in dlInfo), "SDL_CreateGPUTransferBuffer(capture)");
+
             DrawPass(cmd, target, format, width, height);
             var copy = Sdl.Check(SDL.BeginGPUCopyPass(cmd), "SDL_BeginGPUCopyPass(capture)");
             var region = new SDL.GPUTextureRegion { Texture = target, W = width, H = height, D = 1 };
@@ -202,6 +238,7 @@ public sealed unsafe class Renderer : IDisposable
             SDL.DownloadFromGPUTexture(copy, in region, in dst);
             SDL.EndGPUCopyPass(copy);
 
+            submitted = true;
             var fence = Sdl.Check(SDL.SubmitGPUCommandBufferAndAcquireFence(cmd), "SDL_SubmitGPUCommandBufferAndAcquireFence");
             var fences = stackalloc nint[1] { fence };
             SDL.WaitForGPUFences(_device.Handle, true, (nint)fences, 1);
@@ -221,10 +258,15 @@ public sealed unsafe class Renderer : IDisposable
             }
             finally { SDL.UnmapGPUTransferBuffer(_device.Handle, download); }
         }
+        catch when (!submitted)
+        {
+            SDL.CancelGPUCommandBuffer(cmd);
+            throw;
+        }
         finally
         {
-            SDL.ReleaseGPUTransferBuffer(_device.Handle, download);
-            SDL.ReleaseGPUTexture(_device.Handle, target);
+            if (download != 0) SDL.ReleaseGPUTransferBuffer(_device.Handle, download);
+            if (target != 0) SDL.ReleaseGPUTexture(_device.Handle, target);
         }
     }
 
@@ -233,8 +275,10 @@ public sealed unsafe class Renderer : IDisposable
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
         _pipelines.Clear();
         if (_instanceBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _instanceBuffer);
-        SDL.ReleaseGPUSampler(_device.Handle, _sampler);
-        SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
-        SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);
+        _instanceBuffer = 0;
+        if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
+        if (_vertexShader != 0) SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
+        if (_fragmentShader != 0) SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);
+        _sampler = _vertexShader = _fragmentShader = 0;
     }
 }

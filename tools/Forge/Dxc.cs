@@ -14,6 +14,8 @@ internal static unsafe class Dxc
     private static readonly Guid ClsidCompiler = new("73e22d93-e6ce-47f3-b5bf-f0664f39c1b0");
     private static readonly Guid IidCompiler3 = new("228b4687-5a6a-4730-900c-9702b2203f54");
     private static readonly Guid IidResult = new("58346cda-dde7-4497-9461-6f87af5e0659");
+    private static readonly Guid ClsidUtils = new("6245d6af-66e0-48fd-80b4-4d271796748c");
+    private static readonly Guid IidUtils = new("4605c4cb-2019-492a-ada4-65f20bb7d67f");
 
     // vtable slots (IUnknown is 0..2)
     private const int Release = 2;
@@ -23,6 +25,7 @@ internal static unsafe class Dxc
     private const int ResultGetErrorBuffer = 5;
     private const int BlobGetPointer = 3;
     private const int BlobGetSize = 4;
+    private const int UtilsCreateDefaultIncludeHandler = 9;
 
     private static nint _library;
     private static delegate* unmanaged<Guid*, Guid*, void**, int> _create;
@@ -40,13 +43,17 @@ internal static unsafe class Dxc
         if (com != null) ((delegate* unmanaged<void*, uint>)VTable(com)[Release])(com);
     }
 
-    /// <summary>Compile HLSL source with the given DXC command-line arguments. Throws with DXC's diagnostics on failure.</summary>
+    /// <summary>
+    /// Compile HLSL source with the given DXC command-line arguments. The first argument should be the
+    /// source path, so diagnostics name the real file and #include resolves relative to it (DXC's
+    /// default include handler, plus any -I directories). Throws with DXC's diagnostics on failure.
+    /// </summary>
     public static byte[] Compile(ReadOnlySpan<byte> sourceUtf8, IReadOnlyList<string> arguments)
     {
         EnsureLoaded();
         var wide = OperatingSystem.IsWindows() ? Encoding.Unicode : Encoding.UTF32;
         var argMem = new nint[arguments.Count];
-        void* compiler = null, result = null, blob = null, errors = null;
+        void* compiler = null, result = null, blob = null, errors = null, utils = null, includes = null;
         try
         {
             for (var i = 0; i < arguments.Count; i++)
@@ -58,6 +65,9 @@ internal static unsafe class Dxc
 
             Guid clsid = ClsidCompiler, iid = IidCompiler3, riid = IidResult;
             Check(_create(&clsid, &iid, &compiler), "DxcCreateInstance");
+            Guid clsidUtils = ClsidUtils, iidUtils = IidUtils;
+            Check(_create(&clsidUtils, &iidUtils, &utils), "DxcCreateInstance(DxcUtils)");
+            Check(((delegate* unmanaged<void*, void**, int>)VTable(utils)[UtilsCreateDefaultIncludeHandler])(utils, &includes), "IDxcUtils::CreateDefaultIncludeHandler");
 
             fixed (byte* src = sourceUtf8)
             fixed (nint* args = argMem)
@@ -68,7 +78,7 @@ internal static unsafe class Dxc
                 buffer[1] = sourceUtf8.Length;
                 buffer[2] = 65001;
                 var compile = (delegate* unmanaged<void*, void*, nint*, uint, void*, Guid*, void**, int>)VTable(compiler)[Compiler3Compile];
-                Check(compile(compiler, buffer, args, (uint)argMem.Length, null, &riid, &result), "IDxcCompiler3::Compile");
+                Check(compile(compiler, buffer, args, (uint)argMem.Length, includes, &riid, &result), "IDxcCompiler3::Compile");
             }
 
             int status;
@@ -88,6 +98,8 @@ internal static unsafe class Dxc
             ReleaseCom(blob);
             ReleaseCom(result);
             ReleaseCom(compiler);
+            ReleaseCom(includes);
+            ReleaseCom(utils);
             foreach (var p in argMem) if (p != 0) Marshal.FreeHGlobal(p);
         }
     }

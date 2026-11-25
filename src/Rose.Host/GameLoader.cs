@@ -16,12 +16,11 @@ public sealed class GameLoader
 
         protected override Assembly? Load(AssemblyName name)
         {
-            // Anything the host already has (Rose.*, SDL3-CS, BCL) must come from the default context.
-            foreach (var loaded in Default.Assemblies)
-                if (AssemblyName.ReferenceMatchesDefinition(name, loaded.GetName()))
-                    return null;
-            if (name.Name is { } n && (n.StartsWith("Rose.", StringComparison.Ordinal) || n == "SDL3-CS"))
-                return null;
+            // Engine assemblies are shared with the host so IGame and every engine type keep one identity.
+            if (name.Name is { } n && SharedAssemblies.Contains(n))
+                return Default.LoadFromAssemblyName(name);
+            // The game's own dependencies load (collectibly) here; everything else, including the BCL,
+            // falls through to the default context.
             var path = _resolver.ResolveAssemblyToPath(name);
             return path is null ? null : LoadFromAssemblyPath(path);
         }
@@ -32,6 +31,9 @@ public sealed class GameLoader
             return path is null ? 0 : LoadUnmanagedDllFromPath(path);
         }
     }
+
+    /// <summary>Assemblies that must always come from the host. Add engine-level libraries here.</summary>
+    public static readonly HashSet<string> SharedAssemblies = new(StringComparer.Ordinal) { "Rose.Core", "Rose.Engine", "SDL3-CS" };
 
     private GameLoadContext? _context;
 

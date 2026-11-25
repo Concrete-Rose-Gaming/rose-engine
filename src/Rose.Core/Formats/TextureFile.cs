@@ -6,6 +6,8 @@ public enum TexturePixelFormat : uint
 {
     /// <summary>8-bit RGBA, byte order R,G,B,A, premultiplied alpha.</summary>
     Rgba8Premultiplied = 1,
+    /// <summary>8-bit RGBA with straight alpha (import setting premultiply = false).</summary>
+    Rgba8Straight = 2,
 }
 
 /// <summary>
@@ -17,6 +19,8 @@ public sealed class TextureFile
 {
     public const uint Magic = 0x58455452; // "RTEX"
     public const uint Version = 1;
+    /// <summary>Largest width or height accepted anywhere (Forge rejects bigger sources at build time).</summary>
+    public const int MaxDimension = 16384;
 
     public required TexturePixelFormat Format { get; init; }
     public required int Width { get; init; }
@@ -46,17 +50,24 @@ public sealed class TextureFile
         var version = r.U32();
         if (version != Version) throw new InvalidDataException($"RTEX version {version} unsupported (want {Version})");
         var format = (TexturePixelFormat)r.U32();
-        var width = checked((int)r.U32());
-        var height = checked((int)r.U32());
+        var width = r.U32();
+        var height = r.U32();
         var mipCount = r.U32();
-        if (width <= 0 || height <= 0 || width > 16384 || height > 16384) throw new InvalidDataException($"Bad texture size {width}x{height}");
-        if (mipCount is 0 or > 15) throw new InvalidDataException($"Bad mip count {mipCount}");
+        if (width == 0 || height == 0 || width > MaxDimension || height > MaxDimension) throw new InvalidDataException($"Bad texture size {width}x{height}");
+        var fullChain = 32 - uint.LeadingZeroCount(Math.Max(width, height));
+        if (mipCount == 0 || mipCount > fullChain) throw new InvalidDataException($"Bad mip count {mipCount} for {width}x{height}");
         var mips = new byte[mipCount][];
         for (var i = 0; i < mipCount; i++)
-            mips[i] = r.Bytes(checked((int)r.U32())).ToArray();
-        if (format == TexturePixelFormat.Rgba8Premultiplied && mips[0].Length != width * height * 4)
-            throw new InvalidDataException("RTEX mip 0 size does not match dimensions");
-        return new TextureFile { Format = format, Width = width, Height = height, Mips = mips };
+            mips[i] = r.Bytes(r.Length()).ToArray();
+        if (format is not (TexturePixelFormat.Rgba8Premultiplied or TexturePixelFormat.Rgba8Straight))
+            throw new InvalidDataException($"Unknown RTEX pixel format {(uint)format}");
+        for (var i = 0; i < mips.Length; i++)
+        {
+            long expected = (long)Math.Max(1u, width >> i) * Math.Max(1u, height >> i) * 4;
+            if (mips[i].Length != expected)
+                throw new InvalidDataException($"RTEX mip {i} is {mips[i].Length} bytes, expected {expected}");
+        }
+        return new TextureFile { Format = format, Width = (int)width, Height = (int)height, Mips = mips };
     }
 }
 
@@ -67,6 +78,14 @@ internal ref struct SpanReader(ReadOnlySpan<byte> data)
     private int _pos;
 
     public int Remaining => _data.Length - _pos;
+
+    /// <summary>A u32 length or count that must fit in what is left of the data.</summary>
+    public int Length()
+    {
+        var v = U32();
+        if (v > (uint)Remaining) throw new InvalidDataException($"Length {v} runs past the end of the file");
+        return (int)v;
+    }
 
     public uint U32()
     {
@@ -86,7 +105,6 @@ internal ref struct SpanReader(ReadOnlySpan<byte> data)
 
     public string Utf8()
     {
-        var len = checked((int)U32());
-        return System.Text.Encoding.UTF8.GetString(Bytes(len));
+        return System.Text.Encoding.UTF8.GetString(Bytes(Length()));
     }
 }

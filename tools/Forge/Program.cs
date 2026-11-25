@@ -13,6 +13,8 @@ if (args[0] != "build")
     return 2;
 }
 
+try
+{
 var roots = new List<ContentRoot>();
 string? outDir = null, codegen = null, codegenMount = null;
 var ns = "Game";
@@ -32,7 +34,12 @@ for (var i = 1; i < args.Length; i++)
         case "--codegen": codegen = Next(); break;
         case "--codegen-mount": codegenMount = Next(); break;
         case "--namespace": ns = Next(); break;
-        case "--budget-mb": budget = (long)(double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) * 1024 * 1024); break;
+        case "--budget-mb":
+            var raw = Next();
+            if (!double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mb) || mb < 0)
+                throw new ArgumentException($"--budget-mb wants a number of megabytes, got '{raw}'");
+            budget = (long)(mb * 1024 * 1024);
+            break;
         default: Console.Error.WriteLine($"unknown option '{args[i]}'"); return 2;
     }
 }
@@ -50,3 +57,9 @@ var result = new ContentBuilder().Build(new BuildOptions
 
 foreach (var e in result.Errors) Console.Error.WriteLine($"error: {e}");
 return result.Succeeded ? 0 : 1;
+}
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine($"error: {ex.Message}");
+    return 2;
+}
