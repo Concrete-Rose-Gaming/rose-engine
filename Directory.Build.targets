@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup Condition="'$(RoseJitOnly)' != 'true'">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,95 @@
+using Rose.Assets;
+using Rose.Gpu;
+using Rose.Platform;
+using Rose.Render;
+using SDL3;
+
+namespace Rose;
+
+/// <summary>The engine owns the loop. Games implement <see cref="IGame"/> and call <see cref="Run"/>.</summary>
+public static class Engine
+{
+    public static int Run(IGame game, EngineOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        Sdl.Check(SDL.Init(SDL.InitFlags.Video | SDL.InitFlags.Events), "SDL_Init");
+        try
+        {
+            using var window = new Window(options.Title, options.Width, options.Height, options.HiddenWindow);
+            using var device = new GpuDevice(window, options.GpuDebug);
+            using var uploader = new StagingUploader(device);
+            using var assets = new AssetStore(device, uploader, options.ContentDirectory);
+            using var renderer = new Renderer(device, window, assets, uploader);
+            Log.Info($"Rose Engine on {device.Driver} ({device.ShaderFormat}), {assets.Manifest.Entries.Count} assets");
+
+            var context = new GameContext(assets, renderer, window, options);
+            var clock = new FixedClock();
+            Exception? failure = null;
+            try
+            {
+                game.Init(context);
+                Loop(game, renderer, clock, options);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                throw;
+            }
+            finally
+            {
+                try { game.Shutdown(); }
+                catch (Exception ex) when (failure is not null)
+                {
+                    // Don't let a failing Shutdown hide the error that caused it.
+                    Log.Error($"IGame.Shutdown also failed: {ex}");
+                }
+            }
+            return 0;
+        }
+        finally
+        {
+            SDL.Quit();
+        }
+    }
+
+    private static void Loop(IGame game, Renderer renderer, FixedClock clock, EngineOptions options)
+    {
+        var last = SDL.GetTicksNS();
+        var frames = 0;
+        var running = true;
+        while (running)
+        {
+            while (SDL.PollEvent(out var e))
+            {
+                switch ((SDL.EventType)e.Type)
+                {
+                    case SDL.EventType.Quit:
+                    case SDL.EventType.WindowCloseRequested:
+                        running = false;
+                        break;
+                    case SDL.EventType.KeyDown when e.Key.Scancode == SDL.Scancode.Escape:
+                        running = false;
+                        break;
+                }
+            }
+
+            var now = SDL.GetTicksNS();
+            var elapsed = options.FixedFrameDelta ?? (now - last) / 1e9;
+            last = now;
+
+            var steps = clock.Advance(elapsed);
+            for (var i = 0; i < steps; i++)
+                game.FixedUpdate(clock.StepSnapshot(i, steps));
+            var time = clock.Snapshot();
+            game.Update(time);
+            game.Render(time, renderer);
+
+            frames++;
+            var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames);
+            var presented = renderer.EndFrame(lastFrame ? options.CapturePath : null);
+            if (lastFrame) running = false;
+            // Minimized or hidden: no swapchain image, so nothing paces the loop. Don't spin a core.
+            else if (!presented && options.FixedFrameDelta is null) SDL.Delay(16);
+        }
+    }
+}

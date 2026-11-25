@@ -1,0 +1,50 @@
+using System.Numerics;
+
+namespace Rose.Render;
+
+/// <summary>
+/// One camera type for 2D and 3D (constraint 4): an orthographic-or-perspective flag.
+/// World space is left-handed, +x right, +y up, +z into the screen. In orthographic mode one world
+/// unit is one pixel at Zoom 1 and <see cref="Position"/> is the centre of the view.
+/// </summary>
+public sealed class Camera
+{
+    public Vector3 Position { get; set; }
+    public float Zoom { get; set; } = 1f;
+    public bool Orthographic { get; set; } = true;
+    public float FieldOfViewY { get; set; } = MathF.PI / 3f;
+    public float Near { get; set; } = -1000f;
+    public float Far { get; set; } = 1000f;
+
+    public Matrix4x4 View => Matrix4x4.CreateTranslation(-Position);
+
+    public Matrix4x4 Projection(float viewportWidth, float viewportHeight)
+    {
+        if (viewportWidth <= 0 || viewportHeight <= 0) return Matrix4x4.Identity;
+        if (Orthographic)
+        {
+            var hw = viewportWidth * 0.5f / Zoom;
+            var hh = viewportHeight * 0.5f / Zoom;
+            return Rose.Projection.OrthoOffCenter(-hw, hw, -hh, hh, Near, Far);
+        }
+        return Rose.Projection.PerspectiveFov(FieldOfViewY, viewportWidth / viewportHeight, Math.Max(Near, 0.01f), Far);
+    }
+
+    public Matrix4x4 ViewProjection(float viewportWidth, float viewportHeight) => View * Projection(viewportWidth, viewportHeight);
+
+    /// <summary>Screen pixel (origin top-left, +y down) to world position on the z=0 plane (orthographic).</summary>
+    public Vector2 ScreenToWorld(Vector2 screen, float viewportWidth, float viewportHeight)
+    {
+        var ndc = new Vector2(screen.X / viewportWidth * 2f - 1f, 1f - screen.Y / viewportHeight * 2f);
+        Matrix4x4.Invert(ViewProjection(viewportWidth, viewportHeight), out var inv);
+        var w = Vector4.Transform(new Vector4(ndc, 0.5f, 1f), inv);
+        return new Vector2(w.X, w.Y) / w.W;
+    }
+
+    public Vector2 WorldToScreen(Vector3 world, float viewportWidth, float viewportHeight)
+    {
+        var clip = Vector4.Transform(new Vector4(world, 1f), ViewProjection(viewportWidth, viewportHeight));
+        var ndc = new Vector2(clip.X, clip.Y) / clip.W;
+        return new Vector2((ndc.X + 1f) * 0.5f * viewportWidth, (1f - ndc.Y) * 0.5f * viewportHeight);
+    }
+}

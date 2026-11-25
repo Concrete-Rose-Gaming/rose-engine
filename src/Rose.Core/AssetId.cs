@@ -1,0 +1,18 @@
+namespace Rose;
+
+/// <summary>
+/// Stable identity of a source asset. Lives in the asset's .meta sidecar, so renaming or moving
+/// the file never breaks a reference. Scenes serialize these, never object graphs.
+/// </summary>
+public readonly record struct AssetId(Guid Value)
+{
+    public static AssetId Parse(string text) => new(Guid.Parse(text));
+    public override string ToString() => Value.ToString("N");
+}
+
+public enum AssetKind : byte
+{
+    Unknown = 0,
+    Texture = 1,
+    Shader = 2,
+}

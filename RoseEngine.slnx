@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/games/">
+    <Project Path="games/Sandbox/Sandbox.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Rose.Core/Rose.Core.csproj" />
+    <Project Path="src/Rose.Engine/Rose.Engine.csproj" />
+    <Project Path="src/Rose.Host/Rose.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rose.Tests/Rose.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Forge/Forge.csproj" />
+  </Folder>
+</Solution>

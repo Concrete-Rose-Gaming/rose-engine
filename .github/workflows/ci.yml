@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install headless Vulkan (lavapipe) and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - name: Unit tests
+        run: dotnet test tests/Rose.Tests -nologo
+      - name: Content build (also fails past the size budget)
+        run: scripts/build-content.sh
+      - name: End-to-end smoke test (render a frame, check pixels)
+        run: scripts/smoke.sh artifacts/smoke.png
+      - name: Native AOT release build
+        run: scripts/publish-sandbox.sh linux-x64
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-frame
+          path: artifacts/smoke.png

@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Constraint 3: everything must stay trim/AOT clean. Projects that are JIT-only by design
+         (the dev host, Forge, tests) opt out with <RoseJitOnly>true</RoseJitOnly>. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <!-- The tooling layer (inspector, console, debug draw) compiles in only here. -->
+    <DefineConstants>$(DefineConstants);ROSE_DEV</DefineConstants>
+  </PropertyGroup>
+</Project>
