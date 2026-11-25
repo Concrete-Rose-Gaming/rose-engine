@@ -1,0 +1,7 @@
+bin/
+obj/
+Built/
+*.user
+.vs/
+.idea/
+artifacts/
