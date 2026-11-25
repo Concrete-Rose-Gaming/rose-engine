@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The development host: JIT, tooling compiled in, loads the game assembly at runtime. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RoseJitOnly>true</RoseJitOnly>
+    <AssemblyName>rose</AssemblyName>
+    <RootNamespace>Rose.Host</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Engine/Rose.Engine.csproj" />
+  </ItemGroup>
+</Project>

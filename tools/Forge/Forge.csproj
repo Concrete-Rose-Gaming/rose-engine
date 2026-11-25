@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Forge: the content pipeline. A separate executable on purpose: it runs in CI and on a file
+       watcher, and it survives even if the runtime is ever abandoned. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RoseJitOnly>true</RoseJitOnly>
+    <RootNamespace>Rose.Forge</RootNamespace>
+    <AssemblyName>forge</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Rose.Core/Rose.Core.csproj" />
+    <PackageReference Include="SDL3-CS" />
+    <PackageReference Include="SDL3-CS.Linux" />
+    <PackageReference Include="SDL3-CS.Native.Shadercross" />
+    <PackageReference Include="Vortice.Dxc.Native" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
+</Project>

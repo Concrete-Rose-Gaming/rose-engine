@@ -1,0 +1,42 @@
+namespace Rose;
+
+public sealed record EngineOptions
+{
+    public string Title { get; init; } = "Rose Engine";
+    public int Width { get; init; } = 1280;
+    public int Height { get; init; } = 720;
+    /// <summary>Directory holding Forge output (manifest.bin and compiled assets).</summary>
+    public string ContentDirectory { get; init; } = "Built";
+    /// <summary>Stop after this many rendered frames. 0 runs until the window closes.</summary>
+    public int MaxFrames { get; init; }
+    /// <summary>If set, the last frame (MaxFrames, or the frame the window closes) is written here as a PNG.</summary>
+    public string? CapturePath { get; init; }
+    /// <summary>If set, each frame advances the clock by exactly this many seconds (deterministic tests).</summary>
+    public double? FixedFrameDelta { get; init; }
+    public bool HiddenWindow { get; init; }
+    public bool GpuDebug { get; init; }
+
+    /// <summary>Parse the engine's shared command-line flags; unknown arguments are left for the game.</summary>
+    public static EngineOptions Parse(string[] args, EngineOptions? defaults = null)
+    {
+        var o = defaults ?? new EngineOptions();
+        for (var i = 0; i < args.Length; i++)
+        {
+            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
+            switch (args[i])
+            {
+                case "--content": o = o with { ContentDirectory = Next() }; break;
+                case "--frames": o = o with { MaxFrames = int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
+                case "--capture": o = o with { CapturePath = Next() }; break;
+                case "--fixed-delta": o = o with { FixedFrameDelta = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
+                case "--hidden": o = o with { HiddenWindow = true }; break;
+                case "--gpu-debug": o = o with { GpuDebug = true }; break;
+                case "--size":
+                    var parts = Next().Split('x');
+                    o = o with { Width = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), Height = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) };
+                    break;
+            }
+        }
+        return o;
+    }
+}

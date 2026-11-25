@@ -1,0 +1,35 @@
+using SDL3;
+
+namespace Rose.Platform;
+
+/// <summary>
+/// Owns the SDL window. Deliberately not an IPlatform abstraction: SDL is the abstraction layer,
+/// this just makes it C#-shaped (errors become exceptions, lifetime is owned).
+/// </summary>
+public sealed class Window : IDisposable
+{
+    public nint Handle { get; private set; }
+
+    public Window(string title, int width, int height, bool hidden = false)
+    {
+        var flags = SDL.WindowFlags.Resizable | SDL.WindowFlags.HighPixelDensity;
+        if (hidden) flags |= SDL.WindowFlags.Hidden;
+        Handle = Sdl.Check(SDL.CreateWindow(title, width, height, flags), "SDL_CreateWindow");
+    }
+
+    public (int Width, int Height) SizeInPixels
+    {
+        get
+        {
+            Sdl.Check(SDL.GetWindowSizeInPixels(Handle, out var w, out var h), "SDL_GetWindowSizeInPixels");
+            return (w, h);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Handle == 0) return;
+        SDL.DestroyWindow(Handle);
+        Handle = 0;
+    }
+}

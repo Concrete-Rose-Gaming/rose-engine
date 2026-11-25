@@ -1,0 +1,73 @@
+using Rose.Formats;
+using Rose.Gpu;
+
+namespace Rose.Assets;
+
+/// <summary>
+/// The Resources layer. Loads compiled assets from Built/ by stable id and hands out handles.
+/// Knows nothing about rendering beyond creating GPU textures (dependencies point one way).
+/// </summary>
+public sealed class AssetStore : IDisposable
+{
+    private readonly GpuDevice _device;
+    private readonly StagingUploader _uploader;
+    private readonly HandlePool<Texture> _textures = new();
+    private readonly Dictionary<AssetId, Handle<Texture>> _textureById = new();
+    private readonly Dictionary<string, ManifestEntry> _byName = new(StringComparer.Ordinal);
+    private readonly string _root;
+
+    public Manifest Manifest { get; }
+
+    public AssetStore(GpuDevice device, StagingUploader uploader, string builtDirectory)
+    {
+        _device = device;
+        _uploader = uploader;
+        _root = Path.GetFullPath(builtDirectory);
+        var manifestPath = Path.Combine(_root, Manifest.FileName);
+        if (!File.Exists(manifestPath))
+            throw new FileNotFoundException($"No content manifest at {manifestPath}. Run Forge first (scripts/build-content.sh).", manifestPath);
+        Manifest = Manifest.Read(File.ReadAllBytes(manifestPath));
+        foreach (var e in Manifest.Entries)
+            _byName[e.Name] = e;
+    }
+
+    public ManifestEntry Entry(AssetId id) =>
+        Manifest.Find(id) ?? throw new KeyNotFoundException($"Asset {id} is not in the manifest. Was it deleted? Re-run Forge.");
+
+    public ManifestEntry Entry(string name) =>
+        _byName.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"Asset '{name}' is not in the manifest.");
+
+    public Handle<Texture> LoadTexture(AssetId id)
+    {
+        if (_textureById.TryGetValue(id, out var existing) && _textures.Contains(existing))
+            return existing;
+        var entry = Expect(Entry(id), AssetKind.Texture);
+        var file = TextureFile.Read(ReadBytes(entry));
+        var handle = _textures.Add(Texture.Create(_device, _uploader, file, entry.Name));
+        _textureById[id] = handle;
+        return handle;
+    }
+
+    public Texture Get(Handle<Texture> handle) => _textures.Get(handle);
+    public bool TryGet(Handle<Texture> handle, out Texture texture) => _textures.TryGet(handle, out texture);
+
+    public ShaderFile LoadShader(string name) => ShaderFile.Read(ReadBytes(Expect(Entry(name), AssetKind.Shader)));
+
+    private static ManifestEntry Expect(ManifestEntry e, AssetKind kind) =>
+        e.Kind == kind ? e : throw new InvalidOperationException($"Asset '{e.Name}' is a {e.Kind}, not a {kind}");
+
+    private byte[] ReadBytes(ManifestEntry entry)
+    {
+        // The manifest is data from disk: never let it point outside Built/.
+        var path = Path.GetFullPath(Path.Combine(_root, entry.File));
+        if (!path.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException($"Manifest entry '{entry.Name}' points outside the content directory");
+        return File.ReadAllBytes(path);
+    }
+
+    public void Dispose()
+    {
+        foreach (var (_, tex) in _textures.Entries().ToList())
+            tex.Dispose();
+    }
+}

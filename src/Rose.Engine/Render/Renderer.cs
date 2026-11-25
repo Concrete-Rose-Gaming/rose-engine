@@ -1,0 +1,240 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Rose.Assets;
+using Rose.Gpu;
+using Rose.Platform;
+using SDL3;
+
+namespace Rose.Render;
+
+/// <summary>
+/// Owns the per-frame SDL_GPU sequence: acquire command buffer, flush uploads in one copy pass,
+/// acquire swapchain, one render pass, submit. Pass list is fixed and short on purpose.
+/// </summary>
+public sealed unsafe class Renderer : IDisposable
+{
+    private readonly GpuDevice _device;
+    private readonly Window _window;
+    private readonly AssetStore _assets;
+    private readonly StagingUploader _uploader;
+    private readonly nint _vertexShader;
+    private readonly nint _fragmentShader;
+    private readonly nint _sampler;
+    private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
+    private nint _instanceBuffer;
+    private readonly nint[] _storageBinding = new nint[1];
+    private uint _instanceCapacity;
+
+    public SpriteBatch Sprites { get; } = new();
+    public Camera Camera { get; } = new();
+    public Vector4 ClearColor { get; set; } = new(0.08f, 0.07f, 0.10f, 1f);
+    public int DrawCallsLastFrame { get; private set; }
+    public (int Width, int Height) Viewport { get; private set; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FrameUniforms
+    {
+        public Matrix4x4 ViewProj;
+        public uint BaseInstance;
+        public uint Pad0, Pad1, Pad2;
+    }
+
+    public Renderer(GpuDevice device, Window window, AssetStore assets, StagingUploader uploader)
+    {
+        _device = device;
+        _window = window;
+        _assets = assets;
+        _uploader = uploader;
+        _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.vert"), "sprite.vert");
+        _fragmentShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.frag"), "sprite.frag");
+        var samplerInfo = new SDL.GPUSamplerCreateInfo
+        {
+            // Nearest: sprites are pixel art at 128 px; filtering is a per-asset setting later.
+            MinFilter = SDL.GPUFilter.Nearest,
+            MagFilter = SDL.GPUFilter.Nearest,
+            MipmapMode = SDL.GPUSamplerMipmapMode.Nearest,
+            AddressModeU = SDL.GPUSamplerAddressMode.ClampToEdge,
+            AddressModeV = SDL.GPUSamplerAddressMode.ClampToEdge,
+            AddressModeW = SDL.GPUSamplerAddressMode.ClampToEdge,
+        };
+        _sampler = Sdl.Check(SDL.CreateGPUSampler(device.Handle, in samplerInfo), "SDL_CreateGPUSampler");
+    }
+
+    /// <summary>Pipelines are immutable and expensive: create once per target format and cache.</summary>
+    private nint Pipeline(SDL.GPUTextureFormat target)
+    {
+        if (_pipelines.TryGetValue(target, out var p)) return p;
+        var color = new SDL.GPUColorTargetDescription
+        {
+            Format = target,
+            BlendState = new SDL.GPUColorTargetBlendState
+            {
+                EnableBlend = true,
+                // Premultiplied alpha throughout.
+                SrcColorBlendFactor = SDL.GPUBlendFactor.One,
+                DstColorBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
+                ColorBlendOp = SDL.GPUBlendOp.Add,
+                SrcAlphaBlendFactor = SDL.GPUBlendFactor.One,
+                DstAlphaBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
+                AlphaBlendOp = SDL.GPUBlendOp.Add,
+            },
+        };
+        var info = new SDL.GPUGraphicsPipelineCreateInfo
+        {
+            VertexShader = _vertexShader,
+            FragmentShader = _fragmentShader,
+            PrimitiveType = SDL.GPUPrimitiveType.TriangleList,
+            RasterizerState = new SDL.GPURasterizerState { FillMode = SDL.GPUFillMode.Fill, CullMode = SDL.GPUCullMode.None },
+            TargetInfo = new SDL.GPUGraphicsPipelineTargetInfo { ColorTargetDescriptions = (nint)(&color), NumColorTargets = 1 },
+        };
+        p = Sdl.Check(SDL.CreateGPUGraphicsPipeline(_device.Handle, in info), "SDL_CreateGPUGraphicsPipeline(sprite)");
+        _pipelines[target] = p;
+        return p;
+    }
+
+    private void EnsureInstanceBuffer(int count)
+    {
+        var bytes = (uint)(count * sizeof(SpriteInstance));
+        if (_instanceBuffer != 0 && _instanceCapacity >= bytes) return;
+        if (_instanceBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _instanceBuffer);
+        _instanceCapacity = Math.Max(bytes, Math.Max(_instanceCapacity * 2, 1024u * (uint)sizeof(SpriteInstance)));
+        var info = new SDL.GPUBufferCreateInfo { Usage = SDL.GPUBufferUsageFlags.GraphicsStorageRead, Size = _instanceCapacity };
+        _instanceBuffer = Sdl.Check(SDL.CreateGPUBuffer(_device.Handle, in info), "SDL_CreateGPUBuffer(sprites)");
+    }
+
+    /// <summary>
+    /// Render the sprites collected this frame. When <paramref name="capturePath"/> is set the same
+    /// frame is also drawn to an offscreen RGBA target and written as a PNG (used by smoke tests).
+    /// </summary>
+    public void EndFrame(string? capturePath = null)
+    {
+        Sprites.Build();
+        var cmd = Sdl.Check(SDL.AcquireGPUCommandBuffer(_device.Handle), "SDL_AcquireGPUCommandBuffer");
+
+        if (Sprites.Count > 0)
+        {
+            EnsureInstanceBuffer(Sprites.Count);
+            _uploader.UploadBuffer(_instanceBuffer, 0, MemoryMarshal.AsBytes(Sprites.Instances));
+        }
+        _uploader.Flush(cmd);
+
+        if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
+        {
+            SDL.CancelGPUCommandBuffer(cmd);
+            throw new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
+        }
+
+        DrawCallsLastFrame = 0;
+        if (swapchain != 0)
+        {
+            Viewport = ((int)sw, (int)sh);
+            DrawPass(cmd, swapchain, _device.SwapchainFormat, sw, sh);
+        }
+
+        if (capturePath is null)
+        {
+            Sdl.Check(SDL.SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer");
+        }
+        else
+        {
+            var (w, h) = swapchain != 0 ? ((uint)Viewport.Width, (uint)Viewport.Height) : ToUInt(_window.SizeInPixels);
+            Capture(cmd, w, h, capturePath);
+        }
+        Sprites.Clear();
+    }
+
+    private static (uint, uint) ToUInt((int W, int H) s) => ((uint)s.W, (uint)s.H);
+
+    private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height)
+    {
+        var colorTarget = new SDL.GPUColorTargetInfo
+        {
+            Texture = target,
+            ClearColor = new SDL.FColor { R = ClearColor.X, G = ClearColor.Y, B = ClearColor.Z, A = ClearColor.W },
+            LoadOp = SDL.GPULoadOp.Clear,
+            StoreOp = SDL.GPUStoreOp.Store,
+        };
+        var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&colorTarget), 1, 0), "SDL_BeginGPURenderPass");
+        if (Sprites.Count > 0)
+        {
+            SDL.BindGPUGraphicsPipeline(pass, Pipeline(format));
+            _storageBinding[0] = _instanceBuffer;
+            SDL.BindGPUVertexStorageBuffers(pass, 0, _storageBinding, 1);
+            var uniforms = new FrameUniforms { ViewProj = Camera.ViewProjection(width, height) };
+            foreach (var batch in Sprites.Batches)
+            {
+                if (!_assets.TryGet(batch.Texture, out var texture))
+                {
+                    Rose.Log.Warn($"Skipping {batch.Count} sprite(s) with stale texture handle {batch.Texture}");
+                    continue;
+                }
+                var binding = new SDL.GPUTextureSamplerBinding { Texture = texture.Handle, Sampler = _sampler };
+                SDL.BindGPUFragmentSamplers(pass, 0, (nint)(&binding), 1);
+                uniforms.BaseInstance = (uint)batch.First;
+                SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
+                SDL.DrawGPUPrimitives(pass, 6, (uint)batch.Count, 0, 0);
+                DrawCallsLastFrame++;
+            }
+        }
+        SDL.EndGPURenderPass(pass);
+    }
+
+    private void Capture(nint cmd, uint width, uint height, string path)
+    {
+        const SDL.GPUTextureFormat format = SDL.GPUTextureFormat.R8G8B8A8Unorm;
+        var texInfo = new SDL.GPUTextureCreateInfo
+        {
+            Type = SDL.GPUTextureType.TextureType2D,
+            Format = format,
+            Usage = SDL.GPUTextureUsageFlags.ColorTarget | SDL.GPUTextureUsageFlags.Sampler,
+            Width = width, Height = height, LayerCountOrDepth = 1, NumLevels = 1,
+        };
+        var target = Sdl.Check(SDL.CreateGPUTexture(_device.Handle, in texInfo), "SDL_CreateGPUTexture(capture)");
+        var size = width * height * 4;
+        var dlInfo = new SDL.GPUTransferBufferCreateInfo { Usage = SDL.GPUTransferBufferUsage.Download, Size = size };
+        var download = Sdl.Check(SDL.CreateGPUTransferBuffer(_device.Handle, in dlInfo), "SDL_CreateGPUTransferBuffer(capture)");
+        try
+        {
+            DrawPass(cmd, target, format, width, height);
+            var copy = Sdl.Check(SDL.BeginGPUCopyPass(cmd), "SDL_BeginGPUCopyPass(capture)");
+            var region = new SDL.GPUTextureRegion { Texture = target, W = width, H = height, D = 1 };
+            var dst = new SDL.GPUTextureTransferInfo { TransferBuffer = download, PixelsPerRow = width, RowsPerLayer = height };
+            SDL.DownloadFromGPUTexture(copy, in region, in dst);
+            SDL.EndGPUCopyPass(copy);
+
+            var fence = Sdl.Check(SDL.SubmitGPUCommandBufferAndAcquireFence(cmd), "SDL_SubmitGPUCommandBufferAndAcquireFence");
+            var fences = stackalloc nint[1] { fence };
+            SDL.WaitForGPUFences(_device.Handle, true, (nint)fences, 1);
+            SDL.ReleaseGPUFence(_device.Handle, fence);
+
+            var map = Sdl.Check(SDL.MapGPUTransferBuffer(_device.Handle, download, false), "SDL_MapGPUTransferBuffer(capture)");
+            try
+            {
+                var surface = Sdl.Check(SDL.CreateSurfaceFrom((int)width, (int)height, SDL.PixelFormat.ABGR8888, map, (int)width * 4), "SDL_CreateSurfaceFrom");
+                try
+                {
+                    var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+                    if (dir is not null) Directory.CreateDirectory(dir);
+                    Sdl.Check(SDL.SavePNG(surface, path), "SDL_SavePNG");
+                }
+                finally { SDL.DestroySurface(surface); }
+            }
+            finally { SDL.UnmapGPUTransferBuffer(_device.Handle, download); }
+        }
+        finally
+        {
+            SDL.ReleaseGPUTransferBuffer(_device.Handle, download);
+            SDL.ReleaseGPUTexture(_device.Handle, target);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
+        _pipelines.Clear();
+        if (_instanceBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _instanceBuffer);
+        SDL.ReleaseGPUSampler(_device.Handle, _sampler);
+        SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
+        SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);
+    }
+}
