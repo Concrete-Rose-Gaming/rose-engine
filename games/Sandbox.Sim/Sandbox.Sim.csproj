@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Sandbox's shared simulation: components and rules. No SDL, so a headless server can run it. -->
+  <PropertyGroup>
+    <RootNamespace>Sandbox.Sim</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Rose.Sim/Rose.Sim.csproj" />
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

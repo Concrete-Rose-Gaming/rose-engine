@@ -23,6 +23,8 @@ jobs:
         run: scripts/smoke.sh artifacts/smoke.png
       - name: Native AOT release build
         run: scripts/publish-sandbox.sh linux-x64
+      - name: Headless AOT server run (1,000 entities, lossy in-process link, checks client matches)
+        run: artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200 --unpaced --net-loss 0.2 --net-delay 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:

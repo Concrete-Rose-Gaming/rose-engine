@@ -8,15 +8,19 @@ desktop and mobile. The design lives in the *Game Engine Design — C# on SDL3* 
 | Path | What it is |
 | --- | --- |
 | `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, binary asset formats, logging |
+| `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, sprite batcher, the loop, `IGame` |
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite shaders) |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
+| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components |
 | `tools/Forge` | Content pipeline (`forge`): separate executable, cached, parallel, writes typed accessors and a size report |
-| `games/Sandbox` | Milestone 1 test game |
+| `games/Sandbox` | Test game client: draws what replication delivers |
+| `games/Sandbox.Sim` | Test game simulation (server side rules and replicated components) |
 | `tests/Rose.Tests` | Unit tests (xUnit) |
 | `scripts/` | Build, run, smoke test, AOT publish |
 
-Dependencies point one way: `Rose.Core` <- `Rose.Engine` <- game. Forge depends only on `Rose.Core`.
+Dependencies point one way: `Rose.Core` <- `Rose.Sim` <- game simulation <- game client, and `Rose.Core` <- `Rose.Engine` <- game client.
+The simulation never references SDL, so the headless server runs exactly the code the client does. Forge depends only on `Rose.Core`.
 
 ## Requirements
 
@@ -32,7 +36,11 @@ scripts/run-sandbox.sh                 # build content + code, open the Sandbox 
 scripts/smoke.sh                       # headless: render 30 frames, save artifacts/smoke.png, check pixels
 dotnet test tests/Rose.Tests           # unit tests
 scripts/publish-sandbox.sh linux-x64   # Native AOT release build into artifacts/
+artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity server + replication
 ```
+
+The Sandbox client takes `--net-loss 0.2 --net-delay 3` to put a lossy, laggy link between its in-process
+server and client.
 
 ## How the pieces fit
 
@@ -50,10 +58,26 @@ scripts/publish-sandbox.sh linux-x64   # Native AOT release build into artifacts
   SDL_shadercross to MSL, with the resource layout recorded from reflection. Forge also writes
   `Assets.g.cs`, so `Assets.Sprites.Rosebud` is checked at compile time, and fails the build past `--budget-mb`.
 - **Fixed timestep.** Simulate in `FixedUpdate` with `Time.Fixed`; draw in `Render` and interpolate with `Time.Alpha`.
+  The MMO server ticks at 20 Hz (`EngineOptions.TickRate`, `--tick-rate`); `HeadlessLoop` runs a simulation with
+  no window and logs when it falls behind instead of dropping ticks silently.
+- **Entities.** `World` stores components as plain structs in one sparse set per type; `world.Query<A, B>()` hands
+  out refs into the dense arrays. Destroying the visited entity inside a query is safe; other structural changes
+  go through a `CommandBuffer`.
+- **Network identity.** A replicated entity has a server-assigned `NetId`, separate from its local index, so
+  client and server worlds can differ. `NetOwner` on the server marks which client owns an entity.
+- **Replication.** Mark a component `[Replicated]` (optionally `Scope = OwnerOnly` or `ServerOnly`) and make it
+  `partial`; the generator writes its delta encoder, quantization (`[Quantize(1f / 16)]`), equality and layout
+  hash, plus a `ReplicatedComponents.Register(schema)` per assembly. `ServerReplicator` encodes each tick against
+  the client's last acknowledged snapshot; `ClientReplicator` decodes into the client world, spawning and
+  destroying entities by NetId. Compare `ReplicationSchema.Fingerprint` in the handshake.
 
 ## Milestones
 
-1. **Sprite on screen** (this): window, SDL_GPU sprite batcher, handles, fixed step, `IGame` boundary, Forge with cache.
-2. Aseprite importer, atlas packing, sparse-set entity world, ImGui inspector.
-3. Game and content hot reload, Godot-style typed input actions.
-4. AOT release pipeline, ASTC/BC7 textures, packed content, Android build.
+The MMO pivot plan sets the order; each milestone closes on a gate.
+
+1. **Sprite on screen** (done): window, SDL_GPU sprite batcher, handles, fixed step, `IGame` boundary, Forge with cache.
+2. **Network-ready entity world** (in progress): `Rose.Sim`, sparse-set ECS, NetIds, `[Replicated]` and the
+   generator, delta snapshots, headless loop. Still to come in M2: Aseprite importer, atlas packing, ImGui inspector.
+   Gate (passing): a 1,000-entity world serializes, takes a delta, and comes back identical.
+3. Two players in one zone: `Rose.Net` on LiteNetLib, `Rose.Server`, listen mode, prediction, interpolation, hot reload, typed input.
+4. Accounts and persistence. 5. Scale (interest management, bots). 6. The game on the server. 7. Mobile and launch.

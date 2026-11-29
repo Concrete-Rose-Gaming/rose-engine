@@ -33,7 +33,7 @@ public sealed class GameLoader
     }
 
     /// <summary>Assemblies that must always come from the host. Add engine-level libraries here.</summary>
-    public static readonly HashSet<string> SharedAssemblies = new(StringComparer.Ordinal) { "Rose.Core", "Rose.Engine", "SDL3-CS" };
+    public static readonly HashSet<string> SharedAssemblies = new(StringComparer.Ordinal) { "Rose.Core", "Rose.Sim", "Rose.Engine", "SDL3-CS" };
 
     private GameLoadContext? _context;
 

@@ -1,47 +1,64 @@
 using System.Numerics;
 using Rose;
 using Rose.Render;
+using Rose.Sim;
+using Sandbox.Sim;
 
 [assembly: RoseGame(typeof(Sandbox.SandboxGame))]
 
 namespace Sandbox;
 
 /// <summary>
-/// Milestone 1 test scene: a tiled floor, one hero creature bobbing at the centre and a ring of
-/// smaller ones orbiting it. Exercises handles, the typed accessors, fixed-step simulation with
-/// render interpolation, sorting by layer and z, and batching across two textures.
+/// Milestone 2 test scene. The rules run in <see cref="SandboxSimulation"/> on a server world; this
+/// client never touches that world. Each 20 Hz tick the server's state is captured, delta-encoded
+/// and decoded into a separate client world over an in-process link, and the client draws only
+/// what it received, interpolating between the last two snapshots. Same picture as milestone 1,
+/// now produced the way the MMO client will produce it.
 /// </summary>
 public sealed class SandboxGame : IGame
 {
-    private const int Orbiters = 48;
+    /// <summary>Settings the static build reads from the command line.</summary>
+    public static double Loss { get; set; }
+    public static int DelayTicks { get; set; }
 
     private Handle<Rose.Gpu.Texture> _rosebud;
     private Handle<Rose.Gpu.Texture> _floor;
 
-    // Simulation state, advanced only in FixedUpdate. Previous values are kept for interpolation.
-    private float _angle, _previousAngle;
+    private SandboxSimulation _server = null!;
+    private readonly World _client = new();
+    private LoopbackLink _link = null!;
+    private double _nextReport = 5;
 
     public void Init(GameContext context)
     {
         _rosebud = context.Assets.LoadTexture(Assets.Sprites.Rosebud);
         _floor = context.Assets.LoadTexture(Assets.Sprites.Floor);
+        var schema = SandboxSimulation.CreateSchema();
+        _server = new SandboxSimulation();
+        _server.Init();
+        _link = new LoopbackLink(schema, _client, Loss, DelayTicks);
+        Log.Info($"Sandbox: {_server.World.NetEntityCount} replicated entities, schema {schema.Fingerprint:x8}, tick {context.Options.TickRate} Hz");
     }
 
     public void FixedUpdate(in Time time)
     {
-        _previousAngle = _angle;
-        _angle += 0.6f * time.Fixed;
+        _server.Tick(time);
+        _link.Pump(_server.World, (uint)time.Tick);
     }
 
-    public void Update(in Time time) { }
+    public void Update(in Time time)
+    {
+        if (time.Total < _nextReport) return;
+        _nextReport += 5;
+        Log.Info($"net: {_link.Sent} snapshots, {_link.Dropped} dropped, {_link.Bytes / Math.Max(1, _link.Sent)} B avg, last {_link.Server.LastPayloadBytes} B, client sees {_client.NetEntityCount}");
+    }
 
     public void Render(in Time time, Renderer renderer)
     {
-        var angle = float.Lerp(_previousAngle, _angle, time.Alpha);
         var (w, h) = renderer.Viewport;
         if (w == 0) (w, h) = (1280, 720);
 
-        // Floor: 32 px tiles covering the view, on the back layer.
+        // Floor: 32 px tiles covering the view, on the back layer. Purely cosmetic, client side.
         const float tile = 32f;
         var halfW = w / 2f + tile;
         var halfH = h / 2f + tile;
@@ -49,18 +66,32 @@ public sealed class SandboxGame : IGame
             for (var x = -halfW; x < halfW; x += tile)
                 renderer.Sprites.Draw(_floor, new Vector2(MathF.Floor(x / tile) * tile, MathF.Floor(y / tile) * tile), new Vector2(tile), layer: -1);
 
-        // Orbiters: half-size rosebuds; ones in the back half of the ring sit further away (larger z).
-        for (var i = 0; i < Orbiters; i++)
+        // Replicated entities, drawn one tick in the past: between the previous and latest snapshots.
+        var latest = _link.Client.Latest;
+        var previous = _link.Client.Previous;
+        var blend = previous is not null && latest is not null && previous.Tick + 1 == latest.Tick;
+        foreach (var item in _client.Query<Transform2D, Sprite>())
         {
-            var a = angle + i * MathF.Tau / Orbiters;
-            var pos = new Vector3(MathF.Cos(a) * 260f, MathF.Sin(a) * 150f, MathF.Sin(a) * 10f);
-            var tint = new Vector4(0.75f, 0.75f, 0.85f, 1f);
-            renderer.Sprites.Draw(_rosebud, pos, new Vector2(64), color: tint, rotation: MathF.Sin(a * 3f) * 0.2f);
+            var t = item.Item1;
+            if (blend && _client.TryGet(item.Entity, out NetId id) && previous!.TryGet(id, out Transform2D before))
+            {
+                t.Position = Vector2.Lerp(before.Position, t.Position, time.Alpha);
+                t.Depth = float.Lerp(before.Depth, t.Depth, time.Alpha);
+                t.Rotation = LerpAngle(before.Rotation, t.Rotation, time.Alpha);
+            }
+            var s = item.Item2;
+            var texture = s.Kind == SpriteKind.Floor ? _floor : _rosebud;
+            renderer.Sprites.Draw(texture, new Vector3(t.Position, t.Depth), new Vector2(s.Size),
+                color: SandboxSimulation.Unpack(s.Tint), rotation: t.Rotation, layer: s.Layer);
         }
+    }
 
-        // Hero at the centre, bobbing.
-        var bob = MathF.Sin(angle * 4f) * 8f;
-        renderer.Sprites.Draw(_rosebud, new Vector3(0, bob, 0), new Vector2(128), layer: 1);
+    private static float LerpAngle(float a, float b, float t)
+    {
+        var d = b - a;
+        if (d > MathF.PI) d -= MathF.Tau;
+        else if (d < -MathF.PI) d += MathF.Tau;
+        return a + d * t;
     }
 
     public void Shutdown() { }

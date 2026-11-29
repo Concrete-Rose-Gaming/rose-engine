@@ -36,6 +36,10 @@ public sealed class FixedClock
     public long Tick { get; private set; }
     public float Delta { get; private set; }
     public float TimeScale { get; set; } = 1f;
+    /// <summary>Total fixed steps thrown away because a frame hit <see cref="MaxStepsPerFrame"/>.</summary>
+    public long DroppedSteps { get; private set; }
+    /// <summary>Steps dropped by the most recent <see cref="Advance"/>. A server logs this; it must never be silent.</summary>
+    public int LastDroppedSteps { get; private set; }
 
     /// <summary>
     /// Advance by <paramref name="elapsedSeconds"/> of real time. Returns the number of fixed ticks
@@ -53,8 +57,14 @@ public sealed class FixedClock
         var steps = (int)Math.Min(Math.Floor(_accumulator / FixedStep), MaxStepsPerFrame);
         _accumulator -= steps * FixedStep;
         // If we hit the clamp, drop the backlog rather than carrying it into the next frame.
+        LastDroppedSteps = 0;
         if (steps == MaxStepsPerFrame && _accumulator >= FixedStep)
+        {
+            var dropped = Math.Floor(_accumulator / FixedStep);
+            LastDroppedSteps = dropped >= int.MaxValue ? int.MaxValue : (int)dropped;
+            DroppedSteps += LastDroppedSteps;
             _accumulator %= FixedStep;
+        }
         Tick += steps;
         return steps;
     }
