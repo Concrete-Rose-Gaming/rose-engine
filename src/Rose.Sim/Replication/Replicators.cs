@@ -186,9 +186,9 @@ public sealed class ClientReplicator
 
             if (!world.TryGetEntity(id, out var entity))
             {
+                // New, or destroyed locally since: (re)create it from the full row.
                 entity = world.Create();
                 world.BindNetId(entity, id);
-                inPrev = false;
                 ApplyRow(next, row, entity, types, null, -1);
                 Spawned?.Invoke(entity, id);
             }

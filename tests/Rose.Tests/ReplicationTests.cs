@@ -387,3 +387,30 @@ internal static class TestWorldExtensions
 {
     public static List<Entity> Live(this World world, List<Entity> list) => list.Where(world.IsAlive).ToList();
 }
+
+public class ClientApplyRegressionTests
+{
+    [Fact]
+    public void EntityDestroyedLocallyIsRecreatedAndStays()
+    {
+        var schema = Rose.Tests.ReplicatedComponents.Register(new ReplicationSchema());
+        var server = new World();
+        for (var i = 0; i < 3; i++) { var e = server.Create(); server.AssignNetId(e); server.Set(e, new Position()); }
+        var rep = new ServerReplicator(schema, 1);
+        var clientWorld = new World();
+        var client = new ClientReplicator(schema, clientWorld);
+        var w = new BitWriter();
+        rep.WriteSnapshot(server, 1, w);
+        client.Receive(w.AsSpan());
+        rep.Acknowledge(1);
+        clientWorld.TryGetEntity(new NetId(2), out var local);
+        clientWorld.Destroy(local);
+        server.TryGetEntity(new NetId(2), out var se);
+        server.Get<Position>(se).Value = new Vector2(5, 0);
+        rep.WriteSnapshot(server, 2, w);
+        Assert.Equal(ReceiveResult.Applied, client.Receive(w.AsSpan()));
+        Assert.True(clientWorld.TryGetEntity(new NetId(2), out var again));
+        Assert.Equal(5f, clientWorld.Get<Position>(again).Value.X);
+        Assert.Equal(3, clientWorld.NetEntityCount);
+    }
+}
