@@ -45,9 +45,9 @@ public static class HeadlessLoop
         var watch = Stopwatch.StartNew();
         double busy = 0, slowest = 0;
         long ticks = 0;
-        var last = watch.Elapsed.TotalSeconds;
-
         simulation.Init();
+        // Start the clock after Init, so a slow load does not count as tick backlog.
+        var last = watch.Elapsed.TotalSeconds;
         try
         {
             while (!cancel.IsCancellationRequested && (options.MaxTicks == 0 || ticks < options.MaxTicks))

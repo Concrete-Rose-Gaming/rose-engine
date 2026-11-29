@@ -17,11 +17,10 @@ public static class SnapshotCapture
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(world);
         var types = schema.Ordered;
-        var store = world.Store<NetId>();
-        var count = store.Count;
+        var ids = world.NetIdValues;
+        var entities = world.NetEntities;
+        var count = ids.Length;
         var order = new (uint Id, Entity Entity)[count];
-        var ids = store.Values;
-        var entities = store.Entities;
         for (var i = 0; i < count; i++) order[i] = (ids[i].Value, entities[i]);
         Array.Sort(order, static (a, b) => a.Id.CompareTo(b.Id));
 
@@ -192,7 +191,7 @@ public sealed class ClientReplicator
                 ApplyRow(next, row, entity, types, null, -1);
                 Spawned?.Invoke(entity, id);
             }
-            else if (!inPrev || !Snapshot.RowsEqual(next, row, prev!, p))
+            else if (!inPrev || !Snapshot.RowsEqual(next, row, prev!, p) || !InSync(next, row, entity, types))
             {
                 ApplyRow(next, row, entity, types, inPrev ? prev : null, inPrev ? p : -1);
             }
@@ -223,6 +222,15 @@ public sealed class ClientReplicator
         }
         if (next.OwnedAt(row)) world.Set(entity, default(LocallyOwned));
         else world.Remove<LocallyOwned>(entity);
+    }
+
+    // Unchanged on the wire, but local code may have removed a replicated component or the ownership tag.
+    private bool InSync(Snapshot next, int row, Entity entity, ReadOnlySpan<ReplicatedType> types)
+    {
+        var mask = next.MaskAt(row);
+        for (var t = 0; t < types.Length; t++)
+            if ((mask & types[t].Bit) != 0 && !types[t].Has(World, entity)) return false;
+        return next.OwnedAt(row) == World.Has<LocallyOwned>(entity);
     }
 
     private void Despawn(NetId id)

@@ -47,7 +47,7 @@ public sealed class FixedClock
     /// </summary>
     public int Advance(double elapsedSeconds)
     {
-        if (elapsedSeconds < 0 || double.IsNaN(elapsedSeconds)) elapsedSeconds = 0;
+        if (!(elapsedSeconds >= 0) || double.IsInfinity(elapsedSeconds)) elapsedSeconds = 0;
         var scaled = elapsedSeconds * TimeScale;
         Delta = (float)scaled;
         Total += scaled;

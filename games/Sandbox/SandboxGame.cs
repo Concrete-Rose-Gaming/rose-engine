@@ -73,7 +73,7 @@ public sealed class SandboxGame : IGame
         foreach (var item in _client.Query<Transform2D, Sprite>())
         {
             var t = item.Item1;
-            if (blend && _client.TryGet(item.Entity, out NetId id) && previous!.TryGet(id, out Transform2D before))
+            if (blend && _client.GetNetId(item.Entity) is { IsValid: true } id && previous!.TryGet(id, out Transform2D before))
             {
                 t.Position = Vector2.Lerp(before.Position, t.Position, time.Alpha);
                 t.Depth = float.Lerp(before.Depth, t.Depth, time.Alpha);

@@ -43,7 +43,12 @@ public static class HeadlessServer
     private static int Compare(World client, LoopbackLink link)
     {
         var latest = link.Client.Latest;
-        if (latest is null) return 0;
+        if (latest is null)
+        {
+            // The server sent snapshots but none arrived: that is a failure, not a pass.
+            if (link.Sent > 0) Log.Error("The client never received a snapshot");
+            return link.Sent > 0 ? 1 : 0;
+        }
         var bad = 0;
         for (var row = 0; row < latest.Count; row++)
         {

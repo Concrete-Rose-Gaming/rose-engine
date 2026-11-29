@@ -21,6 +21,8 @@ public sealed class World
     private IComponentStore?[] _stores = new IComponentStore?[16];
     private readonly List<IComponentStore> _storeList = new();
 
+    // NetIds live outside the generic component API, so nothing but AssignNetId, BindNetId and Destroy can change them.
+    private readonly ComponentStore<NetId> _netIds = new();
     private readonly Dictionary<uint, Entity> _byNetId = new();
     private uint _nextNetId = 1;
 
@@ -60,7 +62,8 @@ public sealed class World
     public bool Destroy(Entity entity)
     {
         if (!IsAlive(entity)) return false;
-        if (TryGet(entity, out NetId netId)) _byNetId.Remove(netId.Value);
+        if (_netIds.TryGetSlot(entity.Index, out var netSlot)) _byNetId.Remove(_netIds.ValueAt(netSlot).Value);
+        _netIds.Remove(entity.Index);
         foreach (var store in _storeList) store.Remove(entity.Index);
         _alive[entity.Index] = false;
         var next = _generations[entity.Index] + 1;
@@ -81,6 +84,7 @@ public sealed class World
 
     public ComponentStore<T> Store<T>() where T : struct
     {
+        NotNetId<T>();
         var id = ComponentTypeId<T>.Value;
         if (id >= _stores.Length) Array.Resize(ref _stores, Math.Max(id + 1, _stores.Length * 2));
         if (_stores[id] is ComponentStore<T> existing) return existing;
@@ -93,6 +97,7 @@ public sealed class World
     /// <summary>The store if this world has ever used <typeparamref name="T"/>, without creating it.</summary>
     public ComponentStore<T>? TryStore<T>() where T : struct
     {
+        NotNetId<T>();
         var id = ComponentTypeId<T>.Value;
         return id < _stores.Length ? _stores[id] as ComponentStore<T> : null;
     }
@@ -101,7 +106,6 @@ public sealed class World
     public void Set<T>(Entity entity, in T value) where T : struct
     {
         ThrowIfDead(entity);
-        if (typeof(T) == typeof(NetId)) throw new InvalidOperationException("Use AssignNetId or BindNetId to give an entity a NetId");
         Store<T>().Set(entity, value);
     }
 
@@ -114,7 +118,8 @@ public sealed class World
     }
 
     public bool Has<T>(Entity entity) where T : struct =>
-        IsAlive(entity) && TryStore<T>() is { } store && store.Contains(entity.Index);
+        typeof(T) == typeof(NetId) ? GetNetId(entity).IsValid
+        : IsAlive(entity) && TryStore<T>() is { } store && store.Contains(entity.Index);
 
     /// <summary>Reference to the component, for reading and writing in place. Throws if missing.</summary>
     public ref T Get<T>(Entity entity) where T : struct
@@ -143,7 +148,6 @@ public sealed class World
     public bool Remove<T>(Entity entity) where T : struct
     {
         if (!IsAlive(entity)) return false;
-        if (typeof(T) == typeof(NetId)) throw new InvalidOperationException("A NetId stays with its entity until the entity is destroyed");
         return TryStore<T>() is { } store && store.Remove(entity.Index);
     }
 
@@ -160,11 +164,13 @@ public sealed class World
     public NetId AssignNetId(Entity entity)
     {
         ThrowIfDead(entity);
-        if (TryGet(entity, out NetId existing)) return existing;
+        if (_netIds.TryGetSlot(entity.Index, out var slot)) return _netIds.ValueAt(slot);
+        // Skip ids already taken by BindNetId (a world can mix both, e.g. listen mode).
+        while (_nextNetId != 0 && _byNetId.ContainsKey(_nextNetId)) _nextNetId++;
         if (_nextNetId == 0) throw new InvalidOperationException("NetId space exhausted");
         var id = new NetId(_nextNetId++);
-        Store<NetId>().Set(entity, id);
         _byNetId.Add(id.Value, entity);
+        _netIds.Set(entity, id);
         return id;
     }
 
@@ -173,17 +179,29 @@ public sealed class World
     {
         ThrowIfDead(entity);
         if (!id.IsValid) throw new ArgumentException("Invalid NetId", nameof(id));
-        if (Has<NetId>(entity)) throw new InvalidOperationException($"{entity} already has a NetId");
+        if (_netIds.Contains(entity.Index)) throw new InvalidOperationException($"{entity} already has a NetId");
         if (_byNetId.ContainsKey(id.Value)) throw new InvalidOperationException($"{id} is already bound");
-        Store<NetId>().Set(entity, id);
         _byNetId.Add(id.Value, entity);
+        _netIds.Set(entity, id);
     }
 
     public bool TryGetEntity(NetId id, out Entity entity) => _byNetId.TryGetValue(id.Value, out entity);
 
-    public NetId GetNetId(Entity entity) => TryGet(entity, out NetId id) ? id : default;
+    /// <summary>The entity's NetId, or the invalid NetId if it has none.</summary>
+    public NetId GetNetId(Entity entity) =>
+        IsAlive(entity) && _netIds.TryGetSlot(entity.Index, out var slot) ? _netIds.ValueAt(slot) : default;
+
+    /// <summary>Entities with a NetId, parallel to <see cref="NetIdValues"/>. Read-only: valid until the next structural change.</summary>
+    public ReadOnlySpan<Entity> NetEntities => _netIds.Entities;
+    public ReadOnlySpan<NetId> NetIdValues => _netIds.Values;
 
     public int NetEntityCount => _byNetId.Count;
+
+    private static void NotNetId<T>()
+    {
+        if (typeof(T) == typeof(NetId))
+            throw new InvalidOperationException("NetIds are managed by the world: use AssignNetId, BindNetId, GetNetId and TryGetEntity");
+    }
 
     private void ThrowIfDead(Entity entity)
     {
@@ -205,8 +223,18 @@ public sealed class CommandBuffer
 
     public void Playback(World world)
     {
-        // Commands may enqueue more commands; run until drained.
-        for (var i = 0; i < _commands.Count; i++) _commands[i](world);
-        _commands.Clear();
+        // Commands may enqueue more commands; run until drained. If one throws, the ones already run
+        // (and the one that threw) are dropped, so a retry never repeats them.
+        var i = 0;
+        try
+        {
+            for (; i < _commands.Count; i++) _commands[i](world);
+            _commands.Clear();
+        }
+        catch
+        {
+            _commands.RemoveRange(0, Math.Min(i + 1, _commands.Count));
+            throw;
+        }
     }
 }
