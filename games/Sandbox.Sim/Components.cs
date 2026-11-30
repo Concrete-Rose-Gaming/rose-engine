@@ -13,7 +13,7 @@ public partial struct Transform2D
     [Quantize(0.0245436926f)] public float Rotation;
 }
 
-public enum SpriteKind : byte { Rosebud = 0, Floor = 1 }
+public enum SpriteKind : byte { Rosebud = 0, Floor = 1, Budling = 2 }
 
 /// <summary>What to draw. Rarely changes, so after the first snapshot it costs one bit per entity.</summary>
 [Replicated]
@@ -27,10 +27,12 @@ public partial struct Sprite
 }
 
 /// <summary>Server-only rule state: an orbiter's place in the ring. Never replicated.</summary>
-public struct Orbiter
+[Inspect]
+public partial struct Orbiter
 {
     public float Phase;
 }
 
 /// <summary>Server-only: the bobbing creature at the centre.</summary>
-public struct Hero;
+[Inspect]
+public partial struct Hero;

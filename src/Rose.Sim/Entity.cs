@@ -27,8 +27,12 @@ public readonly record struct NetId(uint Value) : IComparable<NetId>
 /// Server-side, not replicated: which connection owns an entity. Owner-only components are sent to
 /// that connection alone, and the owner is told the entity is theirs (for prediction).
 /// </summary>
-public struct NetOwner
+public struct NetOwner : IInspectable<NetOwner>
 {
     public uint ClientId;
     public NetOwner(uint clientId) => ClientId = clientId;
+
+    // Written by hand: a generated registry in Rose.Sim would be public and clash with games' own.
+    static string IInspectable<NetOwner>.InspectName => "Rose.Sim.NetOwner";
+    static void IInspectable<NetOwner>.VisitFields(ref NetOwner value, IFieldVisitor visitor) => visitor.Field("ClientId", ref value.ClientId);
 }

@@ -23,7 +23,10 @@ public sealed class SandboxSimulation(int orbiters = 48) : ISimulation
             var e = World.Create();
             World.AssignNetId(e);
             World.Set(e, new Orbiter { Phase = i * MathF.Tau / orbiters });
-            World.Set(e, new Sprite { Kind = SpriteKind.Rosebud, Size = 64, Layer = 0, Tint = Rgba(0.75f, 0.75f, 0.85f, 1f) });
+            // Every third orbiter is a budling, so the ring shows two sprites sharing one atlas page.
+            World.Set(e, i % 3 == 1
+                ? new Sprite { Kind = SpriteKind.Budling, Size = 56, Layer = 0, Tint = 0xFFFFFFFF }
+                : new Sprite { Kind = SpriteKind.Rosebud, Size = 64, Layer = 0, Tint = Rgba(0.75f, 0.75f, 0.85f, 1f) });
             World.Set(e, default(Transform2D));
         }
         var hero = World.Create();

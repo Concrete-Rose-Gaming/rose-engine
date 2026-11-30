@@ -19,6 +19,7 @@ namespace Rose.Generators;
 public sealed class ReplicationGenerator : IIncrementalGenerator
 {
     public const string AttributeName = "Rose.Sim.ReplicatedAttribute";
+    public const string InspectAttributeName = "Rose.Sim.InspectAttribute";
     private const string QuantizeName = "Rose.Sim.QuantizeAttribute";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -32,6 +33,33 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         {
             foreach (var d in c.Diagnostics) spc.ReportDiagnostic(d.Create());
             if (c.Source is not null) spc.AddSource(c.HintName, c.Source);
+        });
+
+        var inspectOnly = context.SyntaxProvider.ForAttributeWithMetadataName(
+            InspectAttributeName,
+            static (node, _) => node is StructDeclarationSyntax or RecordDeclarationSyntax,
+            static (ctx, _) => AnalyzeInspect((INamedTypeSymbol)ctx.TargetSymbol, ctx.TargetNode));
+
+        context.RegisterSourceOutput(inspectOnly, static (spc, c) =>
+        {
+            if (c is null) return;
+            foreach (var d in c.Diagnostics) spc.ReportDiagnostic(d.Create());
+            if (c.Source is not null) spc.AddSource(c.HintName, c.Source);
+        });
+
+        var inspectAll = inspectOnly.Collect().Combine(components.Collect()).Combine(context.CompilationProvider);
+        context.RegisterSourceOutput(inspectAll, static (spc, pair) =>
+        {
+            var ((inspect, replicated), compilation) = pair;
+            var names = replicated.Where(c => c.Source is not null).Select(c => (c.FullName, c.TypeRef))
+                .Concat(inspect.Where(c => c is { Source: not null }).Select(c => (c!.FullName, c.TypeRef)))
+                .OrderBy(c => c.FullName, StringComparer.Ordinal).ToList();
+            if (names.Count == 0) return;
+            var assembly = compilation.AssemblyName ?? "Game";
+            var ns = SafeNamespace(assembly);
+            // The inspector registry is a convenience: if its name is taken, skip it rather than fail a build that compiled before.
+            if (RegistryClashes(spc, compilation, ns, "InspectableComponents", report: false)) return;
+            spc.AddSource("InspectableComponents.g.cs", EmitInspectRegistry(assembly, ns, names));
         });
 
         var all = components.Collect().Combine(context.CompilationProvider);
@@ -48,25 +76,33 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
             }
             if (valid.Count == 0 && list.Length == 0) return;
             var ns = SafeNamespace(assembly);
-            // The registry lives in a namespace named after the assembly; a type with that name (or a
-            // component called ReplicatedComponents there) would make the generated code ambiguous.
-            var parts = ns.Replace("@", "").Split('.');
-            for (var i = 1; i <= parts.Length; i++)
-            {
-                var prefix = string.Join(".", parts, 0, i);
-                if (compilation.GetTypeByMetadataName(prefix) is not null)
-                {
-                    spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegistryClash, null, prefix, ns));
-                    return;
-                }
-            }
-            if (compilation.GetTypeByMetadataName(ns.Replace("@", "") + ".ReplicatedComponents") is not null)
-            {
-                spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegistryClash, null, ns + ".ReplicatedComponents", ns));
-                return;
-            }
+            if (RegistryClashes(spc, compilation, ns, "ReplicatedComponents", report: true)) return;
             spc.AddSource("ReplicatedComponents.g.cs", EmitRegistry(assembly, ns, valid));
         });
+    }
+
+    /// <summary>
+    /// The registries live in a namespace named after the assembly; a type with that name (or a type
+    /// named like the registry there) would make the generated code ambiguous.
+    /// </summary>
+    private static bool RegistryClashes(SourceProductionContext spc, Compilation compilation, string ns, string registry, bool report)
+    {
+        var parts = ns.Replace("@", "").Split('.');
+        for (var i = 1; i <= parts.Length; i++)
+        {
+            var prefix = string.Join(".", parts, 0, i);
+            if (compilation.GetTypeByMetadataName(prefix) is not null)
+            {
+                if (report) spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegistryClash, null, prefix, ns + "." + registry));
+                return true;
+            }
+        }
+        if (compilation.GetTypeByMetadataName(ns.Replace("@", "") + "." + registry) is not null)
+        {
+            if (report) spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegistryClash, null, ns + "." + registry, ns + "." + registry));
+            return true;
+        }
+        return false;
     }
 
     // ---- analysis ----
@@ -129,7 +165,7 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
                 diagnostics.Add(new DiagnosticInfo(Diagnostics.BadQuantize, fieldLocation, field.Name, "only float, double, Vector2 and Vector3 fields can be quantized"));
                 step = null;
             }
-            fields.Add(new FieldModel(Escape(field.Name), kind, step, field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), underlying));
+            fields.Add(new FieldModel(Escape(field.Name), kind, step, field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), underlying, EnumMembers(field.Type)));
         }
         model.Fields = fields;
 
@@ -196,10 +232,12 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         var sb = new StringBuilder();
         sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
         sb.AppendLine("#nullable enable");
+        sb.AppendLine("#pragma warning disable CS0420, CS0612, CS0618 // volatile and obsolete fields are read through refs");
         if (m.Namespace is not null) sb.Append("namespace ").Append(m.Namespace).AppendLine(";").AppendLine();
         sb.Append("partial ").Append(m.IsRecord ? "record struct " : "struct ").Append(t)
-          .Append(" : global::Rose.Sim.IReplicatedComponent<").Append(t).AppendLine(">");
+          .Append(" : global::Rose.Sim.IReplicatedComponent<").Append(t).Append(">, global::Rose.Sim.IInspectable<").Append(t).AppendLine(">");
         sb.AppendLine("{");
+        EmitInspectMembers(sb, t, m.FullName, m.Fields);
         sb.Append("    public static ushort ReplicationId => ").Append(m.Id).AppendLine(";");
         sb.Append("    public static string ReplicationName => \"").Append(m.FullName).AppendLine("\";");
         sb.Append("    public static uint ReplicationLayoutHash => ").Append(m.LayoutHash).AppendLine("u;");
@@ -333,6 +371,129 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
 
     private static string Lit(float f) => f.ToString("R", CultureInfo.InvariantCulture) + "f";
 
+    // ---- inspection ----
+
+    private static string? EnumMembers(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } e) return null;
+        var names = new List<string>();
+        var values = new List<string>();
+        foreach (var f in e.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
+        {
+            names.Add(SymbolDisplay.FormatLiteral(f.Name, quote: true));
+            values.Add(Convert.ToString(unchecked(f.ConstantValue switch { ulong u => (long)u, var v => Convert.ToInt64(v, CultureInfo.InvariantCulture) }), CultureInfo.InvariantCulture) + "L");
+        }
+        return $"new string[] {{ {string.Join(", ", names)} }}, new long[] {{ {string.Join(", ", values)} }}";
+    }
+
+    private static void EmitInspectMembers(StringBuilder sb, string t, string fullName, IEnumerable<FieldModel> fields)
+    {
+        // Explicit implementations: a component may have its own members called InspectName or VisitFields.
+        sb.Append("    static string global::Rose.Sim.IInspectable<").Append(t).Append(">.InspectName => ").Append(SymbolDisplay.FormatLiteral(fullName, quote: true)).AppendLine(";");
+        sb.Append("    static void global::Rose.Sim.IInspectable<").Append(t).Append(">.VisitFields(ref ").Append(t).AppendLine(" value, global::Rose.Sim.IFieldVisitor visitor)");
+        sb.AppendLine("    {");
+        var enums = new List<(string Field, string Members)>();
+        foreach (var f in fields)
+        {
+            var label = SymbolDisplay.FormatLiteral(f.DisplayName.Length > 0 ? f.DisplayName : f.Name.TrimStart('@'), quote: true);
+            if (f.ConstantText is not null)
+            {
+                sb.Append("        visitor.ReadOnly(").Append(label).Append(", ").Append(SymbolDisplay.FormatLiteral(f.ConstantText, quote: true)).AppendLine(");");
+            }
+            else if (f.Kind == FieldKind.Unsupported || f.IsReadOnly)
+            {
+                sb.Append("        visitor.ReadOnly(").Append(label).Append(", global::System.Convert.ToString(value.").Append(f.Name)
+                  .AppendLine(", global::System.Globalization.CultureInfo.InvariantCulture) ?? \"null\");");
+            }
+            else if (f.Underlying is not null && f.EnumMembers is not null)
+            {
+                var info = "__RoseEnum_" + f.Name.TrimStart('@') + "_" + Fnv1a32(f.Name).ToString("x8");
+                enums.Add((info, f.EnumMembers));
+                sb.Append("        { long raw = unchecked((long)value.").Append(f.Name).Append("); visitor.Enum(").Append(label).Append(", ref raw, ").Append(info)
+                  .Append("); value.").Append(f.Name).Append(" = unchecked((").Append(f.TypeName).Append(")raw); }").AppendLine();
+            }
+            else
+            {
+                sb.Append("        visitor.Field(").Append(label).Append(", ref value.").Append(f.Name).AppendLine(");");
+            }
+        }
+        sb.AppendLine("    }");
+        foreach (var (field, members) in enums)
+            sb.Append("    private static readonly global::Rose.Sim.EnumInfo ").Append(field).Append(" = new(").Append(members).AppendLine(");");
+        sb.AppendLine();
+    }
+
+    internal static InspectModel? AnalyzeInspect(INamedTypeSymbol type, SyntaxNode node)
+    {
+        // [Replicated] components are inspectable already; their generated file covers both.
+        if (type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == AttributeName)) return null;
+        var location = LocationInfo.From(node is TypeDeclarationSyntax td ? td.Identifier.GetLocation() : node.GetLocation());
+        var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
+        var model = new InspectModel
+        {
+            FullName = fullName, TypeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), Location = location,
+            HintName = SafeHint(fullName) + "." + Fnv1a32(fullName).ToString("x8") + ".Inspect.g.cs",
+        };
+        var isPartial = node is TypeDeclarationSyntax decl && decl.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword));
+        if (!isPartial) model.Diagnostics.Add(new DiagnosticInfo(Diagnostics.InspectNotPartial, location, type.Name));
+        if (type.ContainingType is not null || type.IsGenericType || type.IsRefLikeType)
+            model.Diagnostics.Add(new DiagnosticInfo(Diagnostics.InspectNestedOrGeneric, location, type.Name));
+        if (model.Diagnostics.Count > 0) return model;
+
+        var fields = new List<FieldModel>();
+        foreach (var member in type.GetMembers())
+        {
+            if (member is IPropertySymbol { IsStatic: false, IsIndexer: false, ExplicitInterfaceImplementations.Length: 0 } prop
+                && prop.GetMethod is not null && IsAutoProperty(prop))
+            {
+                fields.Add(new FieldModel(Escape(prop.Name), FieldKind.Unsupported, null, "", null, null, true));
+                continue;
+            }
+            if (member is not IFieldSymbol field || field.IsStatic || field.IsConst || field.IsImplicitlyDeclared) continue;
+            if (field.Type is IPointerTypeSymbol or IFunctionPointerTypeSymbol || field.IsFixedSizeBuffer)
+            {
+                fields.Add(new FieldModel(Escape(field.Name), FieldKind.Unsupported, null, "", null, null, true, ConstantText: field.IsFixedSizeBuffer ? "(fixed buffer)" : "(pointer)"));
+                continue;
+            }
+            var kind = Classify(field.Type, out var underlying);
+            var readOnly = field.IsReadOnly || type.IsReadOnly || field.RefKind != RefKind.None;
+            fields.Add(new FieldModel(Escape(field.Name), kind, null, field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), underlying, EnumMembers(field.Type), readOnly));
+        }
+
+        var t = Escape(type.Name);
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
+        sb.AppendLine("#nullable enable");
+        sb.AppendLine("#pragma warning disable CS0420, CS0612, CS0618 // volatile and obsolete fields are read through refs");
+        if (!type.ContainingNamespace.IsGlobalNamespace) sb.Append("namespace ").Append(type.ContainingNamespace.ToDisplayString()).AppendLine(";").AppendLine();
+        sb.Append("partial ").Append(type.IsRecord ? "record struct " : "struct ").Append(t)
+          .Append(" : global::Rose.Sim.IInspectable<").Append(t).AppendLine(">");
+        sb.AppendLine("{");
+        EmitInspectMembers(sb, t, fullName, fields);
+        sb.AppendLine("}");
+        model.Source = sb.ToString();
+        return model;
+    }
+
+    private static string EmitInspectRegistry(string assembly, string ns, List<(string FullName, string TypeRef)> components)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
+        sb.AppendLine("#nullable enable");
+        sb.Append("namespace ").Append(ns).AppendLine(";").AppendLine();
+        sb.Append("/// <summary>Every [Replicated] or [Inspect] component in ").Append(assembly).AppendLine(", for the entity inspector.</summary>");
+        sb.AppendLine("public static class InspectableComponents");
+        sb.AppendLine("{");
+        sb.Append("    public const int Count = ").Append(components.Count).AppendLine(";");
+        sb.AppendLine("    public static global::Rose.Sim.ComponentInspectors Register(global::Rose.Sim.ComponentInspectors inspectors)");
+        sb.AppendLine("    {");
+        foreach (var c in components) sb.Append("        inspectors.Register<").Append(c.TypeRef).AppendLine(">();");
+        sb.AppendLine("        return inspectors;");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
     private static string EmitRegistry(string assembly, string ns, List<ComponentModel> components)
     {
         var sb = new StringBuilder();
@@ -408,7 +569,17 @@ internal sealed class ComponentModel
     public string? Source;
 }
 
-internal sealed record FieldModel(string Name, ReplicationGenerator.FieldKind Kind, float? Step, string TypeName, string? Underlying);
+internal sealed class InspectModel
+{
+    public string FullName = "";
+    public string TypeRef = "";
+    public string HintName = "";
+    public LocationInfo? Location;
+    public string? Source;
+    public List<DiagnosticInfo> Diagnostics = new();
+}
+
+internal sealed record FieldModel(string Name, ReplicationGenerator.FieldKind Kind, float? Step, string TypeName, string? Underlying, string? EnumMembers = null, bool IsReadOnly = false, string DisplayName = "", string? ConstantText = null);
 
 internal sealed record LocationInfo(string Path, Microsoft.CodeAnalysis.Text.TextSpan Span, Microsoft.CodeAnalysis.Text.LinePositionSpan Lines)
 {
@@ -438,7 +609,11 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor AutoProperty = new("RSG006", "Replicated component uses an auto-property",
         "[Replicated] struct '{0}': use a field instead of auto-property '{1}'", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor RegistryClash = new("RSG008", "Replication registry name clash",
-        "The type '{0}' clashes with the generated registry '{1}.ReplicatedComponents' (named after the assembly); rename the type or the assembly", Category, DiagnosticSeverity.Error, true);
+        "The type '{0}' clashes with the generated registry '{1}' (named after the assembly); rename the type or the assembly", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor InspectNotPartial = new("RSG009", "Inspectable component must be partial",
+        "[Inspect] struct '{0}' must be declared partial so its field visitor can be generated", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor InspectNestedOrGeneric = new("RSG010", "Inspectable component must be top-level and non-generic",
+        "[Inspect] struct '{0}' must be a top-level, non-generic, non-ref struct", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor DuplicateId = new("RSG007", "Duplicate replication id",
         "Replication id {0} is used by more than one component ({1}); give one an explicit [Replicated(Id = ...)]", Category, DiagnosticSeverity.Error, true);
 }

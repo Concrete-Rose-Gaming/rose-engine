@@ -45,4 +45,27 @@ public sealed class GameContext
     public Renderer Renderer { get; }
     public Window Window { get; }
     public EngineOptions Options { get; }
+
+    private readonly List<IOverlay> _overlays = new();
+    public IReadOnlyList<IOverlay> Overlays => _overlays;
+
+    /// <summary>Draw <paramref name="overlay"/> over the game and give it input first. The engine disposes it at shutdown.</summary>
+    public void AddOverlay(IOverlay overlay)
+    {
+        ArgumentNullException.ThrowIfNull(overlay);
+        if (_overlays.Contains(overlay)) return;
+        _overlays.Add(overlay);
+        Renderer.Overlays.Add(overlay);
+    }
+
+    internal void DisposeOverlays()
+    {
+        Renderer.Overlays.Clear();
+        for (var i = _overlays.Count - 1; i >= 0; i--)
+        {
+            try { _overlays[i].Dispose(); }
+            catch (Exception ex) { Log.Error($"Overlay {_overlays[i].GetType().Name} failed to dispose: {ex.Message}"); }
+        }
+        _overlays.Clear();
+    }
 }

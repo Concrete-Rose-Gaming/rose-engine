@@ -95,6 +95,8 @@ internal ref struct SpanReader(ReadOnlySpan<byte> data)
 
     public byte U8() => Bytes(1)[0];
 
+    public float F32() => BitConverter.Int32BitsToSingle((int)U32());
+
     public ReadOnlySpan<byte> Bytes(int count)
     {
         if (count < 0 || count > Remaining) throw new InvalidDataException("Unexpected end of file");

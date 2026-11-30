@@ -81,6 +81,24 @@ public sealed class SpriteBatch
     public void Draw(Handle<Texture> texture, Vector2 position, Vector2 size, Vector4? color = null, float rotation = 0f, int layer = 0) =>
         Draw(texture, new Vector3(position, 0f), size, null, color, rotation, null, layer);
 
+    /// <summary>
+    /// Draw one frame of a sprite sheet with its pivot at <paramref name="position"/>. <paramref name="scale"/>
+    /// multiplies the sprite's pixel size; <paramref name="flipX"/> mirrors it around the pivot. Empty frames draw nothing.
+    /// </summary>
+    public void Draw(Rose.Assets.SpriteSheet sheet, int frame, Vector3 position, float scale = 1f, Vector4? color = null,
+        float rotation = 0f, int layer = 0, bool flipX = false)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        var f = sheet.Frame(frame);
+        if (f.IsEmpty) return;
+        // Pivot in the frame's own pixels (y down), then flipped to the quad's y-up origin.
+        var pivot = sheet.Pivot * sheet.CanvasSize - f.Offset;
+        var origin = new Vector2(pivot.X / f.Size.X, 1f - pivot.Y / f.Size.Y);
+        var size = f.Size * scale;
+        if (flipX) size.X = -size.X;
+        Draw(f.Texture, position, size, f.Uv, color, rotation, origin, layer);
+    }
+
     /// <summary>Sort and split into batches. Called by the renderer once per frame.</summary>
     public void Build()
     {

@@ -21,7 +21,8 @@ public sealed class SandboxGame : IGame
     public static double Loss { get; set; }
     public static int DelayTicks { get; set; }
 
-    private Handle<Rose.Gpu.Texture> _rosebud;
+    private Rose.Assets.SpriteSheet _rosebud = null!;
+    private Rose.Assets.SpriteSheet _budling = null!;
     private Handle<Rose.Gpu.Texture> _floor;
 
     private SandboxSimulation _server = null!;
@@ -31,14 +32,37 @@ public sealed class SandboxGame : IGame
 
     public void Init(GameContext context)
     {
-        _rosebud = context.Assets.LoadTexture(Assets.Sprites.Rosebud);
+        _rosebud = context.Assets.LoadSprite(Assets.Creatures.Rosebud);
+        _budling = context.Assets.LoadSprite(Assets.Creatures.Budling);
         _floor = context.Assets.LoadTexture(Assets.Sprites.Floor);
         var schema = SandboxSimulation.CreateSchema();
         _server = new SandboxSimulation();
         _server.Init();
         _link = new LoopbackLink(schema, _client, Loss, DelayTicks);
         Log.Info($"Sandbox: {_server.World.NetEntityCount} replicated entities, schema {schema.Fingerprint:x8}, tick {context.Options.TickRate} Hz");
+#if ROSE_DEV
+        AttachTools(context);
+#endif
     }
+
+#if ROSE_DEV
+    /// <summary>F1: inspect the server world (edits replicate to the client) and the client world side by side.</summary>
+    private void AttachTools(GameContext context)
+    {
+        var tools = Rose.Tools.DevTools.Attach(context);
+        Sandbox.Sim.InspectableComponents.Register(tools.Inspectors);
+        tools.AddWorld("Server", _server.World);
+        tools.AddWorld("Client", _client, editable: false);
+        foreach (var hero in _server.World.Query<Hero>()) tools.Select("Server", hero.Entity);
+        tools.AddPanel("Network", () =>
+        {
+            Hexa.NET.ImGui.ImGui.Text($"loss {Loss:P0}, delay {DelayTicks} ticks");
+            Hexa.NET.ImGui.ImGui.Text($"{_link.Sent} snapshots sent, {_link.Dropped} dropped");
+            Hexa.NET.ImGui.ImGui.Text($"last {_link.Server.LastPayloadBytes} B, average {_link.Bytes / Math.Max(1, _link.Sent)} B");
+            Hexa.NET.ImGui.ImGui.Text($"client sees {_client.NetEntityCount} of {_server.World.NetEntityCount} replicated entities");
+        });
+    }
+#endif
 
     public void FixedUpdate(in Time time)
     {
@@ -80,10 +104,33 @@ public sealed class SandboxGame : IGame
                 t.Rotation = LerpAngle(before.Rotation, t.Rotation, time.Alpha);
             }
             var s = item.Item2;
-            var texture = s.Kind == SpriteKind.Floor ? _floor : _rosebud;
-            renderer.Sprites.Draw(texture, new Vector3(t.Position, t.Depth), new Vector2(s.Size),
-                color: SandboxSimulation.Unpack(s.Tint), rotation: t.Rotation, layer: s.Layer);
+            var position = new Vector3(t.Position, t.Depth);
+            var color = SandboxSimulation.Unpack(s.Tint);
+            if (s.Kind == SpriteKind.Floor)
+            {
+                renderer.Sprites.Draw(_floor, position, new Vector2(s.Size), color: color, rotation: t.Rotation, layer: s.Layer);
+                continue;
+            }
+            // Animation is cosmetic and client side: each entity's clock is offset by its NetId so the ring doesn't move in lockstep.
+            var sheet = s.Kind == SpriteKind.Budling ? _budling : _rosebud;
+            var seed = _client.GetNetId(item.Entity).Value;
+            var clock = time.Total + seed * 0.37;
+            var frame = PickFrame(sheet, clock);
+            renderer.Sprites.Draw(sheet, frame, position, s.Size / sheet.CanvasSize.Y, color, t.Rotation, s.Layer, flipX: seed % 2 == 0 && s.Kind == SpriteKind.Budling);
         }
+    }
+
+    /// <summary>Idle, with a short blink every few seconds when the sprite has a "blink" tag.</summary>
+    private static int PickFrame(Rose.Assets.SpriteSheet sheet, double clock)
+    {
+        const double blinkEvery = 3.2;
+        var blink = sheet.FindTag("blink");
+        if (blink is not null)
+        {
+            var sinceBlink = clock % blinkEvery;
+            if (sinceBlink < SpriteAnimation.Length(sheet.Frames, blink)) return sheet.FrameAt(blink, sinceBlink);
+        }
+        return sheet.FrameAt(sheet.FindTag("idle"), clock);
     }
 
     private static float LerpAngle(float a, float b, float t)

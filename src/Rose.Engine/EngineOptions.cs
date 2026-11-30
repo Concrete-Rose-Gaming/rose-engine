@@ -17,6 +17,8 @@ public sealed record EngineOptions
     public double TickRate { get; init; } = 60;
     public bool HiddenWindow { get; init; }
     public bool GpuDebug { get; init; }
+    /// <summary>Open the developer tools (F1) at startup, in builds that include them.</summary>
+    public bool ShowDevTools { get; init; }
 
     /// <summary>Parse the engine's shared command-line flags; unknown arguments are left for the game.</summary>
     public static EngineOptions Parse(string[] args, EngineOptions? defaults = null)
@@ -34,6 +36,7 @@ public sealed record EngineOptions
                 case "--tick-rate": o = o with { TickRate = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--hidden": o = o with { HiddenWindow = true }; break;
                 case "--gpu-debug": o = o with { GpuDebug = true }; break;
+                case "--dev-tools": o = o with { ShowDevTools = true }; break;
                 case "--size":
                     var parts = Next().Split('x');
                     o = o with { Width = int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), Height = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) };
