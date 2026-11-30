@@ -1,4 +1,5 @@
-// Dear ImGui: straight alpha vertex colour times the (straight alpha) font/texture sample.
+// Dear ImGui: straight-alpha vertex colour, premultiplied here, times a premultiplied texture sample
+// (the backend premultiplies ImGui's own textures; engine textures already are).
 // SDL_GPU binding rules: fragment sampled textures are t#/s# in space2.
 Texture2D<float4> UiTexture : register(t0, space2);
 SamplerState UiSampler : register(s0, space2);
@@ -11,5 +12,6 @@ struct PSInput
 
 float4 main(PSInput input) : SV_Target0
 {
-    return input.Color * UiTexture.Sample(UiSampler, input.Uv);
+    float4 c = float4(input.Color.rgb * input.Color.a, input.Color.a);
+    return c * UiTexture.Sample(UiSampler, input.Uv);
 }

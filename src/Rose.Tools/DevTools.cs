@@ -22,7 +22,7 @@ namespace Rose.Tools;
 /// #endif
 /// </code>
 /// </example>
-public sealed class DevTools : IOverlay
+public sealed unsafe class DevTools : IOverlay
 {
     private readonly GameContext _context;
     private readonly ImGuiBackend _backend;
@@ -124,10 +124,18 @@ public sealed class DevTools : IOverlay
             // Game panels stack down the right edge until the user moves them.
             ImGui.SetNextWindowPos(new Vector2(display.X - 10, 30 + i * 160), ImGuiCond.FirstUseEver, new Vector2(1, 0));
             ImGui.SetNextWindowSize(new Vector2(320, 0), ImGuiCond.FirstUseEver);
+            var state = new ImGuiErrorRecoveryState();
+            ImGuiP.ErrorRecoveryStoreState(&state);
             if (ImGui.Begin(title))
             {
                 try { draw(); }
-                catch (Exception ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+                catch (Exception ex)
+                {
+                    // A panel that threw mid-widget may have left Begin/Push calls open: unwind them first.
+                    ImGuiP.ErrorRecoveryTryToRecoverState(&state);
+                    ImGui.Begin(title);
+                    ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message);
+                }
             }
             ImGui.End();
         }
@@ -139,7 +147,15 @@ public sealed class DevTools : IOverlay
     public void Draw(nint commandBuffer, nint renderPass, SDL.GPUTextureFormat format, uint width, uint height) =>
         _backend.Draw(commandBuffer, renderPass, format, width, height);
 
-    public void Dispose() => _backend.Dispose();
+    private bool _disposed;
+
+    /// <summary>Safe to call more than once (the engine disposes overlays at shutdown too).</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _backend.Dispose();
+    }
 
     // ---- windows ----
 
@@ -317,6 +333,7 @@ public sealed class DevTools : IOverlay
             ImGui.TextUnformatted($"{a.Name}  ({a.Id})");
             try { Preview(a); }
             catch (Exception ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+            // Preview opens no ImGui scopes, so a throw there leaves the window stack balanced.
         }
         ImGui.End();
     }
@@ -344,11 +361,12 @@ public sealed class DevTools : IOverlay
                     var tex = _context.Assets.Get(frame.Texture);
                     var uv0 = new Vector2(frame.Uv.X, frame.Uv.Y);
                     var uv1 = uv0 + new Vector2(frame.Uv.Z, frame.Uv.W);
-                    var cursor = ImGui.GetCursorPos();
+                    // Reserve the whole canvas as one item, then draw the trimmed frame inside it. (Moving the
+                    // cursor about instead trips ImGui's "extend boundaries with SetCursorPos" check.)
+                    var origin = ImGui.GetCursorScreenPos();
                     ImGui.Dummy(sheet.CanvasSize);
-                    ImGui.SetCursorPos(cursor + frame.Offset);
-                    ImGui.Image(ImGuiBackend.TextureRef(tex), frame.Size, uv0, uv1);
-                    ImGui.SetCursorPos(cursor + new Vector2(0, sheet.CanvasSize.Y + 4));
+                    var p0 = origin + frame.Offset;
+                    ImGui.GetWindowDrawList().AddImage(ImGuiBackend.TextureRef(tex), p0, p0 + frame.Size, uv0, uv1);
                 }
                 break;
             }

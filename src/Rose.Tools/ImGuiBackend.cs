@@ -20,7 +20,9 @@ public sealed unsafe class ImGuiBackend : IDisposable
     private readonly ImGuiContextPtr _context;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
     private readonly HashSet<nint> _ownedTextures = new();
-    private nint _vertexShader, _fragmentShader, _sampler;
+    private nint _vertexShader, _fragmentShader, _sampler, _nearestSampler;
+    private byte[] _textureScratch = [];
+    private bool _disposed;
     private nint _vertexBuffer, _indexBuffer;
     private uint _vertexCapacity, _indexCapacity;
     private byte[] _vertexScratch = [];
@@ -45,7 +47,12 @@ public sealed unsafe class ImGuiBackend : IDisposable
         {
             var io = ImGui.GetIO();
             io.IniFilename = null; // no imgui.ini dropped in the working directory
-            io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+            // No keyboard nav: with it ImGui claims every key whenever one of its windows has focus (which
+            // is from the first frame), so Escape and the game's keys stop working. Keys go to ImGui only
+            // while a widget is active or a text field has focus.
+            // Misuse of the ImGui API (an exception between Begin and End) is recovered and logged rather
+            // than hitting a native assert that aborts the process.
+            io.ConfigErrorRecoveryEnableAssert = false;
             io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset | ImGuiBackendFlags.RendererHasTextures;
             ImGui.StyleColorsDark();
             var style = ImGui.GetStyle();
@@ -61,6 +68,10 @@ public sealed unsafe class ImGuiBackend : IDisposable
                 AddressModeW = SDL.GPUSamplerAddressMode.ClampToEdge,
             };
             _sampler = Sdl(SDL.CreateGPUSampler(device.Handle, in samplerInfo), "SDL_CreateGPUSampler(imgui)");
+            // Engine textures shown in the tools (asset previews) sample like the game does: nearest.
+            samplerInfo.MinFilter = samplerInfo.MagFilter = SDL.GPUFilter.Nearest;
+            samplerInfo.MipmapMode = SDL.GPUSamplerMipmapMode.Nearest;
+            _nearestSampler = Sdl(SDL.CreateGPUSampler(device.Handle, in samplerInfo), "SDL_CreateGPUSampler(imgui nearest)");
             // Pipelines exist before any frame so nothing that can fail runs inside an open render pass.
             foreach (var f in targetFormats) Pipeline(f);
         }
@@ -166,6 +177,8 @@ public sealed unsafe class ImGuiBackend : IDisposable
     {
         if (_hasFrame) { ImGui.SetCurrentContext(_context); ImGui.EndFrame(); }
         _hasFrame = false;
+        // Hidden tools never want text input (an IME or on-screen keyboard would stay up).
+        if (_textInput) { SDL.StopTextInput(_window); _textInput = false; }
     }
 
     public bool HasDrawData => _hasFrame;
@@ -247,7 +260,8 @@ public sealed unsafe class ImGuiBackend : IDisposable
                 if (texture == 0) continue;
                 if (texture != boundTexture)
                 {
-                    var binding = new SDL.GPUTextureSamplerBinding { Texture = texture, Sampler = _sampler };
+                    var sampler = _ownedTextures.Contains(texture) ? _sampler : _nearestSampler;
+                    var binding = new SDL.GPUTextureSamplerBinding { Texture = texture, Sampler = sampler };
                     SDL.BindGPUFragmentSamplers(pass, 0, (nint)(&binding), 1);
                     boundTexture = texture;
                 }
@@ -282,7 +296,7 @@ public sealed unsafe class ImGuiBackend : IDisposable
                     };
                     var gpu = Sdl(SDL.CreateGPUTexture(_device.Handle, in info), "SDL_CreateGPUTexture(imgui)");
                     _ownedTextures.Add(gpu);
-                    uploader.UploadTexture(gpu, 0, (uint)tex.Width, (uint)tex.Height, new ReadOnlySpan<byte>(tex.GetPixels(), tex.Width * tex.Height * 4));
+                    uploader.UploadTexture(gpu, 0, (uint)tex.Width, (uint)tex.Height, Premultiplied(tex));
                     tex.SetTexID(new ImTextureID(gpu));
                     tex.SetStatus(ImTextureStatus.Ok);
                     break;
@@ -291,7 +305,7 @@ public sealed unsafe class ImGuiBackend : IDisposable
                 {
                     // Re-send the whole texture: the font atlas is small and changes rarely.
                     var gpu = (nint)(ulong)tex.GetTexID().Handle;
-                    uploader.UploadTexture(gpu, 0, (uint)tex.Width, (uint)tex.Height, new ReadOnlySpan<byte>(tex.GetPixels(), tex.Width * tex.Height * 4));
+                    uploader.UploadTexture(gpu, 0, (uint)tex.Width, (uint)tex.Height, Premultiplied(tex));
                     tex.SetStatus(ImTextureStatus.Ok);
                     break;
                 }
@@ -305,6 +319,24 @@ public sealed unsafe class ImGuiBackend : IDisposable
                 }
             }
         }
+    }
+
+    // The pipeline blends premultiplied colour, like the engine's own textures; ImGui's are straight alpha.
+    private ReadOnlySpan<byte> Premultiplied(ImTextureDataPtr tex)
+    {
+        var n = tex.Width * tex.Height * 4;
+        if (_textureScratch.Length < n) _textureScratch = new byte[n];
+        var src = new ReadOnlySpan<byte>(tex.GetPixels(), n);
+        var dst = _textureScratch.AsSpan(0, n);
+        for (var i = 0; i < n; i += 4)
+        {
+            int a = src[i + 3];
+            dst[i] = (byte)((src[i] * a + 127) / 255);
+            dst[i + 1] = (byte)((src[i + 1] * a + 127) / 255);
+            dst[i + 2] = (byte)((src[i + 2] * a + 127) / 255);
+            dst[i + 3] = (byte)a;
+        }
+        return dst;
     }
 
     private void EnsureBuffer(ref nint buffer, ref uint capacity, uint bytes, SDL.GPUBufferUsageFlags usage, string name)
@@ -325,8 +357,8 @@ public sealed unsafe class ImGuiBackend : IDisposable
             BlendState = new SDL.GPUColorTargetBlendState
             {
                 EnableBlend = true,
-                // ImGui colours are straight alpha.
-                SrcColorBlendFactor = SDL.GPUBlendFactor.SrcAlpha,
+                // Premultiplied: the shader premultiplies vertex colours and every texture is premultiplied.
+                SrcColorBlendFactor = SDL.GPUBlendFactor.One,
                 DstColorBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
                 ColorBlendOp = SDL.GPUBlendOp.Add,
                 SrcAlphaBlendFactor = SDL.GPUBlendFactor.One,
@@ -368,6 +400,7 @@ public sealed unsafe class ImGuiBackend : IDisposable
         if (k is >= 'a' and <= 'z') return ImGuiKey.A + (int)(k - 'a');
         if (k is >= '0' and <= '9') return ImGuiKey.Key0 + (int)(k - '0');
         if (scancode is >= SDL.Scancode.F1 and <= SDL.Scancode.F12) return ImGuiKey.F1 + (scancode - SDL.Scancode.F1);
+        if (scancode is >= SDL.Scancode.F13 and <= SDL.Scancode.F24) return ImGuiKey.F13 + (scancode - SDL.Scancode.F13);
         return scancode switch
         {
             SDL.Scancode.Tab => ImGuiKey.Tab,
@@ -389,6 +422,38 @@ public sealed unsafe class ImGuiBackend : IDisposable
             SDL.Scancode.Minus => ImGuiKey.Minus,
             SDL.Scancode.Period => ImGuiKey.Period,
             SDL.Scancode.Comma => ImGuiKey.Comma,
+            SDL.Scancode.Apostrophe => ImGuiKey.Apostrophe,
+            SDL.Scancode.Slash => ImGuiKey.Slash,
+            SDL.Scancode.Semicolon => ImGuiKey.Semicolon,
+            SDL.Scancode.Equals => ImGuiKey.Equal,
+            SDL.Scancode.Leftbracket => ImGuiKey.LeftBracket,
+            SDL.Scancode.Rightbracket => ImGuiKey.RightBracket,
+            SDL.Scancode.Backslash => ImGuiKey.Backslash,
+            SDL.Scancode.Grave => ImGuiKey.GraveAccent,
+            SDL.Scancode.Capslock => ImGuiKey.CapsLock,
+            SDL.Scancode.Scrolllock => ImGuiKey.ScrollLock,
+            SDL.Scancode.NumLockClear => ImGuiKey.NumLock,
+            SDL.Scancode.Printscreen => ImGuiKey.PrintScreen,
+            SDL.Scancode.Pause => ImGuiKey.Pause,
+            SDL.Scancode.Kp0 => ImGuiKey.Keypad0,
+            SDL.Scancode.Kp1 => ImGuiKey.Keypad1,
+            SDL.Scancode.Kp2 => ImGuiKey.Keypad2,
+            SDL.Scancode.Kp3 => ImGuiKey.Keypad3,
+            SDL.Scancode.Kp4 => ImGuiKey.Keypad4,
+            SDL.Scancode.Kp5 => ImGuiKey.Keypad5,
+            SDL.Scancode.Kp6 => ImGuiKey.Keypad6,
+            SDL.Scancode.Kp7 => ImGuiKey.Keypad7,
+            SDL.Scancode.Kp8 => ImGuiKey.Keypad8,
+            SDL.Scancode.Kp9 => ImGuiKey.Keypad9,
+            SDL.Scancode.KpPeriod => ImGuiKey.KeypadDecimal,
+            SDL.Scancode.KpDivide => ImGuiKey.KeypadDivide,
+            SDL.Scancode.KpMultiply => ImGuiKey.KeypadMultiply,
+            SDL.Scancode.KpMinus => ImGuiKey.KeypadSubtract,
+            SDL.Scancode.KpPlus => ImGuiKey.KeypadAdd,
+            SDL.Scancode.KpEquals => ImGuiKey.KeypadEqual,
+            SDL.Scancode.LGUI => ImGuiKey.LeftSuper,
+            SDL.Scancode.RGUI => ImGuiKey.RightSuper,
+            SDL.Scancode.Application => ImGuiKey.Menu,
             SDL.Scancode.LCtrl => ImGuiKey.LeftCtrl,
             SDL.Scancode.RCtrl => ImGuiKey.RightCtrl,
             SDL.Scancode.LShift => ImGuiKey.LeftShift,
@@ -401,6 +466,8 @@ public sealed unsafe class ImGuiBackend : IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
         _pipelines.Clear();
         foreach (var t in _ownedTextures) SDL.ReleaseGPUTexture(_device.Handle, t);
@@ -408,9 +475,10 @@ public sealed unsafe class ImGuiBackend : IDisposable
         if (_vertexBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _vertexBuffer);
         if (_indexBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _indexBuffer);
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
+        if (_nearestSampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _nearestSampler);
         if (_vertexShader != 0) SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
         if (_fragmentShader != 0) SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);
-        _vertexBuffer = _indexBuffer = _sampler = _vertexShader = _fragmentShader = 0;
+        _vertexBuffer = _indexBuffer = _sampler = _nearestSampler = _vertexShader = _fragmentShader = 0;
         if (_textInput) { SDL.StopTextInput(_window); _textInput = false; }
         if (!_context.IsNull)
         {
