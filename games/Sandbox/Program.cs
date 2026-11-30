@@ -1,42 +1,37 @@
 #if ROSE_STATIC
-// Release entry point: the game linked directly into one executable (Native AOT).
-//   Sandbox                          open the window
-//   Sandbox --headless [--ticks N]   no window, no SDL: run the server simulation and replication only
-//   --net-loss 0.1 --net-delay 3     simulate a bad link between the in-process server and client
-using System.Globalization;
+// Release entry point: the game linked directly into one executable (Native AOT). Flags: see SandboxOptions.
+//   Sandbox                                   listen mode: host the zone locally and join it
+//   Sandbox --connect HOST:PORT --token T     join a dedicated server
+//   Sandbox --headless [--ticks N]            no window, no SDL: the 1,000-entity replication benchmark
 using Rose;
+using Sandbox;
 
-const string usage = "usage: Sandbox [--headless [--ticks N] [--unpaced]] [--net-loss 0..1] [--net-delay ticks] [engine options]";
-long ticks = 0;
-for (var i = 0; i < args.Length; i++)
+SandboxOptions options;
+try
 {
-    if (args[i] is not ("--net-loss" or "--net-delay" or "--ticks")) continue;
-    var value = i + 1 < args.Length ? args[i + 1] : "";
-    var ok = args[i] switch
-    {
-        "--net-loss" => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var loss) && loss is >= 0 and <= 1
-            && Set(() => Sandbox.SandboxGame.Loss = loss),
-        "--net-delay" => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var delay) && delay is >= 0 and <= 1000
-            && Set(() => Sandbox.SandboxGame.DelayTicks = delay),
-        _ => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks) && ticks >= 0,
-    };
-    if (!ok)
-    {
-        Console.Error.WriteLine($"{args[i]}: bad value '{value}'\n{usage}");
-        return 2;
-    }
-    i++;
+    options = SandboxOptions.Parse(args);
+}
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine($"{ex.Message}\nusage: Sandbox [--listen PORT | --connect HOST:PORT --token T] [--key FILE] [--net-loss 0..1] [--net-delay ms] [--headless [--ticks N] [--unpaced]] [engine options]");
+    return 2;
 }
 
-if (args.Contains("--headless"))
-    return Sandbox.HeadlessServer.Run(ticks, args.Contains("--unpaced"));
+if (options.Headless)
+    return HeadlessServer.Run(options.Ticks, options.Unpaced, options.Loss, (int)Math.Round(options.DelayMs / 50.0));
 
-return Rose.Engine.Run(new Sandbox.SandboxGame(), Rose.EngineOptions.Parse(args, new Rose.EngineOptions
+try
 {
-    Title = "Rose Sandbox",
-    ContentDirectory = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Built"),
-    TickRate = 20,
-}));
-
-static bool Set(Action apply) { apply(); return true; }
+    return Engine.Run(new SandboxGame(), EngineOptions.Parse(args, new EngineOptions
+    {
+        Title = "Rose Sandbox",
+        ContentDirectory = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Built"),
+        TickRate = 20,
+    }));
+}
+catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or InvalidDataException or System.Net.Sockets.SocketException)
+{
+    Log.Error(ex.Message);
+    return 1;
+}
 #endif

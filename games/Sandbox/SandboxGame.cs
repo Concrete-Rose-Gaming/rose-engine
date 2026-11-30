@@ -1,6 +1,8 @@
 using System.Numerics;
 using Rose;
+using Rose.Net;
 using Rose.Render;
+using Rose.Server;
 using Rose.Sim;
 using Sandbox.Sim;
 
@@ -9,72 +11,270 @@ using Sandbox.Sim;
 namespace Sandbox;
 
 /// <summary>
-/// Milestone 2 test scene. The rules run in <see cref="SandboxSimulation"/> on a server world; this
-/// client never touches that world. Each 20 Hz tick the server's state is captured, delta-encoded
-/// and decoded into a separate client world over an in-process link, and the client draws only
-/// what it received, interpolating between the last two snapshots. Same picture as milestone 1,
-/// now produced the way the MMO client will produce it.
+/// Milestone 3 test scene: two (or more) players in one zone. The client draws only what the server
+/// replicates, over the real transport, even when it hosts the zone itself (listen mode binds a UDP
+/// port and joins it like anyone else). Your creature is predicted from your own input and corrected
+/// when the server disagrees; everyone else is drawn a little in the past, blended between snapshots.
+/// WASD or arrows move, Space waves.
 /// </summary>
 public sealed class SandboxGame : IGame
 {
-    /// <summary>Settings the static build reads from the command line.</summary>
-    public static double Loss { get; set; }
-    public static int DelayTicks { get; set; }
-
     private Rose.Assets.SpriteSheet _rosebud = null!;
     private Rose.Assets.SpriteSheet _budling = null!;
     private Handle<Rose.Gpu.Texture> _floor;
 
-    private SandboxSimulation _server = null!;
+    private SandboxOptions _options = new();
+    private ZoneServer<PlayerInput>? _host;
+    private uint _hostTick;
+    private float _netAccumulator;
     private readonly World _client = new();
-    private LoopbackLink _link = null!;
+    private NetClient _net = null!;
+    private readonly InputSender<PlayerInput> _inputs = new();
+    private readonly InterpolationClock _interpolation = new(delayTicks: 2);
+    private InputAxis2D _move = null!;
+    private InputButton _wave = null!;
+
+    // Prediction of our own creature.
+    private bool _predicting;
+    private Vector2 _predicted, _predictedPrevious, _correction;
+    private float _lastCorrection;
+    private long _corrections;
+
+    private readonly Dictionary<uint, double> _waves = new();
+    private int _playersInView;
+    private long _wavesSeen;
+    private double _now;
     private double _nextReport = 5;
+    private bool _reportedDisconnect;
 
     public void Init(GameContext context)
     {
         _rosebud = context.Assets.LoadSprite(Assets.Creatures.Rosebud);
         _budling = context.Assets.LoadSprite(Assets.Creatures.Budling);
         _floor = context.Assets.LoadTexture(Assets.Sprites.Floor);
+        _options = SandboxOptions.Parse(context.Options.Arguments);
+
+        _move = context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up);
+        _wave = context.Input.Button("Wave").Bind(Key.Space);
+
         var schema = SandboxSimulation.CreateSchema();
-        _server = new SandboxSimulation();
-        _server.Init();
-        _link = new LoopbackLink(schema, _client, Loss, DelayTicks);
-        Log.Info($"Sandbox: {_server.World.NetEntityCount} replicated entities, schema {schema.Fingerprint:x8}, tick {context.Options.TickRate} Hz");
+        var rpcs = SandboxZone.CreateRpcSchema();
+        var conditioner = _options.Loss > 0 || _options.DelayMs > 0 ? new LinkConditioner(_options.Loss, _options.DelayMs, seed: 7) : null;
+        _net = new NetClient(schema, rpcs, _client, new NetClientOptions { ProtocolId = SandboxZone.ProtocolId, Conditioner = conditioner });
+        _net.SnapshotApplied += OnSnapshot;
+        _net.Rpcs.On<Waved>((RpcSender _, in Waved w) =>
+        {
+            _waves[w.Who.Value] = _now;
+            _wavesSeen++;
+        });
+        _net.Disconnected += _ => { _predicting = false; _interpolation.Reset(); };
+        _net.Welcomed += () =>
+        {
+            if (Math.Abs(_net.ServerTickRate - PlayerMovement.TickRate) > 1e-6)
+                Log.Warn($"Server ticks at {_net.ServerTickRate} Hz but this build predicts at {PlayerMovement.TickRate} Hz: expect corrections");
+        };
+
+        if (_options.IsClientOnly) Join(_options.ConnectHost!, _options.ConnectPort);
+        else HostAndJoin(context, schema, rpcs);
+
 #if ROSE_DEV
         AttachTools(context);
 #endif
     }
 
+    private void Join(string host, int port)
+    {
+        ConnectToken token;
+        if (_options.Token is { } text)
+        {
+            if (!ConnectToken.TryParse(text, out token)) throw new ArgumentException("--token is not a Rose connect token (it starts with rose1.)");
+        }
+        else
+        {
+            using var authority = new ConnectTokenAuthority(ConnectTokenAuthority.ReadKeyFile(_options.KeyFile!), SandboxZone.ProtocolId);
+            token = authority.Issue((ulong)Random.Shared.NextInt64(1, long.MaxValue), TimeSpan.FromMinutes(5));
+        }
+        _net.Connect(host, port, token);
+    }
+
+    /// <summary>Listen mode: host the zone in this process, then join it over UDP like any other client.</summary>
+    private void HostAndJoin(GameContext context, ReplicationSchema schema, RpcSchema rpcs)
+    {
+        var key = _options.KeyFile is { } file ? ConnectTokenAuthority.ReadKeyFile(file) : ConnectTokenAuthority.NewSecretKey();
+        var open = _options.ListenPort is not null;
+        _host = new ZoneServer<PlayerInput>(new SandboxZone(), schema, rpcs, new NetServerOptions
+        {
+            Port = _options.ListenPort ?? 0,
+            BindAddress = open ? "0.0.0.0" : "127.0.0.1",
+            ProtocolId = SandboxZone.ProtocolId,
+            TokenKey = key,
+            TickRate = PlayerMovement.TickRate,
+            Conditioner = _options.Loss > 0 || _options.DelayMs > 0 ? new LinkConditioner(_options.Loss, _options.DelayMs, seed: 11) : null,
+        });
+        _host.Start();
+        if (open)
+        {
+            Log.Info(_options.KeyFile is not null
+                ? $"Hosting on UDP {_host.Net.Port}. Others join with: Sandbox --connect <your address>:{_host.Net.Port} --key {_options.KeyFile} (or a token from sandbox-server token --key {_options.KeyFile})"
+                : $"Hosting on UDP {_host.Net.Port} with a throwaway key, so nobody else can join. Pass --key server.key (sandbox-server keygen) to let others in.");
+        }
+
+        using (var authority = new ConnectTokenAuthority(key, SandboxZone.ProtocolId))
+            _net.Connect("127.0.0.1", _host.Net.Port, authority.Issue(1, TimeSpan.FromMinutes(1)));
+
+        // Join before the first frame, so the first frames already show the zone (and the smoke test is deterministic).
+        var deadline = Environment.TickCount64 + 3000;
+        while (_net.State != NetClientState.Connected && Environment.TickCount64 < deadline)
+        {
+            _host.Net.Poll();
+            _net.Poll();
+            Thread.Sleep(1);
+        }
+        if (_net.State != NetClientState.Connected) throw new InvalidOperationException($"Could not join the local zone: {_net.DisconnectReason}");
+        _host.Tick(new Time(PlayerMovement.Step, 0, 0, 0, 0, ++_hostTick));
+        while (_net.SnapshotsApplied == 0 && Environment.TickCount64 < deadline)
+        {
+            _host.Net.Poll(); // flushes packets a --net-delay conditioner is holding
+            _net.Poll();
+            Thread.Sleep(1);
+        }
+        Log.Info($"Listen mode: zone on UDP {_host.Net.Port}, joined as client {_net.ClientId}");
+    }
+
 #if ROSE_DEV
-    /// <summary>F1: inspect the server world (edits replicate to the client) and the client world side by side.</summary>
+    /// <summary>F1: inspect the client world, and in listen mode the server world too (server edits replicate).</summary>
     private void AttachTools(GameContext context)
     {
         var tools = Rose.Tools.DevTools.Attach(context);
         Sandbox.Sim.InspectableComponents.Register(tools.Inspectors);
-        tools.AddWorld("Server", _server.World);
+        if (_host is not null)
+        {
+            tools.AddWorld("Server", _host.World);
+            foreach (var hero in _host.World.Query<Hero>()) tools.Select("Server", hero.Entity);
+        }
         tools.AddWorld("Client", _client, editable: false);
-        foreach (var hero in _server.World.Query<Hero>()) tools.Select("Server", hero.Entity);
         tools.AddPanel("Network", () =>
         {
-            Hexa.NET.ImGui.ImGui.Text($"loss {Loss:P0}, delay {DelayTicks} ticks");
-            Hexa.NET.ImGui.ImGui.Text($"{_link.Sent} snapshots sent, {_link.Dropped} dropped");
-            Hexa.NET.ImGui.ImGui.Text($"last {_link.Server.LastPayloadBytes} B, average {_link.Bytes / Math.Max(1, _link.Sent)} B");
-            Hexa.NET.ImGui.ImGui.Text($"client sees {_client.NetEntityCount} of {_server.World.NetEntityCount} replicated entities");
+            static void g(string text) => Hexa.NET.ImGui.ImGui.Text(text);
+            g($"{(_host is null ? "client" : "listen host")}: {_net.State}, client {_net.ClientId}, RTT {_net.RoundTripMs} ms");
+            g($"loss {_options.Loss:P0}, delay {_options.DelayMs} ms (outgoing unreliable)");
+            g($"snapshots applied {_net.SnapshotsApplied}, lost {_net.SnapshotsLost}");
+            g($"in {_net.BytesReceived / 1024.0:F1} KB, out {_net.BytesSent / 1024.0:F1} KB");
+            g($"inputs sent up to {_inputs.Newest}, server processed {_inputs.Acknowledged}");
+            g($"prediction corrections {_corrections}, last {_lastCorrection:F2} px");
+            g($"render tick {_interpolation.RenderTick:F2}, newest {_net.Replicator.Latest?.Tick ?? 0}");
+            if (_host is not null) g($"server: {_host.PlayerCount} player(s), {_host.World.NetEntityCount} entities");
         });
     }
 #endif
 
+    /// <summary>
+    /// The engine's fixed rate is up to the host (the dev host defaults to 60 Hz), but the zone and
+    /// prediction must run at the game's rate, exactly one input per server tick. So the network side
+    /// keeps its own 20 Hz clock and steps it from whatever fixed rate the engine runs.
+    /// </summary>
     public void FixedUpdate(in Time time)
     {
-        _server.Tick(time);
-        _link.Pump(_server.World, (uint)time.Tick);
+        _netAccumulator += time.Fixed;
+        var steps = 0;
+        while (_netAccumulator >= PlayerMovement.Step)
+        {
+            _netAccumulator -= PlayerMovement.Step;
+            // A long stall would otherwise replay a burst of ticks; the zone logs and skips them instead.
+            if (++steps <= 4) NetTick(time);
+        }
+        if (steps > 4) _netAccumulator = 0;
+    }
+
+    private void NetTick(in Time time)
+    {
+        if (_host is not null)
+            _host.Tick(new Time(PlayerMovement.Step, time.Delta, 0, _hostTick * (double)PlayerMovement.Step, time.Frame, ++_hostTick));
+        _net.Poll();
+        // Presses made while not connected are dropped, not saved up for later.
+        var wave = _wave.TakePress();
+        if (_net.State != NetClientState.Connected) return;
+
+        var move = _move.Value;
+        if (_options.Bot)
+        {
+            // Walk a circle about 300 px across, and wave every two seconds.
+            var phase = _inputs.Newest * 0.08f + _net.ClientId;
+            move = new Vector2(MathF.Cos(phase), MathF.Sin(phase));
+            wave = _inputs.Newest % 40 == 39;
+        }
+        if (_predicting)
+        {
+            var input = PlayerInput.From(move);
+            _inputs.Push(input);
+            _predictedPrevious = _predicted;
+            _predicted = PlayerMovement.Apply(_predicted, input);
+            _net.SendInputs(_inputs);
+        }
+        if (wave) _net.Send(new Wave());
+    }
+
+    /// <summary>
+    /// A snapshot landed. Reset our creature to where the server has it, as of the newest input the
+    /// server processed, then replay every input since. If that lands somewhere else than we had
+    /// predicted, ease the difference out over a few frames instead of popping.
+    /// </summary>
+    private void OnSnapshot(uint tick, uint lastInput)
+    {
+        _interpolation.OnSnapshot(tick);
+        var players = 0;
+        foreach (var _ in _client.Query<Player>()) players++;
+        if (players != _playersInView)
+        {
+            _playersInView = players;
+            Log.Info($"Players in view: {players}");
+        }
+        _inputs.Acknowledge(lastInput);
+        Vector2? server = null;
+        foreach (var item in _client.Query<LocallyOwned, Transform2D>())
+        {
+            server = item.Item2.Position;
+            break;
+        }
+        if (server is null)
+        {
+            _predicting = false;
+            return;
+        }
+        var replayed = server.Value;
+        foreach (var (_, input) in _inputs.Unacknowledged()) replayed = PlayerMovement.Apply(replayed, input);
+        if (!_predicting)
+        {
+            _predicted = _predictedPrevious = replayed;
+            _correction = Vector2.Zero;
+            _predicting = true;
+            return;
+        }
+        var error = _predicted - replayed;
+        if (error == Vector2.Zero) return;
+        _corrections++;
+        _lastCorrection = error.Length();
+        _predicted = replayed;
+        _predictedPrevious -= error;
+        _correction = _lastCorrection > 96 ? Vector2.Zero : _correction + error;
     }
 
     public void Update(in Time time)
     {
+        _now = time.Total;
+        _correction *= MathF.Exp(-12f * time.Delta);
+        if (_correction.LengthSquared() < 0.0001f) _correction = Vector2.Zero;
+        _interpolation.Advance(time.Delta, _net.ServerTickRate > 0 ? _net.ServerTickRate : PlayerMovement.TickRate);
+
+        if (_net.State == NetClientState.Disconnected && !_reportedDisconnect)
+        {
+            _reportedDisconnect = true;
+            Log.Error($"Not connected: {_net.DisconnectReason}");
+        }
         if (time.Total < _nextReport) return;
         _nextReport += 5;
-        Log.Info($"net: {_link.Sent} snapshots, {_link.Dropped} dropped, {_link.Bytes / Math.Max(1, _link.Sent)} B avg, last {_link.Server.LastPayloadBytes} B, client sees {_client.NetEntityCount}");
+        Log.Info($"net: {_net.State}, RTT {_net.RoundTripMs} ms, {_net.SnapshotsApplied} snapshots ({_net.SnapshotsLost} lost), " +
+                 $"in {_net.BytesReceived / 1024.0:F1} KB, out {_net.BytesSent / 1024.0:F1} KB, client sees {_client.NetEntityCount} ({_playersInView} players), waves {_wavesSeen}, corrections {_corrections}");
     }
 
     public void Render(in Time time, Renderer renderer)
@@ -90,18 +290,23 @@ public sealed class SandboxGame : IGame
             for (var x = -halfW; x < halfW; x += tile)
                 renderer.Sprites.Draw(_floor, new Vector2(MathF.Floor(x / tile) * tile, MathF.Floor(y / tile) * tile), new Vector2(tile), layer: -1);
 
-        // Replicated entities, drawn one tick in the past: between the previous and latest snapshots.
-        var latest = _link.Client.Latest;
-        var previous = _link.Client.Previous;
-        var blend = previous is not null && latest is not null && previous.Tick + 1 == latest.Tick;
+        var bracket = _net.Replicator.TryGetBracket(_interpolation.RenderTick, out var from, out var to, out var blend);
         foreach (var item in _client.Query<Transform2D, Sprite>())
         {
             var t = item.Item1;
-            if (blend && _client.GetNetId(item.Entity) is { IsValid: true } id && previous!.TryGet(id, out Transform2D before))
+            var id = _client.GetNetId(item.Entity);
+            if (_predicting && _client.Has<LocallyOwned>(item.Entity))
             {
-                t.Position = Vector2.Lerp(before.Position, t.Position, time.Alpha);
-                t.Depth = float.Lerp(before.Depth, t.Depth, time.Alpha);
-                t.Rotation = LerpAngle(before.Rotation, t.Rotation, time.Alpha);
+                // Ours: predicted, between the last two client ticks.
+                t.Position = Vector2.Lerp(_predictedPrevious, _predicted, Math.Clamp(_netAccumulator / PlayerMovement.Step + time.Alpha * time.Fixed / PlayerMovement.Step, 0, 1)) + _correction;
+            }
+            else if (bracket && id.IsValid && from.TryGet(id, out Transform2D a))
+            {
+                // Everyone else: in the past, between two snapshots.
+                if (!to.TryGet(id, out Transform2D b)) b = a;
+                t.Position = Vector2.Lerp(a.Position, b.Position, blend);
+                t.Depth = float.Lerp(a.Depth, b.Depth, blend);
+                t.Rotation = LerpAngle(a.Rotation, b.Rotation, blend);
             }
             var s = item.Item2;
             var position = new Vector3(t.Position, t.Depth);
@@ -111,12 +316,19 @@ public sealed class SandboxGame : IGame
                 renderer.Sprites.Draw(_floor, position, new Vector2(s.Size), color: color, rotation: t.Rotation, layer: s.Layer);
                 continue;
             }
+            var size = (float)s.Size;
+            if (_waves.TryGetValue(id.Value, out var waved))
+            {
+                var age = _now - waved;
+                if (age is >= 0 and < 0.6) size *= 1f + 0.35f * MathF.Sin((float)(age / 0.6) * MathF.PI);
+                else if (age >= 0.6) _waves.Remove(id.Value);
+            }
             // Animation is cosmetic and client side: each entity's clock is offset by its NetId so the ring doesn't move in lockstep.
             var sheet = s.Kind == SpriteKind.Budling ? _budling : _rosebud;
-            var seed = _client.GetNetId(item.Entity).Value;
+            var seed = id.Value;
             var clock = time.Total + seed * 0.37;
             var frame = PickFrame(sheet, clock);
-            renderer.Sprites.Draw(sheet, frame, position, s.Size / sheet.CanvasSize.Y, color, t.Rotation, s.Layer, flipX: seed % 2 == 0 && s.Kind == SpriteKind.Budling);
+            renderer.Sprites.Draw(sheet, frame, position, size / sheet.CanvasSize.Y, color, t.Rotation, s.Layer, flipX: seed % 2 == 0 && s.Kind == SpriteKind.Budling);
         }
     }
 
@@ -141,5 +353,12 @@ public sealed class SandboxGame : IGame
         return a + d * t;
     }
 
-    public void Shutdown() { }
+    public void Shutdown()
+    {
+        if (_net is not null)
+            Log.Info($"Session: {_net.SnapshotsApplied} snapshots ({_net.SnapshotsLost} lost), {_playersInView} players in view, waves {_wavesSeen}, " +
+                     $"inputs {_inputs.Newest} sent / {_inputs.Acknowledged} processed, corrections {_corrections}");
+        _net?.Dispose();
+        _host?.Dispose();
+    }
 }

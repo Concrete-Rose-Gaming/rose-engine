@@ -62,6 +62,7 @@ public static class Engine
     private static void Loop(IGame game, GameContext context, Renderer renderer, FixedClock clock, EngineOptions options)
     {
         var last = SDL.GetTicksNS();
+        var started = last;
         var frames = 0;
         var running = true;
         while (running)
@@ -71,6 +72,7 @@ public static class Engine
                 var consumed = false;
                 foreach (var overlay in context.Overlays)
                     consumed |= overlay.OnEvent(in e);
+                context.Input.Handle(e, consumed);
                 if (consumed && (SDL.EventType)e.Type is not (SDL.EventType.Quit or SDL.EventType.WindowCloseRequested)) continue;
                 switch ((SDL.EventType)e.Type)
                 {
@@ -97,7 +99,8 @@ public static class Engine
             foreach (var overlay in context.Overlays) overlay.Frame(time);
 
             frames++;
-            var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames);
+            var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames)
+                || (options.MaxSeconds > 0 && (now - started) / 1e9 >= options.MaxSeconds);
             var presented = renderer.EndFrame(lastFrame ? options.CapturePath : null);
             if (lastFrame) running = false;
             // Minimized or hidden: no swapchain image, so nothing paces the loop. Don't spin a core.

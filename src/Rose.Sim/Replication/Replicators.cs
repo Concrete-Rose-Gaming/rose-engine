@@ -169,6 +169,37 @@ public sealed class ClientReplicator
         return s is not null && s.Tick == tick ? s : null;
     }
 
+    /// <summary>
+    /// The two received snapshots either side of <paramref name="renderTick"/> (a fractional server
+    /// tick, usually a little behind the newest) and how far between them it falls, for drawing
+    /// remote entities smoothly. Looks at most <paramref name="maxGap"/> ticks either way, so a
+    /// lost snapshot or two is bridged. Past the newest snapshot it holds the newest (no extrapolation);
+    /// before the oldest it holds the oldest.
+    /// </summary>
+    public bool TryGetBracket(double renderTick, out Snapshot from, out Snapshot to, out float t, int maxGap = 8)
+    {
+        from = to = null!;
+        t = 0;
+        if (Latest is null || double.IsNaN(renderTick)) return false;
+        if (renderTick >= Latest.Tick)
+        {
+            from = to = Latest;
+            t = 1;
+            return true;
+        }
+        var floor = (uint)Math.Max(1, Math.Floor(renderTick));
+        Snapshot? a = null, b = null;
+        for (var k = 0; k <= maxGap && a is null && floor >= (uint)k + 1; k++) a = Find(floor - (uint)k);
+        for (var k = 1; k <= maxGap + 1 && b is null; k++) b = Find(floor + (uint)k);
+        if (a is null && b is null) return false;
+        if (a is null) { from = to = b!; t = 1; return true; }
+        if (b is null) { from = to = a; t = 1; return true; }
+        from = a;
+        to = b;
+        t = (float)Math.Clamp((renderTick - a.Tick) / (b.Tick - a.Tick), 0, 1);
+        return true;
+    }
+
     private void Apply(Snapshot next)
     {
         var world = World;

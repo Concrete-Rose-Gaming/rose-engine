@@ -10,12 +10,13 @@ namespace Sandbox;
 /// </summary>
 public static class HeadlessServer
 {
-    public static int Run(long maxTicks, bool unpaced)
+    /// <param name="delayTicks">Delay on the in-process link, in 20 Hz ticks.</param>
+    public static int Run(long maxTicks, bool unpaced, double loss, int delayTicks)
     {
         var schema = SandboxSimulation.CreateSchema();
         var sim = new SandboxSimulation(orbiters: 1000);
         var client = new World();
-        var link = new LoopbackLink(schema, client, SandboxGame.Loss, SandboxGame.DelayTicks);
+        var link = new LoopbackLink(schema, client, loss, delayTicks);
         Log.Info($"Headless Sandbox server: 20 Hz, schema {schema.Fingerprint:x8}{(maxTicks > 0 ? $", {maxTicks} ticks" : ", Ctrl+C to stop")}");
 
         using var cancel = new CancellationTokenSource();

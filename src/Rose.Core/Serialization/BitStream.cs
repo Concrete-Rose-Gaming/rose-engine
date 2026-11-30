@@ -71,6 +71,19 @@ public sealed class BitWriter
     /// <summary>Zigzag then varint, so small negative numbers stay small.</summary>
     public void WriteVarInt(long value) => WriteVarUInt((ulong)((value << 1) ^ (value >> 63)));
 
+    /// <summary>Append raw bytes. Fast when the writer is byte aligned (it is after whole-byte writes).</summary>
+    public void WriteBytes(ReadOnlySpan<byte> bytes)
+    {
+        if (_scratchBits != 0)
+        {
+            foreach (var b in bytes) WriteBits(b, 8);
+            return;
+        }
+        EnsureCapacity(_bytes + bytes.Length);
+        bytes.CopyTo(_buffer.AsSpan(_bytes));
+        _bytes += bytes.Length;
+    }
+
     /// <summary>The payload, with any partial final byte zero-padded.</summary>
     public ReadOnlySpan<byte> AsSpan()
     {
@@ -125,6 +138,19 @@ public ref struct BitReader
             _bitPosition += take;
         }
         return (uint)result;
+    }
+
+    /// <summary>Fill <paramref name="destination"/> with the next bytes. Fast when byte aligned.</summary>
+    public void ReadBytes(Span<byte> destination)
+    {
+        if (BitsRemaining < (long)destination.Length * 8) throw new InvalidDataException("Read past the end of the payload");
+        if ((_bitPosition & 7) == 0)
+        {
+            _data.Slice((int)(_bitPosition >> 3), destination.Length).CopyTo(destination);
+            _bitPosition += (long)destination.Length * 8;
+            return;
+        }
+        for (var i = 0; i < destination.Length; i++) destination[i] = (byte)ReadBits(8);
     }
 
     public bool ReadBool() => ReadBits(1) != 0;

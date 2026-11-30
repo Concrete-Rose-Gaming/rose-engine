@@ -59,6 +59,27 @@ public class GeneratorTests
     }
 
     [Fact]
+    public void RpcMessagesCompileCleanlyAndCanAlsoBeComponents()
+    {
+        var (gen, compile) = Run("""
+            using Rose.Sim;
+            namespace Game;
+            public enum Emote : byte { Wave, Bow }
+            [ServerRpc(Delivery = RpcDelivery.Unreliable)] public partial struct Move { [Quantize(1f / 64)] public System.Numerics.Vector2 Dir; public bool Run; }
+            [ServerRpc] public partial struct Say { public Emote Emote; public NetId Target; public long @event; }
+            [ClientRpc(Id = 77)] public partial record struct Hit { public int Damage; public float Crit; }
+            [ClientRpc] public partial struct Empty;
+            [Replicated, ClientRpc] public partial struct Both { public int X; }
+            public static class Use
+            {
+                public static void Run(RpcSchema s) => GenTest.RpcMessages.Register(s);
+            }
+            """);
+        Assert.Empty(gen);
+        Assert.Empty(compile);
+    }
+
+    [Fact]
     public void ExistingTypeNamedLikeTheInspectorRegistryIsLeftAlone()
     {
         var (gen, compile) = Run("namespace GenTest { public static class InspectableComponents { } [Rose.Sim.Replicated] public partial struct S { public int X; } }");
@@ -81,6 +102,10 @@ public class GeneratorTests
     [InlineData("public partial class Outer { [Inspect] public partial struct S { public int A; } }", "RSG010")]
     [InlineData("[Inspect] public partial struct S<T> { public int A; }", "RSG010")]
     [InlineData("[Inspect] public ref partial struct S { public int A; }", "RSG010")]
+    [InlineData("[ServerRpc] public struct S { public int A; }", "RSG001")]
+    [InlineData("[ClientRpc] public partial struct S { public string Text; }", "RSG003")]
+    [InlineData("[ServerRpc(Id = 4)] public partial struct S { } [ClientRpc(Id = 4)] public partial struct T { }", "RSG011")]
+    [InlineData("[ServerRpc, ClientRpc] public partial struct S { public int A; }", "RSG012")]
     public void InvalidComponentsGetADiagnostic(string body, string id)
     {
         var (gen, _) = Run("using Rose.Sim; namespace Game; " + body);

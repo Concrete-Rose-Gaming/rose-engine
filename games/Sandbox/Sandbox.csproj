@@ -11,6 +11,8 @@
     <DefineConstants Condition="'$(RoseStatic)' == 'true'">$(DefineConstants);ROSE_STATIC</DefineConstants>
     <PublishAot Condition="'$(RoseStatic)' == 'true'">true</PublishAot>
     <AssemblyName>Sandbox</AssemblyName>
+    <!-- The dev host loads the game and its own packages (LiteNetLib) from the game's folder. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Rose.Engine/Rose.Engine.csproj">
