@@ -3,7 +3,7 @@
     Development (default): a class library the dev host (Rose.Host) loads into a collectible
     AssemblyLoadContext, which is what makes game hot reload possible.
     Release: build with -p:RoseStatic=true and the game becomes its own executable with the engine
-    linked statically, which is what Native AOT and iOS need (no runtime assembly loading).
+    linked statically, which is what Native AOT needs (no runtime assembly loading).
   -->
   <PropertyGroup>
     <RoseStatic Condition="'$(RoseStatic)' == ''">false</RoseStatic>

@@ -1,5 +1,5 @@
 #if ROSE_STATIC
-// Release entry point: the game linked directly into one executable (Native AOT, mobile).
+// Release entry point: the game linked directly into one executable (Native AOT).
 //   Sandbox                          open the window
 //   Sandbox --headless [--ticks N]   no window, no SDL: run the server simulation and replication only
 //   --net-loss 0.1 --net-delay 3     simulate a bad link between the in-process server and client
