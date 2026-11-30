@@ -481,7 +481,17 @@ public class SpriteAnimationTests
         Assert.InRange(SpriteAnimation.FrameAt(zero, tag, 123.456), 0, 1);
         Assert.Equal(0, SpriteAnimation.FrameAt(Frames, tag, double.NaN));
         Assert.Equal(0, SpriteAnimation.FrameAt(Frames, tag, -5));
-        Assert.Equal(0, SpriteAnimation.FrameAt(Frames, tag, double.PositiveInfinity));
+        Assert.InRange(SpriteAnimation.FrameAt(Frames, tag, double.PositiveInfinity), 0, 1);
+        var once = new SpriteTag("once", 0, 2, AnimationDirection.Forward, 1);
+        Assert.Equal(2, SpriteAnimation.FrameAt(Frames, once, double.PositiveInfinity, out var finished));
+        Assert.True(finished);
+        var negative = new SpriteTag("neg", 0, 2, AnimationDirection.Forward, -3); // treated as looping
+        Assert.Equal(0, SpriteAnimation.FrameAt(Frames, negative, 0.35));
+        Assert.Equal(0.3, SpriteAnimation.Length(Frames, negative), 6);
+        var many = Enumerable.Range(0, 2000).Select(_ => new SpriteFrame(0, 0, 0, 1, 1, 0, 0, 10)).ToArray();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(65535 * 20.0, SpriteAnimation.Length(many, new SpriteTag("long", 0, 1999, AnimationDirection.Forward, 65535)), 3);
+        Assert.True(watch.ElapsedMilliseconds < 200);
         Assert.Throws<ArgumentOutOfRangeException>(() => SpriteAnimation.FrameAt(Frames, new SpriteTag("bad", 2, 9, 0, 0), 0));
     }
 

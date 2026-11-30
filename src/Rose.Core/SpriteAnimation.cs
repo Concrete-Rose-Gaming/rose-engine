@@ -29,13 +29,14 @@ public static class SpriteAnimation
         var n = tag.Length;
         var pingPong = tag.Direction is AnimationDirection.PingPong or AnimationDirection.PingPongReverse;
         var startsReversed = tag.Direction is AnimationDirection.Reverse or AnimationDirection.PingPongReverse;
-        if (!double.IsFinite(seconds) || seconds < 0) seconds = 0;
-        var ms = seconds * 1000.0;
+        // NaN and negative times are the start; +infinity is "long after", which a finite tag has finished.
+        if (double.IsNaN(seconds) || seconds < 0) seconds = 0;
+        var ms = double.IsPositiveInfinity(seconds) ? double.MaxValue : seconds * 1000.0;
 
         // Steps of one cycle: the frames shown before the pattern repeats.
         var cycleSteps = pingPong && n > 1 ? 2 * n - 2 : n;
         // Total steps when the tag stops; -1 when it loops forever.
-        long totalSteps = tag.Repeat == 0 ? -1
+        long totalSteps = tag.Repeat <= 0 ? -1
             : pingPong && n > 1 ? n + (long)(tag.Repeat - 1) * (n - 1)
             : (long)tag.Repeat * n;
 
@@ -50,7 +51,7 @@ public static class SpriteAnimation
         else
         {
             // Skip whole cycles quickly, then walk the rest.
-            var cycles = (long)Math.Floor(ms / cycleMs);
+            var cycles = ms / cycleMs >= long.MaxValue ? long.MaxValue : (long)Math.Floor(ms / cycleMs);
             var maxCycles = totalSteps / cycleSteps;
             if (cycles > maxCycles) cycles = maxCycles;
             step = cycles * cycleSteps;
@@ -75,14 +76,21 @@ public static class SpriteAnimation
     /// <summary>Length of one play of the tag in seconds (one cycle for a looping tag).</summary>
     public static double Length(IReadOnlyList<SpriteFrame> frames, SpriteTag tag)
     {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(tag);
+        if (tag.From < 0 || tag.To < tag.From || tag.To >= frames.Count)
+            throw new ArgumentOutOfRangeException(nameof(tag), $"Tag '{tag.Name}' range {tag.From}..{tag.To} is outside the {frames.Count} frames");
         var n = tag.Length;
         var pingPong = tag.Direction is AnimationDirection.PingPong or AnimationDirection.PingPongReverse;
         var startsReversed = tag.Direction is AnimationDirection.Reverse or AnimationDirection.PingPongReverse;
-        long steps = tag.Repeat == 0 ? (pingPong && n > 1 ? 2 * n - 2 : n)
-            : pingPong && n > 1 ? n + (long)(tag.Repeat - 1) * (n - 1) : (long)tag.Repeat * n;
         var cycleSteps = pingPong && n > 1 ? 2 * n - 2 : n;
-        double ms = 0;
-        for (long s = 0; s < steps; s++) ms += Duration(frames, FrameOfStep(tag, (int)(s % cycleSteps), n, pingPong, startsReversed));
+        long steps = tag.Repeat <= 0 ? cycleSteps
+            : pingPong && n > 1 ? n + (long)(tag.Repeat - 1) * (n - 1) : (long)tag.Repeat * n;
+        // Whole cycles at once, then the partial cycle step by step: never more than one cycle of work.
+        double cycleMs = 0;
+        for (var s = 0; s < cycleSteps; s++) cycleMs += Duration(frames, FrameOfStep(tag, s, n, pingPong, startsReversed));
+        var ms = steps / cycleSteps * cycleMs;
+        for (long s = 0; s < steps % cycleSteps; s++) ms += Duration(frames, FrameOfStep(tag, (int)s, n, pingPong, startsReversed));
         return ms / 1000.0;
     }
 

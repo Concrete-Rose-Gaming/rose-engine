@@ -16,10 +16,11 @@ public class GeneratorTests
             .Append(MetadataReference.CreateFromFile(typeof(Rose.Serialization.BitWriter).Assembly.Location));
         var compilation = CSharpCompilation.Create("GenTest",
             [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Preview))], refs,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Enable));
         var parse = new CSharpParseOptions(LanguageVersion.Preview);
         var driver = CSharpGeneratorDriver.Create([new ReplicationGenerator().AsSourceGenerator()], parseOptions: parse).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
-        return (diagnostics, output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList());
+        // Warnings count too: the repo builds with TreatWarningsAsErrors.
+        return (diagnostics, output.GetDiagnostics().Where(d => d.Severity >= DiagnosticSeverity.Warning).ToList());
     }
 
     [Fact]
@@ -49,7 +50,18 @@ public class GeneratorTests
             [Inspect] public partial record struct Rec(int X, float Y);
             [Inspect] public partial struct Empty;
             [Inspect, Replicated] public partial struct Both { public int X; }
+            public interface IHas { int P { get; set; } }
+            [Inspect] public unsafe partial struct Odd : IHas { public int* Ptr; public delegate*<void> Fn; public fixed int Buf[4]; int IHas.P { get; set; } public volatile int V; [System.Obsolete] public int Old; public int a; public int __RoseEnum_a; public Big B2; }
+            [Replicated] public partial struct Vol { public volatile int V; public static string InspectName => "mine"; public static void VisitFields() { } }
             """);
+        Assert.Empty(gen);
+        Assert.Empty(compile);
+    }
+
+    [Fact]
+    public void ExistingTypeNamedLikeTheInspectorRegistryIsLeftAlone()
+    {
+        var (gen, compile) = Run("namespace GenTest { public static class InspectableComponents { } [Rose.Sim.Replicated] public partial struct S { public int X; } }");
         Assert.Empty(gen);
         Assert.Empty(compile);
     }
@@ -68,6 +80,7 @@ public class GeneratorTests
     [InlineData("[Inspect] public struct S { public int A; }", "RSG009")]
     [InlineData("public partial class Outer { [Inspect] public partial struct S { public int A; } }", "RSG010")]
     [InlineData("[Inspect] public partial struct S<T> { public int A; }", "RSG010")]
+    [InlineData("[Inspect] public ref partial struct S { public int A; }", "RSG010")]
     public void InvalidComponentsGetADiagnostic(string body, string id)
     {
         var (gen, _) = Run("using Rose.Sim; namespace Game; " + body);

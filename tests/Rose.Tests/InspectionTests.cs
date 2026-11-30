@@ -82,7 +82,7 @@ public class InspectionTests
     [Fact]
     public void EngineComponentsRegisterThemselves()
     {
-        var inspectors = Rose.Sim.InspectableComponents.Register(new ComponentInspectors());
+        var inspectors = new ComponentInspectors().Register<NetOwner>();
         Assert.Equal("Rose.Sim.NetOwner", inspectors.Find(typeof(NetOwner))!.Name);
     }
 }

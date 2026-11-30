@@ -51,7 +51,7 @@ public sealed class DevTools : IOverlay
         _backend = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
         Visible = context.Options.ShowDevTools;
         // Engine-level components (NetOwner) are always inspectable.
-        Rose.Sim.InspectableComponents.Register(Inspectors);
+        Inspectors.Register<NetOwner>();
     }
 
     /// <summary>Create the tools and put them over the game.</summary>
