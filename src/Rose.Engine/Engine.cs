@@ -29,7 +29,7 @@ public static class Engine
             try
             {
                 game.Init(context);
-                Loop(game, renderer, clock, options);
+                Loop(game, context, renderer, clock, options);
             }
             catch (Exception ex)
             {
@@ -44,6 +44,12 @@ public static class Engine
                     // Don't let a failing Shutdown hide the error that caused it.
                     Log.Error($"IGame.Shutdown also failed: {ex}");
                 }
+                finally
+                {
+                    // Overlays hold GPU resources: release them while the device still exists.
+                    SDL.WaitForGPUIdle(device.Handle);
+                    context.DisposeOverlays();
+                }
             }
             return 0;
         }
@@ -53,7 +59,7 @@ public static class Engine
         }
     }
 
-    private static void Loop(IGame game, Renderer renderer, FixedClock clock, EngineOptions options)
+    private static void Loop(IGame game, GameContext context, Renderer renderer, FixedClock clock, EngineOptions options)
     {
         var last = SDL.GetTicksNS();
         var frames = 0;
@@ -62,6 +68,10 @@ public static class Engine
         {
             while (SDL.PollEvent(out var e))
             {
+                var consumed = false;
+                foreach (var overlay in context.Overlays)
+                    consumed |= overlay.OnEvent(in e);
+                if (consumed && (SDL.EventType)e.Type is not (SDL.EventType.Quit or SDL.EventType.WindowCloseRequested)) continue;
                 switch ((SDL.EventType)e.Type)
                 {
                     case SDL.EventType.Quit:
@@ -84,6 +94,7 @@ public static class Engine
             var time = clock.Snapshot();
             game.Update(time);
             game.Render(time, renderer);
+            foreach (var overlay in context.Overlays) overlay.Frame(time);
 
             frames++;
             var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames);

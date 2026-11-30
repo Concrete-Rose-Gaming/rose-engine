@@ -27,10 +27,12 @@ public partial struct Sprite
 }
 
 /// <summary>Server-only rule state: an orbiter's place in the ring. Never replicated.</summary>
-public struct Orbiter
+[Inspect]
+public partial struct Orbiter
 {
     public float Phase;
 }
 
 /// <summary>Server-only: the bobbing creature at the centre.</summary>
-public struct Hero;
+[Inspect]
+public partial struct Hero;

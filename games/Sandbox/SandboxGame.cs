@@ -40,7 +40,29 @@ public sealed class SandboxGame : IGame
         _server.Init();
         _link = new LoopbackLink(schema, _client, Loss, DelayTicks);
         Log.Info($"Sandbox: {_server.World.NetEntityCount} replicated entities, schema {schema.Fingerprint:x8}, tick {context.Options.TickRate} Hz");
+#if ROSE_DEV
+        AttachTools(context);
+#endif
     }
+
+#if ROSE_DEV
+    /// <summary>F1: inspect the server world (edits replicate to the client) and the client world side by side.</summary>
+    private void AttachTools(GameContext context)
+    {
+        var tools = Rose.Tools.DevTools.Attach(context);
+        Sandbox.Sim.InspectableComponents.Register(tools.Inspectors);
+        tools.AddWorld("Server", _server.World);
+        tools.AddWorld("Client", _client, editable: false);
+        foreach (var hero in _server.World.Query<Hero>()) tools.Select("Server", hero.Entity);
+        tools.AddPanel("Network", () =>
+        {
+            Hexa.NET.ImGui.ImGui.Text($"loss {Loss:P0}, delay {DelayTicks} ticks");
+            Hexa.NET.ImGui.ImGui.Text($"{_link.Sent} snapshots sent, {_link.Dropped} dropped");
+            Hexa.NET.ImGui.ImGui.Text($"last {_link.Server.LastPayloadBytes} B, average {_link.Bytes / Math.Max(1, _link.Sent)} B");
+            Hexa.NET.ImGui.ImGui.Text($"client sees {_client.NetEntityCount} of {_server.World.NetEntityCount} replicated entities");
+        });
+    }
+#endif
 
     public void FixedUpdate(in Time time)
     {

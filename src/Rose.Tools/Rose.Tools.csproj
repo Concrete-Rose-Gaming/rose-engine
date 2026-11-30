@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rose.Tools: the developer tools layer (Dear ImGui over SDL_GPU, the entity inspector, stats).
+       Games reference it only in builds with RoseTools=true (Debug by default), so a shipping build
+       carries neither this assembly nor the native cimgui library. -->
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Engine/Rose.Engine.csproj" />
+    <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
+    <PackageReference Include="Hexa.NET.ImGui" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
+</Project>

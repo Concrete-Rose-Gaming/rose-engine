@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The development host: JIT, tooling compiled in, loads the game assembly at runtime. -->
+  <!-- The development host: JIT, tooling compiled in (Rose.Tools is shared with the game), loads the game assembly at runtime. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RoseJitOnly>true</RoseJitOnly>
@@ -9,5 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="../Rose.Engine/Rose.Engine.csproj" />
     <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
+    <ProjectReference Include="../Rose.Tools/Rose.Tools.csproj" />
   </ItemGroup>
 </Project>

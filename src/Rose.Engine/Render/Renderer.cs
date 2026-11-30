@@ -26,6 +26,13 @@ public sealed unsafe class Renderer : IDisposable
     private uint _instanceCapacity;
 
     public SpriteBatch Sprites { get; } = new();
+    /// <summary>Drawn after the sprites, in order. Managed through <see cref="GameContext.AddOverlay"/>.</summary>
+    internal List<IOverlay> Overlays { get; } = new();
+    /// <summary>Sprites submitted in the frame being built (before <see cref="EndFrame"/>), or in the last one after it.</summary>
+    public int SpritesLastFrame { get; private set; }
+    /// <summary>Every color target format a frame can be drawn into: the swapchain and the capture target.</summary>
+    public IReadOnlyList<SDL.GPUTextureFormat> TargetFormats => [_device.SwapchainFormat, CaptureFormat];
+    public GpuDevice Device => _device;
     public Camera Camera { get; } = new();
     public Vector4 ClearColor { get; set; } = new(0.08f, 0.07f, 0.10f, 1f);
     public int DrawCallsLastFrame { get; private set; }
@@ -133,11 +140,13 @@ public sealed unsafe class Renderer : IDisposable
         try
         {
             Sprites.Build();
+            SpritesLastFrame = Sprites.Count;
             if (Sprites.Count > 0)
             {
                 EnsureInstanceBuffer(Sprites.Count);
                 _uploader.UploadBuffer(_instanceBuffer, 0, MemoryMarshal.AsBytes(Sprites.Instances));
             }
+            foreach (var overlay in Overlays) overlay.Upload(_uploader);
             _uploader.Flush(cmd);
 
             if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
@@ -210,6 +219,7 @@ public sealed unsafe class Renderer : IDisposable
                 DrawCallsLastFrame++;
             }
         }
+        foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
         SDL.EndGPURenderPass(pass);
     }
 

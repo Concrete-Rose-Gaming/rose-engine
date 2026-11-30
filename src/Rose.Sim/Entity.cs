@@ -27,7 +27,8 @@ public readonly record struct NetId(uint Value) : IComparable<NetId>
 /// Server-side, not replicated: which connection owns an entity. Owner-only components are sent to
 /// that connection alone, and the owner is told the entity is theirs (for prediction).
 /// </summary>
-public struct NetOwner
+[Inspect]
+public partial struct NetOwner
 {
     public uint ClientId;
     public NetOwner(uint clientId) => ClientId = clientId;

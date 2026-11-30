@@ -1,0 +1,369 @@
+using System.Globalization;
+using System.Numerics;
+using Hexa.NET.ImGui;
+using Rose.Formats;
+using Rose.Gpu;
+using Rose.Render;
+using Rose.Sim;
+using SDL3;
+
+namespace Rose.Tools;
+
+/// <summary>
+/// The developer tools overlay: F1 shows or hides it. An entity inspector for any number of worlds
+/// (server and client side by side in listen mode), frame and network stats, an asset browser that
+/// previews textures and atlas pages, and panels the game adds itself.
+/// </summary>
+/// <example>
+/// <code>
+/// #if ROSE_DEV
+/// var tools = DevTools.Attach(context);
+/// tools.Inspectors.Register...; tools.AddWorld("Server", serverWorld);
+/// #endif
+/// </code>
+/// </example>
+public sealed class DevTools : IOverlay
+{
+    private readonly GameContext _context;
+    private readonly ImGuiBackend _backend;
+    private readonly List<(string Name, World World, bool Editable)> _worlds = new();
+    private readonly List<(string Title, Action Draw)> _panels = new();
+    private readonly FieldEditor _editor = new();
+    private readonly float[] _frameTimes = new float[120];
+    private int _frameTimeIndex;
+    private int _worldIndex;
+    private Entity? _selected;
+    private string _filter = "";
+    private ManifestEntryView? _selectedAsset;
+    private bool _showEntities = true, _showStats = true, _showAssets, _showDemo;
+
+    private sealed record ManifestEntryView(AssetId Id, AssetKind Kind, string Name, long Bytes);
+
+    /// <summary>Component types the inspector can show field by field.</summary>
+    public ComponentInspectors Inspectors { get; } = new();
+
+    /// <summary>Whether the tools are drawn and take input. F1 toggles it.</summary>
+    public bool Visible { get; set; }
+
+    private DevTools(GameContext context)
+    {
+        _context = context;
+        _backend = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
+        Visible = context.Options.ShowDevTools;
+        // Engine-level components (NetOwner) are always inspectable.
+        Rose.Sim.InspectableComponents.Register(Inspectors);
+    }
+
+    /// <summary>Create the tools and put them over the game.</summary>
+    public static DevTools Attach(GameContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var tools = new DevTools(context);
+        context.AddOverlay(tools);
+        return tools;
+    }
+
+    /// <summary>Show a world in the entity inspector. Read-only worlds (a client fed by replication) can't be edited.</summary>
+    public DevTools AddWorld(string name, World world, bool editable = true)
+    {
+        _worlds.Add((name, world, editable));
+        return this;
+    }
+
+    /// <summary>Open the inspector on <paramref name="entity"/> in the named world.</summary>
+    public DevTools Select(string worldName, Entity entity)
+    {
+        var index = _worlds.FindIndex(w => w.Name == worldName);
+        if (index < 0) throw new ArgumentException($"No world named '{worldName}'", nameof(worldName));
+        _worldIndex = index;
+        _selected = entity;
+        return this;
+    }
+
+    /// <summary>Add a game-specific window, drawn with ImGui calls each frame the tools are open.</summary>
+    public DevTools AddPanel(string title, Action draw)
+    {
+        _panels.Add((title, draw));
+        return this;
+    }
+
+    // ---- IOverlay ----
+
+    public bool OnEvent(in SDL.Event e)
+    {
+        if ((SDL.EventType)e.Type == SDL.EventType.KeyDown && e.Key.Scancode == SDL.Scancode.F1 && !e.Key.Repeat)
+        {
+            Visible = !Visible;
+            // Keys or buttons held while the tools were hidden would otherwise look stuck.
+            if (Visible) _backend.ResetInput();
+            return true;
+        }
+        // While hidden ImGui runs no frames, so it must not queue input either.
+        return Visible && _backend.ProcessEvent(in e);
+    }
+
+    public void Frame(in Time time)
+    {
+        _frameTimes[_frameTimeIndex] = time.Delta * 1000f;
+        _frameTimeIndex = (_frameTimeIndex + 1) % _frameTimes.Length;
+        if (!Visible)
+        {
+            _backend.SkipFrame();
+            return;
+        }
+        _backend.NewFrame(time.Delta);
+        DrawMenu();
+        if (_showEntities) DrawEntities();
+        if (_showStats) DrawStats(time);
+        if (_showAssets) DrawAssets();
+        if (_showDemo) ImGui.ShowDemoWindow(ref _showDemo);
+        var display = ImGui.GetIO().DisplaySize;
+        for (var i = 0; i < _panels.Count; i++)
+        {
+            var (title, draw) = _panels[i];
+            // Game panels stack down the right edge until the user moves them.
+            ImGui.SetNextWindowPos(new Vector2(display.X - 10, 30 + i * 160), ImGuiCond.FirstUseEver, new Vector2(1, 0));
+            ImGui.SetNextWindowSize(new Vector2(320, 0), ImGuiCond.FirstUseEver);
+            if (ImGui.Begin(title))
+            {
+                try { draw(); }
+                catch (Exception ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+            }
+            ImGui.End();
+        }
+        _backend.EndFrame();
+    }
+
+    public void Upload(StagingUploader uploader) => _backend.Upload(uploader);
+
+    public void Draw(nint commandBuffer, nint renderPass, SDL.GPUTextureFormat format, uint width, uint height) =>
+        _backend.Draw(commandBuffer, renderPass, format, width, height);
+
+    public void Dispose() => _backend.Dispose();
+
+    // ---- windows ----
+
+    private void DrawMenu()
+    {
+        if (!ImGui.BeginMainMenuBar()) return;
+        if (ImGui.BeginMenu("Windows"))
+        {
+            ImGui.MenuItem("Entities", "", ref _showEntities);
+            ImGui.MenuItem("Stats", "", ref _showStats);
+            ImGui.MenuItem("Assets", "", ref _showAssets);
+            ImGui.Separator();
+            ImGui.MenuItem("ImGui demo", "", ref _showDemo);
+            ImGui.EndMenu();
+        }
+        ImGui.TextDisabled("F1 hides the tools");
+        ImGui.EndMainMenuBar();
+    }
+
+    private void DrawStats(in Time time)
+    {
+        ImGui.SetNextWindowPos(new Vector2(10, 30), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(300, 0), ImGuiCond.FirstUseEver);
+        if (ImGui.Begin("Stats", ref _showStats))
+        {
+            var io = ImGui.GetIO();
+            ImGui.Text($"{io.Framerate:0} fps ({1000f / Math.Max(1f, io.Framerate):0.00} ms)");
+            ImGui.PlotLines("##frametimes", ref _frameTimes[0], _frameTimes.Length, _frameTimeIndex, "frame ms", 0, 50, new Vector2(-1, 40));
+            ImGui.Text($"tick {time.Tick}  frame {time.Frame}  t {time.Total:0.0}s");
+            ImGui.Text($"sprites {_context.Renderer.SpritesLastFrame}  draw calls {_context.Renderer.DrawCallsLastFrame}");
+            foreach (var (name, world, _) in _worlds)
+                ImGui.Text($"{name}: {world.Count} entities, {world.NetEntityCount} replicated");
+        }
+        ImGui.End();
+    }
+
+    private void DrawEntities()
+    {
+        ImGui.SetNextWindowPos(new Vector2(10, 220), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(560, 420), ImGuiCond.FirstUseEver);
+        if (!ImGui.Begin("Entities", ref _showEntities)) { ImGui.End(); return; }
+        if (_worlds.Count == 0)
+        {
+            ImGui.TextWrapped("No worlds registered. Call DevTools.AddWorld(name, world).");
+            ImGui.End();
+            return;
+        }
+
+        if (_worldIndex >= _worlds.Count) _worldIndex = 0;
+        var names = _worlds.Select(w => w.Name).ToArray();
+        ImGui.SetNextItemWidth(140);
+        if (ImGui.Combo("World", ref _worldIndex, names, names.Length)) _selected = null;
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##filter", "filter: id, Net#, or component name", ref _filter, 64);
+        var (_, world, editable) = _worlds[_worldIndex];
+
+        var listWidth = 230f;
+        if (ImGui.BeginChild("list", new Vector2(listWidth, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX))
+        {
+            var shown = 0;
+            foreach (var e in world.Entities())
+            {
+                var label = Label(world, e);
+                if (_filter.Length > 0 && !label.Contains(_filter, StringComparison.OrdinalIgnoreCase)) continue;
+                if (++shown > 5000) { ImGui.TextDisabled("(first 5000 shown; filter to narrow)"); break; }
+                if (ImGui.Selectable(label, _selected == e)) _selected = e;
+            }
+        }
+        ImGui.EndChild();
+        ImGui.SameLine();
+        if (ImGui.BeginChild("detail", Vector2.Zero, ImGuiChildFlags.Borders))
+            DrawEntity(world, editable);
+        ImGui.EndChild();
+        ImGui.End();
+    }
+
+    private string Label(World world, Entity e)
+    {
+        var net = world.GetNetId(e);
+        var components = string.Join(" ", ComponentTypes(world, e).Select(ShortName));
+        return net.IsValid ? $"{e} {net}  {components}" : $"{e}  {components}";
+    }
+
+    private static IEnumerable<Type> ComponentTypes(World world, Entity e)
+    {
+        foreach (var store in world.Stores)
+            if (store.Contains(e.Index)) yield return store.ComponentType;
+    }
+
+    private static string ShortName(Type t) => t.Name;
+
+    private void DrawEntity(World world, bool editable)
+    {
+        if (_selected is not { } e || !world.IsAlive(e))
+        {
+            _selected = null;
+            ImGui.TextDisabled("Select an entity.");
+            return;
+        }
+        ImGui.Text(e.ToString());
+        var net = world.GetNetId(e);
+        if (net.IsValid) { ImGui.SameLine(); ImGui.TextDisabled(net.ToString()); }
+        if (editable)
+        {
+            ImGui.SameLine(ImGui.GetContentRegionAvail().X - 50);
+            if (ImGui.SmallButton("Destroy"))
+            {
+                world.Destroy(e);
+                _selected = null;
+                return;
+            }
+        }
+        else
+        {
+            ImGui.TextDisabled("Read-only: this world is overwritten by replication.");
+        }
+        ImGui.Separator();
+
+        _editor.ReadOnlyMode = !editable;
+        IComponentStore? remove = null;
+        foreach (var store in world.Stores)
+        {
+            if (!store.Contains(e.Index)) continue;
+            var type = store.ComponentType;
+            ImGui.PushID(type.FullName ?? type.Name);
+            var open = ImGui.CollapsingHeader(type.Name, ImGuiTreeNodeFlags.DefaultOpen);
+            if (editable && ImGui.BeginPopupContextItem("component"))
+            {
+                if (ImGui.MenuItem("Remove component")) remove = store;
+                ImGui.EndPopup();
+            }
+            if (open)
+            {
+                var inspector = Inspectors.Find(type);
+                if (inspector is null) ImGui.TextDisabled("No field info: mark the struct [Inspect] and make it partial.");
+                else inspector.Visit(world, e, _editor);
+            }
+            ImGui.PopID();
+        }
+        remove?.Remove(e.Index);
+    }
+
+    private void DrawAssets()
+    {
+        ImGui.SetNextWindowSize(new Vector2(560, 420), ImGuiCond.FirstUseEver);
+        if (!ImGui.Begin("Assets", ref _showAssets)) { ImGui.End(); return; }
+        var manifest = _context.Assets.Manifest;
+        var total = manifest.Entries.Sum(e => e.Bytes);
+        ImGui.Text($"{manifest.Entries.Count} assets, {total / (1024.0 * 1024.0):0.00} MB");
+        if (ImGui.BeginTable("assets", 3, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.Resizable,
+                new Vector2(0, 180)))
+        {
+            ImGui.TableSetupColumn("Name");
+            ImGui.TableSetupColumn("Kind", ImGuiTableColumnFlags.WidthFixed, 60);
+            ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthFixed, 70);
+            ImGui.TableSetupScrollFreeze(0, 1);
+            ImGui.TableHeadersRow();
+            foreach (var entry in manifest.Entries)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                if (ImGui.Selectable(entry.Name, _selectedAsset?.Id == entry.Id, ImGuiSelectableFlags.SpanAllColumns))
+                    _selectedAsset = new ManifestEntryView(entry.Id, entry.Kind, entry.Name, entry.Bytes);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(entry.Kind.ToString());
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(entry.Bytes >= 1024 ? $"{entry.Bytes / 1024.0:0.0} KB" : $"{entry.Bytes} B");
+            }
+            ImGui.EndTable();
+        }
+        if (_selectedAsset is { } a)
+        {
+            ImGui.Separator();
+            ImGui.TextUnformatted($"{a.Name}  ({a.Id})");
+            try { Preview(a); }
+            catch (Exception ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+        }
+        ImGui.End();
+    }
+
+    private void Preview(ManifestEntryView a)
+    {
+        switch (a.Kind)
+        {
+            case AssetKind.Texture:
+            {
+                var tex = _context.Assets.Get(_context.Assets.LoadTexture(a.Id));
+                ImGui.Text($"{tex.Width}x{tex.Height}");
+                Image(tex, new Vector2(0, 0), new Vector2(1, 1), new Vector2(tex.Width, tex.Height));
+                break;
+            }
+            case AssetKind.Sprite:
+            {
+                var sheet = _context.Assets.LoadSprite(a.Id);
+                ImGui.Text($"{sheet.CanvasSize.X}x{sheet.CanvasSize.Y}, {sheet.FrameCount} frames, pivot {sheet.Pivot.X:0.##},{sheet.Pivot.Y:0.##}");
+                ImGui.Text("tags: " + (sheet.Tags.Count == 0 ? "none" : string.Join(", ", sheet.Tags.Select(t => $"{t.Name} {t.From}-{t.To} {t.Direction}"))));
+                // Play the whole sprite in a loop, from the atlas page.
+                var frame = sheet.Frame(sheet.FrameAt(null, ImGui.GetTime()));
+                if (!frame.IsEmpty)
+                {
+                    var tex = _context.Assets.Get(frame.Texture);
+                    var uv0 = new Vector2(frame.Uv.X, frame.Uv.Y);
+                    var uv1 = uv0 + new Vector2(frame.Uv.Z, frame.Uv.W);
+                    var cursor = ImGui.GetCursorPos();
+                    ImGui.Dummy(sheet.CanvasSize);
+                    ImGui.SetCursorPos(cursor + frame.Offset);
+                    ImGui.Image(ImGuiBackend.TextureRef(tex), frame.Size, uv0, uv1);
+                    ImGui.SetCursorPos(cursor + new Vector2(0, sheet.CanvasSize.Y + 4));
+                }
+                break;
+            }
+            default:
+                ImGui.TextDisabled($"{a.Bytes} bytes; no preview for {a.Kind}.");
+                break;
+        }
+    }
+
+    private static void Image(Texture tex, Vector2 uv0, Vector2 uv1, Vector2 size)
+    {
+        // Fit inside the window, keeping pixel art crisp at whole-number zoom where it fits.
+        var avail = ImGui.GetContentRegionAvail();
+        var fit = Math.Min(avail.X / Math.Max(1, size.X), 4f);
+        if (fit >= 1) fit = MathF.Floor(fit);
+        ImGui.Image(ImGuiBackend.TextureRef(tex), size * Math.Max(0.1f, fit), uv0, uv1);
+    }
+}

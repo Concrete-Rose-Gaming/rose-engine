@@ -20,13 +20,17 @@
     <ProjectReference Include="../../src/Rose.Sim/Rose.Sim.csproj">
       <Private Condition="'$(RoseStatic)' != 'true'">false</Private>
     </ProjectReference>
+    <!-- Developer tools (F1): shared with the host in dev, linked in a tools-enabled static build. -->
+    <ProjectReference Include="../../src/Rose.Tools/Rose.Tools.csproj" Condition="'$(RoseTools)' == 'true'">
+      <Private Condition="'$(RoseStatic)' != 'true'">false</Private>
+    </ProjectReference>
     <!-- The game's shared simulation: loads with the game (collectible) in dev, linked in release. -->
     <ProjectReference Include="../Sandbox.Sim/Sandbox.Sim.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Content/**" />
     <!-- Release builds ship the compiled content next to the binary (packed archive comes later). -->
-    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader" Condition="'$(RoseStatic)' == 'true'"
+    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader;Built/*.rsprite" Condition="'$(RoseStatic)' == 'true'"
           CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" LinkBase="Built" />
   </ItemGroup>
 </Project>

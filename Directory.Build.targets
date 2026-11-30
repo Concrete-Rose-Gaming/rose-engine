@@ -2,4 +2,12 @@
   <PropertyGroup Condition="'$(RoseJitOnly)' != 'true'">
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+  <PropertyGroup>
+    <!-- The tooling layer (Rose.Tools: ImGui, entity inspector, stats) compiles in only when RoseTools
+         is true: on by default in Debug, off in Release. A Release build can opt in with -p:RoseTools=true
+         (scripts/publish-sandbox.sh linux-x64 tools) for an optimized build that keeps F1.
+         This lives in the .targets file because Configuration is not set yet when .props files load. -->
+    <RoseTools Condition="'$(RoseTools)' == '' and '$(Configuration)' == 'Debug'">true</RoseTools>
+    <DefineConstants Condition="'$(RoseTools)' == 'true'">$(DefineConstants);ROSE_DEV</DefineConstants>
+  </PropertyGroup>
 </Project>

@@ -11,8 +11,4 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <!-- The tooling layer (inspector, console, debug draw) compiles in only here. -->
-    <DefineConstants>$(DefineConstants);ROSE_DEV</DefineConstants>
-  </PropertyGroup>
 </Project>

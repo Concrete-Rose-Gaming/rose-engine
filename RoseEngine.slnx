@@ -8,6 +8,7 @@
     <Project Path="src/Rose.Engine/Rose.Engine.csproj" />
     <Project Path="src/Rose.Host/Rose.Host.csproj" />
     <Project Path="src/Rose.Sim/Rose.Sim.csproj" />
+    <Project Path="src/Rose.Tools/Rose.Tools.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Rose.Tests/Rose.Tests.csproj" />
