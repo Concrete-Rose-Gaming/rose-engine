@@ -24,8 +24,23 @@ public sealed record EngineOptions
     /// <summary>The whole command line, so a game can read its own flags under either host.</summary>
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
-    /// <summary>Parse the engine's shared command-line flags; unknown arguments are left for the game.</summary>
+    /// <summary>
+    /// Parse the engine's shared command-line flags; unknown arguments are left for the game.
+    /// Throws <see cref="ArgumentException"/> (naming the flag) on a bad value.
+    /// </summary>
     public static EngineOptions Parse(string[] args, EngineOptions? defaults = null)
+    {
+        try
+        {
+            return ParseUnchecked(args, defaults);
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException or IndexOutOfRangeException)
+        {
+            throw new ArgumentException($"Bad engine option: {ex.Message} ({string.Join(' ', args)})", ex);
+        }
+    }
+
+    private static EngineOptions ParseUnchecked(string[] args, EngineOptions? defaults)
     {
         var o = (defaults ?? new EngineOptions()) with { Arguments = args.ToArray() };
         for (var i = 0; i < args.Length; i++)
@@ -48,6 +63,8 @@ public sealed record EngineOptions
                     break;
             }
         }
+        if (o.MaxFrames < 0 || o.MaxSeconds < 0 || !(o.TickRate is > 0 and <= 1000) || o.Width <= 0 || o.Height <= 0 || o.FixedFrameDelta is <= 0)
+            throw new ArgumentException("Engine options out of range: --frames and --seconds must be 0 or more, --tick-rate 0 to 1000, --size positive, --fixed-delta positive");
         return o;
     }
 }

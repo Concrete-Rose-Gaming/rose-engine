@@ -17,6 +17,8 @@ internal enum MessageKind : byte
     Rpc = 4,
     /// <summary>C→S unreliable: the input stream (see <see cref="InputSender{T}"/>).</summary>
     Input = 5,
+    /// <summary>C→S reliable, first message: proves the client holds the session keys. Nothing else is accepted before it.</summary>
+    Hello = 6,
 }
 
 /// <summary>Why a server refused or dropped a client. Sent in plain text with the LiteNetLib reject or disconnect.</summary>
@@ -41,24 +43,31 @@ public enum NetRefusal : byte
 public static class NetProtocol
 {
     /// <summary>Bump when the transport's own framing changes.</summary>
-    public const byte Version = 1;
+    public const byte Version = 2;
+    public const int SaltSize = 16;
     private static ReadOnlySpan<byte> Magic => "ROSE"u8;
 
-    internal static byte[] WriteConnectRequest(ConnectToken token, uint schemaFingerprint, uint rpcFingerprint)
+    private const int RequestHeader = 4 + 1 + 8 + 8 + 4 + 4 + SaltSize;
+
+    /// <param name="salt">Fresh random bytes per connection attempt: the session keys are derived from the token's keys and this.</param>
+    internal static byte[] WriteConnectRequest(ConnectToken token, uint schemaFingerprint, uint rpcFingerprint, ReadOnlySpan<byte> salt)
     {
-        var bytes = new byte[4 + 1 + 8 + 8 + 4 + 4 + ConnectToken.SealedSize];
+        if (salt.Length != SaltSize) throw new ArgumentException("Bad salt", nameof(salt));
+        var bytes = new byte[RequestHeader + ConnectToken.SealedSize];
         Magic.CopyTo(bytes);
         bytes[4] = Version;
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(5), token.ProtocolId);
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(13), token.ExpiresUnixSeconds);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(21), schemaFingerprint);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(25), rpcFingerprint);
-        token.Sealed.CopyTo(bytes, 29);
+        salt.CopyTo(bytes.AsSpan(29));
+        token.Sealed.CopyTo(bytes, RequestHeader);
         return bytes;
     }
 
-    internal readonly ref struct ConnectRequest(ulong protocolId, long expires, uint schema, uint rpc, ReadOnlySpan<byte> sealedPart)
+    internal readonly ref struct ConnectRequest(ulong protocolId, long expires, uint schema, uint rpc, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> sealedPart)
     {
+        public readonly ReadOnlySpan<byte> Salt = salt;
         public readonly ulong ProtocolId = protocolId;
         public readonly long Expires = expires;
         public readonly uint SchemaFingerprint = schema;
@@ -69,14 +78,15 @@ public static class NetProtocol
     internal static bool TryReadConnectRequest(ReadOnlySpan<byte> data, out ConnectRequest request)
     {
         request = default;
-        if (data.Length != 29 + ConnectToken.SealedSize || !data[..4].SequenceEqual(Magic)) return false;
+        if (data.Length != RequestHeader + ConnectToken.SealedSize || !data[..4].SequenceEqual(Magic)) return false;
         if (data[4] != Version) return false;
         request = new ConnectRequest(
             BinaryPrimitives.ReadUInt64LittleEndian(data[5..]),
             BinaryPrimitives.ReadInt64LittleEndian(data[13..]),
             BinaryPrimitives.ReadUInt32LittleEndian(data[21..]),
             BinaryPrimitives.ReadUInt32LittleEndian(data[25..]),
-            data.Slice(29, ConnectToken.SealedSize));
+            data.Slice(29, SaltSize),
+            data.Slice(RequestHeader, ConnectToken.SealedSize));
         return true;
     }
 

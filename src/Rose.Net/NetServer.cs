@@ -20,8 +20,15 @@ public sealed record NetServerOptions
     public byte[] TokenKey { get; init; } = [];
     public double TickRate { get; init; } = 20;
     public int DisconnectTimeoutMs { get; init; } = 10_000;
-    /// <summary>Messages a client may send per second before the rest are dropped (bursts of twice that are fine).</summary>
+    /// <summary>Reliable messages (RPCs) a client may send per second; bursts of twice that are fine, the rest are dropped.</summary>
     public int MessagesPerSecond { get; init; } = 120;
+    /// <summary>How long a client has, after its UDP connection opens, to prove it holds the session keys.</summary>
+    public int HelloTimeoutMs { get; init; } = 5_000;
+    /// <summary>
+    /// Raw bytes a client may send per second, averaged over a second. Inputs and RPCs need a few KB;
+    /// a client that streams more (say, a huge fragmented message LiteNetLib will only throw away) is kicked.
+    /// </summary>
+    public int MaxBytesPerSecond { get; init; } = 64 * 1024;
     /// <summary>Make outgoing unreliable traffic lossy and late, for testing.</summary>
     public LinkConditioner? Conditioner { get; init; }
 }
@@ -48,6 +55,7 @@ public sealed class NetConnection
     public uint LastProcessedInput { get; set; }
     /// <summary>Free for the game (the player entity, the input queue).</summary>
     public object? Tag { get; set; }
+    /// <summary>Joined: the client proved it holds the session keys. Until then it gets nothing and can do nothing.</summary>
     public bool IsConnected { get; internal set; }
     public int RoundTripMs => Link.Peer.RoundTripTime;
     public long BytesSent => Link.BytesSent;
@@ -61,6 +69,14 @@ public sealed class NetConnection
     internal double Tokens;
     internal long LastRefill;
     internal Guid TokenId;
+    internal Guid Salt;
+    internal long TokenExpires;
+    internal long AcceptedAt;
+    internal long BandwidthWindowStart;
+    internal long BandwidthWindowBytes;
+    /// <summary>Unreliable packets (acks, inputs) get their own, larger budget, checked before decrypting.</summary>
+    internal double UnreliableTokens;
+    internal long ReliableThrottled;
     /// <summary>Kicked: waiting for LiteNetLib's disconnect event; ignore anything else it sent.</summary>
     internal bool Closing;
 
@@ -83,9 +99,11 @@ public sealed class NetServer : IDisposable
     private readonly NetServerOptions _options;
     private readonly ConnectTokenAuthority _tokens;
     private readonly NetManager _manager;
-    private readonly Dictionary<int, NetConnection> _byPeer = new();
     private readonly List<NetConnection> _connections = new();
-    private readonly Dictionary<Guid, (IPEndPoint EndPoint, long Expires)> _usedTokens = new();
+    private readonly List<NetConnection> _joined = new();
+    // Salts already used with each token, so a recorded connect request cannot be replayed into a session.
+    private readonly Dictionary<Guid, (long Expires, HashSet<Guid> Salts)> _usedSalts = new();
+    private long _refusalsLogged;
     private readonly BitWriter _message = new(2048);
     private readonly BitWriter _snapshot = new(8192);
     private readonly byte[] _receive = new byte[SecureLink.MaxMessageBytes + PacketCipher.Overhead];
@@ -111,6 +129,8 @@ public sealed class NetServer : IDisposable
             EnableStatistics = true,
             UnconnectedMessagesEnabled = false,
             IPv6Enabled = false,
+            // Clients never need to send more than SecureLink.MaxMessageBytes: refuse to reassemble more.
+            MaxFragmentsCount = 32,
         };
     }
 
@@ -121,7 +141,8 @@ public sealed class NetServer : IDisposable
     public event Action<NetConnection>? Connected;
     public event Action<NetConnection, string>? Disconnected;
 
-    public IReadOnlyList<NetConnection> Connections => _connections;
+    /// <summary>Clients that have joined (proved their keys). Connections still in the handshake are not listed.</summary>
+    public IReadOnlyList<NetConnection> Connections => _joined;
     public int Port => _manager.LocalPort;
     public bool IsRunning => _manager.IsRunning;
     public long BytesSent => _manager.Statistics.BytesSent;
@@ -145,6 +166,25 @@ public sealed class NetServer : IDisposable
         _manager.PollEvents();
         _options.Conditioner?.Flush();
         PruneTokens();
+        var now = _clock.ElapsedMilliseconds;
+        foreach (var c in _connections)
+        {
+            if (c.Closing) continue;
+            if (!c.IsConnected && now - c.AcceptedAt > _options.HelloTimeoutMs)
+            {
+                Kick(c, NetRefusal.ProtocolViolation, "did not complete the handshake");
+                continue;
+            }
+            if (now - c.BandwidthWindowStart >= 1000)
+            {
+                var received = c.Link.Peer.Statistics.BytesReceived;
+                var seconds = (now - c.BandwidthWindowStart) / 1000.0;
+                if (received - c.BandwidthWindowBytes > _options.MaxBytesPerSecond * seconds)
+                    Kick(c, NetRefusal.ProtocolViolation, "sending too much");
+                c.BandwidthWindowStart = now;
+                c.BandwidthWindowBytes = received;
+            }
+        }
     }
 
     /// <summary>Encode and send this tick's snapshot to every connected client.</summary>
@@ -152,9 +192,9 @@ public sealed class NetServer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(world);
         _tick = tick;
-        foreach (var c in _connections)
+        foreach (var c in _joined)
         {
-            if (!c.IsConnected || c.Closing) continue;
+            if (c.Closing) continue;
             c.Replicator.WriteSnapshot(world, tick, _snapshot);
             var payload = _snapshot.AsSpan();
             var chunk = SnapshotFragments.ChunkSize(c.Link.Peer.GetMaxSinglePacketSize(DeliveryMethod.Unreliable));
@@ -186,7 +226,7 @@ public sealed class NetServer : IDisposable
 
     public void Broadcast<T>(in T message, NetConnection? except = null) where T : unmanaged, IRpcMessage<T>
     {
-        foreach (var c in _connections)
+        foreach (var c in _joined)
             if (!ReferenceEquals(c, except)) Send(c, message);
     }
 
@@ -212,7 +252,7 @@ public sealed class NetServer : IDisposable
         Stop();
         foreach (var c in _connections) c.Link.Dispose();
         _connections.Clear();
-        _byPeer.Clear();
+        _joined.Clear();
         _tokens.Dispose();
     }
 
@@ -233,46 +273,61 @@ public sealed class NetServer : IDisposable
             Refuse(request, why == "token expired" ? NetRefusal.TokenExpired : NetRefusal.InvalidToken, why);
             return;
         }
-        var endPoint = request.RemoteEndPoint;
-        if (_usedTokens.TryGetValue(token.TokenId, out var used) && !used.EndPoint.Equals(endPoint))
+        var salt = new Guid(r.Salt);
+        if (_usedSalts.TryGetValue(token.TokenId, out var used) && used.Salts.Contains(salt))
         {
-            Refuse(request, NetRefusal.TokenInUse, "this connect token was already used from another address");
-            return;
-        }
-        foreach (var c in _connections)
-        {
-            if (c.TokenId != token.TokenId) continue;
-            Refuse(request, NetRefusal.TokenInUse, "this connect token is already connected");
+            Refuse(request, NetRefusal.InvalidToken, "replayed connect request");
             return;
         }
         if (_connections.Count >= _options.MaxClients) { Refuse(request, NetRefusal.ServerFull, "server is full"); return; }
 
+        // Accepting opens the UDP connection only. The client joins when its first encrypted message
+        // (Hello) proves it holds the session keys; a replayed request cannot produce one.
         var peer = request.Accept();
         if (peer is null) return;
-        _usedTokens[token.TokenId] = (endPoint, token.ExpiresUnixSeconds);
         var clientId = _nextClientId++;
-        var link = new SecureLink(peer, new PacketCipher(token.ClientToServerKey, token.ServerToClientKey, isServer: true), _options.Conditioner);
-        var connection = new NetConnection(clientId, token.AccountId, endPoint, link, new ServerReplicator(_schema, clientId))
+        var link = new SecureLink(peer, PacketCipher.ForSession(token.ClientToServerKey, token.ServerToClientKey, r.Salt, isServer: true), _options.Conditioner);
+        var connection = new NetConnection(clientId, token.AccountId, request.RemoteEndPoint, link, new ServerReplicator(_schema, clientId))
         {
             TokenId = token.TokenId,
+            Salt = salt,
+            TokenExpires = token.ExpiresUnixSeconds,
+            AcceptedAt = _clock.ElapsedMilliseconds,
+            BandwidthWindowStart = _clock.ElapsedMilliseconds,
             Tokens = _options.MessagesPerSecond * 2,
+            UnreliableTokens = UnreliableBurst,
             LastRefill = _clock.ElapsedMilliseconds,
         };
-        _byPeer[peer.Id] = connection;
+        peer.Tag = connection;
         _connections.Add(connection);
     }
 
     private void Refuse(ConnectionRequest request, NetRefusal reason, string message)
     {
         Refused++;
-        Log.Info($"Refused {request.RemoteEndPoint}: {message}");
+        // Junk requests cost nothing to send: don't let them flood the log.
+        if (++_refusalsLogged <= 50 || _refusalsLogged % 1000 == 0) Log.Info($"Refused {request.RemoteEndPoint}: {message} ({Refused} refused so far)");
         request.Reject(NetProtocol.WriteRefusal(reason, message));
     }
 
+    private static NetConnection? ConnectionOf(LiteNetPeer peer) =>
+        peer.Tag is NetConnection c && ReferenceEquals(c.Link.Peer, peer) ? c : null;
+
     private void OnPeerConnected(NetPeer peer)
     {
-        if (!_byPeer.TryGetValue(peer.Id, out var c) || !ReferenceEquals(c.Link.Peer, peer)) { peer.Disconnect(); return; }
+        if (ConnectionOf(peer) is null) peer.Disconnect();
+    }
+
+    /// <summary>The client proved it holds the keys: it joins, and any older session on the same token ends.</summary>
+    private void Join(NetConnection c)
+    {
+        if (!_usedSalts.TryGetValue(c.TokenId, out var used)) _usedSalts[c.TokenId] = used = (c.TokenExpires, new HashSet<Guid>());
+        if (!used.Salts.Add(c.Salt)) { Kick(c, NetRefusal.InvalidToken, "replayed connect request"); return; }
+        foreach (var other in _connections.ToArray())
+            if (!ReferenceEquals(other, c) && other.TokenId == c.TokenId)
+                Kick(other, NetRefusal.TokenInUse, "this connect token was used again from somewhere else");
         c.IsConnected = true;
+        _joined.Add(c);
         NetProtocol.Begin(_message, MessageKind.Welcome);
         _message.WriteVarUInt(c.ClientId);
         _message.WriteDouble(_options.TickRate);
@@ -284,31 +339,38 @@ public sealed class NetServer : IDisposable
 
     private void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
     {
-        if (!_byPeer.TryGetValue(peer.Id, out var c) || !ReferenceEquals(c.Link.Peer, peer)) return;
-        _byPeer.Remove(peer.Id);
+        if (ConnectionOf(peer) is not { } c) return;
+        peer.Tag = null;
         _connections.Remove(c);
+        _joined.Remove(c);
         var wasConnected = c.IsConnected;
         c.IsConnected = false;
         c.Link.Dispose();
         var reason = info.Reason.ToString();
-        Log.Info($"Disconnected {c}: {reason}");
+        if (wasConnected) Log.Info($"Disconnected {c}: {reason}");
         if (wasConnected) Disconnected?.Invoke(c, reason);
     }
 
     private void OnReceive(NetPeer peer, NetPacketReader packet, DeliveryMethod method)
     {
-        if (!_byPeer.TryGetValue(peer.Id, out var c) || !ReferenceEquals(c.Link.Peer, peer) || !c.IsConnected || c.Closing) return;
-        if (!TakeToken(c)) return;
-        if (!c.Link.TryOpen(method, packet.GetRemainingBytesSpan(), _receive, out var length))
-        {
-            // Forged or replayed: drop quietly. A flood of them means the client is broken or hostile.
-            if (c.Link.Rejected > 200) Kick(c, NetRefusal.ProtocolViolation, "too many packets failed authentication");
-            return;
-        }
+        if (ConnectionOf(peer) is not { } c || c.Closing) return;
+        // Unreliable packets are budgeted before decrypting (cheap to drop, cheap to resend next tick).
+        // Reliable ones never are: LiteNetLib has already acked them, and the reliable lane needs every one in order.
+        if (method == DeliveryMethod.Unreliable && !TakeUnreliable(c)) return;
+        // Forged, replayed or oversized: drop quietly. Never kick for these: anyone can spoof a client's address.
+        if (!c.Link.TryOpen(method, packet.GetRemainingBytesSpan(), _receive, out var length)) return;
         try
         {
             var reader = new BitReader(_receive.AsSpan(0, length));
-            switch ((MessageKind)reader.ReadByte())
+            var kind = (MessageKind)reader.ReadByte();
+            if (!c.IsConnected)
+            {
+                if (kind != MessageKind.Hello || method != DeliveryMethod.ReliableOrdered) throw new InvalidDataException("expected the handshake first");
+                Join(c);
+                return;
+            }
+            if (method == DeliveryMethod.ReliableOrdered && !TakeReliable(c)) return;
+            switch (kind)
             {
                 case MessageKind.Ack:
                     c.Replicator.Acknowledge(reader.ReadVarUInt32());
@@ -332,30 +394,56 @@ public sealed class NetServer : IDisposable
         }
     }
 
-    /// <summary>Token bucket per client, refilled with real time.</summary>
-    private bool TakeToken(NetConnection c)
+    private double UnreliableBurst => Math.Max(240, _options.TickRate * 12);
+
+    private void Refill(NetConnection c)
     {
         var now = _clock.ElapsedMilliseconds;
-        var rate = _options.MessagesPerSecond;
-        c.Tokens = Math.Min(rate * 2, c.Tokens + (now - c.LastRefill) * rate / 1000.0);
+        var seconds = (now - c.LastRefill) / 1000.0;
         c.LastRefill = now;
+        c.Tokens = Math.Min(_options.MessagesPerSecond * 2, c.Tokens + seconds * _options.MessagesPerSecond);
+        // Acks and inputs arrive about once per tick each; allow plenty of headroom for bursts.
+        c.UnreliableTokens = Math.Min(UnreliableBurst, c.UnreliableTokens + seconds * UnreliableBurst / 2);
+    }
+
+    private bool TakeUnreliable(NetConnection c)
+    {
+        Refill(c);
+        if (c.UnreliableTokens >= 1)
+        {
+            c.UnreliableTokens -= 1;
+            return true;
+        }
+        c.Throttled++;
+        return false;
+    }
+
+    /// <summary>
+    /// Budget for authenticated reliable messages. Over budget they are dropped (already decrypted, so the
+    /// lane stays in step); a client that keeps it up for long is spamming on purpose and is dropped.
+    /// </summary>
+    private bool TakeReliable(NetConnection c)
+    {
+        Refill(c);
         if (c.Tokens >= 1)
         {
             c.Tokens -= 1;
             return true;
         }
-        if (++c.Throttled % 1000 == 1) Log.Warn($"{c} is over its message rate ({c.Throttled} dropped)");
+        c.Throttled++;
+        if (++c.ReliableThrottled % 100 == 1) Log.Warn($"{c} is over its message rate ({c.ReliableThrottled} dropped)");
+        if (c.ReliableThrottled > _options.MessagesPerSecond * 10) Kick(c, NetRefusal.ProtocolViolation, "message flood");
         return false;
     }
 
     private void PruneTokens()
     {
-        if (_usedTokens.Count == 0) return;
+        if (_usedSalts.Count == 0) return;
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         List<Guid>? expired = null;
-        foreach (var (id, t) in _usedTokens)
+        foreach (var (id, t) in _usedSalts)
             if (t.Expires <= now) (expired ??= new()).Add(id);
-        if (expired is not null) foreach (var id in expired) _usedTokens.Remove(id);
+        if (expired is not null) foreach (var id in expired) _usedSalts.Remove(id);
     }
 
     private sealed class Listener(NetServer server) : INetEventListener

@@ -180,11 +180,13 @@ public sealed class ZoneTests : IDisposable
         var first = NewClient();
         first.Connect("127.0.0.1", port, token);
         Assert.True(Until(() => first.State == NetClientState.Connected));
-        // The same token from another socket (another address) is refused while the first is in.
-        var thief = NewClient();
-        thief.Connect("127.0.0.1", port, token);
-        Refused(thief, NetRefusal.TokenInUse);
-        Assert.Equal(NetClientState.Connected, first.State);
+        // The same token from another socket holds the same keys, so it is the same player reconnecting:
+        // the new session replaces the old one rather than both being in.
+        var again = NewClient();
+        again.Connect("127.0.0.1", port, token);
+        Assert.True(Until(() => again.State == NetClientState.Connected && first.State == NetClientState.Disconnected));
+        Assert.Equal(NetRefusal.TokenInUse, first.Refusal);
+        Assert.True(Until(() => _zone.PlayerCount == 1 && _zone.Net.Connections.Count == 1));
         Assert.Equal(1, _zone.PlayerCount);
     }
 

@@ -26,6 +26,7 @@ public sealed class SandboxGame : IGame
     private SandboxOptions _options = new();
     private ZoneServer<PlayerInput>? _host;
     private uint _hostTick;
+    private float _netAccumulator;
     private readonly World _client = new();
     private NetClient _net = null!;
     private readonly InputSender<PlayerInput> _inputs = new();
@@ -67,6 +68,11 @@ public sealed class SandboxGame : IGame
             _wavesSeen++;
         });
         _net.Disconnected += _ => { _predicting = false; _interpolation.Reset(); };
+        _net.Welcomed += () =>
+        {
+            if (Math.Abs(_net.ServerTickRate - PlayerMovement.TickRate) > 1e-6)
+                Log.Warn($"Server ticks at {_net.ServerTickRate} Hz but this build predicts at {PlayerMovement.TickRate} Hz: expect corrections");
+        };
 
         if (_options.IsClientOnly) Join(_options.ConnectHost!, _options.ConnectPort);
         else HostAndJoin(context, schema, rpcs);
@@ -102,7 +108,7 @@ public sealed class SandboxGame : IGame
             BindAddress = open ? "0.0.0.0" : "127.0.0.1",
             ProtocolId = SandboxZone.ProtocolId,
             TokenKey = key,
-            TickRate = context.Options.TickRate,
+            TickRate = PlayerMovement.TickRate,
             Conditioner = _options.Loss > 0 || _options.DelayMs > 0 ? new LinkConditioner(_options.Loss, _options.DelayMs, seed: 11) : null,
         });
         _host.Start();
@@ -125,9 +131,10 @@ public sealed class SandboxGame : IGame
             Thread.Sleep(1);
         }
         if (_net.State != NetClientState.Connected) throw new InvalidOperationException($"Could not join the local zone: {_net.DisconnectReason}");
-        _host.Tick(new Time(1f / (float)context.Options.TickRate, 0, 0, 0, 0, ++_hostTick));
+        _host.Tick(new Time(PlayerMovement.Step, 0, 0, 0, 0, ++_hostTick));
         while (_net.SnapshotsApplied == 0 && Environment.TickCount64 < deadline)
         {
+            _host.Net.Poll(); // flushes packets a --net-delay conditioner is holding
             _net.Poll();
             Thread.Sleep(1);
         }
@@ -161,14 +168,34 @@ public sealed class SandboxGame : IGame
     }
 #endif
 
+    /// <summary>
+    /// The engine's fixed rate is up to the host (the dev host defaults to 60 Hz), but the zone and
+    /// prediction must run at the game's rate, exactly one input per server tick. So the network side
+    /// keeps its own 20 Hz clock and steps it from whatever fixed rate the engine runs.
+    /// </summary>
     public void FixedUpdate(in Time time)
     {
-        if (_host is not null) _host.Tick(time with { Tick = ++_hostTick });
+        _netAccumulator += time.Fixed;
+        var steps = 0;
+        while (_netAccumulator >= PlayerMovement.Step)
+        {
+            _netAccumulator -= PlayerMovement.Step;
+            // A long stall would otherwise replay a burst of ticks; the zone logs and skips them instead.
+            if (++steps <= 4) NetTick(time);
+        }
+        if (steps > 4) _netAccumulator = 0;
+    }
+
+    private void NetTick(in Time time)
+    {
+        if (_host is not null)
+            _host.Tick(new Time(PlayerMovement.Step, time.Delta, 0, _hostTick * (double)PlayerMovement.Step, time.Frame, ++_hostTick));
         _net.Poll();
+        // Presses made while not connected are dropped, not saved up for later.
+        var wave = _wave.TakePress();
         if (_net.State != NetClientState.Connected) return;
 
         var move = _move.Value;
-        var wave = _wave.TakePress();
         if (_options.Bot)
         {
             // Walk a circle about 300 px across, and wave every two seconds.
@@ -271,7 +298,7 @@ public sealed class SandboxGame : IGame
             if (_predicting && _client.Has<LocallyOwned>(item.Entity))
             {
                 // Ours: predicted, between the last two client ticks.
-                t.Position = Vector2.Lerp(_predictedPrevious, _predicted, time.Alpha) + _correction;
+                t.Position = Vector2.Lerp(_predictedPrevious, _predicted, Math.Clamp(_netAccumulator / PlayerMovement.Step + time.Alpha * time.Fixed / PlayerMovement.Step, 0, 1)) + _correction;
             }
             else if (bracket && id.IsValid && from.TryGet(id, out Transform2D a))
             {

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Rose.Net;
 using Rose.Sim;
 
@@ -10,13 +11,14 @@ namespace Rose.Server;
 /// <code>
 /// server keygen [--out server.key]                          make the secret token key (keep it private)
 /// server token --key server.key [--account N] [--hours H]   issue a connect token (until the login service, M4)
-/// server run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--tick-rate 20]
-///            [--ticks N] [--net-loss 0..1] [--net-delay ms]  run the zone until Ctrl+C
+/// server run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100]
+///            [--ticks N] [--net-loss 0..1] [--net-delay ms]  run the zone until Ctrl+C or SIGTERM
 /// </code>
 /// </summary>
 public static class ZoneServerCli
 {
-    public static int Run(string[] args, string name, ulong protocolId, Func<NetServerOptions, IZoneHost> createZone)
+    /// <param name="tickRate">The game's simulation rate. Fixed by the game, not a flag: its movement code assumes it.</param>
+    public static int Run(string[] args, string name, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(createZone);
@@ -24,7 +26,7 @@ public static class ZoneServerCli
             usage:
               {name} keygen [--out server.key]
               {name} token --key server.key [--account N] [--hours H]
-              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--tick-rate 20] [--ticks N] [--net-loss 0..1] [--net-delay ms]
+              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]
             """;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -40,12 +42,21 @@ public static class ZoneServerCli
         }
         try
         {
+            string[]? allowed = args[0] switch
+            {
+                "keygen" => ["out"],
+                "token" => ["key", "account", "hours"],
+                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay"],
+                _ => null,
+            };
+            if (allowed is null) return Fail($"unknown command '{args[0]}'\n{usage}");
+            foreach (var flag in flags.Keys)
+                if (!allowed.Contains(flag)) return Fail($"{args[0]} does not take --{flag}\n{usage}");
             return args[0] switch
             {
                 "keygen" => Keygen(flags),
                 "token" => Token(flags, protocolId),
-                "run" => RunZone(flags, protocolId, createZone),
-                _ => Fail($"unknown command '{args[0]}'\n{usage}"),
+                _ => RunZone(flags, protocolId, tickRate, createZone),
             };
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
@@ -97,12 +108,12 @@ public static class ZoneServerCli
         return 0;
     }
 
-    private static int RunZone(Dictionary<string, string> flags, ulong protocolId, Func<NetServerOptions, IZoneHost> createZone)
+    private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone)
     {
         var loss = Get(flags, "net-loss", 0.0);
         var delay = Get(flags, "net-delay", 0);
-        var tickRate = Get(flags, "tick-rate", 20.0);
-        if (!(tickRate is > 0 and <= 1000)) return Fail("--tick-rate must be between 0 and 1000");
+        if (!(loss is >= 0 and <= 1)) return Fail("--net-loss must be a fraction from 0 to 1");
+        if (delay is < 0 or > 10_000) return Fail("--net-delay must be 0 to 10000 ms");
         var options = new NetServerOptions
         {
             Port = Get(flags, "port", 7777),
@@ -115,11 +126,20 @@ public static class ZoneServerCli
         };
         if (options.Port is < 0 or > 65535) return Fail("--port must be 0 to 65535");
         var maxTicks = Get(flags, "ticks", 0L);
+        if (maxTicks < 0) return Fail("--ticks must be 0 (run until stopped) or more");
+        if (options.MaxClients is < 1 or > 4000) return Fail("--max-clients must be 1 to 4000");
 
         using var zone = createZone(options);
         using var cancel = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => cancel.Cancel();
+        // Ctrl+C, and SIGTERM from systemd or docker: stop the loop so clients are told the server is going.
+        // Declared after the token source, so they are unregistered before it is disposed.
+        void Stop(PosixSignalContext context)
+        {
+            context.Cancel = true;
+            cancel.Cancel();
+        }
+        using var onInterrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
+        using var onTerminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
 
         var report = Stopwatch.StartNew();
         long lastSent = 0, lastReceived = 0;

@@ -32,9 +32,14 @@ public enum Key : ushort
 public sealed class InputButton
 {
     private readonly List<Key> _keys = new();
+    private readonly Input _input;
     private bool _latched;
 
-    internal InputButton(string name) => Name = name;
+    internal InputButton(string name, Input input)
+    {
+        Name = name;
+        _input = input;
+    }
 
     public string Name { get; }
     public IReadOnlyList<Key> Keys => _keys;
@@ -45,10 +50,15 @@ public sealed class InputButton
     {
         foreach (var k in keys)
             if (k != Key.None && !_keys.Contains(k)) _keys.Add(k);
+        Refresh(_input);
         return this;
     }
 
-    public void Unbind() => _keys.Clear();
+    public void Unbind()
+    {
+        _keys.Clear();
+        Refresh(_input);
+    }
 
     /// <summary>True once per press: the first call after the button went down.</summary>
     public bool TakePress()
@@ -80,8 +90,13 @@ public sealed class InputButton
 public sealed class InputAxis2D
 {
     private readonly List<(Key Left, Key Right, Key Down, Key Up)> _bindings = new();
+    private readonly Input _input;
 
-    internal InputAxis2D(string name) => Name = name;
+    internal InputAxis2D(string name, Input input)
+    {
+        Name = name;
+        _input = input;
+    }
 
     public string Name { get; }
     /// <summary>Length 0 or 1.</summary>
@@ -90,10 +105,15 @@ public sealed class InputAxis2D
     public InputAxis2D Bind(Key left, Key right, Key down, Key up)
     {
         _bindings.Add((left, right, down, up));
+        Refresh(_input);
         return this;
     }
 
-    public void Unbind() => _bindings.Clear();
+    public void Unbind()
+    {
+        _bindings.Clear();
+        Refresh(_input);
+    }
 
     internal void Refresh(Input input)
     {
@@ -126,13 +146,13 @@ public sealed class Input
 
     public InputButton Button(string name)
     {
-        if (!_buttons.TryGetValue(name, out var b)) _buttons[name] = b = new InputButton(name);
+        if (!_buttons.TryGetValue(name, out var b)) _buttons[name] = b = new InputButton(name, this);
         return b;
     }
 
     public InputAxis2D Axis2D(string name)
     {
-        if (!_axes.TryGetValue(name, out var a)) _axes[name] = a = new InputAxis2D(name);
+        if (!_axes.TryGetValue(name, out var a)) _axes[name] = a = new InputAxis2D(name, this);
         return a;
     }
 
@@ -161,7 +181,7 @@ public sealed class Input
         foreach (var a in _axes.Values) a.Refresh(this);
     }
 
-    /// <summary>Returns true if the event was a key event it used.</summary>
+    /// <summary>Feed one SDL event. Presses the overlays took are ignored; releases always count.</summary>
     internal void Handle(in SDL.Event e, bool consumedByOverlay)
     {
         switch ((SDL.EventType)e.Type)

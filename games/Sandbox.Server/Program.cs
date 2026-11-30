@@ -6,4 +6,4 @@
 using Rose.Server;
 using Sandbox.Sim;
 
-return ZoneServerCli.Run(args, "sandbox-server", SandboxZone.ProtocolId, options => SandboxZone.Create(options));
+return ZoneServerCli.Run(args, "sandbox-server", SandboxZone.ProtocolId, PlayerMovement.TickRate, options => SandboxZone.Create(options));

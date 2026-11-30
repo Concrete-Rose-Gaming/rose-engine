@@ -13,7 +13,7 @@ public enum Lane : byte
 }
 
 /// <summary>
-/// AES-256-GCM for one connection's payloads, one key per direction (both from the connect token).
+/// AES-256-GCM for one connection's payloads, one key per direction (derived per session from the connect token, see <see cref="ForSession"/>).
 /// Each sealed packet is <c>[u64 sequence][ciphertext][16-byte tag]</c>; the nonce is the sequence,
 /// the direction and the lane, so a nonce never repeats under a key and a packet cannot be replayed
 /// into the other direction or lane. Reliable packets must arrive in exact order; unreliable ones
@@ -43,6 +43,25 @@ public sealed class PacketCipher : IDisposable
         _receive = new AesGcm(isServer ? clientToServerKey : serverToClientKey, TagSize);
         _sendDirection = isServer ? (byte)1 : (byte)0;
         _receiveDirection = isServer ? (byte)0 : (byte)1;
+    }
+
+    /// <summary>
+    /// The cipher for one connection attempt. The token's keys are never used directly: each session's
+    /// keys come from them and the client's fresh salt (HKDF-SHA256), so reusing a token (a reconnect)
+    /// never reuses a nonce under a key, and packets recorded in one session mean nothing in another.
+    /// </summary>
+    public static PacketCipher ForSession(ReadOnlySpan<byte> clientToServerKey, ReadOnlySpan<byte> serverToClientKey, ReadOnlySpan<byte> salt, bool isServer)
+    {
+        Span<byte> c2s = stackalloc byte[ConnectToken.KeySize];
+        Span<byte> s2c = stackalloc byte[ConnectToken.KeySize];
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, clientToServerKey, c2s, salt, "rose session c2s"u8);
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, serverToClientKey, s2c, salt, "rose session s2c"u8);
+        try { return new PacketCipher(c2s, s2c, isServer); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(c2s);
+            CryptographicOperations.ZeroMemory(s2c);
+        }
     }
 
     /// <summary>Packets that failed authentication or replay checks.</summary>

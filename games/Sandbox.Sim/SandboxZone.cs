@@ -19,6 +19,8 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
     private readonly SandboxSimulation _scene = new(orbiters);
     private NetServer _server = null!;
     private uint _tick;
+    // By account, not entity, so leaving and rejoining does not reset it.
+    private readonly Dictionary<ulong, uint> _waveReady = new();
 
     public World World => _scene.World;
 
@@ -53,7 +55,7 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
         World.Set(e, new Player { Palette = palette });
         World.Set(e, new Transform2D { Position = SpawnPoint(connection.ClientId), Depth = -20 });
         World.Set(e, new Sprite { Kind = SpriteKind.Rosebud, Size = 88, Layer = 2, Tint = Palettes[palette] });
-        World.Set(e, default(WaveCooldown));
+        World.Set(e, new WaveCooldown { ReadyAtTick = _waveReady.GetValueOrDefault(connection.AccountId) });
         Log.Info($"Player {connection.ClientId} joined");
         return e;
     }
@@ -66,6 +68,8 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
 
     public void ApplyInput(NetConnection connection, Entity player, in PlayerInput input, in Time time)
     {
+        // Other code (or the inspector) may have taken the transform away: then there is nothing to move.
+        if (!World.Has<Transform2D>(player)) return;
         ref var t = ref World.Get<Transform2D>(player);
         t.Position = PlayerMovement.Apply(t.Position, input);
     }
@@ -75,9 +79,10 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
         foreach (var c in _server.Connections)
         {
             if (c.ClientId != sender.ClientId || c.Tag is not Entity player || !World.IsAlive(player)) continue;
-            ref var cooldown = ref World.Get<WaveCooldown>(player);
-            if (_tick < cooldown.ReadyAtTick) return;
-            cooldown.ReadyAtTick = _tick + WaveCooldownTicks;
+            var ready = Math.Max(_waveReady.GetValueOrDefault(c.AccountId), World.TryGet(player, out WaveCooldown cooldown) ? cooldown.ReadyAtTick : 0);
+            if (_tick < ready) return;
+            _waveReady[c.AccountId] = _tick + WaveCooldownTicks;
+            World.Set(player, new WaveCooldown { ReadyAtTick = _tick + WaveCooldownTicks });
             _server.Broadcast(new Waved { Who = World.GetNetId(player) });
             return;
         }

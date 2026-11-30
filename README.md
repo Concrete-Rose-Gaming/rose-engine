@@ -9,6 +9,8 @@ desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design —
 | --- | --- |
 | `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, binary asset formats, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
+| `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
+| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, sprite batcher, the loop, `IGame` |
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
@@ -16,11 +18,13 @@ desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design —
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
 | `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders; cached, parallel, typed accessors, size report |
 | `games/Sandbox` | Test game client: draws what replication delivers |
-| `games/Sandbox.Sim` | Test game simulation (server side rules and replicated components) |
+| `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
+| `games/Sandbox.Server` | Test game dedicated server (`sandbox-server`): headless, Native AOT |
 | `tests/Rose.Tests` | Unit tests (xUnit) |
 | `scripts/` | Build, run, smoke test, AOT publish |
 
-Dependencies point one way: `Rose.Core` <- `Rose.Sim` <- game simulation <- game client, and `Rose.Core` <- `Rose.Engine` <- game client.
+Dependencies point one way: `Rose.Core` <- `Rose.Sim` <- `Rose.Net` <- `Rose.Server` <- game simulation <- game client (and the
+game's dedicated server), and `Rose.Core` <- `Rose.Engine` <- game client.
 The simulation never references SDL, so the headless server runs exactly the code the client does. Forge depends only on `Rose.Core`.
 
 ## Requirements
@@ -33,15 +37,38 @@ SDL3, SDL_shadercross and DXC all come from NuGet; there is nothing native to bu
 ## Run it
 
 ```sh
-scripts/run-sandbox.sh                 # build content + code, open the Sandbox window (Esc quits)
+scripts/run-sandbox.sh                 # build content + code, open the Sandbox in listen mode (WASD moves, Space waves, Esc quits)
 scripts/smoke.sh                       # headless: render 30 frames (with and without the tools), check pixels
-dotnet test tests/Rose.Tests           # unit tests
-scripts/publish-sandbox.sh linux-x64   # Native AOT release build into artifacts/ (add "tools" to keep F1)
-artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity server + replication
+dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
+scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
+scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~3 MB file)
+scripts/two-players.sh                 # the M3 gate on one machine: AOT server + two AOT bot clients must see each other
+artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity replication benchmark
 ```
 
-The Sandbox client takes `--net-loss 0.2 --net-delay 3` to put a lossy, laggy link between its in-process
-server and client, and `--dev-tools` opens the developer tools at startup (F1 toggles them).
+With no flags the Sandbox runs in **listen mode**: it hosts the zone in-process on a loopback UDP port and joins
+it through the real transport. Other flags (they work under the dev host too):
+
+| Flag | What it does |
+| --- | --- |
+| `--listen 7777 --key server.key` | Listen mode open to others on UDP 7777 |
+| `--connect HOST:7777 --token rose1....` | Join a dedicated server or a listen host |
+| `--connect HOST:7777 --key server.key` | Same, minting its own token from the key (dev only) |
+| `--net-loss 0.2 --net-delay 100` | Drop 20% and delay 100 ms of outgoing unreliable packets |
+| `--bot` | Walk in circles and wave on its own (testing, load) |
+| `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
+
+### Two players on a cloud server
+
+```sh
+scripts/publish-server.sh linux-x64                      # copy artifacts/sandbox-server-linux-x64/sandbox-server to the VM
+./sandbox-server keygen --out server.key                 # on the VM, once; keep it secret
+./sandbox-server run --key server.key --port 7777        # open UDP 7777 in the VM's firewall
+./sandbox-server token --key server.key                  # one per player (tokens last 24 h by default; --hours)
+Sandbox --connect <vm address>:7777 --token rose1....    # on each player's machine
+```
+
+Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the VM.
 
 ## How the pieces fit
 
@@ -86,6 +113,42 @@ server and client, and `--dev-tools` opens the developer tools at startup (F1 to
   hash, plus a `ReplicatedComponents.Register(schema)` per assembly. `ServerReplicator` encodes each tick against
   the client's last acknowledged snapshot; `ClientReplicator` decodes into the client world, spawning and
   destroying entities by NetId. Compare `ReplicationSchema.Fingerprint` in the handshake.
+- **Transport.** `Rose.Net` runs on LiteNetLib (UDP; reliable ordered and unreliable channels). A client joins
+  with a **connect token**: the login service (until M4, `sandbox-server token`) seals the account id, an expiry
+  and two session keys with AES-256-GCM under a secret only it and the zone servers hold. The server checks the
+  protocol id, the build (replication and RPC schema fingerprints), the seal and the expiry. Each connection
+  attempt brings a fresh random salt, and both sides derive that session's keys from the token's keys and the
+  salt (HKDF-SHA256), so a reconnect never reuses a nonce and packets recorded in one session mean nothing in
+  another. The client joins only once its first encrypted message (Hello) proves it holds the keys, so a replayed
+  connect request opens nothing; a newer authenticated session with the same token replaces the older one.
+  Every payload is then AES-GCM encrypted per direction, with a per-lane nonce counter and replay protection
+  (exact order on the reliable lane, a 1,024-packet window on the unreliable one). Packets that fail
+  authentication are dropped silently and never get anyone kicked. Clients are rate limited (messages and raw
+  bytes) and dropped on anything malformed. LiteNetLib's own headers
+  (acks, pings) are not encrypted, so an on-path attacker can disrupt a session but not read or forge game data.
+- **Snapshots on the wire.** Each tick the server encodes every client's delta and cuts it into unreliable
+  packets of at most the path MTU (up to 255 per snapshot); the client reassembles, applies and acks. A lost
+  piece costs one snapshot, and the next is still a delta against the last acknowledged one.
+- **RPCs.** Mark a `partial struct` `[ServerRpc]` (client to server) or `[ClientRpc]` (server to client),
+  optionally `Delivery = RpcDelivery.Unreliable`; the generator writes its serializer (same field types and
+  `[Quantize]` as components) and an `RpcMessages.Register(schema)` per assembly. Handle with
+  `server.Rpcs.On<Wave>((sender, in Wave w) => ...)` and send with `client.Send(new Wave())` or
+  `server.Broadcast(new Waved { ... })`. A server only ever accepts `[ServerRpc]` types, and only those it handles.
+- **Input and prediction.** The client pushes one input per tick into an `InputSender<T>`; each packet repeats
+  every input the server has not confirmed. The server's `InputQueue<T>` applies at most one per player per tick
+  (extra inputs are skipped, never applied twice, so flooding buys no speed) and every snapshot says which input
+  it had processed. The client resets its own creature to the server's position as of that input and replays the
+  rest with the same movement code (`PlayerMovement.Apply`, fixed step, results rounded to the wire's 1/16 px), so
+  without loss there is nothing to correct; any difference is eased out over a few frames. Everyone else is
+  drawn two ticks in the past, blended between the snapshots either side (`InterpolationClock`,
+  `ClientReplicator.TryGetBracket`).
+- **Zones.** A game implements `IZoneRules<TInput>` (spawn and despawn a player, apply an input, plus its
+  simulation). `ZoneServer<TInput>` runs it: under the headless loop as a dedicated server, or ticked from the
+  client's `FixedUpdate` in listen mode. `ZoneServerCli.Run` gives every game's server the same `keygen`,
+  `token` and `run` commands.
+- **Typed input.** Declare actions once (`context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W)`,
+  `context.Input.Button("Wave").Bind(Key.Space)`) and read them in `FixedUpdate`. Keys are physical positions;
+  a press is latched until a tick takes it; keys the dev tools capture never reach the game.
 
 ## Milestones
 
@@ -95,5 +158,8 @@ The MMO pivot plan sets the order; each milestone closes on a gate.
 2. **Network-ready entity world** (done): `Rose.Sim`, sparse-set ECS, NetIds, `[Replicated]` and the
    generator, delta snapshots, headless loop, Aseprite importer, atlas packing, ImGui inspector.
    Gate (passing): a 1,000-entity world serializes, takes a delta, and comes back identical.
-3. Two players in one zone: `Rose.Net` on LiteNetLib, `Rose.Server`, listen mode, prediction, interpolation, hot reload, typed input.
+3. **Two players in one zone** (done): `Rose.Net` on LiteNetLib with connect tokens and AES-GCM, RPCs,
+   snapshot fragmentation, `Rose.Server` and an AOT dedicated server, listen mode, prediction, interpolation,
+   typed input. Gate: two players on different networks move together in one zone on a cloud server (on one
+   machine, `scripts/two-players.sh` runs it in CI). Game hot reload moves to a later milestone.
 4. Accounts and persistence. 5. Scale (interest management, bots). 6. The game on the server. 7. Launch (desktop).

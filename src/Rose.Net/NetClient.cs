@@ -49,6 +49,8 @@ public sealed class NetClient : IDisposable
             DisconnectTimeout = options.DisconnectTimeoutMs,
             EnableStatistics = true,
             IPv6Enabled = false,
+            // Nothing the server sends is bigger than SecureLink.MaxMessageBytes: refuse to buffer more.
+            MaxFragmentsCount = 64,
         };
     }
 
@@ -87,13 +89,15 @@ public sealed class NetClient : IDisposable
         Refusal = NetRefusal.None;
         DisconnectReason = "";
         State = NetClientState.Connecting;
-        _peer = _manager.Connect(new IPEndPoint(address, port), NetProtocol.WriteConnectRequest(token, _schema.Fingerprint, _rpcSchema.Fingerprint));
+        Span<byte> salt = stackalloc byte[NetProtocol.SaltSize];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(salt);
+        _peer = _manager.Connect(new IPEndPoint(address, port), NetProtocol.WriteConnectRequest(token, _schema.Fingerprint, _rpcSchema.Fingerprint, salt));
         if (_peer is null)
         {
             State = NetClientState.Disconnected;
             throw new InvalidOperationException($"Could not start connecting to {host}:{port}");
         }
-        _link = new SecureLink(_peer, new PacketCipher(token.ClientToServerKey, token.ServerToClientKey, isServer: false), _options.Conditioner);
+        _link = new SecureLink(_peer, PacketCipher.ForSession(token.ClientToServerKey, token.ServerToClientKey, salt, isServer: false), _options.Conditioner);
         Log.Info($"Connecting to {address}:{port}");
     }
 
@@ -206,6 +210,14 @@ public sealed class NetClient : IDisposable
         }
     }
 
+    /// <summary>The UDP connection is up: prove we hold the session keys, so the server lets us in.</summary>
+    private void OnConnected(NetPeer peer)
+    {
+        if (!ReferenceEquals(peer, _peer) || _link is null) return;
+        NetProtocol.Begin(_message, MessageKind.Hello);
+        _link.Send(Lane.Reliable, _message);
+    }
+
     private void OnDisconnected(NetPeer peer, DisconnectInfo info)
     {
         if (!ReferenceEquals(peer, _peer)) return;
@@ -223,7 +235,7 @@ public sealed class NetClient : IDisposable
     private sealed class Listener(NetClient client) : INetEventListener
     {
         public void OnConnectionRequest(ConnectionRequest request) => request.Reject();
-        public void OnPeerConnected(NetPeer peer) { }
+        public void OnPeerConnected(NetPeer peer) => client.OnConnected(peer);
         public void OnPeerDisconnected(NetPeer peer, DisconnectInfo info) => client.OnDisconnected(peer, info);
         public void OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod method) => client.OnReceive(peer, reader, method);
         public void OnNetworkError(IPEndPoint endPoint, SocketError error) => Log.Warn($"Network error: {error}");
