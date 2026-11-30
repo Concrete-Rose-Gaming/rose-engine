@@ -7,4 +7,4 @@ scripts/build-content.sh
 dotnet build games/Sandbox -v q -nologo >/dev/null
 dotnet build src/Rose.Host -v q -nologo >/dev/null
 exec dotnet src/Rose.Host/bin/Debug/net10.0/rose.dll \
-  --game games/Sandbox/bin/Debug/net10.0/Sandbox.dll --content games/Sandbox/Built "$@"
+  --game games/Sandbox/bin/Debug/net10.0/Sandbox.dll --content games/Sandbox/Built --tick-rate 20 "$@"

@@ -23,7 +23,8 @@ public static class Engine
             Log.Info($"Rose Engine on {device.Driver} ({device.ShaderFormat}), {assets.Manifest.Entries.Count} assets");
 
             var context = new GameContext(assets, renderer, window, options);
-            var clock = new FixedClock();
+            if (!(options.TickRate > 0)) throw new ArgumentOutOfRangeException(nameof(options), "TickRate must be positive");
+            var clock = new FixedClock(1.0 / options.TickRate);
             Exception? failure = null;
             try
             {

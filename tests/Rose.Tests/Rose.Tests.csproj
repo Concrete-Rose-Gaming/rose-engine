@@ -13,6 +13,8 @@
     <ProjectReference Include="../../src/Rose.Core/Rose.Core.csproj" />
     <ProjectReference Include="../../src/Rose.Engine/Rose.Engine.csproj" />
     <ProjectReference Include="../../tools/Forge/Forge.csproj" />
+    <ProjectReference Include="../../src/Rose.Sim/Rose.Sim.csproj" />
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

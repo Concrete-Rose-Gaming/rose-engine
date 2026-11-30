@@ -13,6 +13,8 @@ public sealed record EngineOptions
     public string? CapturePath { get; init; }
     /// <summary>If set, each frame advances the clock by exactly this many seconds (deterministic tests).</summary>
     public double? FixedFrameDelta { get; init; }
+    /// <summary>Fixed simulation ticks per second. The MMO server runs at 20; the client matches it.</summary>
+    public double TickRate { get; init; } = 60;
     public bool HiddenWindow { get; init; }
     public bool GpuDebug { get; init; }
 
@@ -29,6 +31,7 @@ public sealed record EngineOptions
                 case "--frames": o = o with { MaxFrames = int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--capture": o = o with { CapturePath = Next() }; break;
                 case "--fixed-delta": o = o with { FixedFrameDelta = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
+                case "--tick-rate": o = o with { TickRate = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--hidden": o = o with { HiddenWindow = true }; break;
                 case "--gpu-debug": o = o with { GpuDebug = true }; break;
                 case "--size":

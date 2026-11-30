@@ -17,6 +17,11 @@
       <!-- In dev the host already has the engine loaded; the game must share that copy. -->
       <Private Condition="'$(RoseStatic)' != 'true'">false</Private>
     </ProjectReference>
+    <ProjectReference Include="../../src/Rose.Sim/Rose.Sim.csproj">
+      <Private Condition="'$(RoseStatic)' != 'true'">false</Private>
+    </ProjectReference>
+    <!-- The game's shared simulation: loads with the game (collectible) in dev, linked in release. -->
+    <ProjectReference Include="../Sandbox.Sim/Sandbox.Sim.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Content/**" />

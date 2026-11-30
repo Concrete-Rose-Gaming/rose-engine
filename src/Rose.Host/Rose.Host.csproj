@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Rose.Engine/Rose.Engine.csproj" />
+    <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
   </ItemGroup>
 </Project>

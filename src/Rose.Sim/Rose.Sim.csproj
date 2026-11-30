@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rose.Sim: the shared simulation. Entity world, components, systems, replication.
+       References only Rose.Core, never SDL, so the headless server runs exactly this code. -->
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Core/Rose.Core.csproj" />
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
+</Project>

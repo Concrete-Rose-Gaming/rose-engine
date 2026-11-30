@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Rose.Generators;
+
+/// <summary>
+/// Emits <c>IReplicatedComponent&lt;T&gt;</c> for every <c>[Replicated]</c> partial struct: per-field delta
+/// encoding (a changed bit, then the value), quantization, equality and a layout hash, plus one
+/// <c>ReplicatedComponents.Register</c> helper per assembly. Nothing here uses reflection at runtime.
+/// </summary>
+[Generator(LanguageNames.CSharp)]
+public sealed class ReplicationGenerator : IIncrementalGenerator
+{
+    public const string AttributeName = "Rose.Sim.ReplicatedAttribute";
+    private const string QuantizeName = "Rose.Sim.QuantizeAttribute";
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var components = context.SyntaxProvider.ForAttributeWithMetadataName(
+            AttributeName,
+            static (node, _) => node is StructDeclarationSyntax or RecordDeclarationSyntax,
+            static (ctx, _) => Analyze((INamedTypeSymbol)ctx.TargetSymbol, ctx.TargetNode, ctx.Attributes[0]));
+
+        context.RegisterSourceOutput(components, static (spc, c) =>
+        {
+            foreach (var d in c.Diagnostics) spc.ReportDiagnostic(d.Create());
+            if (c.Source is not null) spc.AddSource(c.HintName, c.Source);
+        });
+
+        var all = components.Collect().Combine(context.CompilationProvider);
+        context.RegisterSourceOutput(all, static (spc, pair) =>
+        {
+            var (list, compilation) = pair;
+            var assembly = compilation.AssemblyName ?? "Game";
+            var valid = list.Where(c => c.Source is not null).OrderBy(c => c.FullName, StringComparer.Ordinal).ToList();
+            foreach (var group in valid.GroupBy(c => c.Id).Where(g => g.Count() > 1))
+            {
+                var names = string.Join(", ", group.Select(c => c.FullName));
+                foreach (var c in group)
+                    spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateId, c.Location?.Create(), group.Key, names));
+            }
+            if (valid.Count == 0 && list.Length == 0) return;
+            var ns = SafeNamespace(assembly);
+            // The registry lives in a namespace named after the assembly; a type with that name (or a
+            // component called ReplicatedComponents there) would make the generated code ambiguous.
+            var parts = ns.Replace("@", "").Split('.');
+            for (var i = 1; i <= parts.Length; i++)
+            {
+                var prefix = string.Join(".", parts, 0, i);
+                if (compilation.GetTypeByMetadataName(prefix) is not null)
+                {
+                    spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegistryClash, null, prefix, ns));
+                    return;
+                }
+            }
+            if (compilation.GetTypeByMetadataName(ns.Replace("@", "") + ".ReplicatedComponents") is not null)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.RegistryClash, null, ns + ".ReplicatedComponents", ns));
+                return;
+            }
+            spc.AddSource("ReplicatedComponents.g.cs", EmitRegistry(assembly, ns, valid));
+        });
+    }
+
+    // ---- analysis ----
+
+    internal static ComponentModel Analyze(INamedTypeSymbol type, SyntaxNode node, AttributeData attribute)
+    {
+        var diagnostics = new List<DiagnosticInfo>();
+        var location = LocationInfo.From(node is TypeDeclarationSyntax td ? td.Identifier.GetLocation() : node.GetLocation());
+        var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
+        var model = new ComponentModel { FullName = fullName, TypeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), Location = location, HintName = SafeHint(fullName) + "." + Fnv1a32(fullName).ToString("x8") + ".Replicated.g.cs" };
+
+        var isPartial = node is TypeDeclarationSyntax decl && decl.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword));
+        if (!isPartial) diagnostics.Add(new DiagnosticInfo(Diagnostics.NotPartial, location, type.Name));
+        if (type.ContainingType is not null || type.IsGenericType)
+            diagnostics.Add(new DiagnosticInfo(Diagnostics.NestedOrGeneric, location, type.Name));
+        if (type.IsReadOnly) diagnostics.Add(new DiagnosticInfo(Diagnostics.ReadOnly, location, type.Name, "the struct"));
+        if (type.IsRefLikeType) diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedType, location, type.Name, "(ref struct)", "ref struct"));
+
+        ushort explicitId = 0;
+        byte scope = 0;
+        foreach (var arg in attribute.NamedArguments)
+        {
+            if (arg.Key == "Id" && arg.Value.Value is ushort id) explicitId = id;
+            if (arg.Key == "Scope" && arg.Value.Value is byte s) scope = s;
+        }
+        model.Scope = scope;
+        model.Id = explicitId != 0 ? explicitId : DeriveId(fullName);
+
+        var fields = new List<FieldModel>();
+        foreach (var member in type.GetMembers())
+        {
+            if (member is IPropertySymbol { IsStatic: false } prop && prop.GetMethod is not null && IsAutoProperty(prop))
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.AutoProperty, LocationInfo.From(prop.Locations.FirstOrDefault()), type.Name, prop.Name));
+                continue;
+            }
+            if (member is not IFieldSymbol field || field.IsStatic || field.IsConst || field.IsImplicitlyDeclared) continue;
+            var fieldLocation = LocationInfo.From(field.Locations.FirstOrDefault());
+            if (field.IsReadOnly) diagnostics.Add(new DiagnosticInfo(Diagnostics.ReadOnly, fieldLocation, type.Name, "field " + field.Name));
+
+            float? step = null;
+            foreach (var a in field.GetAttributes())
+            {
+                if (a.AttributeClass?.ToDisplayString() != QuantizeName) continue;
+                var value = a.ConstructorArguments.Length == 1 ? a.ConstructorArguments[0].Value : null;
+                var f = value switch { float x => x, double x => (float)x, int x => x, _ => float.NaN };
+                if (!(f > 0) || float.IsInfinity(f))
+                    diagnostics.Add(new DiagnosticInfo(Diagnostics.BadQuantize, fieldLocation, field.Name, "the step must be a positive, finite number"));
+                else step = f;
+            }
+
+            var kind = Classify(field.Type, out var underlying);
+            if (kind == FieldKind.Unsupported)
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedType, fieldLocation, type.Name, field.Name, field.Type.ToDisplayString()));
+                continue;
+            }
+            if (step is not null && kind is not (FieldKind.Float or FieldKind.Double or FieldKind.Vector2 or FieldKind.Vector3))
+            {
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.BadQuantize, fieldLocation, field.Name, "only float, double, Vector2 and Vector3 fields can be quantized"));
+                step = null;
+            }
+            fields.Add(new FieldModel(Escape(field.Name), kind, step, field.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), underlying));
+        }
+        model.Fields = fields;
+
+        var layout = new StringBuilder();
+        foreach (var f in fields) layout.Append(f.Name).Append(':').Append(f.Kind).Append(':').Append(f.Underlying ?? "").Append(':')
+            .Append(f.Step?.ToString("R", CultureInfo.InvariantCulture) ?? "-").Append(';');
+        model.LayoutHash = Fnv1a32(layout.ToString());
+
+        model.Diagnostics = diagnostics;
+        if (diagnostics.Count == 0)
+        {
+            model.Namespace = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString();
+            model.Name = Escape(type.Name);
+            model.IsRecord = type.IsRecord;
+            model.Source = Emit(model);
+        }
+        return model;
+    }
+
+    private static bool IsAutoProperty(IPropertySymbol prop) =>
+        prop.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, prop));
+
+    internal enum FieldKind { Unsupported, Bool, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float, Double, Vector2, Vector3, NetId }
+
+    private static FieldKind Classify(ITypeSymbol type, out string? underlying)
+    {
+        underlying = null;
+        if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } u })
+        {
+            underlying = u.ToDisplayString();
+            var k = Classify(u, out _);
+            return k is FieldKind.Bool or FieldKind.Float or FieldKind.Double ? FieldKind.Unsupported : k;
+        }
+        switch (type.SpecialType)
+        {
+            case SpecialType.System_Boolean: return FieldKind.Bool;
+            case SpecialType.System_Byte: return FieldKind.Byte;
+            case SpecialType.System_SByte: return FieldKind.SByte;
+            case SpecialType.System_Int16: return FieldKind.Int16;
+            case SpecialType.System_UInt16: return FieldKind.UInt16;
+            case SpecialType.System_Int32: return FieldKind.Int32;
+            case SpecialType.System_UInt32: return FieldKind.UInt32;
+            case SpecialType.System_Int64: return FieldKind.Int64;
+            case SpecialType.System_UInt64: return FieldKind.UInt64;
+            case SpecialType.System_Single: return FieldKind.Float;
+            case SpecialType.System_Double: return FieldKind.Double;
+        }
+        return type.ToDisplayString() switch
+        {
+            "System.Numerics.Vector2" => FieldKind.Vector2,
+            "System.Numerics.Vector3" => FieldKind.Vector3,
+            "Rose.Sim.NetId" => FieldKind.NetId,
+            _ => FieldKind.Unsupported,
+        };
+    }
+
+    // ---- emit ----
+
+    private const string Codec = "global::Rose.Sim.FieldCodec";
+
+    private static string Emit(ComponentModel m)
+    {
+        var t = m.Name!;
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
+        sb.AppendLine("#nullable enable");
+        if (m.Namespace is not null) sb.Append("namespace ").Append(m.Namespace).AppendLine(";").AppendLine();
+        sb.Append("partial ").Append(m.IsRecord ? "record struct " : "struct ").Append(t)
+          .Append(" : global::Rose.Sim.IReplicatedComponent<").Append(t).AppendLine(">");
+        sb.AppendLine("{");
+        sb.Append("    public static ushort ReplicationId => ").Append(m.Id).AppendLine(";");
+        sb.Append("    public static string ReplicationName => \"").Append(m.FullName).AppendLine("\";");
+        sb.Append("    public static uint ReplicationLayoutHash => ").Append(m.LayoutHash).AppendLine("u;");
+        sb.Append("    public static global::Rose.Sim.ReplicationScope ReplicationScope => (global::Rose.Sim.ReplicationScope)").Append(m.Scope).AppendLine(";");
+        sb.AppendLine();
+
+        // Quantize
+        sb.Append("    public static ").Append(t).Append(" Quantize(in ").Append(t).AppendLine(" value)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        var result = value;");
+        foreach (var f in m.Fields)
+            foreach (var (path, scalar) in Scalars(f))
+                if (f.Step is { } step && scalar is FieldKind.Float or FieldKind.Double)
+                    sb.Append("        result.").Append(path).Append(" = ").Append(Codec).Append(scalar == FieldKind.Float ? ".QuantizeFloat(" : ".QuantizeDouble(")
+                      .Append("result.").Append(path).Append(", ").Append(Lit(step)).AppendLine(");");
+        sb.AppendLine("        return result;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        // Equality
+        sb.Append("    public static bool ReplicatedEquals(in ").Append(t).Append(" a, in ").Append(t).AppendLine(" b) =>");
+        var terms = m.Fields.SelectMany(f => Scalars(f).Select(s => Equal(s.Scalar, f, "a." + s.Path, "b." + s.Path))).ToList();
+        sb.Append("        ").Append(terms.Count == 0 ? "true" : string.Join("\n        && ", terms)).AppendLine(";");
+        sb.AppendLine();
+
+        // WriteDelta
+        sb.Append("    public static void WriteDelta(global::Rose.Serialization.BitWriter writer, in ").Append(t).Append(" current, in ").Append(t).AppendLine(" baseline)");
+        sb.AppendLine("    {");
+        foreach (var f in m.Fields)
+        {
+            foreach (var (path, scalar) in Scalars(f))
+            {
+                var cur = "current." + path;
+                if (scalar == FieldKind.Bool)
+                {
+                    sb.Append("        writer.WriteBool(").Append(cur).AppendLine(");");
+                    continue;
+                }
+                sb.Append("        if (").Append(Equal(scalar, f, cur, "baseline." + path)).AppendLine(") writer.WriteBool(false);");
+                sb.Append("        else { writer.WriteBool(true); ").Append(Write(scalar, f, cur)).AppendLine(" }");
+            }
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        // ReadDelta
+        sb.Append("    public static void ReadDelta(ref global::Rose.Serialization.BitReader reader, ref ").Append(t).AppendLine(" value)");
+        sb.AppendLine("    {");
+        foreach (var f in m.Fields)
+        {
+            foreach (var (path, scalar) in Scalars(f))
+            {
+                if (scalar == FieldKind.Bool)
+                    sb.Append("        value.").Append(path).AppendLine(" = reader.ReadBool();");
+                else
+                    sb.Append("        if (reader.ReadBool()) value.").Append(path).Append(" = ").Append(Read(scalar, f)).AppendLine(";");
+            }
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static IEnumerable<(string Path, FieldKind Scalar)> Scalars(FieldModel f)
+    {
+        switch (f.Kind)
+        {
+            case FieldKind.Vector2:
+                yield return (f.Name + ".X", FieldKind.Float);
+                yield return (f.Name + ".Y", FieldKind.Float);
+                break;
+            case FieldKind.Vector3:
+                yield return (f.Name + ".X", FieldKind.Float);
+                yield return (f.Name + ".Y", FieldKind.Float);
+                yield return (f.Name + ".Z", FieldKind.Float);
+                break;
+            default:
+                yield return (f.Name, f.Kind);
+                break;
+        }
+    }
+
+    private static string Equal(FieldKind k, FieldModel f, string a, string b) => k switch
+    {
+        FieldKind.Float or FieldKind.Double => $"{Codec}.SameBits({a}, {b})",
+        FieldKind.NetId => $"{a}.Value == {b}.Value",
+        _ => $"{a} == {b}",
+    };
+
+    private static string Raw(FieldModel f, string expr) => f.Underlying is null ? expr : $"(({f.Underlying}){expr})";
+
+    private static string Write(FieldKind k, FieldModel f, string expr)
+    {
+        var v = Raw(f, expr);
+        return k switch
+        {
+            FieldKind.Byte => $"writer.WriteByte({v});",
+            FieldKind.SByte => $"writer.WriteByte(unchecked((byte){v}));",
+            FieldKind.Int16 or FieldKind.Int32 or FieldKind.Int64 => $"writer.WriteVarInt({v});",
+            FieldKind.UInt16 or FieldKind.UInt32 or FieldKind.UInt64 => $"writer.WriteVarUInt({v});",
+            FieldKind.Float when f.Step is { } s => $"{Codec}.WriteQuantized(writer, {v}, {Lit(s)});",
+            FieldKind.Double when f.Step is { } s => $"{Codec}.WriteQuantized(writer, {v}, {Lit(s)});",
+            FieldKind.Float => $"writer.WriteFloat({v});",
+            FieldKind.Double => $"writer.WriteDouble({v});",
+            FieldKind.NetId => $"writer.WriteVarUInt({v}.Value);",
+            _ => throw new InvalidOperationException(k.ToString()),
+        };
+    }
+
+    private static string Read(FieldKind k, FieldModel f)
+    {
+        var raw = k switch
+        {
+            FieldKind.Byte => "reader.ReadByte()",
+            FieldKind.SByte => "unchecked((sbyte)reader.ReadByte())",
+            FieldKind.Int16 => $"{Codec}.ReadInt16(ref reader)",
+            FieldKind.UInt16 => $"{Codec}.ReadUInt16(ref reader)",
+            FieldKind.Int32 => "reader.ReadVarInt32()",
+            FieldKind.UInt32 => "reader.ReadVarUInt32()",
+            FieldKind.Int64 => "reader.ReadVarInt()",
+            FieldKind.UInt64 => "reader.ReadVarUInt()",
+            FieldKind.Float when f.Step is { } s => $"{Codec}.ReadQuantizedFloat(ref reader, {Lit(s)})",
+            FieldKind.Double when f.Step is { } s => $"{Codec}.ReadQuantizedDouble(ref reader, {Lit(s)})",
+            FieldKind.Float => "reader.ReadFloat()",
+            FieldKind.Double => "reader.ReadDouble()",
+            FieldKind.NetId => "new global::Rose.Sim.NetId(reader.ReadVarUInt32())",
+            _ => throw new InvalidOperationException(k.ToString()),
+        };
+        return f.Underlying is null ? raw : $"unchecked(({f.TypeName}){raw})";
+    }
+
+    private static string Lit(float f) => f.ToString("R", CultureInfo.InvariantCulture) + "f";
+
+    private static string EmitRegistry(string assembly, string ns, List<ComponentModel> components)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
+        sb.AppendLine("#nullable enable");
+        sb.Append("namespace ").Append(ns).AppendLine(";").AppendLine();
+        sb.Append("/// <summary>Every [Replicated] component in ").Append(assembly).AppendLine(".</summary>");
+        sb.AppendLine("public static class ReplicatedComponents");
+        sb.AppendLine("{");
+        sb.Append("    public const int Count = ").Append(components.Count).AppendLine(";");
+        sb.AppendLine("    public static global::Rose.Sim.ReplicationSchema Register(global::Rose.Sim.ReplicationSchema schema)");
+        sb.AppendLine("    {");
+        foreach (var c in components) sb.Append("        schema.Register<").Append(c.TypeRef).AppendLine(">();");
+        sb.AppendLine("        return schema;");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static string SafeNamespace(string assembly)
+    {
+        var parts = assembly.Split('.').Select(p =>
+        {
+            var chars = p.Select(c => char.IsLetterOrDigit(c) || c == '_' ? c : '_').ToArray();
+            var s = new string(chars);
+            if (s.Length == 0 || char.IsDigit(s[0])) s = "_" + s;
+            return SyntaxFacts.GetKeywordKind(s) != SyntaxKind.None ? "@" + s : s;
+        });
+        return string.Join(".", parts);
+    }
+
+    private static string Escape(string identifier) =>
+        SyntaxFacts.GetKeywordKind(identifier) != SyntaxKind.None ? "@" + identifier : identifier;
+
+    private static string SafeHint(string name) => new string(name.Select(c => char.IsLetterOrDigit(c) || c == '.' ? c : '_').ToArray());
+
+    /// <summary>Same as Rose.Serialization.StableHash.Fnv1a32 (both bytes of each UTF-16 char).</summary>
+    internal static uint Fnv1a32(string text)
+    {
+        var hash = 2166136261u;
+        foreach (var c in text)
+        {
+            hash ^= (byte)c;
+            hash *= 16777619;
+            hash ^= (byte)(c >> 8);
+            hash *= 16777619;
+        }
+        return hash;
+    }
+
+    internal static ushort DeriveId(string fullName)
+    {
+        var h = Fnv1a32(fullName);
+        var id = (ushort)((h >> 16) ^ (h & 0xFFFF));
+        return id == 0 ? (ushort)1 : id;
+    }
+}
+
+internal sealed class ComponentModel
+{
+    public string FullName = "";
+    public string TypeRef = "";
+    public string HintName = "";
+    public string? Namespace;
+    public string? Name;
+    public bool IsRecord;
+    public ushort Id;
+    public byte Scope;
+    public uint LayoutHash;
+    public List<FieldModel> Fields = new();
+    public List<DiagnosticInfo> Diagnostics = new();
+    public LocationInfo? Location;
+    public string? Source;
+}
+
+internal sealed record FieldModel(string Name, ReplicationGenerator.FieldKind Kind, float? Step, string TypeName, string? Underlying);
+
+internal sealed record LocationInfo(string Path, Microsoft.CodeAnalysis.Text.TextSpan Span, Microsoft.CodeAnalysis.Text.LinePositionSpan Lines)
+{
+    public static LocationInfo? From(Location? l) =>
+        l is null || l.SourceTree is null ? null : new LocationInfo(l.SourceTree.FilePath, l.SourceSpan, l.GetLineSpan().Span);
+    public Location Create() => Location.Create(Path, Span, Lines);
+}
+
+internal sealed record DiagnosticInfo(DiagnosticDescriptor Descriptor, LocationInfo? Location, params object[] Args)
+{
+    public Diagnostic Create() => Diagnostic.Create(Descriptor, Location?.Create(), Args);
+}
+
+internal static class Diagnostics
+{
+    private const string Category = "Rose.Replication";
+    public static readonly DiagnosticDescriptor NotPartial = new("RSG001", "Replicated component must be partial",
+        "[Replicated] struct '{0}' must be declared partial so its serializer can be generated", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor NestedOrGeneric = new("RSG002", "Replicated component must be top-level and non-generic",
+        "[Replicated] struct '{0}' must be a top-level, non-generic type", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor UnsupportedType = new("RSG003", "Unsupported replicated field type",
+        "Field '{1}' of [Replicated] struct '{0}' has unsupported type '{2}' (use bool, integers, enums, float, double, Vector2, Vector3 or NetId)", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor ReadOnly = new("RSG004", "Replicated component must be mutable",
+        "[Replicated] struct '{0}': {1} cannot be readonly, the deserializer writes it", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor BadQuantize = new("RSG005", "Invalid [Quantize]",
+        "[Quantize] on '{0}': {1}", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor AutoProperty = new("RSG006", "Replicated component uses an auto-property",
+        "[Replicated] struct '{0}': use a field instead of auto-property '{1}'", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor RegistryClash = new("RSG008", "Replication registry name clash",
+        "The type '{0}' clashes with the generated registry '{1}.ReplicatedComponents' (named after the assembly); rename the type or the assembly", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor DuplicateId = new("RSG007", "Duplicate replication id",
+        "Replication id {0} is used by more than one component ({1}); give one an explicit [Replicated(Id = ...)]", Category, DiagnosticSeverity.Error, true);
+}
