@@ -9,6 +9,8 @@ public sealed record EngineOptions
     public string ContentDirectory { get; init; } = "Built";
     /// <summary>Stop after this many rendered frames. 0 runs until the window closes.</summary>
     public int MaxFrames { get; init; }
+    /// <summary>Stop after this many seconds of real time. 0 runs until the window closes.</summary>
+    public double MaxSeconds { get; init; }
     /// <summary>If set, the last frame (MaxFrames, or the frame the window closes) is written here as a PNG.</summary>
     public string? CapturePath { get; init; }
     /// <summary>If set, each frame advances the clock by exactly this many seconds (deterministic tests).</summary>
@@ -19,11 +21,13 @@ public sealed record EngineOptions
     public bool GpuDebug { get; init; }
     /// <summary>Open the developer tools (F1) at startup, in builds that include them.</summary>
     public bool ShowDevTools { get; init; }
+    /// <summary>The whole command line, so a game can read its own flags under either host.</summary>
+    public IReadOnlyList<string> Arguments { get; init; } = [];
 
     /// <summary>Parse the engine's shared command-line flags; unknown arguments are left for the game.</summary>
     public static EngineOptions Parse(string[] args, EngineOptions? defaults = null)
     {
-        var o = defaults ?? new EngineOptions();
+        var o = (defaults ?? new EngineOptions()) with { Arguments = args.ToArray() };
         for (var i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -31,6 +35,7 @@ public sealed record EngineOptions
             {
                 case "--content": o = o with { ContentDirectory = Next() }; break;
                 case "--frames": o = o with { MaxFrames = int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
+                case "--seconds": o = o with { MaxSeconds = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--capture": o = o with { CapturePath = Next() }; break;
                 case "--fixed-delta": o = o with { FixedFrameDelta = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--tick-rate": o = o with { TickRate = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;

@@ -45,6 +45,8 @@ public sealed class GameContext
     public Renderer Renderer { get; }
     public Window Window { get; }
     public EngineOptions Options { get; }
+    /// <summary>Typed input actions (keyboard for now). Declare them in Init, read them in FixedUpdate.</summary>
+    public Input Input { get; } = new();
 
     private readonly List<IOverlay> _overlays = new();
     public IReadOnlyList<IOverlay> Overlays => _overlays;

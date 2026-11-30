@@ -1,0 +1,88 @@
+using System.Globalization;
+
+namespace Sandbox;
+
+/// <summary>
+/// The Sandbox's own command-line flags, read under either host (dev or release):
+/// <code>
+/// (none)                       listen mode on this machine only: host the zone in-process and join it
+/// --listen PORT                listen mode open to others on UDP PORT (others join with --connect)
+/// --connect HOST:PORT          join a dedicated server (sandbox-server run) or a listen host
+/// --token TOKEN                the connect token to join with (sandbox-server token --key ...)
+/// --key FILE                   the server's secret key: a listen host uses it, a client mints its own token (dev only)
+/// --net-loss 0..1              drop this fraction of outgoing unreliable packets (testing)
+/// --net-delay MS               delay outgoing unreliable packets (testing)
+/// --bot                        walk in circles and wave on its own (testing, load)
+/// --headless [--ticks N] [--unpaced]   release build only: the 1,000-entity replication benchmark, no window
+/// </code>
+/// </summary>
+public sealed record SandboxOptions
+{
+    public string? ConnectHost { get; init; }
+    public int ConnectPort { get; init; }
+    public int? ListenPort { get; init; }
+    public string? Token { get; init; }
+    public string? KeyFile { get; init; }
+    public double Loss { get; init; }
+    public int DelayMs { get; init; }
+    public bool Headless { get; init; }
+    public long Ticks { get; init; }
+    public bool Unpaced { get; init; }
+    public bool Bot { get; init; }
+
+    public bool IsClientOnly => ConnectHost is not null;
+
+    /// <summary>Unknown flags are left for the engine. Throws <see cref="ArgumentException"/> on a bad value.</summary>
+    public static SandboxOptions Parse(IReadOnlyList<string> args)
+    {
+        var o = new SandboxOptions();
+        for (var i = 0; i < args.Count; i++)
+        {
+            var flag = args[i];
+            string Value() => i + 1 < args.Count ? args[++i] : throw new ArgumentException($"{flag} needs a value");
+            switch (flag)
+            {
+                case "--connect":
+                    var target = Value();
+                    var colon = target.LastIndexOf(':');
+                    if (colon <= 0 || !int.TryParse(target.AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
+                        throw new ArgumentException($"--connect wants HOST:PORT, got '{target}'");
+                    o = o with { ConnectHost = target[..colon].Trim('[', ']'), ConnectPort = port };
+                    break;
+                case "--listen":
+                    var v = Value();
+                    if (!int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var lp) || lp is < 1 or > 65535)
+                        throw new ArgumentException($"--listen wants a port from 1 to 65535, got '{v}'");
+                    o = o with { ListenPort = lp };
+                    break;
+                case "--token": o = o with { Token = Value() }; break;
+                case "--key": o = o with { KeyFile = Value() }; break;
+                case "--net-loss":
+                    var l = Value();
+                    if (!double.TryParse(l, NumberStyles.Float, CultureInfo.InvariantCulture, out var loss) || loss is < 0 or > 1)
+                        throw new ArgumentException($"--net-loss wants a fraction from 0 to 1, got '{l}'");
+                    o = o with { Loss = loss };
+                    break;
+                case "--net-delay":
+                    var d = Value();
+                    if (!int.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out var delay) || delay > 10_000)
+                        throw new ArgumentException($"--net-delay wants milliseconds from 0 to 10000, got '{d}'");
+                    o = o with { DelayMs = delay };
+                    break;
+                case "--headless": o = o with { Headless = true }; break;
+                case "--unpaced": o = o with { Unpaced = true }; break;
+                case "--bot": o = o with { Bot = true }; break;
+                case "--ticks":
+                    var t = Value();
+                    if (!long.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks))
+                        throw new ArgumentException($"--ticks wants a whole number, got '{t}'");
+                    o = o with { Ticks = ticks };
+                    break;
+            }
+        }
+        if (o.ConnectHost is not null && o.ListenPort is not null) throw new ArgumentException("Use --connect or --listen, not both");
+        if (o.ConnectHost is not null && o.Token is null && o.KeyFile is null) throw new ArgumentException("--connect needs --token (or --key to mint one)");
+        if (o.ConnectHost is null && o.Token is not null) throw new ArgumentException("--token only makes sense with --connect");
+        return o;
+    }
+}

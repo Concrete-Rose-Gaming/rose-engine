@@ -1,0 +1,95 @@
+using System.Numerics;
+using Rose;
+using Rose.Net;
+using Rose.Server;
+using Rose.Sim;
+
+namespace Sandbox.Sim;
+
+/// <summary>
+/// The Sandbox as a zone: the M2 scene (the bobbing hero and the ring) plus one creature per
+/// connected player, moved by that player's input, and a wave anyone can see.
+/// </summary>
+public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
+{
+    /// <summary>Tokens and clients for any other game or wire version are refused.</summary>
+    public const ulong ProtocolId = 0x524F5345_53424F58; // "ROSESBOX"
+    public const int WaveCooldownTicks = 20;
+
+    private readonly SandboxSimulation _scene = new(orbiters);
+    private NetServer _server = null!;
+    private uint _tick;
+
+    public World World => _scene.World;
+
+    public static RpcSchema CreateRpcSchema() => RpcMessages.Register(new RpcSchema());
+
+    public static ZoneServer<PlayerInput> Create(NetServerOptions options, int orbiters = 48) =>
+        new(new SandboxZone(orbiters), SandboxSimulation.CreateSchema(), CreateRpcSchema(), options);
+
+    public void Attach(NetServer server)
+    {
+        _server = server;
+        server.Rpcs.On<Wave>(OnWave);
+    }
+
+    public void Init() => _scene.Init();
+
+    public void Tick(in Time time)
+    {
+        _tick = (uint)time.Tick;
+        _scene.Tick(time);
+    }
+
+    public void Shutdown() => _scene.Shutdown();
+
+    public static Vector2 SpawnPoint(uint clientId) => new(-300f + (clientId - 1) % 7 * 100f, -250f);
+
+    public Entity SpawnPlayer(NetConnection connection)
+    {
+        var e = World.Create();
+        World.AssignNetId(e);
+        var palette = (byte)((connection.ClientId - 1) % Palettes.Length);
+        World.Set(e, new Player { Palette = palette });
+        World.Set(e, new Transform2D { Position = SpawnPoint(connection.ClientId), Depth = -20 });
+        World.Set(e, new Sprite { Kind = SpriteKind.Rosebud, Size = 88, Layer = 2, Tint = Palettes[palette] });
+        World.Set(e, default(WaveCooldown));
+        Log.Info($"Player {connection.ClientId} joined");
+        return e;
+    }
+
+    public void DespawnPlayer(NetConnection connection, Entity player)
+    {
+        World.Destroy(player);
+        Log.Info($"Player {connection.ClientId} left");
+    }
+
+    public void ApplyInput(NetConnection connection, Entity player, in PlayerInput input, in Time time)
+    {
+        ref var t = ref World.Get<Transform2D>(player);
+        t.Position = PlayerMovement.Apply(t.Position, input);
+    }
+
+    private void OnWave(RpcSender sender, in Wave _)
+    {
+        foreach (var c in _server.Connections)
+        {
+            if (c.ClientId != sender.ClientId || c.Tag is not Entity player || !World.IsAlive(player)) continue;
+            ref var cooldown = ref World.Get<WaveCooldown>(player);
+            if (_tick < cooldown.ReadyAtTick) return;
+            cooldown.ReadyAtTick = _tick + WaveCooldownTicks;
+            _server.Broadcast(new Waved { Who = World.GetNetId(player) });
+            return;
+        }
+    }
+
+    public static readonly uint[] Palettes =
+    [
+        SandboxSimulation.Rgba(1.00f, 0.85f, 0.55f, 1f),
+        SandboxSimulation.Rgba(0.60f, 0.85f, 1.00f, 1f),
+        SandboxSimulation.Rgba(0.70f, 1.00f, 0.65f, 1f),
+        SandboxSimulation.Rgba(1.00f, 0.65f, 0.95f, 1f),
+        SandboxSimulation.Rgba(0.85f, 0.75f, 1.00f, 1f),
+        SandboxSimulation.Rgba(1.00f, 1.00f, 0.60f, 1f),
+    ];
+}

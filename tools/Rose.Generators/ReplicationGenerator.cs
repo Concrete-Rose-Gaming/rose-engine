@@ -21,6 +21,10 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
     public const string AttributeName = "Rose.Sim.ReplicatedAttribute";
     public const string InspectAttributeName = "Rose.Sim.InspectAttribute";
     private const string QuantizeName = "Rose.Sim.QuantizeAttribute";
+    public const string ServerRpcName = "Rose.Sim.ServerRpcAttribute";
+    public const string ClientRpcName = "Rose.Sim.ClientRpcAttribute";
+
+    internal enum RpcKind { None, ToServer, ToClient }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -60,6 +64,43 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
             // The inspector registry is a convenience: if its name is taken, skip it rather than fail a build that compiled before.
             if (RegistryClashes(spc, compilation, ns, "InspectableComponents", report: false)) return;
             spc.AddSource("InspectableComponents.g.cs", EmitInspectRegistry(assembly, ns, names));
+        });
+
+        var toServer = context.SyntaxProvider.ForAttributeWithMetadataName(
+            ServerRpcName,
+            static (node, _) => node is StructDeclarationSyntax or RecordDeclarationSyntax,
+            static (ctx, _) => Analyze((INamedTypeSymbol)ctx.TargetSymbol, ctx.TargetNode, ctx.Attributes[0], RpcKind.ToServer));
+        var toClient = context.SyntaxProvider.ForAttributeWithMetadataName(
+            ClientRpcName,
+            static (node, _) => node is StructDeclarationSyntax or RecordDeclarationSyntax,
+            static (ctx, _) => Analyze((INamedTypeSymbol)ctx.TargetSymbol, ctx.TargetNode, ctx.Attributes[0], RpcKind.ToClient));
+        foreach (var rpcs in new[] { toServer, toClient })
+        {
+            context.RegisterSourceOutput(rpcs, static (spc, c) =>
+            {
+                foreach (var d in c.Diagnostics) spc.ReportDiagnostic(d.Create());
+                if (c.Source is not null) spc.AddSource(c.HintName, c.Source);
+            });
+        }
+        var allRpcs = toServer.Collect().Combine(toClient.Collect()).Combine(context.CompilationProvider);
+        context.RegisterSourceOutput(allRpcs, static (spc, pair) =>
+        {
+            var ((up, down), compilation) = pair;
+            var list = up.AddRange(down);
+            if (list.Length == 0) return;
+            var assembly = compilation.AssemblyName ?? "Game";
+            // A struct marked both ways already reported RSG012 and appears twice; keep one.
+            var valid = list.Where(c => c.Source is not null).GroupBy(c => c.FullName).Select(g => g.First())
+                .OrderBy(c => c.FullName, StringComparer.Ordinal).ToList();
+            foreach (var group in valid.GroupBy(c => c.Id).Where(g => g.Count() > 1))
+            {
+                var names = string.Join(", ", group.Select(c => c.FullName));
+                foreach (var c in group)
+                    spc.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateRpcId, c.Location?.Create(), group.Key, names));
+            }
+            var ns = SafeNamespace(assembly);
+            if (RegistryClashes(spc, compilation, ns, "RpcMessages", report: true)) return;
+            spc.AddSource("RpcMessages.g.cs", EmitRpcRegistry(assembly, ns, valid));
         });
 
         var all = components.Collect().Combine(context.CompilationProvider);
@@ -107,19 +148,20 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
 
     // ---- analysis ----
 
-    internal static ComponentModel Analyze(INamedTypeSymbol type, SyntaxNode node, AttributeData attribute)
+    internal static ComponentModel Analyze(INamedTypeSymbol type, SyntaxNode node, AttributeData attribute, RpcKind rpc = RpcKind.None)
     {
         var diagnostics = new List<DiagnosticInfo>();
+        var subject = (rpc switch { RpcKind.ToServer => "[ServerRpc]", RpcKind.ToClient => "[ClientRpc]", _ => "[Replicated]" }) + " struct '" + type.Name + "'";
         var location = LocationInfo.From(node is TypeDeclarationSyntax td ? td.Identifier.GetLocation() : node.GetLocation());
         var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
-        var model = new ComponentModel { FullName = fullName, TypeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), Location = location, HintName = SafeHint(fullName) + "." + Fnv1a32(fullName).ToString("x8") + ".Replicated.g.cs" };
+        var model = new ComponentModel { FullName = fullName, TypeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), Location = location, HintName = SafeHint(fullName) + "." + Fnv1a32(fullName).ToString("x8") + (rpc == RpcKind.None ? ".Replicated.g.cs" : ".Rpc.g.cs"), Rpc = rpc };
 
         var isPartial = node is TypeDeclarationSyntax decl && decl.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword));
-        if (!isPartial) diagnostics.Add(new DiagnosticInfo(Diagnostics.NotPartial, location, type.Name));
+        if (!isPartial) diagnostics.Add(new DiagnosticInfo(Diagnostics.NotPartial, location, subject));
         if (type.ContainingType is not null || type.IsGenericType)
-            diagnostics.Add(new DiagnosticInfo(Diagnostics.NestedOrGeneric, location, type.Name));
-        if (type.IsReadOnly) diagnostics.Add(new DiagnosticInfo(Diagnostics.ReadOnly, location, type.Name, "the struct"));
-        if (type.IsRefLikeType) diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedType, location, type.Name, "(ref struct)", "ref struct"));
+            diagnostics.Add(new DiagnosticInfo(Diagnostics.NestedOrGeneric, location, subject));
+        if (type.IsReadOnly) diagnostics.Add(new DiagnosticInfo(Diagnostics.ReadOnly, location, subject, "the struct"));
+        if (type.IsRefLikeType) diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedType, location, subject, "(ref struct)", "ref struct"));
 
         ushort explicitId = 0;
         byte scope = 0;
@@ -127,7 +169,11 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         {
             if (arg.Key == "Id" && arg.Value.Value is ushort id) explicitId = id;
             if (arg.Key == "Scope" && arg.Value.Value is byte s) scope = s;
+            if (arg.Key == "Delivery" && arg.Value.Value is byte d) model.Delivery = d;
         }
+        if (rpc != RpcKind.None && type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is ServerRpcName)
+            && type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() is ClientRpcName))
+            diagnostics.Add(new DiagnosticInfo(Diagnostics.RpcBothWays, location, type.Name));
         model.Scope = scope;
         model.Id = explicitId != 0 ? explicitId : DeriveId(fullName);
 
@@ -136,12 +182,12 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         {
             if (member is IPropertySymbol { IsStatic: false } prop && prop.GetMethod is not null && IsAutoProperty(prop))
             {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.AutoProperty, LocationInfo.From(prop.Locations.FirstOrDefault()), type.Name, prop.Name));
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.AutoProperty, LocationInfo.From(prop.Locations.FirstOrDefault()), subject, prop.Name));
                 continue;
             }
             if (member is not IFieldSymbol field || field.IsStatic || field.IsConst || field.IsImplicitlyDeclared) continue;
             var fieldLocation = LocationInfo.From(field.Locations.FirstOrDefault());
-            if (field.IsReadOnly) diagnostics.Add(new DiagnosticInfo(Diagnostics.ReadOnly, fieldLocation, type.Name, "field " + field.Name));
+            if (field.IsReadOnly) diagnostics.Add(new DiagnosticInfo(Diagnostics.ReadOnly, fieldLocation, subject, "field " + field.Name));
 
             float? step = null;
             foreach (var a in field.GetAttributes())
@@ -157,7 +203,7 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
             var kind = Classify(field.Type, out var underlying);
             if (kind == FieldKind.Unsupported)
             {
-                diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedType, fieldLocation, type.Name, field.Name, field.Type.ToDisplayString()));
+                diagnostics.Add(new DiagnosticInfo(Diagnostics.UnsupportedType, fieldLocation, subject, field.Name, field.Type.ToDisplayString()));
                 continue;
             }
             if (step is not null && kind is not (FieldKind.Float or FieldKind.Double or FieldKind.Vector2 or FieldKind.Vector3))
@@ -180,7 +226,7 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
             model.Namespace = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString();
             model.Name = Escape(type.Name);
             model.IsRecord = type.IsRecord;
-            model.Source = Emit(model);
+            model.Source = rpc == RpcKind.None ? Emit(model) : EmitRpc(model);
         }
         return model;
     }
@@ -263,8 +309,16 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         sb.Append("        ").Append(terms.Count == 0 ? "true" : string.Join("\n        && ", terms)).AppendLine(";");
         sb.AppendLine();
 
+        EmitDeltaCodec(sb, m, "public static void WriteDelta", "public static void ReadDelta");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static void EmitDeltaCodec(StringBuilder sb, ComponentModel m, string writeSignature, string readSignature)
+    {
+        var t = m.Name!;
         // WriteDelta
-        sb.Append("    public static void WriteDelta(global::Rose.Serialization.BitWriter writer, in ").Append(t).Append(" current, in ").Append(t).AppendLine(" baseline)");
+        sb.Append("    ").Append(writeSignature).Append("(global::Rose.Serialization.BitWriter writer, in ").Append(t).Append(" current, in ").Append(t).AppendLine(" baseline)");
         sb.AppendLine("    {");
         foreach (var f in m.Fields)
         {
@@ -284,7 +338,7 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         sb.AppendLine();
 
         // ReadDelta
-        sb.Append("    public static void ReadDelta(ref global::Rose.Serialization.BitReader reader, ref ").Append(t).AppendLine(" value)");
+        sb.Append("    ").Append(readSignature).Append("(ref global::Rose.Serialization.BitReader reader, ref ").Append(t).AppendLine(" value)");
         sb.AppendLine("    {");
         foreach (var f in m.Fields)
         {
@@ -296,6 +350,48 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
                     sb.Append("        if (reader.ReadBool()) value.").Append(path).Append(" = ").Append(Read(scalar, f)).AppendLine(";");
             }
         }
+        sb.AppendLine("    }");
+    }
+
+    private static string EmitRpc(ComponentModel m)
+    {
+        var t = m.Name!;
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
+        sb.AppendLine("#nullable enable");
+        sb.AppendLine("#pragma warning disable CS0420, CS0612, CS0618 // volatile and obsolete fields are read through refs");
+        if (m.Namespace is not null) sb.Append("namespace ").Append(m.Namespace).AppendLine(";").AppendLine();
+        sb.Append("partial ").Append(m.IsRecord ? "record struct " : "struct ").Append(t)
+          .Append(" : global::Rose.Sim.IRpcMessage<").Append(t).AppendLine(">");
+        sb.AppendLine("{");
+        sb.Append("    static ushort global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcId => ").Append(m.Id).AppendLine(";");
+        sb.Append("    static string global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcName => ").Append(SymbolDisplay.FormatLiteral(m.FullName, quote: true)).AppendLine(";");
+        sb.Append("    static uint global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcLayoutHash => ").Append(m.LayoutHash).AppendLine("u;");
+        sb.Append("    static global::Rose.Sim.RpcDirection global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcDirection => global::Rose.Sim.RpcDirection.")
+          .Append(m.Rpc == RpcKind.ToServer ? "ToServer" : "ToClient").AppendLine(";");
+        sb.Append("    static global::Rose.Sim.RpcDelivery global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcDelivery => (global::Rose.Sim.RpcDelivery)").Append(m.Delivery).AppendLine(";");
+        sb.Append("    static void global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcWrite(global::Rose.Serialization.BitWriter writer, in ").Append(t).AppendLine(" value) => __RoseRpcWrite(writer, value, default);");
+        sb.Append("    static void global::Rose.Sim.IRpcMessage<").Append(t).Append(">.RpcRead(ref global::Rose.Serialization.BitReader reader, out ").Append(t).AppendLine(" value) { value = default; __RoseRpcRead(ref reader, ref value); }");
+        sb.AppendLine();
+        EmitDeltaCodec(sb, m, "private static void __RoseRpcWrite", "private static void __RoseRpcRead");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static string EmitRpcRegistry(string assembly, string ns, List<ComponentModel> messages)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("// <auto-generated> by Rose.Generators. Do not edit. </auto-generated>");
+        sb.AppendLine("#nullable enable");
+        sb.Append("namespace ").Append(ns).AppendLine(";").AppendLine();
+        sb.Append("/// <summary>Every [ServerRpc] and [ClientRpc] message in ").Append(assembly).AppendLine(".</summary>");
+        sb.AppendLine("public static class RpcMessages");
+        sb.AppendLine("{");
+        sb.Append("    public const int Count = ").Append(messages.Count).AppendLine(";");
+        sb.AppendLine("    public static global::Rose.Sim.RpcSchema Register(global::Rose.Sim.RpcSchema schema)");
+        sb.AppendLine("    {");
+        foreach (var c in messages) sb.Append("        schema.Register<").Append(c.TypeRef).AppendLine(">();");
+        sb.AppendLine("        return schema;");
         sb.AppendLine("    }");
         sb.AppendLine("}");
         return sb.ToString();
@@ -562,6 +658,8 @@ internal sealed class ComponentModel
     public bool IsRecord;
     public ushort Id;
     public byte Scope;
+    public byte Delivery;
+    public ReplicationGenerator.RpcKind Rpc;
     public uint LayoutHash;
     public List<FieldModel> Fields = new();
     public List<DiagnosticInfo> Diagnostics = new();
@@ -597,23 +695,27 @@ internal static class Diagnostics
 {
     private const string Category = "Rose.Replication";
     public static readonly DiagnosticDescriptor NotPartial = new("RSG001", "Replicated component must be partial",
-        "[Replicated] struct '{0}' must be declared partial so its serializer can be generated", Category, DiagnosticSeverity.Error, true);
+        "{0} must be declared partial so its serializer can be generated", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor NestedOrGeneric = new("RSG002", "Replicated component must be top-level and non-generic",
-        "[Replicated] struct '{0}' must be a top-level, non-generic type", Category, DiagnosticSeverity.Error, true);
+        "{0} must be a top-level, non-generic type", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor UnsupportedType = new("RSG003", "Unsupported replicated field type",
-        "Field '{1}' of [Replicated] struct '{0}' has unsupported type '{2}' (use bool, integers, enums, float, double, Vector2, Vector3 or NetId)", Category, DiagnosticSeverity.Error, true);
+        "Field '{1}' of {0} has unsupported type '{2}' (use bool, integers, enums, float, double, Vector2, Vector3 or NetId)", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor ReadOnly = new("RSG004", "Replicated component must be mutable",
-        "[Replicated] struct '{0}': {1} cannot be readonly, the deserializer writes it", Category, DiagnosticSeverity.Error, true);
+        "{0}: {1} cannot be readonly, the deserializer writes it", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor BadQuantize = new("RSG005", "Invalid [Quantize]",
         "[Quantize] on '{0}': {1}", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor AutoProperty = new("RSG006", "Replicated component uses an auto-property",
-        "[Replicated] struct '{0}': use a field instead of auto-property '{1}'", Category, DiagnosticSeverity.Error, true);
+        "{0}: use a field instead of auto-property '{1}'", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor RegistryClash = new("RSG008", "Replication registry name clash",
         "The type '{0}' clashes with the generated registry '{1}' (named after the assembly); rename the type or the assembly", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor InspectNotPartial = new("RSG009", "Inspectable component must be partial",
         "[Inspect] struct '{0}' must be declared partial so its field visitor can be generated", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor InspectNestedOrGeneric = new("RSG010", "Inspectable component must be top-level and non-generic",
         "[Inspect] struct '{0}' must be a top-level, non-generic, non-ref struct", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor DuplicateRpcId = new("RSG011", "Duplicate RPC id",
+        "RPC id {0} is used by more than one message ({1}); give one an explicit Id", Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor RpcBothWays = new("RSG012", "RPC marked both ways",
+        "'{0}' cannot be both [ServerRpc] and [ClientRpc]; use two message types", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor DuplicateId = new("RSG007", "Duplicate replication id",
         "Replication id {0} is used by more than one component ({1}); give one an explicit [Replicated(Id = ...)]", Category, DiagnosticSeverity.Error, true);
 }

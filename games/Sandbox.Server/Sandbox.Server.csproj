@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Sandbox dedicated server: headless, no SDL, Native AOT. Runs the zone on a cloud VM.
+       scripts/publish-server.sh linux-x64 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sandbox-server</AssemblyName>
+    <RootNamespace>Sandbox.Server</RootNamespace>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sandbox.Sim/Sandbox.Sim.csproj" />
+  </ItemGroup>
+</Project>

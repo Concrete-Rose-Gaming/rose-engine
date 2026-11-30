@@ -36,3 +36,44 @@ public partial struct Orbiter
 /// <summary>Server-only: the bobbing creature at the centre.</summary>
 [Inspect]
 public partial struct Hero;
+
+/// <summary>A connected player's creature. <see cref="Palette"/> picks its tint.</summary>
+[Replicated]
+public partial struct Player
+{
+    public byte Palette;
+}
+
+/// <summary>Server-only: when this player may wave again.</summary>
+[Inspect]
+public partial struct WaveCooldown
+{
+    public uint ReadyAtTick;
+}
+
+/// <summary>
+/// One tick of a player's intent, sent every client tick (unreliable, with redundancy) and replayed
+/// for prediction. Move is quantized to 1/64 on the wire; build it with <see cref="From"/> so the
+/// client predicts with exactly what the server will receive.
+/// </summary>
+[ServerRpc(Delivery = RpcDelivery.Unreliable)]
+public partial struct PlayerInput
+{
+    [Quantize(1f / 64)] public Vector2 Move;
+
+    public static PlayerInput From(Vector2 move) => new()
+    {
+        Move = new Vector2(FieldCodec.QuantizeFloat(move.X, 1f / 64), FieldCodec.QuantizeFloat(move.Y, 1f / 64)),
+    };
+}
+
+/// <summary>Client asks to wave. The server rate-limits it and tells everyone.</summary>
+[ServerRpc]
+public partial struct Wave;
+
+/// <summary>Server tells clients that <see cref="Who"/> waved.</summary>
+[ClientRpc]
+public partial struct Waved
+{
+    public NetId Who;
+}

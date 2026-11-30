@@ -62,3 +62,25 @@ public struct LocalOnly
 {
     public int Value;
 }
+
+[ServerRpc]
+public partial struct Chat
+{
+    public int Channel;
+    [Quantize(0.5f)] public float Volume;
+    public bool Shout;
+    public NetId Target;
+}
+
+[ClientRpc(Delivery = RpcDelivery.Unreliable)]
+public partial struct Ping
+{
+    public uint Tick;
+}
+
+[ServerRpc(Delivery = RpcDelivery.Unreliable)]
+public partial struct Steer
+{
+    [Quantize(1f / 64)] public Vector2 Move;
+    public bool Jump;
+}

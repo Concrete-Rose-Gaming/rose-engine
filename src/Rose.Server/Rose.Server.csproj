@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rose.Server: hosts one zone. Runs a game's simulation on the headless loop, joins players through
+       Rose.Net, feeds them their inputs and sends snapshots. Plus the server command line (keygen, token, run).
+       No SDL. -->
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Core/Rose.Core.csproj" />
+    <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
+    <ProjectReference Include="../Rose.Net/Rose.Net.csproj" />
+  </ItemGroup>
+</Project>
