@@ -42,7 +42,8 @@ checks = {
   'floor tile in the corner': near(px(20, 20), (60, 52, 70)),
   'hero belly pink below centre': near(px(640, 390), (240, 150, 160)),
   'hero is upright (crest above eyes is red)': px(640, 320)[0] > 150 and px(640, 320)[2] < 120,
-  'an orbiter on the right edge of the ring': any(px(x, 360)[0] > 150 for x in range(870, 920)),
+  'an orbiter on the right edge of the ring': any(max(px(x, 360)) - min(px(x, 360)) > 80 for x in range(870, 920)),
+  'a budling (green, from the shared atlas page) in the ring': any(px(x, y)[1] > px(x, y)[0] + 60 for y in range(180, 540, 3) for x in range(350, 940, 3)),
 }
 for name, ok in checks.items(): print(('PASS ' if ok else 'FAIL ') + name)
 sys.exit(0 if all(checks.values()) else 1)

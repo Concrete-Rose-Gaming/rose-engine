@@ -15,4 +15,6 @@ public enum AssetKind : byte
     Unknown = 0,
     Texture = 1,
     Shader = 2,
+    /// <summary>Animated sprite: frames placed in one or more atlas pages (textures), plus tags.</summary>
+    Sprite = 3,
 }

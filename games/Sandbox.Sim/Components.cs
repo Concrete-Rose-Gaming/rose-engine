@@ -13,7 +13,7 @@ public partial struct Transform2D
     [Quantize(0.0245436926f)] public float Rotation;
 }
 
-public enum SpriteKind : byte { Rosebud = 0, Floor = 1 }
+public enum SpriteKind : byte { Rosebud = 0, Floor = 1, Budling = 2 }
 
 /// <summary>What to draw. Rarely changes, so after the first snapshot it costs one bit per entity.</summary>
 [Replicated]

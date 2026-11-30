@@ -4,11 +4,16 @@ namespace Sandbox;
 
 public static partial class Assets
 {
+    public static partial class Creatures
+    {
+        /// <summary>Sprite: Game/Creatures/budling</summary>
+        public static readonly global::Rose.AssetId Budling = new(new global::System.Guid("9c9ab3bce8c84f75bf82200d6408fe79"));
+        /// <summary>Sprite: Game/Creatures/rosebud</summary>
+        public static readonly global::Rose.AssetId Rosebud = new(new global::System.Guid("e0a5aeb636cb4821b570ce49ab6772c3"));
+    }
     public static partial class Sprites
     {
         /// <summary>Texture: Game/Sprites/floor</summary>
         public static readonly global::Rose.AssetId Floor = new(new global::System.Guid("d97e9e6d9c8243658c65dc89839caa20"));
-        /// <summary>Texture: Game/Sprites/rosebud</summary>
-        public static readonly global::Rose.AssetId Rosebud = new(new global::System.Guid("5b23d18f99a24a08a0d79069af97be38"));
     }
 }

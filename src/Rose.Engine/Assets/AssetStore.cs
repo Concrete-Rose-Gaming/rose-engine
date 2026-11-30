@@ -13,6 +13,7 @@ public sealed class AssetStore : IDisposable
     private readonly StagingUploader _uploader;
     private readonly HandlePool<Texture> _textures = new();
     private readonly Dictionary<AssetId, Handle<Texture>> _textureById = new();
+    private readonly Dictionary<AssetId, SpriteSheet> _spriteById = new();
     private readonly Dictionary<string, ManifestEntry> _byName = new(StringComparer.Ordinal);
     private readonly string _root;
 
@@ -46,6 +47,18 @@ public sealed class AssetStore : IDisposable
         var handle = _textures.Add(Texture.Create(_device, _uploader, file, entry.Name));
         _textureById[id] = handle;
         return handle;
+    }
+
+    /// <summary>Load a sprite and the atlas pages it draws from. Loading the same sprite twice returns the same sheet.</summary>
+    public SpriteSheet LoadSprite(AssetId id)
+    {
+        if (_spriteById.TryGetValue(id, out var existing)) return existing;
+        var entry = Expect(Entry(id), AssetKind.Sprite);
+        var file = SpriteFile.Read(ReadBytes(entry));
+        var handles = file.Pages.Select(LoadTexture).ToList();
+        var sheet = new SpriteSheet(id, entry.Name, file, handles.Select(Get).ToList(), handles);
+        _spriteById[id] = sheet;
+        return sheet;
     }
 
     public Texture Get(Handle<Texture> handle) => _textures.Get(handle);

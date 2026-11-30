@@ -1,0 +1,5 @@
+# Rose asset metadata. Keep this file with its asset; the guid is its identity.
+guid = 9c9ab3bce8c84f75bf82200d6408fe79
+atlas = creatures
+frame_width = 64
+frame_ms = 250

@@ -33,11 +33,16 @@ public sealed class ContentBuilder
 {
     private const string CacheFile = "forge-cache.txt";
     private readonly IReadOnlyList<IImporter> _importers;
+    private readonly IReadOnlyList<ISpriteImporter> _spriteImporters;
 
-    public ContentBuilder(IReadOnlyList<IImporter>? importers = null) =>
+    public ContentBuilder(IReadOnlyList<IImporter>? importers = null, IReadOnlyList<ISpriteImporter>? spriteImporters = null)
+    {
         _importers = importers ?? [new TextureImporter(), new ShaderImporter()];
+        _spriteImporters = spriteImporters ?? [new AsepriteImporter(), new PngSpriteImporter()];
+    }
 
-    private sealed record Job(ContentRoot Root, string SourcePath, string Name, IImporter Importer);
+    private sealed record Job(ContentRoot Root, string SourcePath, string Name, IImporter? Importer);
+    private sealed record SpriteJob(Job Job, MetaFile Meta, ISpriteImporter Importer);
 
     public BuildResult Build(BuildOptions options, TextWriter? log = null)
     {
@@ -61,7 +66,7 @@ public sealed class ContentBuilder
             {
                 if (file.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 var importer = _importers.FirstOrDefault(i => i.Handles(file));
-                if (importer is null) continue;
+                if (importer is null && !_spriteImporters.Any(s => s.HandlesExtension(file))) continue;
                 var rel = Path.GetRelativePath(root.Directory, file).Replace('\\', '/');
                 var name = $"{root.Mount}/{StripLastExtension(rel)}";
                 jobs.Add(new Job(root, file, name, importer));
@@ -75,12 +80,17 @@ public sealed class ContentBuilder
 
         // Metas are created serially so two jobs can never race on the same sidecar.
         var metas = new Dictionary<Job, MetaFile>();
+        var spriteJobs = new List<SpriteJob>();
         foreach (var job in jobs)
         {
             try
             {
-                metas[job] = MetaFile.LoadOrCreate(job.SourcePath, out var created);
+                var meta = MetaFile.LoadOrCreate(job.SourcePath, out var created);
                 if (created) log.WriteLine($"  new meta  {job.Name}");
+                // A sprite importer claims the file when its settings ask for it (e.g. a PNG with an atlas).
+                var sprite = _spriteImporters.FirstOrDefault(s => s.Handles(job.SourcePath, meta));
+                if (sprite is not null) spriteJobs.Add(new SpriteJob(job, meta, sprite));
+                else if (job.Importer is not null) metas[job] = meta;
             }
             catch (Exception ex) { errors.Add($"{job.SourcePath}: {ex.Message}"); failed++; }
         }
@@ -88,13 +98,14 @@ public sealed class ContentBuilder
         Parallel.ForEach(metas, kv =>
         {
             var (job, meta) = (kv.Key, kv.Value);
+            var importer = job.Importer!;
             try
             {
                 if (!seenIds.TryAdd(meta.Id, job.SourcePath))
                     throw new InvalidDataException($"duplicate guid {meta.Id}, also used by {seenIds[meta.Id]}. Delete one .meta to give it a new id.");
                 var source = File.ReadAllBytes(job.SourcePath);
                 var input = new ImportInput(job.SourcePath, source, meta);
-                var key = CacheKey(source, job.Importer, meta, job.Importer.Dependencies(input));
+                var key = CacheKey(source, importer, meta, importer.Dependencies(input));
                 (string Key, string File)? existing = cache.TryGetValue(meta.Id, out var c) ? c : null;
                 string fileName;
                 long size;
@@ -106,7 +117,7 @@ public sealed class ContentBuilder
                 }
                 else
                 {
-                    var output = job.Importer.Import(input);
+                    var output = importer.Import(input);
                     fileName = meta.Id + output.Extension;
                     WriteAtomic(Path.Combine(outDir, fileName), output.Data);
                     size = output.Data.Length;
@@ -114,7 +125,7 @@ public sealed class ContentBuilder
                     log.WriteLine($"  imported  {job.Name}");
                 }
                 newCache[meta.Id] = $"{key} {fileName}";
-                entries.Add(new ManifestEntry(meta.Id, job.Importer.Kind, job.Name, fileName, key, size));
+                entries.Add(new ManifestEntry(meta.Id, importer.Kind, job.Name, fileName, key, size));
             }
             catch (Exception ex)
             {
@@ -122,6 +133,11 @@ public sealed class ContentBuilder
                 Interlocked.Increment(ref failed);
             }
         });
+
+        var spriteStats = BuildSprites(spriteJobs, outDir, cache, newCache, entries, seenIds, errors, log);
+        imported += spriteStats.Imported;
+        cached += spriteStats.Cached;
+        failed += spriteStats.Failed;
 
         var manifest = new Manifest();
         manifest.Entries.AddRange(entries.OrderBy(e => e.Name, StringComparer.Ordinal));
@@ -156,11 +172,153 @@ public sealed class ContentBuilder
         return new BuildResult(imported, cached, failed, total, byKind, errors.ToList());
     }
 
-    internal static string CacheKey(byte[] source, IImporter importer, MetaFile meta, IEnumerable<string>? dependencies = null)
+    private readonly record struct Stats(int Imported, int Cached, int Failed);
+
+    private sealed record Member(SpriteJob Job, string Key);
+
+    /// <summary>
+    /// Sprites pack into atlas groups: every sprite whose .meta says <c>atlas = name</c> shares that group's
+    /// pages; a sprite without one gets a group of its own. A group is rebuilt as a whole when any member,
+    /// its settings, or the packer changes, and is otherwise taken from the cache.
+    /// </summary>
+    private Stats BuildSprites(List<SpriteJob> jobs, string outDir, Dictionary<AssetId, (string Key, string File)> cache,
+        ConcurrentDictionary<AssetId, string> newCache, ConcurrentBag<ManifestEntry> entries, ConcurrentDictionary<AssetId, string> seenIds,
+        ConcurrentBag<string> errors, TextWriter log)
+    {
+        var groups = new Dictionary<string, List<Member>>(StringComparer.Ordinal);
+        var failed = 0;
+        foreach (var sj in jobs)
+        {
+            try
+            {
+                if (!seenIds.TryAdd(sj.Meta.Id, sj.Job.SourcePath))
+                    throw new InvalidDataException($"duplicate guid {sj.Meta.Id}, also used by {seenIds[sj.Meta.Id]}. Delete one .meta to give it a new id.");
+                var atlas = SpriteSettings.Atlas(sj.Meta);
+                SpriteSettings.Pivot(sj.Meta); // validate early
+                var group = atlas ?? "@" + sj.Job.Name;
+                var key = CacheKey(File.ReadAllBytes(sj.Job.SourcePath), sj.Importer.Name, sj.Importer.Version, sj.Meta);
+                if (!groups.TryGetValue(group, out var list)) groups[group] = list = new List<Member>();
+                list.Add(new Member(sj, key));
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{sj.Job.SourcePath}: {ex.Message}");
+                failed++;
+            }
+        }
+
+        int imported = 0, cachedCount = 0;
+        Parallel.ForEach(groups.OrderBy(g => g.Key, StringComparer.Ordinal), kv =>
+        {
+            var (group, members) = (kv.Key, kv.Value.OrderBy(m => m.Job.Job.Name, StringComparer.Ordinal).ToList());
+            try
+            {
+                var maxSizes = members.Select(m => SpriteSettings.Int(m.Job.Meta, "atlas_size", AtlasBuilder.DefaultMaxSize, 16, Formats.TextureFile.MaxDimension)).Distinct().ToList();
+                if (maxSizes.Count > 1)
+                    throw new InvalidDataException($"atlas '{group}': members disagree on atlas_size ({string.Join(", ", maxSizes)})");
+                var maxSize = maxSizes[0];
+                var groupKey = GroupKey(group, maxSize, members);
+
+                // Cached when every member and every page recorded last time still carries this key.
+                var outputs = cache.Where(c => c.Value.Key == groupKey).ToList();
+                var pageOutputs = outputs.Where(c => c.Value.File.EndsWith(".rtex", StringComparison.Ordinal)).ToList();
+                var hit = members.All(m => cache.TryGetValue(m.Job.Meta.Id, out var c) && c.Key == groupKey && File.Exists(Path.Combine(outDir, c.File)))
+                    && pageOutputs.Count > 0 && pageOutputs.All(p => File.Exists(Path.Combine(outDir, p.Value.File)));
+                if (hit)
+                {
+                    // Page ids are derived from the group name, so a cached page list is exactly 0..n-1.
+                    for (var p = 0; p < pageOutputs.Count; p++)
+                    {
+                        var id = AtlasBuilder.PageId(group, p);
+                        if (!cache.TryGetValue(id, out var c) || c.Key != groupKey) { hit = false; break; }
+                    }
+                }
+                if (hit)
+                {
+                    for (var p = 0; p < pageOutputs.Count; p++)
+                        Record(AtlasBuilder.PageId(group, p), AssetKind.Texture, AtlasBuilder.PageName(group, p), cache[AtlasBuilder.PageId(group, p)].File, groupKey);
+                    foreach (var m in members)
+                        Record(m.Job.Meta.Id, AssetKind.Sprite, m.Job.Job.Name, cache[m.Job.Meta.Id].File, groupKey);
+                    Interlocked.Add(ref cachedCount, members.Count);
+                    return;
+                }
+
+                var decoded = new AtlasMember[members.Count];
+                var memberErrors = new ConcurrentBag<string>();
+                Parallel.For(0, members.Count, i =>
+                {
+                    var m = members[i];
+                    try
+                    {
+                        var input = new ImportInput(m.Job.Job.SourcePath, File.ReadAllBytes(m.Job.Job.SourcePath), m.Job.Meta);
+                        var source = m.Job.Importer.Decode(input);
+                        if (source.Frames.Count != source.DurationsMs.Count) throw new InvalidDataException("frame and duration counts differ");
+                        var pivot = SpriteSettings.Pivot(m.Job.Meta) ?? source.Pivot ?? (0.5f, 0.5f);
+                        decoded[i] = new AtlasMember(m.Job.Meta.Id, m.Job.Job.Name, source, pivot);
+                    }
+                    catch (Exception ex) { memberErrors.Add($"{m.Job.Job.SourcePath}: {ex.Message}"); }
+                });
+                if (!memberErrors.IsEmpty)
+                {
+                    foreach (var e in memberErrors) errors.Add(e);
+                    if (members.Count > 1) errors.Add($"atlas '{group}' was not built because a member failed");
+                    Interlocked.Add(ref failed, members.Count);
+                    return;
+                }
+
+                var result = AtlasBuilder.Build(group, decoded, maxSize);
+                for (var p = 0; p < result.Pages.Count; p++)
+                {
+                    var (id, name, texture) = result.Pages[p];
+                    using var ms = new MemoryStream();
+                    texture.Write(ms);
+                    var file = id + ".rtex";
+                    WriteAtomic(Path.Combine(outDir, file), ms.ToArray());
+                    Record(id, AssetKind.Texture, name, file, groupKey, ms.Length);
+                }
+                foreach (var (id, sprite) in result.Sprites)
+                {
+                    using var ms = new MemoryStream();
+                    sprite.Write(ms);
+                    var file = id + ".rsprite";
+                    WriteAtomic(Path.Combine(outDir, file), ms.ToArray());
+                    Record(id, AssetKind.Sprite, members.First(m => m.Job.Meta.Id == id).Job.Job.Name, file, groupKey, ms.Length);
+                }
+                Interlocked.Add(ref imported, members.Count);
+                log.WriteLine($"  packed    {(group.StartsWith('@') ? group[1..] : "atlas " + group)}: {members.Count} sprite(s), {result.Pages.Count} page(s) "
+                    + string.Join(", ", result.Pages.Select(p => $"{p.Texture.Width}x{p.Texture.Height}")));
+            }
+            catch (Exception ex)
+            {
+                foreach (var m in members) errors.Add($"{m.Job.Job.SourcePath}: {ex.Message}");
+                Interlocked.Add(ref failed, members.Count);
+            }
+        });
+        return new Stats(imported, cachedCount, failed);
+
+        void Record(AssetId id, AssetKind kind, string name, string file, string key, long size = -1)
+        {
+            if (size < 0) size = new FileInfo(Path.Combine(outDir, file)).Length;
+            newCache[id] = $"{key} {file}";
+            entries.Add(new ManifestEntry(id, kind, name, file, key, size));
+        }
+    }
+
+    private static string GroupKey(string group, int maxSize, IEnumerable<Member> members)
+    {
+        var sb = new StringBuilder($"atlas\0{AtlasBuilder.Version}\0{group}\0{maxSize}");
+        foreach (var m in members) sb.Append('\0').Append(m.Job.Meta.Id).Append('\0').Append(m.Job.Job.Name).Append('\0').Append(m.Key);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    internal static string CacheKey(byte[] source, IImporter importer, MetaFile meta, IEnumerable<string>? dependencies = null) =>
+        CacheKey(source, importer.Name, importer.Version, meta, dependencies);
+
+    internal static string CacheKey(byte[] source, string importerName, int importerVersion, MetaFile meta, IEnumerable<string>? dependencies = null)
     {
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         h.AppendData(source);
-        h.AppendData(Encoding.UTF8.GetBytes($"\0{importer.Name}\0{importer.Version}\0{meta.CanonicalSettings}"));
+        h.AppendData(Encoding.UTF8.GetBytes($"\0{importerName}\0{importerVersion}\0{meta.CanonicalSettings}"));
         foreach (var dep in dependencies ?? [])
         {
             h.AppendData(Encoding.UTF8.GetBytes($"\0dep\0{dep}\0"));
@@ -208,7 +366,8 @@ public sealed class ContentBuilder
         foreach (var file in Directory.EnumerateFiles(outDir))
         {
             var name = Path.GetFileName(file);
-            if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)) && !live.Contains(name))
+            if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
+                 || name.EndsWith(".rsprite", StringComparison.Ordinal)) && !live.Contains(name))
                 File.Delete(file);
         }
     }
