@@ -174,7 +174,7 @@ public sealed class ContentBuilder
 
     private readonly record struct Stats(int Imported, int Cached, int Failed);
 
-    private sealed record Member(SpriteJob Job, string Key);
+    private sealed record Member(SpriteJob Job, string Key, byte[] Source);
 
     /// <summary>
     /// Sprites pack into atlas groups: every sprite whose .meta says <c>atlas = name</c> shares that group's
@@ -196,9 +196,11 @@ public sealed class ContentBuilder
                 var atlas = SpriteSettings.Atlas(sj.Meta);
                 SpriteSettings.Pivot(sj.Meta); // validate early
                 var group = atlas ?? "@" + sj.Job.Name;
-                var key = CacheKey(File.ReadAllBytes(sj.Job.SourcePath), sj.Importer.Name, sj.Importer.Version, sj.Meta);
+                // Read once: the bytes that make the cache key are the bytes that get decoded.
+                var bytes = File.ReadAllBytes(sj.Job.SourcePath);
+                var key = CacheKey(bytes, sj.Importer.Name, sj.Importer.Version, sj.Meta);
                 if (!groups.TryGetValue(group, out var list)) groups[group] = list = new List<Member>();
-                list.Add(new Member(sj, key));
+                list.Add(new Member(sj, key, bytes));
             }
             catch (Exception ex)
             {
@@ -223,7 +225,7 @@ public sealed class ContentBuilder
                 var outputs = cache.Where(c => c.Value.Key == groupKey).ToList();
                 var pageOutputs = outputs.Where(c => c.Value.File.EndsWith(".rtex", StringComparison.Ordinal)).ToList();
                 var hit = members.All(m => cache.TryGetValue(m.Job.Meta.Id, out var c) && c.Key == groupKey && File.Exists(Path.Combine(outDir, c.File)))
-                    && pageOutputs.Count > 0 && pageOutputs.All(p => File.Exists(Path.Combine(outDir, p.Value.File)));
+                    && pageOutputs.All(p => File.Exists(Path.Combine(outDir, p.Value.File)));
                 if (hit)
                 {
                     // Page ids are derived from the group name, so a cached page list is exactly 0..n-1.
@@ -250,7 +252,7 @@ public sealed class ContentBuilder
                     var m = members[i];
                     try
                     {
-                        var input = new ImportInput(m.Job.Job.SourcePath, File.ReadAllBytes(m.Job.Job.SourcePath), m.Job.Meta);
+                        var input = new ImportInput(m.Job.Job.SourcePath, m.Source, m.Job.Meta);
                         var source = m.Job.Importer.Decode(input);
                         if (source.Frames.Count != source.DurationsMs.Count) throw new InvalidDataException("frame and duration counts differ");
                         var pivot = SpriteSettings.Pivot(m.Job.Meta) ?? source.Pivot ?? (0.5f, 0.5f);

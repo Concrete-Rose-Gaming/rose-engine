@@ -121,6 +121,7 @@ public static class AtlasBuilder
             var src = m.Source;
             if (src.Frames.Count == 0) throw new InvalidDataException($"{m.Name}: no frames");
             if (src.Frames.Count > SpriteFile.MaxFrames) throw new InvalidDataException($"{m.Name}: {src.Frames.Count} frames is more than {SpriteFile.MaxFrames}");
+            if (src.Tags.Count > SpriteFile.MaxTags) throw new InvalidDataException($"{m.Name}: {src.Tags.Count} tags is more than {SpriteFile.MaxTags}");
             var list = new (Image?, int, int)[src.Frames.Count];
             for (var f = 0; f < src.Frames.Count; f++)
             {

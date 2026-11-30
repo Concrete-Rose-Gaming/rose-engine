@@ -27,6 +27,95 @@ public class AsepriteTests
     }
 
     [Fact]
+    public void IsolatedGroupsApplyOpacityToTheWholeGroup()
+    {
+        // Two overlapping opaque children in a 50% group: composited as a group, the result is the top child at 50%,
+        // not the bottom one showing through.
+        byte[] Make(uint flags)
+        {
+            var w = new AsepriteWriter(1, 1) { HeaderFlags = flags };
+            return w.Frame().Layer("g", type: 1, opacity: 128).Layer("red", level: 1).Layer("blue", level: 1)
+                .Cel(1, 0, 0, 1, 1, AsepriteWriter.Solid(1, 1, 255, 0, 0))
+                .Cel(2, 0, 0, 1, 1, AsepriteWriter.Solid(1, 1, 0, 0, 255)).ToArray();
+        }
+        var isolated = Px(Flatten(Make(1 | 2))[0], 1, 0, 0);
+        Assert.Equal((0, 0, 255, 128), isolated);
+        // Without flag 2 group opacity is ignored and children draw straight onto the canvas.
+        Assert.Equal((0, 0, 255, 255), Px(Flatten(Make(1))[0], 1, 0, 0));
+    }
+
+    [Fact]
+    public void IsolatedGroupsUseTheirBlendModeAndRejectUnsupportedOnes()
+    {
+        byte[] Make(int blend) => new AsepriteWriter(1, 1) { HeaderFlags = 3 }
+            .Frame().Layer("base").Layer("g", type: 1, blend: blend).Layer("c", level: 1)
+            .Cel(0, 0, 0, 1, 1, AsepriteWriter.Solid(1, 1, 200, 100, 50))
+            .Cel(2, 0, 0, 1, 1, AsepriteWriter.Solid(1, 1, 128, 128, 128)).ToArray();
+        // Multiply (1): 200*128/255 etc.
+        var (r, g, b, a) = Px(Flatten(Make(1))[0], 1, 0, 0);
+        Assert.Equal((100, 50, 25, 255), (r, g, b, a));
+        Assert.Contains("Hue", Assert.Throws<InvalidDataException>(() => Flatten(Make(12))).Message);
+    }
+
+    [Fact]
+    public void LinkedCelsKeepTheirOwnZIndex()
+    {
+        // Frame 1 links both layers to frame 0 but pushes the bottom layer above the top one with z.
+        var w = new AsepriteWriter(1, 1).Frame().Layer("bottom").Layer("top")
+            .Cel(0, 0, 0, 1, 1, AsepriteWriter.Solid(1, 1, 255, 0, 0))
+            .Cel(1, 0, 0, 1, 1, AsepriteWriter.Solid(1, 1, 0, 255, 0));
+        w.Frame().LinkedCel(1, 0).RawChunk(0x2005, LinkedWithZ(0, 0, 2));
+        var frames = Flatten(w.ToArray());
+        Assert.Equal((0, 255, 0, 255), Px(frames[0], 1, 0, 0));
+        Assert.Equal((255, 0, 0, 255), Px(frames[1], 1, 0, 0));
+
+        static byte[] LinkedWithZ(int layer, int frame, short z)
+        {
+            var b = new byte[2 + 2 + 2 + 1 + 2 + 2 + 5 + 2];
+            BitConverter.TryWriteBytes(b.AsSpan(0), (ushort)layer);
+            b[6] = 255;
+            BitConverter.TryWriteBytes(b.AsSpan(7), (ushort)1);
+            BitConverter.TryWriteBytes(b.AsSpan(9), z);
+            BitConverter.TryWriteBytes(b.AsSpan(16), (ushort)frame);
+            return b;
+        }
+    }
+
+    [Fact]
+    public void CompressedCelBombIsRefused()
+    {
+        // A 1x1 canvas with a few cels that each inflate to 4096x4096: tiny file, gigabytes if decoded.
+        var big = new byte[4096 * 4096 * 4];
+        var w = new AsepriteWriter(1, 1).Frame().Layer("a");
+        for (var i = 0; i < 3; i++) w.Cel(0, 0, 0, 4096, 4096, big);
+        var ex = Assert.Throws<InvalidDataException>(() => Aseprite.Parse(w.ToArray()));
+        Assert.Contains("corrupt", ex.Message);
+    }
+
+    [Fact]
+    public void HugeCanvasAndTooManyTagsAreRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => Aseprite.Parse(new AsepriteWriter(8192, 8192).Frame().Layer("a").ToArray()));
+        var tags = Enumerable.Range(0, SpriteFile.MaxTags + 1).Select(i => ($"t{i}", 0, 0, 0, 0)).ToArray();
+        var ex = Assert.Throws<InvalidDataException>(() => Aseprite.Parse(new AsepriteWriter(1, 1).Frame().Layer("a").Tags(tags).ToArray()));
+        Assert.Contains("tags", ex.Message);
+    }
+
+    [Fact]
+    public void TruncatedZlibIsInvalidData()
+    {
+        var w = new AsepriteWriter(2, 2).Frame().Layer("a");
+        // zlib header then garbage deflate data
+        var body = new List<byte>();
+        body.AddRange(BitConverter.GetBytes((ushort)0)); body.AddRange(BitConverter.GetBytes((short)0)); body.AddRange(BitConverter.GetBytes((short)0));
+        body.Add(255); body.AddRange(BitConverter.GetBytes((ushort)2)); body.AddRange(BitConverter.GetBytes((short)0)); body.AddRange(new byte[5]);
+        body.AddRange(BitConverter.GetBytes((ushort)2)); body.AddRange(BitConverter.GetBytes((ushort)2));
+        body.AddRange(new byte[] { 0x78, 0x9C, 0xFF, 0xFF, 0xFF, 0x12, 0x34 });
+        w.RawChunk(0x2005, body.ToArray());
+        Assert.Throws<InvalidDataException>(() => Aseprite.Parse(w.ToArray()));
+    }
+
+    [Fact]
     public void HiddenLayersGroupsAndReferenceLayersAreSkipped()
     {
         var file = new AsepriteWriter(4, 1)
@@ -528,6 +617,28 @@ public sealed class ForgeSpriteTests : IDisposable
         var meta = Path.Combine(Content, rel + ".meta");
         if (!File.Exists(meta) && (atlas is not null || extraMeta is not null))
             File.WriteAllText(meta, $"guid = {Guid.NewGuid():N}\n" + (atlas is null ? "" : $"atlas = {atlas}\n") + (extraMeta ?? ""));
+    }
+
+    [Fact]
+    public void FullyTransparentSpriteIsCached()
+    {
+        var w = new AsepriteWriter(4, 4).Frame().Layer("a");
+        File.WriteAllBytes(Path.Combine(Content, "Creatures/ghost.aseprite"), w.ToArray());
+        var first = Build();
+        Assert.True(first.Succeeded, string.Join("\n", first.Errors));
+        var again = Build();
+        Assert.Equal((0, 1), (again.Imported, again.Cached));
+    }
+
+    [Fact]
+    public void PngStripWithTooManyFramesFailsBeforeSlicing()
+    {
+        // 256x256 cut into 1x1 frames is 65536, one more than SpriteFile.MaxFrames.
+        var png = Path.Combine(Content, "Creatures/strip.png");
+        File.WriteAllBytes(png, ForgeRegressionTests.Png(256, 256));
+        File.WriteAllText(png + ".meta", $"guid = {Guid.NewGuid():N}\nframe_width = 1\nframe_height = 1\n");
+        var r = Build();
+        Assert.Contains(r.Errors, e => e.Contains("more than 65535"));
     }
 
     [Fact]

@@ -62,6 +62,8 @@ public sealed class PngSpriteImporter : ISpriteImporter
         var ms = SpriteSettings.Int(input.Meta, "frame_ms", 100, 1, ushort.MaxValue);
         if (w % fw != 0 || h % fh != 0)
             throw new InvalidDataException($"{w}x{h} is not a whole number of {fw}x{fh} frames");
+        if ((long)(w / fw) * (h / fh) > SpriteFile.MaxFrames)
+            throw new InvalidDataException($"{(long)(w / fw) * (h / fh)} frames of {fw}x{fh} is more than {SpriteFile.MaxFrames}");
         var frames = new List<byte[]>();
         for (var fy = 0; fy < h / fh; fy++)
         {
@@ -73,7 +75,6 @@ public sealed class PngSpriteImporter : ISpriteImporter
                 frames.Add(frame);
             }
         }
-        if (frames.Count > SpriteFile.MaxFrames) throw new InvalidDataException($"{frames.Count} frames is more than {SpriteFile.MaxFrames}");
         return new SpriteSource(fw, fh, frames, Enumerable.Repeat(ms, frames.Count).ToList(), [], null);
     }
 }

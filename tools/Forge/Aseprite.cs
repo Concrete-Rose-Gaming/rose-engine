@@ -17,7 +17,11 @@ public static class Aseprite
     public const ushort FileMagic = 0xA5E0;
     public const ushort FrameMagic = 0xF1FA;
     /// <summary>Refuse files that would decode to more than this many pixels in total (all frames).</summary>
-    public const long MaxTotalPixels = 256L * 1024 * 1024;
+    public const long MaxTotalPixels = 64L * 1024 * 1024;
+    /// <summary>Refuse canvases bigger than this (4096x4096); flattening holds a 16-byte-per-pixel float canvas.</summary>
+    public const long MaxCanvasPixels = 4096L * 4096;
+    /// <summary>Hard cap on decoded cel pixels across the file, however large the canvas.</summary>
+    public const long MaxCelPixels = 128L * 1024 * 1024;
 
     public sealed record Layer(string Name, int Flags, int Type, int ChildLevel, int BlendMode, int Opacity, int Parent)
     {
@@ -31,8 +35,11 @@ public static class Aseprite
 
     public sealed record Frame(int DurationMs, List<Cel> Cels);
 
+    /// <param name="GroupsComposite">Header flag 2: groups are composited on their own first, so their
+    /// opacity and blend mode apply to the whole group. Without it children draw straight onto the canvas.</param>
     public sealed record Document(int Width, int Height, int Depth, int TransparentIndex, IReadOnlyList<Layer> Layers,
-        IReadOnlyList<Frame> Frames, IReadOnlyList<SpriteTag> Tags, uint[] Palette, (float X, float Y)? Pivot);
+        IReadOnlyList<Frame> Frames, IReadOnlyList<SpriteTag> Tags, uint[] Palette, (float X, float Y)? Pivot,
+        bool GroupsComposite = false);
 
     /// <summary>Parse the file. Throws <see cref="InvalidDataException"/> with a reason on anything malformed.</summary>
     public static Document Parse(ReadOnlySpan<byte> file)
@@ -53,6 +60,8 @@ public static class Aseprite
         if (width == 0 || height == 0 || width > TextureFile.MaxDimension || height > TextureFile.MaxDimension)
             throw new InvalidDataException($"canvas {width}x{height} is outside the supported 1..{TextureFile.MaxDimension} per side");
         if (frameCount == 0) throw new InvalidDataException("the file has no frames");
+        if ((long)width * height > MaxCanvasPixels)
+            throw new InvalidDataException($"canvas {width}x{height} is more than {MaxCanvasPixels} pixels");
         if ((long)width * height * frameCount > MaxTotalPixels)
             throw new InvalidDataException($"{frameCount} frames of {width}x{height} is more than {MaxTotalPixels} pixels");
         var layerOpacityValid = (flags & 1) != 0;
@@ -60,6 +69,9 @@ public static class Aseprite
         var groupOpacityValid = (flags & 2) != 0;
         var layersHaveUuid = (flags & 4) != 0;
         var bpp = depth / 8;
+        // Cels may overlap or overhang the canvas, but a sane file never decodes to many times its canvas.
+        // The budget stops a tiny file of huge compressed cels from eating gigabytes.
+        var celBudget = Math.Clamp(8L * width * height * frameCount, 1L << 20, MaxCelPixels);
 
         var layers = new List<Layer>();
         var frames = new List<Frame>();
@@ -100,7 +112,7 @@ public static class Aseprite
                         layers.Add(ReadLayer(ref body, layerOpacityValid, groupOpacityValid, layersHaveUuid, parents, layers.Count));
                         break;
                     case 0x2005:
-                        var cel = ReadCel(ref body, f, frames, bpp, layers.Count);
+                        var cel = ReadCel(ref body, f, frames, bpp, layers.Count, ref celBudget);
                         if (cel is not null) frame.Cels.Add(cel);
                         break;
                     case 0x2018: ReadTags(ref body, tags, frameCount); break;
@@ -116,7 +128,7 @@ public static class Aseprite
             foreach (var cel in fr.Cels)
                 if (layers[cel.Layer].Type == 2)
                     throw new InvalidDataException($"layer '{layers[cel.Layer].Name}' is a tilemap layer, which Forge does not import yet");
-        return new Document(width, height, depth, transparent, layers, frames, tags, palette, pivot);
+        return new Document(width, height, depth, transparent, layers, frames, tags, palette, pivot, groupOpacityValid);
     }
 
     private static void ReadOldPalette(ref Reader r, uint[] palette, bool sixBit)
@@ -173,7 +185,7 @@ public static class Aseprite
         return new Layer(name, flags, type, level, blend, opacity, parent);
     }
 
-    private static Cel? ReadCel(ref Reader r, int frameIndex, List<Frame> frames, int bpp, int layerCount)
+    private static Cel? ReadCel(ref Reader r, int frameIndex, List<Frame> frames, int bpp, int layerCount, ref long budget)
     {
         int layer = r.U16();
         int x = r.S16(), y = r.S16();
@@ -187,7 +199,7 @@ public static class Aseprite
             case 0: // raw
             {
                 int w = r.U16(), h = r.U16();
-                CheckCelSize(w, h, frameIndex);
+                CheckCelSize(w, h, frameIndex, ref budget);
                 var pixels = r.Bytes(checked(w * h * bpp)).ToArray();
                 return new Cel(layer, x, y, opacity, z, w, h, pixels);
             }
@@ -197,13 +209,13 @@ public static class Aseprite
                 if (target >= frameIndex) throw new InvalidDataException($"frame {frameIndex}: a linked cel points at frame {target}, which is not before it");
                 var source = frames[target].Cels.FirstOrDefault(c => c.Layer == layer)
                     ?? throw new InvalidDataException($"frame {frameIndex}: a linked cel points at frame {target}, which has no cel on layer {layer}");
-                // Aseprite's linked cels share position, opacity and pixels with their source.
-                return source with { };
+                // Linked cels share position, opacity and pixels with their source; the z-index is the cel's own.
+                return source with { ZIndex = z };
             }
             case 2: // zlib-compressed image
             {
                 int w = r.U16(), h = r.U16();
-                CheckCelSize(w, h, frameIndex);
+                CheckCelSize(w, h, frameIndex, ref budget);
                 var expected = checked(w * h * bpp);
                 var pixels = Inflate(r.Rest(), expected, frameIndex);
                 return new Cel(layer, x, y, opacity, z, w, h, pixels);
@@ -215,10 +227,13 @@ public static class Aseprite
         }
     }
 
-    private static void CheckCelSize(int w, int h, int frame)
+    private static void CheckCelSize(int w, int h, int frame, ref long budget)
     {
         if (w > TextureFile.MaxDimension || h > TextureFile.MaxDimension)
             throw new InvalidDataException($"frame {frame}: a {w}x{h} cel is larger than {TextureFile.MaxDimension} per side");
+        budget -= (long)w * h;
+        if (budget < 0)
+            throw new InvalidDataException($"frame {frame}: the cels decode to far more pixels than the canvas holds; the file looks corrupt");
     }
 
     /// <summary>Inflate exactly <paramref name="expected"/> bytes; never more (a zip bomb can't blow up memory).</summary>
@@ -237,7 +252,7 @@ public static class Aseprite
                 read += n;
             }
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
             throw new InvalidDataException($"frame {frame}: cel data is not valid zlib ({ex.Message})");
         }
@@ -248,6 +263,7 @@ public static class Aseprite
     private static void ReadTags(ref Reader r, List<SpriteTag> tags, int frameCount)
     {
         int count = r.U16();
+        if (tags.Count + count > SpriteFile.MaxTags) throw new InvalidDataException($"{tags.Count + count} tags is more than {SpriteFile.MaxTags}");
         r.Skip(8);
         for (var i = 0; i < count; i++)
         {
@@ -285,33 +301,50 @@ public static class Aseprite
     /// <summary>Every frame flattened to straight-alpha RGBA8 at canvas size.</summary>
     public static List<byte[]> Flatten(Document doc)
     {
-        var visible = new bool[doc.Layers.Count];
-        var opacity = new float[doc.Layers.Count];
-        for (var i = 0; i < doc.Layers.Count; i++)
+        var layers = doc.Layers;
+        var children = new List<int>[layers.Count + 1]; // [0] is the root, [i + 1] is layer i's children
+        for (var i = 0; i < children.Length; i++) children[i] = new List<int>();
+        var visible = new bool[layers.Count];
+        for (var i = 0; i < layers.Count; i++)
         {
-            var l = doc.Layers[i];
-            var parentVisible = l.Parent < 0 || visible[l.Parent];
-            visible[i] = l.Visible && parentVisible && !l.IsReference;
-            opacity[i] = l.Opacity / 255f * (l.Parent < 0 ? 1f : opacity[l.Parent]);
+            var l = layers[i];
+            children[l.Parent + 1].Add(i);
+            visible[i] = l.Visible && !l.IsReference && (l.Parent < 0 || visible[l.Parent]);
         }
+        foreach (var l in layers.Where((l, i) => visible[i] && (!l.IsGroup || doc.GroupsComposite)))
+            if (!IsSupportedBlend(l.BlendMode))
+                throw new InvalidDataException($"layer '{l.Name}' uses blend mode {BlendName(l.BlendMode)}, which Forge does not support yet");
 
+        var pixels = doc.Width * doc.Height * 4;
         var result = new List<byte[]>(doc.Frames.Count);
-        var canvas = new float[doc.Width * doc.Height * 4];
+        var canvas = new float[pixels];
+        var scratch = new List<float[]>(); // one buffer per group nesting level, made on first use
+        var celOf = new Cel?[layers.Count];
         foreach (var frame in doc.Frames)
         {
             Array.Clear(canvas);
-            // Final order: layer index + z-index; ties go to the larger z-index (Aseprite's rule).
-            var cels = frame.Cels.Where(c => visible[c.Layer] && !doc.Layers[c.Layer].IsGroup)
-                .OrderBy(c => c.Layer + c.ZIndex).ThenBy(c => c.ZIndex).ToList();
-            foreach (var cel in cels)
+            Array.Clear(celOf);
+            foreach (var cel in frame.Cels) celOf[cel.Layer] = cel;
+
+            if (doc.GroupsComposite)
             {
-                var layer = doc.Layers[cel.Layer];
-                if (!IsSupportedBlend(layer.BlendMode))
-                    throw new InvalidDataException($"layer '{layer.Name}' uses blend mode {BlendName(layer.BlendMode)}, which Forge does not support yet");
-                Composite(doc, cel, layer, opacity[cel.Layer] * cel.Opacity / 255f, canvas);
+                RenderGroup(-1, canvas, 0);
             }
-            var rgba = new byte[canvas.Length];
-            for (var i = 0; i < canvas.Length; i += 4)
+            else
+            {
+                // Groups only organise: every visible image layer draws onto the canvas in one stack ordered by
+                // layer index + z-index, ties to the larger z-index (Aseprite's rule).
+                var cels = frame.Cels.Where(c => visible[c.Layer] && !layers[c.Layer].IsGroup)
+                    .OrderBy(c => c.Layer + c.ZIndex).ThenBy(c => c.ZIndex);
+                foreach (var cel in cels)
+                {
+                    var layer = layers[cel.Layer];
+                    Composite(doc, cel, layer, layer.Opacity / 255f * cel.Opacity / 255f, canvas);
+                }
+            }
+
+            var rgba = new byte[pixels];
+            for (var i = 0; i < pixels; i += 4)
             {
                 var a = canvas[i + 3];
                 if (a <= 0) continue; // fully transparent pixels stay 0,0,0,0 so trimming and dedupe agree
@@ -323,6 +356,42 @@ public static class Aseprite
             result.Add(rgba);
         }
         return result;
+
+        // Isolated groups: each group renders into its own buffer, which then blends onto its parent with the
+        // group's mode and opacity. Siblings order by position + z-index, ties to the larger z-index.
+        void RenderGroup(int group, float[] target, int depth)
+        {
+            var kids = children[group + 1];
+            var order = new List<(int Layer, int Key, int Z)>(kids.Count);
+            for (var k = 0; k < kids.Count; k++)
+            {
+                var li = kids[k];
+                if (!visible[li]) continue;
+                if (layers[li].IsGroup) order.Add((li, k, 0));
+                else if (celOf[li] is { } c) order.Add((li, k + c.ZIndex, c.ZIndex));
+            }
+            foreach (var (li, _, _) in order.OrderBy(o => o.Key).ThenBy(o => o.Z))
+            {
+                var layer = layers[li];
+                if (!layer.IsGroup)
+                {
+                    var cel = celOf[li]!;
+                    Composite(doc, cel, layer, layer.Opacity / 255f * cel.Opacity / 255f, target);
+                    continue;
+                }
+                if (layer.Opacity == 0) continue;
+                if (scratch.Count <= depth) scratch.Add(new float[pixels]);
+                var buffer = scratch[depth];
+                Array.Clear(buffer);
+                RenderGroup(li, buffer, depth + 1);
+                var opacity = layer.Opacity / 255f;
+                for (var i = 0; i < pixels; i += 4)
+                {
+                    var sa = buffer[i + 3] * opacity;
+                    if (sa > 0) BlendPixel(target, i, layer.BlendMode, buffer[i], buffer[i + 1], buffer[i + 2], sa);
+                }
+            }
+        }
     }
 
     private static byte ToByte(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
@@ -357,20 +426,24 @@ public static class Aseprite
                         break;
                 }
                 sa *= opacity;
-                if (sa <= 0) continue;
-                var di = (y * doc.Width + x) * 4;
-                float br = canvas[di], bg = canvas[di + 1], bb = canvas[di + 2], ba = canvas[di + 3];
-                // W3C compositing: mix the blended colour in by the backdrop's alpha, then source-over.
-                var mr = (1 - ba) * sr + ba * Blend(layer.BlendMode, br, sr);
-                var mg = (1 - ba) * sg + ba * Blend(layer.BlendMode, bg, sg);
-                var mb = (1 - ba) * sb + ba * Blend(layer.BlendMode, bb, sb);
-                var oa = sa + ba * (1 - sa);
-                canvas[di] = (mr * sa + br * ba * (1 - sa)) / oa;
-                canvas[di + 1] = (mg * sa + bg * ba * (1 - sa)) / oa;
-                canvas[di + 2] = (mb * sa + bb * ba * (1 - sa)) / oa;
-                canvas[di + 3] = oa;
+                if (sa > 0) BlendPixel(canvas, (y * doc.Width + x) * 4, layer.BlendMode, sr, sg, sb, sa);
             }
         }
+    }
+
+    /// <summary>W3C compositing of one straight-alpha source pixel onto a straight-alpha float canvas.</summary>
+    private static void BlendPixel(float[] canvas, int di, int mode, float sr, float sg, float sb, float sa)
+    {
+        float br = canvas[di], bg = canvas[di + 1], bb = canvas[di + 2], ba = canvas[di + 3];
+        // Mix the blended colour in by the backdrop's alpha, then source-over.
+        var mr = (1 - ba) * sr + ba * Blend(mode, br, sr);
+        var mg = (1 - ba) * sg + ba * Blend(mode, bg, sg);
+        var mb = (1 - ba) * sb + ba * Blend(mode, bb, sb);
+        var oa = sa + ba * (1 - sa);
+        canvas[di] = (mr * sa + br * ba * (1 - sa)) / oa;
+        canvas[di + 1] = (mg * sa + bg * ba * (1 - sa)) / oa;
+        canvas[di + 2] = (mb * sa + bb * ba * (1 - sa)) / oa;
+        canvas[di + 3] = oa;
     }
 
     internal static bool IsSupportedBlend(int mode) => mode is >= 0 and <= 11 or >= 16 and <= 18;
