@@ -43,6 +43,7 @@ dotnet test tests/Rose.Tests           # unit tests, including two real clients 
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
 scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~3 MB file)
 scripts/two-players.sh                 # the M3 gate on one machine: AOT server + two AOT bot clients must see each other
+scripts/gcloud-server.sh help         # the M3 gate across networks: run the server on a free Google Cloud VM (see below)
 artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity replication benchmark
 ```
 
@@ -69,6 +70,64 @@ Sandbox --connect <vm address>:7777 --token rose1....    # on each player's mach
 ```
 
 Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the VM.
+
+### On Google Cloud (free tier)
+
+`scripts/gcloud-server.sh` does all of the above on Google Cloud's always-free VM. What is free (checked
+December 2026; Google can change it with 30 days' notice): one **e2-micro** VM in **us-central1, us-east1 or
+us-west1**, **30 GB of standard persistent disk**, and **1 GB of outbound traffic a month** from North America.
+What is not: the VM's **external IPv4 address**, about $0.005 an hour (about $3.65 a month if it never stops;
+nothing while the VM is stopped), **balanced disk** (the console's default), and traffic past 1 GB. Two players
+use a small part of a gigabyte per hour of play. During the 90-day trial the $300 credit covers all of it.
+
+**1. Account (once, in the browser).**
+
+1. Go to <https://cloud.google.com/free>, choose **Get started for free**, sign in with a Google account and
+   add a card. This starts the 90-day, $300 trial and creates a billing account. Nothing is charged unless you
+   later choose to upgrade to a paid account.
+2. In the console (<https://console.cloud.google.com>), open the project picker at the top, choose
+   **New project**, name it (say `rose-engine`), and create it. Billing is linked to it automatically.
+3. Set a safety net: **Billing → Budgets & alerts → Create budget**, scope it to the project, amount **$5**,
+   keep the 50/90/100% email alerts. (A budget only emails; it does not stop anything.)
+4. Before the trial ends, decide: upgrade to a paid account (**Billing → Upgrade**) to keep the VM, or let it
+   lapse. If it lapses, the VM stops and is deleted 30 days later.
+
+**2. Shell.** Click the **Activate Cloud Shell** button (the `>_` icon, top right). It is a free Linux shell in
+the browser with `gcloud` already signed in. Point it at the project and upload two files with the **⋮ →
+Upload** menu: `scripts/gcloud-server.sh` from this repo and the server binary (`sandbox-server` from
+`scripts/publish-server.sh linux-x64` on Linux, the `sandbox-server-linux-x64` artifact of the latest CI run on
+GitHub's **Actions** tab, or a release tarball's `sandbox-server-linux-x64/` folder).
+Running from your own machine works too: install the gcloud CLI and run `gcloud init` first.
+
+```sh
+gcloud config set project rose-engine                    # your project id (shown in the project picker)
+chmod +x gcloud-server.sh
+./gcloud-server.sh create                                 # e2-micro, us-central1-a, 10 GB standard disk, Debian 12, UDP 7777 open
+./gcloud-server.sh deploy ./sandbox-server                # installs it as a service that starts on boot and restarts if it crashes
+./gcloud-server.sh token                                  # run once per player; send each player their token
+./gcloud-server.sh address                                # e.g. 34.123.45.67:7777
+```
+
+Each player then runs `Sandbox --connect 34.123.45.67:7777 --token rose1....` with a client built for their
+OS (`scripts/publish-sandbox.sh` on that OS). The first `create` asks to enable the Compute Engine API; the
+first `deploy` makes an SSH key (just press Enter at the passphrase prompt if you like).
+
+**3. Day to day.**
+
+| Command | What it does |
+| --- | --- |
+| `./gcloud-server.sh logs` | Follow the server log: joins, leaves, tick stats every 10 s |
+| `./gcloud-server.sh status` | Whether the VM and the server are running |
+| `./gcloud-server.sh deploy ./sandbox-server` | Ship a new build (players need the matching client build); the key and tokens stay valid |
+| `./gcloud-server.sh stop` | Stop the VM when nobody is testing: no CPU or IPv4 charges while stopped |
+| `./gcloud-server.sh start` | Start it again; the server comes up on its own, but the **address changes**, so re-run `address` |
+| `./gcloud-server.sh delete` | Delete the VM, its disk (and the key) and the firewall rule: nothing left to bill |
+
+Settings come from `ROSE_GCP_ZONE` (default `us-central1-a`), `ROSE_VM` (`rose-zone`), `ROSE_PORT` (`7777`)
+and `ROSE_GCP_PROJECT`. In the console the VM is under **Compute Engine → VM instances**; if you ever make one
+by hand there, pick **e2-micro**, a free region, and change the boot disk to **Standard persistent disk**.
+If players cannot connect, check `status`, that their token is under 24 hours old, and that client and server
+come from the same commit (the server log shows `Refused <address>: <reason>` for each turned-away join).
 
 ## How the pieces fit
 
