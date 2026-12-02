@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Run the Sandbox zone server as a service on any systemd Linux box: a Raspberry Pi, a cloud VM, a spare PC.
+# Copy this script and the sandbox-server binary for the machine (linux-arm64 for a Pi, linux-x64 otherwise)
+# to it, then:
+#
+#   sudo ./rose-server.sh install ./sandbox-server [port]   install or update; makes the key once; starts on boot
+#
+# After that the script is installed as `rose-server`:
+#
+#   rose-server token [hours]    mint a connect token for one player (default 24 h)
+#   rose-server status           is it running, plus the last few log lines
+#   rose-server logs             follow the log: joins, leaves, tick stats every 10 s (Ctrl+C stops following)
+#   rose-server restart | stop | start
+#   rose-server uninstall        remove the service, the binary and the key (old tokens stop working)
+#
+# Everything lives in /opt/rose (binary) and /var/lib/rose (server.key), run by a `rose` system user.
+set -euo pipefail
+
+bin=/opt/rose/sandbox-server
+home=/var/lib/rose
+key="$home/server.key"
+unit=/etc/systemd/system/rose-zone.service
+
+as_root() { if [[ $EUID -eq 0 ]]; then "$@"; else sudo "$@"; fi; }
+need_install() { [[ -x "$bin" ]] || { echo "not installed yet: sudo $0 install ./sandbox-server" >&2; exit 1; }; }
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+  install)
+    src="${1:-}"
+    port="${2:-7777}"
+    [[ -f "$src" ]] || { echo "usage: sudo $0 install ./sandbox-server [port]" >&2; exit 2; }
+    [[ "$port" =~ ^[0-9]+$ && "$port" -ge 1 && "$port" -le 65535 ]] || { echo "port must be 1 to 65535" >&2; exit 2; }
+    [[ $EUID -eq 0 ]] || { echo "run install with sudo" >&2; exit 1; }
+    machine="$(uname -m)"
+    file_arch="$(od -An -t x1 -j 18 -N 2 "$src" | tr -d ' ')"   # ELF e_machine: 3e00 x86-64, b700 aarch64
+    case "$machine:$file_arch" in
+      x86_64:3e00 | aarch64:b700) ;;
+      aarch64:3e00) echo "$src is the x64 build; this machine needs linux-arm64" >&2; exit 1 ;;
+      x86_64:b700) echo "$src is the arm64 build; this machine needs linux-x64" >&2; exit 1 ;;
+      armv7l:* | armv6l:*) echo "this is a 32-bit OS; the server needs a 64-bit one (Raspberry Pi OS 64-bit)" >&2; exit 1 ;;
+      *) echo "warning: could not match $src to this $machine machine; trying anyway" >&2 ;;
+    esac
+    id rose >/dev/null 2>&1 || useradd --system --create-home --home-dir "$home" --shell /usr/sbin/nologin rose
+    systemctl stop rose-zone 2>/dev/null || true
+    install -D -m 755 "$src" "$bin"
+    if [[ ! -f "$key" ]]; then
+      runuser -u rose -- "$bin" keygen --out "$key"
+      chmod 600 "$key"
+    fi
+    [[ "$(realpath "$0")" == /usr/local/bin/rose-server ]] || install -m 755 "$0" /usr/local/bin/rose-server
+    cat >"$unit" <<UNIT
+[Unit]
+Description=Rose Engine zone server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rose
+WorkingDirectory=$home
+ExecStart=$bin run --key $key --port $port
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=$home
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    systemctl daemon-reload
+    systemctl enable rose-zone >/dev/null 2>&1
+    systemctl restart rose-zone
+    sleep 1
+    if systemctl is-active --quiet rose-zone; then
+      echo "rose-zone is running on UDP $port. Mint a token per player with: rose-server token"
+    else
+      journalctl -u rose-zone -n 20 --no-pager >&2
+      echo "rose-zone failed to start (log above)" >&2
+      exit 1
+    fi
+    ;;
+
+  token)
+    need_install
+    hours="${1:-24}"
+    as_root runuser -u rose -- "$bin" token --key "$key" --hours "$hours"
+    ;;
+
+  status)
+    systemctl is-active rose-zone || true
+    as_root journalctl -u rose-zone -n 5 --no-pager
+    ;;
+
+  logs)
+    as_root journalctl -u rose-zone -n 50 -f
+    ;;
+
+  restart | stop | start)
+    as_root systemctl "$cmd" rose-zone
+    ;;
+
+  uninstall)
+    as_root systemctl disable --now rose-zone 2>/dev/null || true
+    as_root rm -f "$unit" "$bin" /usr/local/bin/rose-server
+    as_root rm -rf "$home" /opt/rose
+    as_root userdel rose 2>/dev/null || true
+    as_root systemctl daemon-reload
+    echo "removed"
+    ;;
+
+  *)
+    sed -n '2,16p' "$0"
+    [[ "$cmd" == help || "$cmd" == -h || "$cmd" == --help ]] || exit 2
+    ;;
+esac
