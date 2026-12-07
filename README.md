@@ -74,8 +74,20 @@ Sandbox --connect <server address>:7777 --token rose1....  # on each player's ma
 ```
 
 Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the
-server. Each player needs a client built for their OS from the same commit as the server
-(`scripts/publish-sandbox.sh` on that OS).
+server. Each player needs a client from the same commit as the server.
+
+**Getting the clients.** CI uploads them next to the server binaries: `sandbox-win-x64` (Windows 10 or 11) and
+`sandbox-linux-x64` (Linux with glibc 2.38 or later, which the bundled SDL3 needs: Linux Mint 22, Ubuntu 24.04,
+Debian 13, Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder and the SDL library
+next to it. Then, in a terminal in that folder:
+
+```sh
+Sandbox.exe --connect 203.0.113.25:7777 --token rose1....          # Windows (Command Prompt or PowerShell: .\Sandbox.exe)
+chmod +x Sandbox && ./Sandbox --connect 203.0.113.25:7777 --token rose1....   # Linux
+```
+
+Windows SmartScreen may warn about an unsigned app the first time: **More info → Run anyway**. WASD moves,
+Space waves, Esc quits. To build a client yourself, run `scripts/publish-sandbox.sh <rid>` on that OS.
 
 **Getting the server binary.** Every CI run on GitHub uploads `sandbox-server-linux-x64` and
 `sandbox-server-linux-arm64` (**Actions** tab → latest run of `ci` on `main` → **Artifacts**; each downloads as
