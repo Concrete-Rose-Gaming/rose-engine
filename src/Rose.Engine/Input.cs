@@ -24,6 +24,8 @@ public enum Key : ushort
     RightCtrl = SDL.Scancode.RCtrl, RightShift = SDL.Scancode.RShift, RightAlt = SDL.Scancode.RAlt,
 }
 
+public enum MouseButton : byte { None = 0, Left = 1, Middle = 2, Right = 3, Back = 4, Forward = 5 }
+
 /// <summary>
 /// A named button the game reads instead of raw keys. Any bound key holds it down. A press is
 /// latched until a fixed tick consumes it with <see cref="TakePress"/>, so a tap shorter than one
@@ -32,6 +34,7 @@ public enum Key : ushort
 public sealed class InputButton
 {
     private readonly List<Key> _keys = new();
+    private readonly List<MouseButton> _mouse = new();
     private readonly Input _input;
     private bool _latched;
 
@@ -45,6 +48,16 @@ public sealed class InputButton
     public IReadOnlyList<Key> Keys => _keys;
     /// <summary>Held right now.</summary>
     public bool IsDown { get; private set; }
+    /// <summary>Where the pointer was when the button last went down: compare with <see cref="Input.Pointer"/> to tell a click from a drag.</summary>
+    public Vector2 PressedAt { get; private set; }
+
+    public InputButton Bind(params MouseButton[] buttons)
+    {
+        foreach (var b in buttons)
+            if (b != MouseButton.None && !_mouse.Contains(b)) _mouse.Add(b);
+        Refresh(_input);
+        return this;
+    }
 
     public InputButton Bind(params Key[] keys)
     {
@@ -57,6 +70,7 @@ public sealed class InputButton
     public void Unbind()
     {
         _keys.Clear();
+        _mouse.Clear();
         Refresh(_input);
     }
 
@@ -72,7 +86,12 @@ public sealed class InputButton
     {
         var down = false;
         foreach (var k in _keys) down |= input.IsDown(k);
-        if (down && !IsDown) _latched = true;
+        foreach (var b in _mouse) down |= input.IsDown(b);
+        if (down && !IsDown)
+        {
+            _latched = true;
+            PressedAt = input.Pointer;
+        }
         IsDown = down;
     }
 
@@ -141,6 +160,8 @@ public sealed class InputAxis2D
 public sealed class Input
 {
     private readonly bool[] _down = new bool[(int)SDL.Scancode.Count];
+    private readonly bool[] _mouse = new bool[8];
+    private float _wheel;
     private readonly Dictionary<string, InputButton> _buttons = new(StringComparer.Ordinal);
     private readonly Dictionary<string, InputAxis2D> _axes = new(StringComparer.Ordinal);
 
@@ -158,6 +179,39 @@ public sealed class Input
 
     public bool IsDown(Key key) => (uint)key < (uint)_down.Length && _down[(int)key];
 
+    public bool IsDown(MouseButton button) => (uint)button < (uint)_mouse.Length && _mouse[(int)button];
+
+    /// <summary>The mouse in framebuffer pixels, origin top-left, +y down: the space <see cref="Render.Camera"/> picks in.</summary>
+    public Vector2 Pointer { get; private set; }
+    /// <summary>False until the mouse has been over the window, and after it leaves: nothing should look hovered then.</summary>
+    public bool HasPointer { get; private set; }
+    /// <summary>Framebuffer pixels per window unit, for high-density screens. The engine keeps it current.</summary>
+    internal float PixelDensity { get; set; } = 1f;
+
+    /// <summary>Wheel steps since the last call; positive is away from you (zoom in).</summary>
+    public float TakeWheel()
+    {
+        var w = _wheel;
+        _wheel = 0;
+        return w;
+    }
+
+    /// <summary>Feed the pointer position in framebuffer pixels (the engine does this; tests can too).</summary>
+    public void SetPointer(Vector2 position)
+    {
+        Pointer = position;
+        HasPointer = true;
+    }
+
+    public void SetMouseButton(MouseButton button, bool down)
+    {
+        if (button == MouseButton.None || (uint)button >= (uint)_mouse.Length || _mouse[(int)button] == down) return;
+        _mouse[(int)button] = down;
+        Refresh();
+    }
+
+    public void AddWheel(float steps) => _wheel += steps;
+
     /// <summary>Feed a key change (the engine does this; tests can too).</summary>
     public void SetKey(Key key, bool down)
     {
@@ -171,6 +225,8 @@ public sealed class Input
     public void ReleaseAll()
     {
         Array.Clear(_down);
+        Array.Clear(_mouse);
+        _wheel = 0;
         foreach (var b in _buttons.Values) b.Clear();
         foreach (var a in _axes.Values) a.Clear();
     }
@@ -192,6 +248,23 @@ public sealed class Input
             // Releases always count, or a key pressed before an overlay grabbed focus would stick.
             case SDL.EventType.KeyUp:
                 SetKey((Key)e.Key.Scancode, false);
+                break;
+            case SDL.EventType.MouseMotion:
+                SetPointer(new Vector2(e.Motion.X, e.Motion.Y) * PixelDensity);
+                break;
+            case SDL.EventType.MouseButtonDown:
+                SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity);
+                if (!consumedByOverlay) SetMouseButton((MouseButton)e.Button.Button, true);
+                break;
+            case SDL.EventType.MouseButtonUp:
+                SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity);
+                SetMouseButton((MouseButton)e.Button.Button, false);
+                break;
+            case SDL.EventType.MouseWheel when !consumedByOverlay:
+                AddWheel(e.Wheel.Direction == SDL.MouseWheelDirection.Flipped ? -e.Wheel.Y : e.Wheel.Y);
+                break;
+            case SDL.EventType.WindowMouseLeave:
+                HasPointer = false;
                 break;
             case SDL.EventType.WindowFocusLost:
                 ReleaseAll();

@@ -1,0 +1,263 @@
+using System.Globalization;
+using System.Numerics;
+using CaravanWars.Sim;
+using Rose;
+using Rose.Gpu;
+using Rose.Render;
+
+[assembly: RoseGame(typeof(CaravanWars.CaravanGame))]
+
+namespace CaravanWars;
+
+/// <summary>
+/// Step 1: Tennessee as a 3D map of 95 counties. Look around, hover, click to select. There are no
+/// rules yet. Flags for tests and screenshots: --select NAME, --distance KM.
+/// </summary>
+public sealed class CaravanGame : IGame
+{
+    private static readonly Vector4 Ink = new(0.13f, 0.09f, 0.07f, 1f);
+    private static readonly Vector4 Paper = new(0.97f, 0.92f, 0.82f, 1f);
+    private static readonly Vector4 Faded = new(0.80f, 0.71f, 0.59f, 1f);
+    private static readonly Vector4 PanelColor = new(0.13f, 0.09f, 0.07f, 0.88f);
+    private static readonly Vector4 Rust = new(0.80f, 0.36f, 0.18f, 1f);
+    /// <summary>The US map grid leans here, because Tennessee is east of its centre line. Turn the view so north is up.</summary>
+    private const float NorthUp = -0.105f;
+    private const float ClickSlop = 5f;
+
+    private ProvinceMap _map = null!;
+    private MapView _view = null!;
+    private Handle<Texture> _font;
+    private Renderer _renderer = null!;
+    private Input _input = null!;
+    private readonly StrategyCamera _camera = new() { MinDistance = 70, MaxDistance = 900, NearPitch = 0.62f, FarPitch = 1.0f };
+    private InputAxis2D _pan = null!;
+    private InputButton _select = null!, _grab = null!, _turn = null!, _left = null!, _right = null!, _home = null!;
+    private Vector2 _lastPointer;
+    private bool _wasSelecting;
+    private Province? _selected, _hovered;
+    private (int Width, int Height) _window = (1280, 720);
+    private (Vector2 Corner, Vector2 Size) _panel;
+
+    public void Init(GameContext context)
+    {
+        _renderer = context.Renderer;
+        _input = context.Input;
+        _window = (context.Options.Width, context.Options.Height);
+        _map = ProvinceMap.LoadTennessee();
+        _view = new MapView(_map, _renderer.Meshes);
+        _font = context.Assets.LoadTexture(Assets.Ui.Font);
+        Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders");
+
+        _pan = _input.Axis2D("Pan").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up);
+        _select = _input.Button("Select").Bind(MouseButton.Left);
+        _grab = _input.Button("Grab").Bind(MouseButton.Right);
+        _turn = _input.Button("Turn").Bind(MouseButton.Middle);
+        _left = _input.Button("TurnLeft").Bind(Key.Q);
+        _right = _input.Button("TurnRight").Bind(Key.E);
+        _home = _input.Button("Home").Bind(Key.Space);
+
+        _renderer.ClearColor = new Vector4(MapView.Haze, 1);
+        _renderer.Lighting.HazeColor = MapView.Haze;
+        _renderer.Lighting.ShadowTint = new(0.58f, 0.46f, 0.50f);
+        _renderer.Lighting.MiddleTint = new(0.82f, 0.72f, 0.68f);
+        _renderer.Lighting.ToLight = new(-0.55f, 0.75f, -0.30f);
+
+        _camera.Bounds = (_map.Min, _map.Max);
+        _camera.Snap(Middle, Overview, NorthUp);
+        ReadFlags(context.Options.Arguments);
+#if ROSE_DEV
+        Rose.Tools.DevTools.Attach(context);
+#endif
+    }
+
+    private Vector2 Middle => (_map.Min + _map.Max) * 0.5f;
+    /// <summary>Far enough back to show the whole state, whatever shape the window is.</summary>
+    private float Overview
+    {
+        get
+        {
+            var (w, h) = _renderer.Viewport.Width > 0 ? _renderer.Viewport : _window;
+            return 480f * Math.Max(1f, 16f / 9f * h / w);
+        }
+    }
+
+    private void ReadFlags(IReadOnlyList<string> args)
+    {
+        for (var i = 0; i + 1 < args.Count; i++)
+        {
+            if (args[i] == "--select")
+            {
+                _selected = _map.Find(args[i + 1]) ?? throw new ArgumentException($"--select: there is no county called '{args[i + 1]}'");
+                _camera.Snap(_selected.Center, 260f, NorthUp);
+            }
+            if (args[i] == "--distance")
+            {
+                if (!float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var km)) throw new ArgumentException($"--distance wants a number, got '{args[i + 1]}'");
+                _camera.Snap(_camera.Focus, km, NorthUp);
+            }
+        }
+    }
+
+    public void FixedUpdate(in Time time) { }
+
+    public void Update(in Time time)
+    {
+        var (w, h) = _renderer.Viewport;
+        if (w == 0) return; // nothing has been drawn yet, so there is no view to point into
+
+        MoveCamera(time.Delta, w, h);
+        _camera.Update(time.Delta);
+        _camera.Apply(_renderer.Camera);
+        _renderer.Lighting.HazeStart = _camera.Distance * 1.15f;
+        _renderer.Lighting.HazeEnd = _camera.Distance * 3.2f + 250f;
+
+        var busy = _grab.IsDown || _turn.IsDown;
+        _hovered = _input.HasPointer && !busy && !OverPanel(_input.Pointer) ? Pick(_input.Pointer, w, h) : null;
+
+        // A click selects when it ends, if the pointer stayed put.
+        if (_wasSelecting && !_select.IsDown && Vector2.Distance(_select.PressedAt, _input.Pointer) <= ClickSlop)
+            Select(Pick(_input.Pointer, w, h));
+        else if (!_wasSelecting && !_select.IsDown && _select.TakePress())
+            Select(Pick(_select.PressedAt, w, h)); // pressed and released within one frame
+        _wasSelecting = _select.IsDown;
+        if (_wasSelecting) _select.TakePress();
+
+        _view.Update(_selected, time.Delta);
+    }
+
+    private bool OverPanel(Vector2 p) =>
+        p.X >= _panel.Corner.X && p.Y >= _panel.Corner.Y && p.X <= _panel.Corner.X + _panel.Size.X && p.Y <= _panel.Corner.Y + _panel.Size.Y;
+
+    private Province? Pick(Vector2 pixel, int w, int h) => MapPicker.Pick(_map, _view.Heights, _renderer.Camera.ScreenToRay(pixel, w, h));
+
+    private void Select(Province? p)
+    {
+        if (_selected == p || OverPanel(_input.Pointer)) return;
+        _selected = p;
+        if (p is not null) Log.Info($"Selected {p.Name} County ({p.Region}, {p.Terrain}), {p.Neighbors.Count} neighbours");
+    }
+
+    private void MoveCamera(float seconds, int w, int h)
+    {
+        var pointer = _input.Pointer;
+        if (_pan.Value != Vector2.Zero) _camera.Pan(_pan.Value, seconds);
+        if (_left.IsDown) _camera.Rotate(1.4f * seconds);
+        if (_right.IsDown) _camera.Rotate(-1.4f * seconds);
+        if (_grab.IsDown && !_grab.TakePress()) _camera.Drag(_lastPointer, pointer, w, h);
+        if (_turn.IsDown && !_turn.TakePress()) _camera.Rotate((pointer.X - _lastPointer.X) * 0.005f);
+        if (_home.TakePress()) _camera.MoveTo(Middle, Overview, NorthUp);
+        _lastPointer = pointer;
+
+        var wheel = _input.TakeWheel();
+        if (wheel == 0) return;
+        _camera.Apply(_renderer.Camera);
+        _camera.Zoom(wheel, _input.HasPointer ? StrategyCamera.Ground(_renderer.Camera, pointer, w, h) : null);
+    }
+
+    public void Render(in Time time, Renderer renderer)
+    {
+        var (w, h) = renderer.Viewport;
+        if (w == 0) _camera.Apply(renderer.Camera);
+        _view.Draw(_selected, _hovered);
+        if (w == 0) return;
+        DrawNames(renderer, w, h);
+        DrawHud(renderer, w, h);
+    }
+
+    /// <summary>County names, once a county is wide enough on screen to hold its own.</summary>
+    private void DrawNames(Renderer renderer, int w, int h)
+    {
+        var font = HudFont.Size17;
+        var camera = renderer.Camera;
+        var right = Vector3.Transform(Vector3.UnitX, camera.Rotation);
+        foreach (var p in _map.Provinces)
+        {
+            var center = new Vector3(p.Center.X, _view.Heights[p.Index] + 0.2f, p.Center.Y);
+            if (!camera.IsInFront(center)) continue;
+            var at = camera.WorldToScreen(center, w, h);
+            if (at.X < -80 || at.X > w + 80 || at.Y < -20 || at.Y > h + 20) continue;
+            var width = font.Measure(p.Name);
+            var across = Vector2.Distance(at, camera.WorldToScreen(center + right * MathF.Sqrt(p.Area), w, h));
+            if (p != _selected && across < width * 1.02f) continue;
+            var corner = at - new Vector2(width, font.Height) * 0.5f;
+            var dark = p.Terrain == Terrain.Mountain;
+            font.Draw(renderer, _font, p.Name, corner + Vector2.One, dark ? Ink : Paper with { W = 0.55f }, layer: -2);
+            font.Draw(renderer, _font, p.Name, corner, dark ? Paper : Ink, layer: -1);
+        }
+    }
+
+    private void DrawHud(Renderer renderer, int w, int h)
+    {
+        var big = HudFont.Size32;
+        var small = HudFont.Size17;
+        var shown = _selected ?? _hovered;
+
+        var name = shown is null ? "Tennessee" : $"{shown.Name} County";
+        string[] lines = shown is null
+            ? [$"{_map.Provinces.Count} counties", "Click one to select it"]
+            : [$"{shown.Region} Tennessee, {Describe(shown.Terrain)}", $"{shown.Area.ToString("N0", CultureInfo.InvariantCulture)} sq km"];
+        var borders = shown is null ? [] : Wrap(small, "Borders " + string.Join(", ", shown.Neighbors.Select(i => _map.Provinces[i].Name).Order()), 300);
+
+        const float pad = 16;
+        var size = new Vector2(
+            Math.Max(332, big.Measure(name) + pad * 2 + 6),
+            pad * 2 + big.Height + (lines.Length + borders.Count) * (small.Height + 2) + (borders.Count > 0 ? 8 : 0));
+        var corner = new Vector2(20, h - 20 - size.Y);
+        _panel = (corner, size);
+        HudFont.Panel(renderer, _font, corner, size, PanelColor);
+        HudFont.Panel(renderer, _font, corner, new Vector2(4, size.Y), shown is null ? Faded : Rust, layer: 1);
+        var y = corner.Y + pad - 4;
+        big.Draw(renderer, _font, name, new Vector2(corner.X + pad + 4, y), Paper);
+        y += big.Height + 4;
+        foreach (var line in lines)
+        {
+            small.Draw(renderer, _font, line, new Vector2(corner.X + pad + 4, y), Paper);
+            y += small.Height + 2;
+        }
+        y += 8;
+        foreach (var line in borders)
+        {
+            small.Draw(renderer, _font, line, new Vector2(corner.X + pad + 4, y), Faded);
+            y += small.Height + 2;
+        }
+
+        const string help = "Drag right mouse or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map";
+        var helpWidth = small.Measure(help);
+        if (helpWidth + size.X + 80 > w) return;
+        HudFont.Panel(renderer, _font, new Vector2(w - helpWidth - 44, h - 20 - small.Height - 12), new Vector2(helpWidth + 24, small.Height + 12), PanelColor);
+        small.Draw(renderer, _font, help, new Vector2(w - helpWidth - 32, h - 14 - small.Height - 12), Faded);
+    }
+
+    private static string Describe(Terrain terrain) => terrain switch
+    {
+        Terrain.Bottomland => "river bottomland",
+        Terrain.Plain => "plains",
+        Terrain.RiverValley => "river valley",
+        Terrain.Rim => "highland rim",
+        Terrain.Basin => "central basin",
+        Terrain.Plateau => "Cumberland Plateau",
+        Terrain.Ridge => "ridge and valley",
+        Terrain.Mountain => "mountains",
+        _ => terrain.ToString(),
+    };
+
+    private static List<string> Wrap(HudFont font, string text, float width)
+    {
+        var lines = new List<string>();
+        var line = "";
+        foreach (var word in text.Split(' '))
+        {
+            var longer = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && font.Measure(longer) > width)
+            {
+                lines.Add(line);
+                longer = word;
+            }
+            line = longer;
+        }
+        lines.Add(line);
+        return lines;
+    }
+
+    public void Shutdown() { }
+}

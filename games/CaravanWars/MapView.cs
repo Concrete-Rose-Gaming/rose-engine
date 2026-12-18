@@ -1,0 +1,162 @@
+using System.Numerics;
+using CaravanWars.Sim;
+using Rose;
+using Rose.Geometry;
+using Rose.Render;
+
+namespace CaravanWars;
+
+/// <summary>Turns the province map into raised 3D land and draws it.</summary>
+public sealed class MapView
+{
+    private const float Floor = -5f;
+    private const float LiftHeight = 2.5f;
+
+    private readonly ProvinceMap _map;
+    private readonly MeshBatch _meshes;
+    private readonly Handle<Mesh>[] _land;
+    private readonly Handle<Mesh>[] _outlines;
+    private readonly Handle<Mesh> _scenery;
+    private readonly Handle<Mesh> _peak;
+    private readonly List<(int Province, Matrix4x4 Local, Vector4 Tint)> _peaks = new();
+    private readonly float[] _base;
+    private readonly float[] _lift;
+    private readonly float[] _tops;
+
+    /// <summary>The haze everything fades into; also the sky.</summary>
+    public static readonly Vector3 Haze = new(0.86f, 0.77f, 0.64f);
+
+    public MapView(ProvinceMap map, MeshBatch meshes)
+    {
+        _map = map;
+        _meshes = meshes;
+        var n = map.Provinces.Count;
+        _land = new Handle<Mesh>[n];
+        _outlines = new Handle<Mesh>[n];
+        _base = new float[n];
+        _lift = new float[n];
+        _tops = new float[n];
+        foreach (var p in map.Provinces)
+        {
+            // A little variation per county, steady from run to run, so equal neighbours still read as two places.
+            var noise = new Random(p.Fips);
+            var (height, color) = Look(p.Terrain);
+            _base[p.Index] = _tops[p.Index] = height + (noise.NextSingle() - 0.5f) * 1.4f;
+            color *= 1f + (noise.NextSingle() - 0.5f) * 0.11f;
+            color.W = 1;
+            Build(p, color);
+            PlacePeaks(p, noise, color);
+        }
+        _scenery = BuildScenery();
+        _peak = BuildPeak();
+    }
+
+    /// <summary>Current top height of each province, by index, for <see cref="MapPicker"/>.</summary>
+    public ReadOnlySpan<float> Heights => _tops;
+
+    /// <summary>Height and colour. The map is about 700 km wide, so these heights are exaggerated some thirty to fifty times.</summary>
+    private static (float Height, Vector4 Color) Look(Terrain terrain) => terrain switch
+    {
+        Terrain.Bottomland => (2.0f, new(0.57f, 0.60f, 0.40f, 1)),
+        Terrain.Plain => (4.0f, new(0.79f, 0.69f, 0.42f, 1)),
+        Terrain.RiverValley => (2.6f, new(0.49f, 0.60f, 0.50f, 1)),
+        Terrain.Rim => (9.0f, new(0.74f, 0.58f, 0.39f, 1)),
+        Terrain.Basin => (4.6f, new(0.83f, 0.74f, 0.53f, 1)),
+        Terrain.Plateau => (19.0f, new(0.66f, 0.42f, 0.32f, 1)),
+        Terrain.Ridge => (10.0f, new(0.56f, 0.56f, 0.43f, 1)),
+        Terrain.Mountain => (15.0f, new(0.39f, 0.46f, 0.43f, 1)),
+        _ => throw new ArgumentOutOfRangeException(nameof(terrain)),
+    };
+
+    private void Build(Province p, Vector4 color)
+    {
+        var top = _base[p.Index];
+        var land = new MeshBuilder();
+        var outline = new MeshBuilder();
+        foreach (var rings in p.Polygons)
+        {
+            land.AddPrism(rings, Floor, top, color, Shade(color, 0.92f), Shade(color, 0.62f));
+            land.AddBorder(rings, top + 0.03f, 0.55f, Shade(color, 0.50f));
+            outline.AddBorder(rings, top + 0.10f, 1.5f, Vector4.One);
+        }
+        _land[p.Index] = _meshes.Create(land.Build(), p.Name);
+        _outlines[p.Index] = _meshes.Create(outline.Build(), p.Name + " outline");
+    }
+
+    /// <summary>Scatter peaks over the mountain counties.</summary>
+    private void PlacePeaks(Province p, Random noise, Vector4 color)
+    {
+        if (p.Terrain != Terrain.Mountain) return;
+        const float spacing = 7.5f, radius = 5.0f, height = 10f;
+        var tries = (int)(p.Area / (spacing * spacing) * 12);
+        var placed = new List<Vector2>();
+        for (var i = 0; i < tries; i++)
+        {
+            var at = new Vector2(float.Lerp(p.Min.X, p.Max.X, noise.NextSingle()), float.Lerp(p.Min.Y, p.Max.Y, noise.NextSingle()));
+            var size = 0.65f + noise.NextSingle() * 0.6f;
+            var turn = noise.NextSingle() * MathF.Tau;
+            // Its whole foot must stand on this county, or it would hang over the edge.
+            if (placed.Any(q => Vector2.Distance(q, at) < spacing)) continue;
+            var fits = true;
+            for (var k = 0; k < 8 && fits; k++)
+                fits = p.Contains(at + new Vector2(MathF.Cos(k * MathF.Tau / 8), MathF.Sin(k * MathF.Tau / 8)) * (radius * size + 0.8f));
+            if (!fits) continue;
+            placed.Add(at);
+            var local = Matrix4x4.CreateScale(radius * size, height * size, radius * size) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(at.X, _base[p.Index], at.Y);
+            _peaks.Add((p.Index, local, Shade(color, 1.05f)));
+        }
+    }
+
+    private Handle<Mesh> BuildPeak()
+    {
+        var b = new MeshBuilder();
+        b.AddCone(Vector3.Zero, 1f, 1f, 6, new(0.80f, 0.80f, 0.80f, 1), new(1f, 1f, 1f, 1));
+        return _meshes.Create(b.Build(), "peak");
+    }
+
+    /// <summary>The states around, as one low plate that dissolves into the haze away from the playable land.</summary>
+    private Handle<Mesh> BuildScenery()
+    {
+        var edge = _map.Provinces.SelectMany(p => p.Polygons).SelectMany(r => r[0]).Where((_, i) => i % 6 == 0).ToArray();
+        var b = new MeshBuilder();
+        foreach (var rings in _map.Scenery)
+        {
+            var center = Polygon.Centroid(rings[0]);
+            var fade = Math.Clamp((edge.Min(q => Vector2.Distance(q, center)) - 15f) / 190f, 0f, 1f);
+            b.AddPolygon(rings, 0f, Mix(new(0.70f, 0.62f, 0.51f, 1), fade));
+            b.AddBorder(rings, 0.03f, 0.35f, Mix(new(0.60f, 0.52f, 0.43f, 1), fade));
+        }
+        return _meshes.Create(b.Build(), "scenery");
+    }
+
+    private static Vector4 Mix(Vector4 color, float haze) => Vector4.Lerp(color, new Vector4(Haze, 1), haze);
+
+    private static Vector4 Shade(Vector4 c, float by) => new(c.X * by, c.Y * by, c.Z * by, c.W);
+
+    /// <summary>Ease the selected province up and the others back down.</summary>
+    public void Update(Province? selected, float seconds)
+    {
+        var t = 1f - MathF.Exp(-14f * seconds);
+        for (var i = 0; i < _lift.Length; i++)
+        {
+            _lift[i] = float.Lerp(_lift[i], selected?.Index == i ? LiftHeight : 0f, t);
+            _tops[i] = _base[i] + _lift[i];
+        }
+    }
+
+    public void Draw(Province? selected, Province? hovered)
+    {
+        _meshes.Draw(_scenery, Vector3.Zero, unlit: 1f);
+        foreach (var p in _map.Provinces)
+        {
+            var tint = p == selected ? 1.14f : p == hovered ? 1.08f : 1f;
+            var at = new Vector3(0, _lift[p.Index], 0);
+            _meshes.Draw(_land[p.Index], at, new Vector4(tint, tint, tint, 1));
+            if (p == selected) _meshes.Draw(_outlines[p.Index], at, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
+            else if (p == hovered) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.28f, 0.19f, 0.14f, 1), unlit: 1f);
+            else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
+        }
+        foreach (var (province, local, tint) in _peaks)
+            _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint);
+    }
+}

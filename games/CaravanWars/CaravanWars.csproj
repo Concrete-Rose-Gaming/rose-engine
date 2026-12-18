@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Development (default): a class library the dev host (Rose.Host) loads into a collectible
+    AssemblyLoadContext, which is what makes game hot reload possible.
+    Release: build with -p:RoseStatic=true and the game becomes its own executable with the engine
+    linked statically, which is what Native AOT needs (no runtime assembly loading).
+  -->
+  <PropertyGroup>
+    <RoseStatic Condition="'$(RoseStatic)' == ''">false</RoseStatic>
+    <OutputType Condition="'$(RoseStatic)' == 'true'">Exe</OutputType>
+    <DefineConstants Condition="'$(RoseStatic)' == 'true'">$(DefineConstants);ROSE_STATIC</DefineConstants>
+    <PublishAot Condition="'$(RoseStatic)' == 'true'">true</PublishAot>
+    <AssemblyName>CaravanWars</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Rose.Engine/Rose.Engine.csproj">
+      <!-- In dev the host already has the engine loaded; the game must share that copy. -->
+      <Private Condition="'$(RoseStatic)' != 'true'">false</Private>
+    </ProjectReference>
+    <!-- Developer tools (F1): shared with the host in dev, linked in a tools-enabled static build. -->
+    <ProjectReference Include="../../src/Rose.Tools/Rose.Tools.csproj" Condition="'$(RoseTools)' == 'true'">
+      <Private Condition="'$(RoseStatic)' != 'true'">false</Private>
+    </ProjectReference>
+    <!-- The game's map and rules: loads with the game (collectible) in dev, linked in release. -->
+    <ProjectReference Include="../CaravanWars.Sim/CaravanWars.Sim.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Content/**" />
+    <!-- Release builds ship the compiled content next to the binary (packed archive comes later). -->
+    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader;Built/*.rsprite" Condition="'$(RoseStatic)' == 'true'"
+          CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" LinkBase="Built" />
+  </ItemGroup>
+</Project>

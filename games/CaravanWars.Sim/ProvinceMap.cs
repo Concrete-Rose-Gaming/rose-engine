@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Numerics;
+
+namespace CaravanWars.Sim;
+
+/// <summary>
+/// The board: every province, who borders whom, and the scenery around them. Read from the text files
+/// that tools/map/build_map.py writes, so adding a state is a new map file rather than new code.
+/// </summary>
+public sealed class ProvinceMap
+{
+    private readonly Dictionary<string, Province> _byName;
+
+    private ProvinceMap(List<Province> provinces, List<IReadOnlyList<Vector2[]>> scenery)
+    {
+        Provinces = provinces;
+        Scenery = scenery;
+        _byName = provinces.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        Min = provinces.Aggregate(new Vector2(float.MaxValue), (m, p) => Vector2.Min(m, p.Min));
+        Max = provinces.Aggregate(new Vector2(float.MinValue), (m, p) => Vector2.Max(m, p.Max));
+    }
+
+    public IReadOnlyList<Province> Provinces { get; }
+    /// <summary>Land outside the game: polygons of neighbouring states' counties.</summary>
+    public IReadOnlyList<IReadOnlyList<Vector2[]>> Scenery { get; }
+    public Vector2 Min { get; }
+    public Vector2 Max { get; }
+
+    public Province? Find(string name) => _byName.GetValueOrDefault(name);
+
+    public Province? At(Vector2 point) => Provinces.FirstOrDefault(p => p.Contains(point));
+
+    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"));
+
+    private static string Resource(string name)
+    {
+        using var stream = typeof(ProvinceMap).Assembly.GetManifestResourceStream(name) ?? throw new FileNotFoundException($"Map resource '{name}' is not embedded");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    public static ProvinceMap Parse(string map, string facts)
+    {
+        var provinces = new List<Province>();
+        var scenery = new List<IReadOnlyList<Vector2[]>>();
+        string? header = null;
+        var polygons = new List<IReadOnlyList<Vector2[]>>();
+
+        void Finish()
+        {
+            if (header is null) return;
+            var parts = header.Split(' ', 3);
+            if (parts.Length != 3 || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var fips)) throw new InvalidDataException($"Bad map line '{header}'");
+            if (polygons.Count == 0) throw new InvalidDataException($"'{header}' has no shape");
+            if (parts[0] == "province") provinces.Add(new Province(provinces.Count, fips, parts[2], polygons.ToArray()));
+            else scenery.AddRange(polygons);
+            polygons.Clear();
+        }
+
+        foreach (var line in Lines(map))
+        {
+            if (line.StartsWith("province ", StringComparison.Ordinal) || line.StartsWith("scenery ", StringComparison.Ordinal))
+            {
+                Finish();
+                header = line;
+            }
+            else if (header is null) throw new InvalidDataException("The map starts with a shape that has no name");
+            else polygons.Add(line.Split('/').Select(ring => ring.Split(' ').Select(Point).ToArray()).ToArray());
+        }
+        Finish();
+        if (provinces.Count == 0) throw new InvalidDataException("The map has no provinces");
+
+        ReadFacts(provinces, facts);
+        FindNeighbors(provinces);
+        return new ProvinceMap(provinces, scenery);
+    }
+
+    private static IEnumerable<string> Lines(string text) =>
+        text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#');
+
+    private static Vector2 Point(string text)
+    {
+        var comma = text.IndexOf(',');
+        if (comma < 0 || !int.TryParse(text.AsSpan(0, comma), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var x)
+            || !int.TryParse(text.AsSpan(comma + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var y))
+            throw new InvalidDataException($"Bad map point '{text}'");
+        return new Vector2(x / 100f, y / 100f);
+    }
+
+    private static void ReadFacts(List<Province> provinces, string facts)
+    {
+        var missing = provinces.ToDictionary(p => p.Fips);
+        foreach (var line in Lines(facts))
+        {
+            var f = line.Split('|', StringSplitOptions.TrimEntries);
+            if (f.Length != 4 || !int.TryParse(f[0], NumberStyles.None, CultureInfo.InvariantCulture, out var fips)) throw new InvalidDataException($"Bad province line '{line}'");
+            if (!missing.Remove(fips, out var p)) throw new InvalidDataException($"'{line}' is not on the map, or is listed twice");
+            if (p.Name != f[1]) throw new InvalidDataException($"Province {fips} is {p.Name} on the map but {f[1]} in the province list");
+            if (!Enum.TryParse<Region>(f[2], out var region) || !Enum.TryParse<Terrain>(f[3], out var terrain)) throw new InvalidDataException($"Unknown region or terrain in '{line}'");
+            p.Region = region;
+            p.Terrain = terrain;
+        }
+        if (missing.Count > 0) throw new InvalidDataException($"No region or terrain for {string.Join(", ", missing.Values.Select(p => p.Name))}");
+    }
+
+    /// <summary>Neighbours walk their shared border through exactly the same points, so a shared edge is a shared border.</summary>
+    private static void FindNeighbors(List<Province> provinces)
+    {
+        var owners = new Dictionary<(Vector2, Vector2), int>();
+        foreach (var p in provinces)
+            foreach (var ring in p.Polygons.SelectMany(rings => rings))
+                for (var i = 0; i < ring.Length; i++)
+                {
+                    var a = ring[i];
+                    var b = ring[(i + 1) % ring.Length];
+                    var edge = a.X < b.X || (a.X == b.X && a.Y < b.Y) ? (a, b) : (b, a);
+                    if (!owners.TryAdd(edge, p.Index) && owners[edge] is var other && other != p.Index)
+                    {
+                        p.AddNeighbor(other);
+                        provinces[other].AddNeighbor(p.Index);
+                    }
+                }
+    }
+}

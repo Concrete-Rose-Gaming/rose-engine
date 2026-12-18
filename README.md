@@ -1,18 +1,18 @@
 # Rose Engine
 
-A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping 2D creature games to
-desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design — C# on SDL3* doc; this repo follows it.
+A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping Concrete Rose games,
+2D and 3D, to desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design — C# on SDL3* doc; this repo follows it.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, binary asset formats, logging |
+| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
-| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, sprite batcher, the loop, `IGame` |
-| `src/Rose.Engine/Content` | Engine-owned content (the sprite shaders) |
+| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, sprite batcher, the loop, `IGame` |
+| `src/Rose.Engine/Content` | Engine-owned content (the sprite and mesh shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
@@ -20,6 +20,9 @@ desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design —
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
 | `games/Sandbox.Server` | Test game dedicated server (`sandbox-server`): headless, Native AOT |
+| `games/CaravanWars` | Post-apocalyptic trade strategy game in 3D: the map view, camera controls and HUD |
+| `games/CaravanWars.Sim` | Its map data and rules, no SDL: 95 Tennessee counties, borders, picking |
+| `tools/map`, `tools/font` | Python scripts that generate the map file and the HUD font |
 | `tests/Rose.Tests` | Unit tests (xUnit) |
 | `scripts/` | Build, run, smoke test, AOT publish |
 
@@ -38,6 +41,7 @@ SDL3, SDL_shadercross and DXC all come from NuGet; there is nothing native to bu
 
 ```sh
 scripts/run-sandbox.sh                 # build content + code, open the Sandbox in listen mode (WASD moves, Space waves, Esc quits)
+scripts/run-caravan.sh                 # Caravan Wars (right-drag or WASD moves, wheel zooms, Q/E turn, click selects, Space shows all)
 scripts/smoke.sh                       # headless: render 30 frames (with and without the tools), check pixels
 dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
@@ -80,6 +84,15 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
 - **No reflection serialization.** Every asset format is hand-written binary (`Rose.Core/Formats`).
 - **2D is 3D with constraints.** One camera with an orthographic flag; sprites are quads with a z for sorting.
   Clip space is SDL_GPU's left-handed convention, +y up.
+- **3D.** Build geometry with `MeshBuilder` (prisms from map polygons, borders, cones), upload it once with
+  `renderer.Meshes.Create(...)`, and `renderer.Meshes.Draw(handle, world, tint)` it every frame; copies of one mesh
+  are one draw call. World space is left-handed and a triangle faces the side it looks clockwise from.
+  Meshes are toon shaded by default (`renderer.Lighting`: one light in three flat steps, plus distance haze) and 4x
+  antialiased. Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui` (screen pixels from the
+  bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet: textured or transparent
+  meshes, model import, shadows, and a depth test between sprites and meshes.
+- **Map camera.** `StrategyCamera` pans, zooms towards the pointer, turns, and leans down as it closes in. Turn a mouse
+  position into a line of sight with `camera.ScreenToRay`.
 - **Forge.** `forge build --content Engine=... --content Game=... --out Built`. Each source asset gets a `.meta`
   sidecar holding a stable GUID and its import settings; **commit the .meta files**. Imports are cached on
   hash(source, importer version, settings). Shaders are HLSL, compiled by DXC to SPIR-V and DXIL and by
@@ -148,7 +161,14 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   `token` and `run` commands.
 - **Typed input.** Declare actions once (`context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W)`,
   `context.Input.Button("Wave").Bind(Key.Space)`) and read them in `FixedUpdate`. Keys are physical positions;
-  a press is latched until a tick takes it; keys the dev tools capture never reach the game.
+  a press is latched until a tick takes it; mouse buttons bind the same way, with
+  `Input.Pointer` and `Input.TakeWheel()` beside them; keys the dev tools capture never reach the game.
+
+## Caravan Wars map data
+
+`games/CaravanWars.Sim/Maps/tennessee.map` is generated from US Census Bureau county boundaries (2017) by
+`tools/map/build_map.py`; the usage is at the top of that file. To add states, pass more codes to `--states`.
+`tennessee.provinces` gives each county its region and terrain and is meant to be edited by hand.
 
 ## Milestones
 

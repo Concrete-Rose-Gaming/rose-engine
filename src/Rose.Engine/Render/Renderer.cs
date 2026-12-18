@@ -9,7 +9,8 @@ namespace Rose.Render;
 
 /// <summary>
 /// Owns the per-frame SDL_GPU sequence: acquire command buffer, flush uploads in one copy pass,
-/// acquire swapchain, one render pass, submit. Pass list is fixed and short on purpose.
+/// acquire swapchain, the 3D pass when there are meshes, the 2D pass (sprites, UI, overlays), submit.
+/// Pass list is fixed and short on purpose.
 /// </summary>
 public sealed unsafe class Renderer : IDisposable
 {
@@ -21,11 +22,19 @@ public sealed unsafe class Renderer : IDisposable
     private nint _fragmentShader;
     private nint _sampler;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
-    private nint _instanceBuffer;
+    private readonly InstanceBuffer _spriteInstances;
+    private readonly InstanceBuffer _uiInstances;
     private readonly nint[] _storageBinding = new nint[1];
-    private uint _instanceCapacity;
+    private MeshRenderer? _meshRenderer;
 
+    /// <summary>3D meshes, drawn first, with a depth buffer. Frames without any skip the 3D pass entirely.</summary>
+    public MeshBatch Meshes { get; }
+    /// <summary>The light and distance haze that <see cref="Meshes"/> are shaded with.</summary>
+    public ToonLighting Lighting { get; } = new();
+    /// <summary>Sprites in the world, seen through <see cref="Camera"/>, over the meshes.</summary>
     public SpriteBatch Sprites { get; } = new();
+    /// <summary>Sprites on the screen: one unit is one pixel, (0,0) is the bottom-left corner, +y is up.</summary>
+    public SpriteBatch Ui { get; } = new();
     /// <summary>Drawn after the sprites, in order. Managed through <see cref="GameContext.AddOverlay"/>.</summary>
     internal List<IOverlay> Overlays { get; } = new();
     /// <summary>Sprites submitted in the frame being built (before <see cref="EndFrame"/>), or in the last one after it.</summary>
@@ -52,6 +61,9 @@ public sealed unsafe class Renderer : IDisposable
         _window = window;
         _assets = assets;
         _uploader = uploader;
+        _spriteInstances = new InstanceBuffer(device, "sprites");
+        _uiInstances = new InstanceBuffer(device, "ui");
+        Meshes = new MeshBatch(device, uploader);
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.vert"), "sprite.vert");
@@ -60,6 +72,7 @@ public sealed unsafe class Renderer : IDisposable
             // Create pipelines up front so nothing that can fail runs inside an open render pass.
             Pipeline(device.SwapchainFormat);
             Pipeline(CaptureFormat);
+            _meshRenderer = new MeshRenderer(device, assets, TargetFormats);
         }
         catch
         {
@@ -118,18 +131,8 @@ public sealed unsafe class Renderer : IDisposable
         return p;
     }
 
-    private void EnsureInstanceBuffer(int count)
-    {
-        var bytes = (uint)(count * sizeof(SpriteInstance));
-        if (_instanceBuffer != 0 && _instanceCapacity >= bytes) return;
-        if (_instanceBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _instanceBuffer);
-        _instanceCapacity = Math.Max(bytes, Math.Max(_instanceCapacity * 2, 1024u * (uint)sizeof(SpriteInstance)));
-        var info = new SDL.GPUBufferCreateInfo { Usage = SDL.GPUBufferUsageFlags.GraphicsStorageRead, Size = _instanceCapacity };
-        _instanceBuffer = Sdl.Check(SDL.CreateGPUBuffer(_device.Handle, in info), "SDL_CreateGPUBuffer(sprites)");
-    }
-
     /// <summary>
-    /// Render the sprites collected this frame. When <paramref name="capturePath"/> is set the same
+    /// Render everything collected this frame. When <paramref name="capturePath"/> is set the same
     /// frame is also drawn to an offscreen RGBA target and written as a PNG (used by smoke tests).
     /// Returns false when there was no swapchain image to present to (window minimized or hidden).
     /// </summary>
@@ -143,9 +146,12 @@ public sealed unsafe class Renderer : IDisposable
             SpritesLastFrame = Sprites.Count;
             if (Sprites.Count > 0)
             {
-                EnsureInstanceBuffer(Sprites.Count);
-                _uploader.UploadBuffer(_instanceBuffer, 0, MemoryMarshal.AsBytes(Sprites.Instances));
+                _spriteInstances.Upload(_uploader, MemoryMarshal.AsBytes(Sprites.Instances));
             }
+            Ui.Build();
+            if (Ui.Count > 0) _uiInstances.Upload(_uploader, MemoryMarshal.AsBytes(Ui.Instances));
+            Meshes.Build();
+            _meshRenderer!.Upload(_uploader, Meshes);
             foreach (var overlay in Overlays) overlay.Upload(_uploader);
             _uploader.Flush(cmd);
 
@@ -183,6 +189,8 @@ public sealed unsafe class Renderer : IDisposable
         finally
         {
             Sprites.Clear();
+            Ui.Clear();
+            Meshes.Clear();
         }
     }
 
@@ -190,37 +198,43 @@ public sealed unsafe class Renderer : IDisposable
 
     private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height)
     {
+        var has3D = Meshes.Count > 0;
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, Meshes, Camera, Lighting, ClearColor);
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
             ClearColor = new SDL.FColor { R = ClearColor.X, G = ClearColor.Y, B = ClearColor.Z, A = ClearColor.W },
-            LoadOp = SDL.GPULoadOp.Clear,
+            LoadOp = has3D ? SDL.GPULoadOp.Load : SDL.GPULoadOp.Clear,
             StoreOp = SDL.GPUStoreOp.Store,
         };
         var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&colorTarget), 1, 0), "SDL_BeginGPURenderPass");
-        if (Sprites.Count > 0)
-        {
-            SDL.BindGPUGraphicsPipeline(pass, Pipeline(format));
-            _storageBinding[0] = _instanceBuffer;
-            SDL.BindGPUVertexStorageBuffers(pass, 0, _storageBinding, 1);
-            var uniforms = new FrameUniforms { ViewProj = Camera.ViewProjection(width, height) };
-            foreach (var batch in Sprites.Batches)
-            {
-                if (!_assets.TryGet(batch.Texture, out var texture))
-                {
-                    Rose.Log.Warn($"Skipping {batch.Count} sprite(s) with stale texture handle {batch.Texture}");
-                    continue;
-                }
-                var binding = new SDL.GPUTextureSamplerBinding { Texture = texture.Handle, Sampler = _sampler };
-                SDL.BindGPUFragmentSamplers(pass, 0, (nint)(&binding), 1);
-                uniforms.BaseInstance = (uint)batch.First;
-                SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
-                SDL.DrawGPUPrimitives(pass, 6, (uint)batch.Count, 0, 0);
-                DrawCallsLastFrame++;
-            }
-        }
+        DrawSprites(cmd, pass, format, Sprites, _spriteInstances, Camera.ViewProjection(width, height));
+        DrawSprites(cmd, pass, format, Ui, _uiInstances, Rose.Projection.OrthoOffCenter(0, width, 0, height, -1000f, 1000f));
         foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
         SDL.EndGPURenderPass(pass);
+    }
+
+    private void DrawSprites(nint cmd, nint pass, SDL.GPUTextureFormat format, SpriteBatch sprites, InstanceBuffer instances, Matrix4x4 viewProjection)
+    {
+        if (sprites.Count == 0) return;
+        SDL.BindGPUGraphicsPipeline(pass, Pipeline(format));
+        _storageBinding[0] = instances.Handle;
+        SDL.BindGPUVertexStorageBuffers(pass, 0, _storageBinding, 1);
+        var uniforms = new FrameUniforms { ViewProj = viewProjection };
+        foreach (var batch in sprites.Batches)
+        {
+            if (!_assets.TryGet(batch.Texture, out var texture))
+            {
+                Rose.Log.Warn($"Skipping {batch.Count} sprite(s) with stale texture handle {batch.Texture}");
+                continue;
+            }
+            var binding = new SDL.GPUTextureSamplerBinding { Texture = texture.Handle, Sampler = _sampler };
+            SDL.BindGPUFragmentSamplers(pass, 0, (nint)(&binding), 1);
+            uniforms.BaseInstance = (uint)batch.First;
+            SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
+            SDL.DrawGPUPrimitives(pass, 6, (uint)batch.Count, 0, 0);
+            DrawCallsLastFrame++;
+        }
     }
 
     private void Capture(nint cmd, uint width, uint height, string path)
@@ -284,8 +298,11 @@ public sealed unsafe class Renderer : IDisposable
     {
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
         _pipelines.Clear();
-        if (_instanceBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _instanceBuffer);
-        _instanceBuffer = 0;
+        _spriteInstances.Dispose();
+        _uiInstances.Dispose();
+        _meshRenderer?.Dispose();
+        _meshRenderer = null;
+        Meshes.DisposeAll();
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
         if (_vertexShader != 0) SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
         if (_fragmentShader != 0) SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);

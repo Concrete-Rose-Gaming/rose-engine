@@ -1,0 +1,2 @@
+font.png is baked from Roboto (condensed, semibold) with tools/font/bake_font.py.
+Roboto is Copyright The Roboto Project Authors, licensed under the SIL Open Font License 1.1.

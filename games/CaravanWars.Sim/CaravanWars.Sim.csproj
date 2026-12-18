@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Caravan Wars rules and map data. No SDL, so a headless server or the tests can run it. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Rose.Core/Rose.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Maps/*" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
