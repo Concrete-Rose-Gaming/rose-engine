@@ -1,0 +1,7 @@
+# Factions: id | name | capital city | colour (RRGGBB) | starting counties, capital's county first
+# The ids go in save files, so keep them once saves exist. Names are placeholders until the factions have identities.
+memphis      | Memphis      | Memphis      | 2F62B5 | Shelby
+nashville    | Nashville    | Nashville    | 7B4BB3 | Davidson
+murfreesboro | Murfreesboro | Murfreesboro | C42F55 | Rutherford
+knoxville    | Knoxville    | Knoxville    | F08A1C | Knox
+chattanooga  | Chattanooga  | Chattanooga  | 149A78 | Hamilton

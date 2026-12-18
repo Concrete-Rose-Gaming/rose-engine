@@ -10,8 +10,8 @@ using Rose.Render;
 namespace CaravanWars;
 
 /// <summary>
-/// Step 1: Tennessee as a 3D map of 95 counties. Look around, hover, click to select. There are no
-/// rules yet. Flags for tests and screenshots: --select NAME, --distance KM.
+/// Tennessee as a 3D map of 95 counties with the factions in their starting places. Look around,
+/// hover, click to select. There are no rules yet. Flags for tests and screenshots: --select NAME, --distance KM.
 /// </summary>
 public sealed class CaravanGame : IGame
 {
@@ -24,6 +24,7 @@ public sealed class CaravanGame : IGame
     private const float NorthUp = -0.105f;
     private const float ClickSlop = 5f;
 
+    private Campaign _campaign = null!;
     private ProvinceMap _map = null!;
     private MapView _view = null!;
     private Handle<Texture> _font;
@@ -36,17 +37,18 @@ public sealed class CaravanGame : IGame
     private bool _wasSelecting;
     private Province? _selected, _hovered;
     private (int Width, int Height) _window = (1280, 720);
-    private (Vector2 Corner, Vector2 Size) _panel;
+    private (Vector2 Corner, Vector2 Size) _panel, _factionPanel;
 
     public void Init(GameContext context)
     {
         _renderer = context.Renderer;
         _input = context.Input;
         _window = (context.Options.Width, context.Options.Height);
-        _map = ProvinceMap.LoadTennessee();
-        _view = new MapView(_map, _renderer.Meshes);
+        _campaign = Campaign.StartTennessee();
+        _map = _campaign.Map;
+        _view = new MapView(_campaign, _renderer.Meshes);
         _font = context.Assets.LoadTexture(Assets.Ui.Font);
-        Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders");
+        Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders, {_campaign.Factions.Count} factions");
 
         _pan = _input.Axis2D("Pan").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up);
         _select = _input.Button("Select").Bind(MouseButton.Left);
@@ -125,8 +127,10 @@ public sealed class CaravanGame : IGame
         _view.Update(_selected, time.Delta);
     }
 
-    private bool OverPanel(Vector2 p) =>
-        p.X >= _panel.Corner.X && p.Y >= _panel.Corner.Y && p.X <= _panel.Corner.X + _panel.Size.X && p.Y <= _panel.Corner.Y + _panel.Size.Y;
+    private bool OverPanel(Vector2 p) => Inside(_panel, p) || Inside(_factionPanel, p);
+
+    private static bool Inside((Vector2 Corner, Vector2 Size) box, Vector2 p) =>
+        p.X >= box.Corner.X && p.Y >= box.Corner.Y && p.X <= box.Corner.X + box.Size.X && p.Y <= box.Corner.Y + box.Size.Y;
 
     private Province? Pick(Vector2 pixel, int w, int h) => MapPicker.Pick(_map, _view.Heights, _renderer.Camera.ScreenToRay(pixel, w, h));
 
@@ -161,6 +165,8 @@ public sealed class CaravanGame : IGame
         _view.Draw(_selected, _hovered);
         if (w == 0) return;
         DrawNames(renderer, w, h);
+        DrawCapitals(renderer, w, h);
+        DrawFactions(renderer);
         DrawHud(renderer, w, h);
     }
 
@@ -173,7 +179,7 @@ public sealed class CaravanGame : IGame
         foreach (var p in _map.Provinces)
         {
             var center = new Vector3(p.Center.X, _view.Heights[p.Index] + 0.2f, p.Center.Y);
-            if (!camera.IsInFront(center)) continue;
+            if (!camera.IsInFront(center) || _campaign.Factions.Any(f => f.Capital == p)) continue; // capitals get a tag instead
             var at = camera.WorldToScreen(center, w, h);
             if (at.X < -80 || at.X > w + 80 || at.Y < -20 || at.Y > h + 20) continue;
             var width = font.Measure(p.Name);
@@ -186,6 +192,43 @@ public sealed class CaravanGame : IGame
         }
     }
 
+    /// <summary>A tag in the faction's colour under each capital, at every zoom.</summary>
+    private void DrawCapitals(Renderer renderer, int w, int h)
+    {
+        var font = HudFont.Size17;
+        foreach (var f in _campaign.Factions)
+        {
+            var foot = new Vector3(f.Capital.Center.X, _view.Heights[f.Capital.Index], f.Capital.Center.Y);
+            if (!renderer.Camera.IsInFront(foot)) continue;
+            var size = new Vector2(font.Measure(f.City) + 14, font.Height + 4);
+            // Clear of the towers: they are about 9 km across the front.
+            var south = renderer.Camera.WorldToScreen(foot - new Vector3(0, 0, 9f), w, h);
+            var corner = new Vector2(MathF.Round(south.X - size.X / 2), MathF.Round(south.Y));
+            HudFont.Panel(renderer, _font, corner - Vector2.One, size + new Vector2(2), Ink, layer: -2);
+            HudFont.Panel(renderer, _font, corner, size, MapView.ColorOf(f) * new Vector4(0.82f, 0.82f, 0.82f, 1), layer: -1);
+            font.Draw(renderer, _font, f.City, corner + new Vector2(7, 2), Vector4.One, layer: -1);
+        }
+    }
+
+    /// <summary>Every faction and how much land it holds.</summary>
+    private void DrawFactions(Renderer renderer)
+    {
+        var font = HudFont.Size17;
+        var row = font.Height + 6;
+        var size = new Vector2(220, _campaign.Factions.Count * row + 18);
+        _factionPanel = (new Vector2(20, 20), size);
+        HudFont.Panel(renderer, _font, _factionPanel.Corner, size, PanelColor);
+        var y = 30f;
+        foreach (var f in _campaign.Factions)
+        {
+            HudFont.Panel(renderer, _font, new Vector2(34, y + 3), new Vector2(14, 14), MapView.ColorOf(f), layer: 1);
+            font.Draw(renderer, _font, f.Name, new Vector2(58, y), Paper);
+            var held = _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture);
+            font.Draw(renderer, _font, held, new Vector2(20 + size.X - 14 - font.Measure(held), y), Faded);
+            y += row;
+        }
+    }
+
     private void DrawHud(Renderer renderer, int w, int h)
     {
         var big = HudFont.Size32;
@@ -195,7 +238,7 @@ public sealed class CaravanGame : IGame
         var name = shown is null ? "Tennessee" : $"{shown.Name} County";
         string[] lines = shown is null
             ? [$"{_map.Provinces.Count} counties", "Click one to select it"]
-            : [$"{shown.Region} Tennessee, {Describe(shown.Terrain)}", $"{shown.Area.ToString("N0", CultureInfo.InvariantCulture)} sq km"];
+            : [_campaign.OwnerOf(shown) is { } owner ? $"Held by {owner.Name}" : "Unclaimed", $"{shown.Region} Tennessee, {Describe(shown.Terrain)}", $"{shown.Area.ToString("N0", CultureInfo.InvariantCulture)} sq km"];
         var borders = shown is null ? [] : Wrap(small, "Borders " + string.Join(", ", shown.Neighbors.Select(i => _map.Provinces[i].Name).Order()), 300);
 
         const float pad = 16;

@@ -32,7 +32,7 @@ public sealed class ProvinceMap
 
     public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"));
 
-    private static string Resource(string name)
+    internal static string Resource(string name)
     {
         using var stream = typeof(ProvinceMap).Assembly.GetManifestResourceStream(name) ?? throw new FileNotFoundException($"Map resource '{name}' is not embedded");
         using var reader = new StreamReader(stream);
@@ -75,7 +75,7 @@ public sealed class ProvinceMap
         return new ProvinceMap(provinces, scenery);
     }
 
-    private static IEnumerable<string> Lines(string text) =>
+    internal static IEnumerable<string> Lines(string text) =>
         text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#');
 
     private static Vector2 Point(string text)

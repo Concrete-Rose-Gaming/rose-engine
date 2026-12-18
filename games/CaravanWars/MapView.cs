@@ -12,7 +12,10 @@ public sealed class MapView
     private const float Floor = -5f;
     private const float LiftHeight = 2.5f;
 
+    private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
+    private readonly Vector4[] _colors;
+    private readonly Handle<Mesh> _city;
     private readonly MeshBatch _meshes;
     private readonly Handle<Mesh>[] _land;
     private readonly Handle<Mesh>[] _outlines;
@@ -26,11 +29,13 @@ public sealed class MapView
     /// <summary>The haze everything fades into; also the sky.</summary>
     public static readonly Vector3 Haze = new(0.86f, 0.77f, 0.64f);
 
-    public MapView(ProvinceMap map, MeshBatch meshes)
+    public MapView(Campaign campaign, MeshBatch meshes)
     {
-        _map = map;
+        _campaign = campaign;
+        var map = _map = campaign.Map;
         _meshes = meshes;
         var n = map.Provinces.Count;
+        _colors = new Vector4[n];
         _land = new Handle<Mesh>[n];
         _outlines = new Handle<Mesh>[n];
         _base = new float[n];
@@ -44,11 +49,13 @@ public sealed class MapView
             _base[p.Index] = _tops[p.Index] = height + (noise.NextSingle() - 0.5f) * 1.4f;
             color *= 1f + (noise.NextSingle() - 0.5f) * 0.11f;
             color.W = 1;
+            _colors[p.Index] = color;
             Build(p, color);
             PlacePeaks(p, noise, color);
         }
         _scenery = BuildScenery();
         _peak = BuildPeak();
+        _city = BuildCity();
     }
 
     /// <summary>Current top height of each province, by index, for <see cref="MapPicker"/>.</summary>
@@ -114,6 +121,29 @@ public sealed class MapView
         return _meshes.Create(b.Build(), "peak");
     }
 
+    /// <summary>A capital: a huddle of broken towers, tallest in the middle.</summary>
+    private Handle<Mesh> BuildCity()
+    {
+        var b = new MeshBuilder();
+        var noise = new Random(7);
+        var concrete = new Vector4(0.80f, 0.76f, 0.70f, 1);
+        for (var x = -2; x <= 2; x++)
+            for (var z = -2; z <= 2; z++)
+            {
+                var away = MathF.Sqrt(x * x + z * z);
+                if (away > 2.3f || noise.NextSingle() < 0.12f) continue;
+                var at = new Vector2(x, z) * 2.9f + new Vector2(noise.NextSingle() - 0.5f, noise.NextSingle() - 0.5f) * 0.8f;
+                var half = new Vector2(0.75f + noise.NextSingle() * 0.4f, 0.75f + noise.NextSingle() * 0.4f);
+                var height = (2.6f - away) * 4.2f * (0.6f + noise.NextSingle() * 0.7f) + 1.5f;
+                var tone = Shade(concrete, 0.82f + noise.NextSingle() * 0.25f);
+                Vector2[] block = [at - half, new(at.X + half.X, at.Y - half.Y), at + half, new(at.X - half.X, at.Y + half.Y)];
+                b.AddPrism([block], 0, height, tone, tone, Shade(tone, 0.6f));
+            }
+        return _meshes.Create(b.Build(), "city");
+    }
+
+    public static Vector4 ColorOf(Faction f) => new((f.Color >> 16 & 255) / 255f, (f.Color >> 8 & 255) / 255f, (f.Color & 255) / 255f, 1);
+
     /// <summary>The states around, as one low plate that dissolves into the haze away from the playable land.</summary>
     private Handle<Mesh> BuildScenery()
     {
@@ -149,13 +179,19 @@ public sealed class MapView
         _meshes.Draw(_scenery, Vector3.Zero, unlit: 1f);
         foreach (var p in _map.Provinces)
         {
-            var tint = p == selected ? 1.14f : p == hovered ? 1.08f : 1f;
+            var tint = Vector4.One;
+            if (_campaign.OwnerOf(p) is { } owner)
+                // The terrain colour is baked into the mesh, so divide it out to repaint the land mostly in its owner's colour.
+                tint = Vector4.Lerp(_colors[p.Index], ColorOf(owner), 0.8f) / _colors[p.Index];
+            tint *= p == selected ? 1.14f : p == hovered ? 1.08f : 1f;
             var at = new Vector3(0, _lift[p.Index], 0);
-            _meshes.Draw(_land[p.Index], at, new Vector4(tint, tint, tint, 1));
+            _meshes.Draw(_land[p.Index], at, tint with { W = 1 });
             if (p == selected) _meshes.Draw(_outlines[p.Index], at, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
             else if (p == hovered) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.28f, 0.19f, 0.14f, 1), unlit: 1f);
             else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
         }
+        foreach (var f in _campaign.Factions)
+            _meshes.Draw(_city, new Vector3(f.Capital.Center.X, _tops[f.Capital.Index], f.Capital.Center.Y));
         foreach (var (province, local, tint) in _peaks)
             _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint);
     }

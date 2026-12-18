@@ -168,7 +168,8 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
 
 `games/CaravanWars.Sim/Maps/tennessee.map` is generated from US Census Bureau county boundaries (2017) by
 `tools/map/build_map.py`; the usage is at the top of that file. To add states, pass more codes to `--states`.
-`tennessee.provinces` gives each county its region and terrain and is meant to be edited by hand.
+`tennessee.provinces` gives each county its region and terrain, and `tennessee.factions` lists the factions with their
+capital, colour and starting counties. Both are meant to be edited by hand.
 
 ## Milestones
 

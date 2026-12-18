@@ -71,6 +71,28 @@ public class CaravanMapTests
         Assert.Null(MapPicker.Pick(Map, heights, new Ray(new Vector3(0, 300, 0), Vector3.UnitY)));
     }
 
+    [Fact]
+    public void FiveFactionsStartWhereTheyShould()
+    {
+        var c = Campaign.StartTennessee();
+        Assert.Equal(["Shelby", "Davidson", "Rutherford", "Knox", "Hamilton"], c.Factions.Select(f => f.Capital.Name).ToArray());
+        foreach (var f in c.Factions) Assert.Same(f, c.OwnerOf(f.Capital));
+        Assert.Equal(5, c.Map.Provinces.Count(p => c.OwnerOf(p) is not null));
+        // The two Nashville factions begin face to face; nobody else does.
+        Assert.Contains(c.Factions[2].Capital.Index, c.Factions[1].Capital.Neighbors);
+        c.SetOwner(c.Factions[2].Capital, c.Factions[1]);
+        Assert.Equal(2, c.CountProvinces(c.Factions[1]));
+        Assert.Equal(0, c.CountProvinces(c.Factions[2]));
+    }
+
+    [Theory]
+    [InlineData("a | A | A | 112233 | Atlantis", "not a county")]
+    [InlineData("a | A | A | blue | Knox", "bad colour")]
+    [InlineData("a | A | A | 112233 | Knox\na | B | B | 112233 | Shelby", "listed twice")]
+    [InlineData("a | A | A | 112233 | Knox\nb | B | B | 112233 | Knox", "start in Knox")]
+    public void BrokenFactionsSayWhatIsWrong(string text, string message) =>
+        Assert.Contains(message, Assert.Throws<InvalidDataException>(() => new Campaign(Map, Campaign.ParseFactions(Map, text))).Message);
+
     [Theory]
     [InlineData("province 1 A\n0,0 100,0 100,100", "", "No region or terrain for A")]
     [InlineData("province 1 A\n0,0 100,0 100,100", "1 | B | West | Plain", "in the province list")]
