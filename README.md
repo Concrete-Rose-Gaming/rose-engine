@@ -169,7 +169,12 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
 `games/CaravanWars.Sim/Maps/tennessee.map` is generated from US Census Bureau county boundaries (2017) by
 `tools/map/build_map.py`; the usage is at the top of that file. To add states, pass more codes to `--states`.
 `tennessee.provinces` gives each county its region and terrain, and `tennessee.factions` lists the factions with their
-capital, colour and starting counties. Both are meant to be edited by hand.
+capital, colour and starting counties, and `tennessee.sites` places the bridges, dams, plants and refineries. All three
+are meant to be edited by hand. `tennessee.lines` (interstates, railroads, rivers) is cut from Natural Earth, which is
+public domain, by `tools/map/build_lines.py`.
+
+Map modes are on keys 1 to 4: Factions, Terrain, Infrastructure, Troops. In Troops, select a county with an army and
+right-click another to march there; armies take the quickest way and are twice as fast along interstates. P pauses.
 
 ## Milestones
 

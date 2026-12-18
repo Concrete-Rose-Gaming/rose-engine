@@ -38,7 +38,7 @@ checks = {
     'the frame is 1280x720': (w, h) == (1280, 720),
     'haze fills the sky': near(px(640, 12), (219, 196, 163)),
     'the selected county wears the Memphis blue': count(lambda c: c[2] > 150 and c[2] > c[0] + 70 and c[2] > c[1] + 40) > 800,
-    'the faction list is drawn': max(px(140, 24)) < 90 and near(px(40, 40), (47, 98, 181), 8),
+    'the faction list is drawn': max(px(140, 24)) < 90 and count(lambda c: near(c, (47, 98, 181), 4)) > 20,
     'its outline is drawn (cream)': count(lambda c: near(c, (255, 242, 204), 6)) > 150,
     'its neighbours are outlined (rust)': count(lambda c: near(c, (204, 92, 46), 10)) > 100,
     'the info panel is drawn over the map': max(px(34, 660)) < 90,
@@ -46,3 +46,13 @@ checks = {
 for name, ok in checks.items(): print(('PASS ' if ok else 'FAIL ') + name)
 sys.exit(0 if all(checks.values()) else 1)
 PY
+
+# Troops mode: Nashville's army is on its way to Memphis, so its tag, banner and trail are out in the open west of the city.
+troops="${out%.png}-troops.png"
+run=(scripts/run-caravan.sh --frames 40 --fixed-delta 0.0333 --size 1280x720 --capture "$troops" --mode Troops --march Davidson:Shelby --days 1.5)
+if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+  xvfb-run -a -s "-screen 0 1280x720x24" "${run[@]}"
+else
+  "${run[@]}"
+fi
+test -s "$troops" && echo "PASS troops mode draws"

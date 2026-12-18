@@ -1,0 +1,91 @@
+using System.Numerics;
+using CaravanWars.Sim;
+using Rose;
+using Rose.Geometry;
+using Rose.Render;
+
+namespace CaravanWars;
+
+/// <summary>Small models for the map's markers, a few km across so they read from far off.</summary>
+internal static class Works
+{
+    private static readonly Vector4 Concrete = new(0.87f, 0.85f, 0.80f, 1), Steel = new(0.50f, 0.53f, 0.57f, 1), Rust = new(0.72f, 0.36f, 0.22f, 1),
+        Hot = new(0.95f, 0.45f, 0.18f, 1), Glass = new(0.45f, 0.75f, 0.80f, 1), Wood = new(0.55f, 0.35f, 0.20f, 1);
+
+    public static Dictionary<SiteKind, Handle<Mesh>> BuildAll(MeshBatch meshes) =>
+        Enum.GetValues<SiteKind>().ToDictionary(k => k, k => meshes.Create(Build(k), k.ToString()));
+
+    private static MeshData Build(SiteKind kind)
+    {
+        var b = new MeshBuilder();
+        switch (kind)
+        {
+            case SiteKind.Bridge:
+                Box(b, 0, 0, 5f, 0.7f, 1.2f, 1.9f, Steel);
+                foreach (var x in new[] { -2.2f, 2.2f }) Box(b, x, 0, 0.4f, 1.0f, 0, 5.5f, Rust);
+                break;
+            case SiteKind.Dam:
+                Box(b, 0, 0, 4.2f, 0.9f, 0, 3.2f, Concrete);
+                foreach (var x in new[] { -2.4f, 0f, 2.4f }) Box(b, x, -1.1f, 0.5f, 0.5f, 0, 2.2f, RiverBlue);
+                break;
+            case SiteKind.Nuclear:
+                Round(b, -2f, 0, 1.8f, 0, 5f, Concrete);
+                Round(b, 2.2f, 0.4f, 1.8f, 0, 5f, Concrete);
+                Round(b, -2f, 0, 1.2f, 5f, 5.3f, Hot);
+                Round(b, 2.2f, 0.4f, 1.2f, 5f, 5.3f, Hot);
+                break;
+            case SiteKind.Refinery:
+                Round(b, -2.4f, -0.6f, 1.5f, 0, 2.2f, Rust);
+                Round(b, 1.0f, -1.0f, 1.5f, 0, 2.2f, Rust);
+                Box(b, 2.6f, 1.4f, 0.4f, 0.4f, 0, 6.5f, Steel);
+                Round(b, 2.6f, 1.4f, 0.6f, 6.5f, 7.6f, Hot);
+                break;
+            case SiteKind.Research:
+                Box(b, 0, 0, 2.8f, 2.0f, 0, 1.4f, Concrete);
+                b.AddCone(new Vector3(0, 1.4f, 0), 1.8f, 2.6f, 8, Glass, Vector4.One);
+                break;
+            case SiteKind.Distillery:
+                Round(b, -1.3f, 0, 1.3f, 0, 2.8f, Wood);
+                Round(b, 1.5f, 0.2f, 1.3f, 0, 2.8f, Wood);
+                b.AddCone(new Vector3(0.1f, 2.0f, 1.2f), 1.2f, 3f, 8, Rust, Rust);
+                break;
+        }
+        return b.Build();
+    }
+
+    private static Vector4 RiverBlue => MapView.RiverColor;
+
+    private static void Box(MeshBuilder b, float x, float z, float halfX, float halfZ, float bottom, float top, Vector4 color) =>
+        b.AddPrism([[new(x - halfX, z - halfZ), new(x + halfX, z - halfZ), new(x + halfX, z + halfZ), new(x - halfX, z + halfZ)]], bottom, top, color, color, color * new Vector4(0.8f, 0.8f, 0.8f, 1));
+
+    private static void Round(MeshBuilder b, float x, float z, float radius, float bottom, float top, Vector4 color) =>
+        b.AddPrism([Circle(x, z, radius, 10)], bottom, top, color, color, color * new Vector4(0.8f, 0.8f, 0.8f, 1));
+
+    private static Vector2[] Circle(float x, float z, float radius, int sides) =>
+        Enumerable.Range(0, sides).Select(i => new Vector2(x + MathF.Cos(i * MathF.Tau / sides) * radius, z + MathF.Sin(i * MathF.Tau / sides) * radius)).ToArray();
+
+    public static Handle<Mesh> BuildDot(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        b.AddPolygon([Circle(0, 0, 0.95f, 10)], 0, Vector4.One);
+        return meshes.Create(b.Build(), "trail dot");
+    }
+
+    /// <summary>Points north before it is turned.</summary>
+    public static Handle<Mesh> BuildArrow(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        b.AddPolygon([[new(0, 2.2f), new(-2.6f, -2.8f), new(0, -1.5f), new(2.6f, -2.8f)]], 0, Vector4.One);
+        return meshes.Create(b.Build(), "trail arrow");
+    }
+
+    /// <summary>A war banner on a pole. White cloth takes the faction's tint.</summary>
+    public static Handle<Mesh> BuildBanner(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        Round(b, 0, 0, 2.0f, 0, 0.8f, new(0.85f, 0.85f, 0.85f, 1));
+        Box(b, 0, 0, 0.25f, 0.25f, 0.8f, 10f, new(0.35f, 0.30f, 0.28f, 1));
+        Box(b, 2.4f, 0, 2.3f, 0.18f, 5.6f, 9.6f, Vector4.One);
+        return meshes.Create(b.Build(), "banner");
+    }
+}

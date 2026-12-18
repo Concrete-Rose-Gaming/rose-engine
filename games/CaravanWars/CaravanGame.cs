@@ -11,9 +11,10 @@ namespace CaravanWars;
 
 /// <summary>
 /// Tennessee as a 3D map of 95 counties with the factions in their starting places. Look around,
-/// hover, click to select. There are no rules yet. Flags for tests and screenshots: --select NAME, --distance KM.
+/// hover, click to select, switch map modes, march armies. Nothing fights or trades yet.
+/// Flags for tests and screenshots: --select COUNTY, --distance KM, --mode NAME, --march FROM:TO, --days N.
 /// </summary>
-public sealed class CaravanGame : IGame
+public sealed partial class CaravanGame : IGame
 {
     private static readonly Vector4 Ink = new(0.13f, 0.09f, 0.07f, 1f);
     private static readonly Vector4 Paper = new(0.97f, 0.92f, 0.82f, 1f);
@@ -37,7 +38,12 @@ public sealed class CaravanGame : IGame
     private bool _wasSelecting;
     private Province? _selected, _hovered;
     private (int Width, int Height) _window = (1280, 720);
-    private (Vector2 Corner, Vector2 Size) _panel, _factionPanel;
+    private (Vector2 Corner, Vector2 Size) _panel, _legend;
+    private InputButton _pause = null!;
+    private bool _paused, _wasGrabbing;
+    /// <summary>The army last given an order: selecting follows it from county to county.</summary>
+    private Army? _ordered;
+    private Province? _followed;
 
     public void Init(GameContext context)
     {
@@ -57,6 +63,9 @@ public sealed class CaravanGame : IGame
         _left = _input.Button("TurnLeft").Bind(Key.Q);
         _right = _input.Button("TurnRight").Bind(Key.E);
         _home = _input.Button("Home").Bind(Key.Space);
+        _pause = _input.Button("Pause").Bind(Key.P);
+        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4];
+        for (var i = 0; i < Modes.Length; i++) _modeKeys[i] = _input.Button($"Mode{i + 1}").Bind(digits[i]);
 
         _renderer.ClearColor = new Vector4(MapView.Haze, 1);
         _renderer.Lighting.HazeColor = MapView.Haze;
@@ -97,10 +106,34 @@ public sealed class CaravanGame : IGame
                 if (!float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var km)) throw new ArgumentException($"--distance wants a number, got '{args[i + 1]}'");
                 _camera.Snap(_camera.Focus, km, NorthUp);
             }
+            if (args[i] == "--mode")
+                _mode = Enum.TryParse<MapMode>(args[i + 1], ignoreCase: true, out var mode) && Enum.IsDefined(mode) ? mode : throw new ArgumentException($"--mode is one of {string.Join(", ", Modes)}, got '{args[i + 1]}'");
+            if (args[i] == "--march")
+            {
+                var ends = args[i + 1].Split(':');
+                if (ends.Length != 2 || ArmyIn(_map.Find(ends[0])) is not { } army || _map.Find(ends[1]) is not { } to) throw new ArgumentException($"--march wants a county with troops and a county to go to, like Davidson:Shelby; got '{args[i + 1]}'");
+                _campaign.March(army, to);
+            }
+            if (args[i] == "--days")
+                _campaign.Advance(float.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var days) && days >= 0 ? days : throw new ArgumentException($"--days wants a number, got '{args[i + 1]}'"));
         }
     }
 
-    public void FixedUpdate(in Time time) { }
+    /// <summary>How many days pass in one real second.</summary>
+    private const float DaysPerSecond = 0.2f;
+
+    public void FixedUpdate(in Time time)
+    {
+        if (!_paused) _campaign.Advance(time.Delta * DaysPerSecond);
+        // Keep hold of a marching army: move the selection along with it.
+        if (_ordered is null || _mode != MapMode.Troops) return;
+        if (_followed != _ordered.Province)
+        {
+            if (_selected == _followed) _selected = _ordered.Province;
+            _followed = _ordered.Province;
+        }
+        if (!_ordered.IsMarching) _ordered = null;
+    }
 
     public void Update(in Time time)
     {
@@ -113,6 +146,14 @@ public sealed class CaravanGame : IGame
         _renderer.Lighting.HazeStart = _camera.Distance * 1.15f;
         _renderer.Lighting.HazeEnd = _camera.Distance * 3.2f + 250f;
 
+        for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress()) SetMode(Modes[i]);
+        if (_pause.TakePress()) _paused = !_paused;
+
+        // Right button: a drag moves the map, a click gives an order.
+        if (_wasGrabbing && !_grab.IsDown && !OverPanel(_input.Pointer) && Vector2.Distance(_grab.PressedAt, _input.Pointer) <= ClickSlop) OrderMarch(Pick(_input.Pointer, w, h));
+        else if (!_wasGrabbing && !_grab.IsDown && _grab.TakePress() && !OverPanel(_grab.PressedAt)) OrderMarch(Pick(_grab.PressedAt, w, h)); // pressed and released within one frame
+        _wasGrabbing = _grab.IsDown;
+
         var busy = _grab.IsDown || _turn.IsDown;
         _hovered = _input.HasPointer && !busy && !OverPanel(_input.Pointer) ? Pick(_input.Pointer, w, h) : null;
 
@@ -124,10 +165,10 @@ public sealed class CaravanGame : IGame
         _wasSelecting = _select.IsDown;
         if (_wasSelecting) _select.TakePress();
 
-        _view.Update(_selected, time.Delta);
+        _view.Update(_selected, _mode == MapMode.Factions, time.Delta);
     }
 
-    private bool OverPanel(Vector2 p) => Inside(_panel, p) || Inside(_factionPanel, p);
+    private bool OverPanel(Vector2 p) => Inside(_panel, p) || Inside(_legend, p) || _modeButtons.Any(b => Inside(b, p));
 
     private static bool Inside((Vector2 Corner, Vector2 Size) box, Vector2 p) =>
         p.X >= box.Corner.X && p.Y >= box.Corner.Y && p.X <= box.Corner.X + box.Size.X && p.Y <= box.Corner.Y + box.Size.Y;
@@ -136,7 +177,7 @@ public sealed class CaravanGame : IGame
 
     private void Select(Province? p)
     {
-        if (_selected == p || OverPanel(_input.Pointer)) return;
+        if (ClickMode(_input.Pointer) || _selected == p || OverPanel(_input.Pointer)) return;
         _selected = p;
         if (p is not null) Log.Info($"Selected {p.Name} County ({p.Region}, {p.Terrain}), {p.Neighbors.Count} neighbours");
     }
@@ -158,15 +199,21 @@ public sealed class CaravanGame : IGame
         _camera.Zoom(wheel, _input.HasPointer ? StrategyCamera.Ground(_renderer.Camera, pointer, w, h) : null);
     }
 
+    private float MarkScale => Math.Clamp(_camera.Distance / 200f, 1f, 2.2f);
+
     public void Render(in Time time, Renderer renderer)
     {
         var (w, h) = renderer.Viewport;
         if (w == 0) _camera.Apply(renderer.Camera);
-        _view.Draw(_selected, _hovered);
+        _view.Draw(_mode, _selected, _hovered, MarkScale);
         if (w == 0) return;
-        DrawNames(renderer, w, h);
+        _tags.Clear();
         DrawCapitals(renderer, w, h);
-        DrawFactions(renderer);
+        if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
+        if (_mode == MapMode.Troops) DrawArmies(renderer, w, h);
+        DrawNames(renderer, w, h); // last, so they can keep clear of the tags
+        DrawLegend(renderer);
+        DrawModeBar(renderer, w);
         DrawHud(renderer, w, h);
     }
 
@@ -186,6 +233,7 @@ public sealed class CaravanGame : IGame
             var across = Vector2.Distance(at, camera.WorldToScreen(center + right * MathF.Sqrt(p.Area), w, h));
             if (p != _selected && across < width * 1.02f) continue;
             var corner = at - new Vector2(width, font.Height) * 0.5f;
+            if (Covered(corner, new Vector2(width, font.Height))) continue;
             var dark = p.Terrain == Terrain.Mountain;
             font.Draw(renderer, _font, p.Name, corner + Vector2.One, dark ? Ink : Paper with { W = 0.55f }, layer: -2);
             font.Draw(renderer, _font, p.Name, corner, dark ? Paper : Ink, layer: -1);
@@ -204,28 +252,10 @@ public sealed class CaravanGame : IGame
             // Clear of the towers: they are about 9 km across the front.
             var south = renderer.Camera.WorldToScreen(foot - new Vector3(0, 0, 9f), w, h);
             var corner = new Vector2(MathF.Round(south.X - size.X / 2), MathF.Round(south.Y));
+            _tags.Add((corner, size));
             HudFont.Panel(renderer, _font, corner - Vector2.One, size + new Vector2(2), Ink, layer: -2);
             HudFont.Panel(renderer, _font, corner, size, MapView.ColorOf(f) * new Vector4(0.82f, 0.82f, 0.82f, 1), layer: -1);
             font.Draw(renderer, _font, f.City, corner + new Vector2(7, 2), Vector4.One, layer: -1);
-        }
-    }
-
-    /// <summary>Every faction and how much land it holds.</summary>
-    private void DrawFactions(Renderer renderer)
-    {
-        var font = HudFont.Size17;
-        var row = font.Height + 6;
-        var size = new Vector2(220, _campaign.Factions.Count * row + 18);
-        _factionPanel = (new Vector2(20, 20), size);
-        HudFont.Panel(renderer, _font, _factionPanel.Corner, size, PanelColor);
-        var y = 30f;
-        foreach (var f in _campaign.Factions)
-        {
-            HudFont.Panel(renderer, _font, new Vector2(34, y + 3), new Vector2(14, 14), MapView.ColorOf(f), layer: 1);
-            font.Draw(renderer, _font, f.Name, new Vector2(58, y), Paper);
-            var held = _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture);
-            font.Draw(renderer, _font, held, new Vector2(20 + size.X - 14 - font.Measure(held), y), Faded);
-            y += row;
         }
     }
 
@@ -236,10 +266,8 @@ public sealed class CaravanGame : IGame
         var shown = _selected ?? _hovered;
 
         var name = shown is null ? "Tennessee" : $"{shown.Name} County";
-        string[] lines = shown is null
-            ? [$"{_map.Provinces.Count} counties", "Click one to select it"]
-            : [_campaign.OwnerOf(shown) is { } owner ? $"Held by {owner.Name}" : "Unclaimed", $"{shown.Region} Tennessee, {Describe(shown.Terrain)}", $"{shown.Area.ToString("N0", CultureInfo.InvariantCulture)} sq km"];
-        var borders = shown is null ? [] : Wrap(small, "Borders " + string.Join(", ", shown.Neighbors.Select(i => _map.Provinces[i].Name).Order()), 300);
+        var (lines, note) = shown is null ? ([$"{_map.Provinces.Count} counties", "Click one to select it"], "") : About(shown);
+        var borders = note.Length == 0 ? [] : Wrap(small, note, 300);
 
         const float pad = 16;
         var size = new Vector2(
@@ -264,7 +292,7 @@ public sealed class CaravanGame : IGame
             y += small.Height + 2;
         }
 
-        const string help = "Drag right mouse or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map";
+        const string help = "Drag right mouse or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    1-4: map mode    P: pause";
         var helpWidth = small.Measure(help);
         if (helpWidth + size.X + 80 > w) return;
         HudFont.Panel(renderer, _font, new Vector2(w - helpWidth - 44, h - 20 - small.Height - 12), new Vector2(helpWidth + 24, small.Height + 12), PanelColor);

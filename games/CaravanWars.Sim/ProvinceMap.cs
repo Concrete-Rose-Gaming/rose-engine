@@ -78,7 +78,7 @@ public sealed class ProvinceMap
     internal static IEnumerable<string> Lines(string text) =>
         text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#');
 
-    private static Vector2 Point(string text)
+    internal static Vector2 Point(string text)
     {
         var comma = text.IndexOf(',');
         if (comma < 0 || !int.TryParse(text.AsSpan(0, comma), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var x)

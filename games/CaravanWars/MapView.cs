@@ -15,7 +15,9 @@ public sealed class MapView
     private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
     private readonly Vector4[] _colors;
-    private readonly Handle<Mesh> _city;
+    private readonly Handle<Mesh> _city, _rivers, _roads, _rails, _dot, _arrow, _banner;
+    private readonly Dictionary<SiteKind, Handle<Mesh>> _works;
+    private readonly LandLines _lines;
     private readonly MeshBatch _meshes;
     private readonly Handle<Mesh>[] _land;
     private readonly Handle<Mesh>[] _outlines;
@@ -56,6 +58,42 @@ public sealed class MapView
         _scenery = BuildScenery();
         _peak = BuildPeak();
         _city = BuildCity();
+
+        _lines = new LandLines(map, _base);
+        var all = campaign.Infrastructure.Lines;
+        _rivers = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, null, 0.14f);
+        _rails = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, null, 0.24f);
+        _roads = BuildLines("interstates", all.Where(l => l.Kind == LineKind.Interstate), _ => 1.5f, RoadColor, new(0.25f, 0.17f, 0.12f, 1), 0.34f);
+        _works = Works.BuildAll(meshes);
+        (_dot, _arrow, _banner) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes));
+    }
+
+    public static readonly Vector4 RoadColor = new(0.96f, 0.71f, 0.22f, 1), RailColor = new(0.27f, 0.21f, 0.19f, 1), RiverColor = new(0.30f, 0.53f, 0.66f, 1);
+
+    private Handle<Mesh> BuildLines(string name, IEnumerable<MapLine> lines, Func<MapLine, float> width, Vector4 color, Vector4? casing, float above)
+    {
+        var b = new MeshBuilder();
+        foreach (var line in lines)
+        {
+            var w = width(line);
+            var path = _lines.Drape(line.Points, w);
+            if (casing is { } dark) LandLines.AddRibbon(b, path, w + 1.1f, above - 0.08f, dark);
+            LandLines.AddRibbon(b, path, w, above, color);
+        }
+        return _meshes.Create(b.Build(), name);
+    }
+
+    public static Vector4 ColorOf(Terrain terrain) => Look(terrain).Color;
+
+    /// <summary>Where something standing at a map position touches the ground.</summary>
+    public Vector3 OnLand(Vector2 p) => new(p.X, _lines.HeightAt(p), p.Y);
+
+    /// <summary>Where an army stands. At a capital it camps beside the towers rather than inside them.</summary>
+    public Vector3 Stand(Army army)
+    {
+        var p = army.Position;
+        if (!army.IsMarching && _campaign.Factions.Any(f => f.Capital == army.Province)) p += new Vector2(10, 1);
+        return OnLand(p);
     }
 
     /// <summary>Current top height of each province, by index, for <see cref="MapPicker"/>.</summary>
@@ -164,25 +202,40 @@ public sealed class MapView
     private static Vector4 Shade(Vector4 c, float by) => new(c.X * by, c.Y * by, c.Z * by, c.W);
 
     /// <summary>Ease the selected province up and the others back down.</summary>
-    public void Update(Province? selected, float seconds)
+    /// <param name="lift">False while roads lie across the land: they would not rise with it.</param>
+    public void Update(Province? selected, bool lift, float seconds)
     {
         var t = 1f - MathF.Exp(-14f * seconds);
         for (var i = 0; i < _lift.Length; i++)
         {
-            _lift[i] = float.Lerp(_lift[i], selected?.Index == i ? LiftHeight : 0f, t);
+            _lift[i] = float.Lerp(_lift[i], lift && selected?.Index == i ? LiftHeight : 0f, t);
             _tops[i] = _base[i] + _lift[i];
         }
     }
 
-    public void Draw(Province? selected, Province? hovered)
+    /// <summary>The land's colour in each mode: its own, its owner's, or greyed back so the markings stand out.</summary>
+    private Vector4 Paint(Province p, MapMode mode)
+    {
+        var own = _colors[p.Index];
+        var owner = _campaign.OwnerOf(p);
+        var quiet = new Vector4(0.74f, 0.69f, 0.60f, 1);
+        return mode switch
+        {
+            MapMode.Terrain => own,
+            MapMode.Infrastructure => Vector4.Lerp(own, quiet, 0.78f),
+            MapMode.Troops => Vector4.Lerp(Vector4.Lerp(own, quiet, 0.6f), owner is null ? quiet : ColorOf(owner), owner is null ? 0f : 0.5f),
+            _ => owner is null ? own : Vector4.Lerp(own, ColorOf(owner), 0.8f),
+        };
+    }
+
+    /// <param name="markScale">Size of armies and their trails; larger when zoomed out, so they stay readable.</param>
+    public void Draw(MapMode mode, Province? selected, Province? hovered, float markScale)
     {
         _meshes.Draw(_scenery, Vector3.Zero, unlit: 1f);
         foreach (var p in _map.Provinces)
         {
-            var tint = Vector4.One;
-            if (_campaign.OwnerOf(p) is { } owner)
-                // The terrain colour is baked into the mesh, so divide it out to repaint the land mostly in its owner's colour.
-                tint = Vector4.Lerp(_colors[p.Index], ColorOf(owner), 0.8f) / _colors[p.Index];
+            // The terrain colour is baked into the mesh, so divide it out to repaint the land.
+            var tint = Paint(p, mode) / _colors[p.Index];
             tint *= p == selected ? 1.14f : p == hovered ? 1.08f : 1f;
             var at = new Vector3(0, _lift[p.Index], 0);
             _meshes.Draw(_land[p.Index], at, tint with { W = 1 });
@@ -193,6 +246,37 @@ public sealed class MapView
         foreach (var f in _campaign.Factions)
             _meshes.Draw(_city, new Vector3(f.Capital.Center.X, _tops[f.Capital.Index], f.Capital.Center.Y));
         foreach (var (province, local, tint) in _peaks)
-            _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint);
+            _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
+
+        if (mode != MapMode.Factions) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
+        if (mode is MapMode.Infrastructure) _meshes.Draw(_rails, Vector3.Zero, unlit: 1f);
+        if (mode is MapMode.Infrastructure or MapMode.Troops) _meshes.Draw(_roads, Vector3.Zero, mode == MapMode.Troops ? new Vector4(0.80f, 0.80f, 0.85f, 1) : null, unlit: 1f);
+        if (mode == MapMode.Infrastructure)
+            foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0));
+        if (mode == MapMode.Troops)
+            foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
+    }
+
+    private void DrawArmy(Army army, float scale)
+    {
+        var color = ColorOf(army.Faction);
+        _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
+        if (!army.IsMarching) return;
+
+        // A dotted trail along what is left of the route, with an arrowhead at the end.
+        var stops = army.Route.Select(p => p.Center).Prepend(army.Position).ToArray();
+        var trail = _lines.Drape(stops, 1.6f);
+        var sinceDot = -3f;
+        for (var i = 1; i < trail.Count - 4; i++)
+        {
+            sinceDot += Vector3.Distance(trail[i], trail[i - 1]);
+            if (sinceDot < 3.4f * scale) continue;
+            sinceDot = 0;
+            _meshes.Draw(_dot, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(trail[i] + new Vector3(0, 0.6f, 0)), color, unlit: 1f);
+        }
+        var end = trail[^1];
+        var back = trail[Math.Max(0, trail.Count - 4)];
+        var heading = MathF.Atan2(end.X - back.X, end.Z - back.Z);
+        _meshes.Draw(_arrow, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationY(heading) * Matrix4x4.CreateTranslation(end + new Vector3(0, 0.8f, 0)), color, unlit: 1f);
     }
 }
