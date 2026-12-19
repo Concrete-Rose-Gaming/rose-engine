@@ -33,31 +33,50 @@ public readonly record struct Building(Vector2 Min, Vector2 Max)
 /// </summary>
 public sealed partial class Skirmish
 {
-    private const float StreetGap = 110, StreetHalf = 33, CrossHalf = 24, CityHalf = 3.5f * StreetGap;
-    private static readonly float[] CrossStreets = [112, 0, -125, -249, -388];
+    private const float StreetGap = 110, StreetHalf = 33, CrossHalf = 24;
+    private static readonly float[] AllCrossStreets = [112, 0, -125, -249, -388];
+    private float[] _cross = [];
+    private int _streets;
+    private float _cityHalf;
 
     /// <summary>Empty when the battle is not for a city.</summary>
     public IReadOnlyList<Building> Buildings { get; private set; } = [];
     public bool IsCity { get; private set; }
     /// <summary>The built-up part of the field.</summary>
-    public static (Vector2 Min, Vector2 Max) CityBounds => (new(-CityHalf, CrossStreets[^1]), new(CityHalf, CrossStreets[0]));
+    public (Vector2 Min, Vector2 Max) CityBounds => IsCity ? (new(-_cityHalf, _cross[^1]), new(_cityHalf, _cross[0])) : default;
 
-    internal Skirmish WithCity()
+    /// <summary>How much of the field a town of some size takes up.</summary>
+    public static (Vector2 Min, Vector2 Max) BoundsOf(TownSize size)
     {
+        var (streets, rows) = Plan(size);
+        return size == TownSize.Open ? default : (new(-(streets + 0.5f) * StreetGap, AllCrossStreets[rows]), new((streets + 0.5f) * StreetGap, AllCrossStreets[0]));
+    }
+
+    /// <summary>Streets on either side of the main one, and rows of blocks.</summary>
+    private static (int Streets, int Rows) Plan(TownSize size) => size switch { TownSize.City => (3, 4), TownSize.Town => (2, 3), _ => (1, 2) };
+
+    internal Skirmish WithTown(TownSize size, int seed)
+    {
+        if (size == TownSize.Open) return this;
         IsCity = true;
+        var (streets, rows) = Plan(size);
+        (_streets, _cityHalf, _cross) = (streets, (streets + 0.5f) * StreetGap, AllCrossStreets[..(rows + 1)]);
+        var noise = new Random(seed);
+        var empty = size switch { TownSize.City => 0.04f, TownSize.Town => 0.2f, _ => 0.3f };
         var all = new List<Building>();
-        for (var column = -4; column <= 3; column++)
-            for (var row = 1; row < CrossStreets.Length; row++)
+        for (var column = -streets - 1; column <= streets; column++)
+            for (var row = 1; row < _cross.Length; row++)
             {
                 var (left, right) = (column * StreetGap + StreetHalf, (column + 1) * StreetGap - StreetHalf);
                 // The outermost rows face open country.
-                if (column == -4) left = right - 40;
-                if (column == 3) right = left + 40;
-                var (bottom, top) = (CrossStreets[row] + CrossHalf, CrossStreets[row - 1] - CrossHalf);
+                if (column == -streets - 1) left = right - 40;
+                if (column == streets) right = left + 40;
+                var (bottom, top) = (_cross[row] + CrossHalf, _cross[row - 1] - CrossHalf);
                 var middle = (bottom + top) / 2;
                 foreach (var (from, to) in new[] { (bottom, middle - 2), (middle + 2, top) })
                 {
                     var b = new Building(new(left, from), new(right, to));
+                    if (noise.NextSingle() < empty) continue;
                     // Interstates and rivers were there first.
                     if (Near(Roads, b.Center, 40) || Near(Rivers, b.Center, 44)) continue;
                     all.Add(b);
@@ -67,7 +86,7 @@ public sealed partial class Skirmish
         return this;
     }
 
-    public bool InCity(Vector2 p) => IsCity && MathF.Abs(p.X) < CityHalf && p.Y < CrossStreets[0] && p.Y > CrossStreets[^1];
+    public bool InCity(Vector2 p) => IsCity && MathF.Abs(p.X) < _cityHalf && p.Y < _cross[0] && p.Y > _cross[^1];
 
     /// <summary>Can someone at a see b, with no building between?</summary>
     public bool Sees(Vector2 a, Vector2 b)
@@ -76,8 +95,15 @@ public sealed partial class Skirmish
         return true;
     }
 
-    private static float StreetNear(float x) => Math.Clamp(MathF.Round(x / StreetGap), -3, 3) * StreetGap;
-    private static float CrossNear(float y) => CrossStreets.MinBy(c => MathF.Abs(c - y));
+    /// <summary>The same for squads, who look out of the buildings they are in.</summary>
+    public bool Sees(Squad a, Squad b)
+    {
+        for (var i = 0; i < Buildings.Count; i++) if (i != a.House && i != b.House && Buildings[i].Blocks(a.Position, b.Position)) return false;
+        return true;
+    }
+
+    private float StreetNear(float x) => Math.Clamp(MathF.Round(x / StreetGap), -_streets, _streets) * StreetGap;
+    private float CrossNear(float y) => _cross.MinBy(c => MathF.Abs(c - y));
 
     /// <summary>Where to walk next to get to a place by the streets.</summary>
     private Vector2 ByStreet(Vector2 start, Vector2 to)
@@ -90,26 +116,25 @@ public sealed partial class Skirmish
         if (!here)
         {
             // Come in by the mouth of a street.
-            if (start.Y >= CrossStreets[0] || start.Y <= CrossStreets[^1])
+            if (start.Y >= _cross[0] || start.Y <= _cross[^1])
             {
                 var street = StreetNear(there ? to.X : start.X);
                 return MathF.Abs(start.X - street) > 12 ? new Vector2(street, start.Y) : to with { X = street };
             }
-            var side = CrossNear(Math.Clamp(to.Y, CrossStreets[^1] + 10, CrossStreets[0] - 10));
+            var side = CrossNear(Math.Clamp(to.Y, _cross[^1] + 10, _cross[0] - 10));
             return MathF.Abs(start.Y - side) > 10 ? start with { Y = side } : to with { Y = side };
         }
         if (MathF.Abs(to.X - start.X) < 14) return to;
         // Along this street to a crossing, over, and on.
-        var cross = CrossStreets.MinBy(c => MathF.Abs(c - start.Y) + MathF.Abs(c - to.Y));
+        var cross = _cross.MinBy(c => MathF.Abs(c - start.Y) + MathF.Abs(c - to.Y));
         return MathF.Abs(start.Y - cross) > 10 ? new Vector2(StreetNear(start.X), cross) : new Vector2(to.X, cross);
     }
 
     /// <summary>Keep squads that were pushed aside out of the walls.</summary>
-    private Vector2 OutOfWalls(Vector2 p)
+    private Vector2 OutOfWalls(Vector2 p, float room = 20)
     {
         foreach (var b in Buildings)
         {
-            const float room = 20;
             if (p.X <= b.Min.X - room || p.X >= b.Max.X + room || p.Y <= b.Min.Y - room || p.Y >= b.Max.Y + room) continue;
             float left = p.X - (b.Min.X - room), right = b.Max.X + room - p.X, down = p.Y - (b.Min.Y - room), up = b.Max.Y + room - p.Y;
             var least = Math.Min(Math.Min(left, right), Math.Min(down, up));

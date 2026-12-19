@@ -47,7 +47,13 @@ public sealed class Squad
     public float DugIn { get; internal set; }
     /// <summary>Being shot at from the side or behind.</summary>
     public bool IsFlanked { get; internal set; }
-    internal float Still, SinceHit = 99;
+    internal float Still, SinceHit = 99, SinceFired = 99, AmbushUntil = -1;
+    /// <summary>Waiting in the woods, unseen.</summary>
+    public bool IsHidden { get; internal set; }
+    /// <summary>Has just opened fire from hiding.</summary>
+    public bool IsAmbushing { get; internal set; }
+    /// <summary>Which of the field's buildings it holds, or -1.</summary>
+    public int House { get; internal set; } = -1;
 }
 
 /// <summary>
@@ -97,7 +103,7 @@ public sealed partial class Skirmish
 
     public bool OnRoad(Vector2 p, float margin = 0) => Near(Roads, p, RoadWidth / 2 + margin);
     /// <summary>Wading: slow, and nowhere to hide. Roads cross rivers on bridges.</summary>
-    public bool InRiver(Vector2 p) => Near(Rivers, p, RiverWidth / 2) && !OnRoad(p);
+    public bool InRiver(Vector2 p) => Near(Rivers, p, RiverWidth / 2) && !OnRoad(p) && !Near(Lanes, p, LaneWidth);
 
     private bool In(PatchKind kind, Vector2 p)
     {
@@ -106,7 +112,7 @@ public sealed partial class Skirmish
     }
 
     /// <summary>How many times harder to hit someone here is.</summary>
-    public float CoverAt(Vector2 p) => In(PatchKind.Fort, p) ? 2f : In(PatchKind.Ruins, p) ? 1.7f : InCity(p) ? 1.5f : In(PatchKind.Woods, p) ? 1.35f : InRiver(p) ? 0.75f : 1f;
+    public float CoverAt(Vector2 p) => In(PatchKind.Fort, p) ? 2f : In(PatchKind.Ruins, p) ? 1.7f : InCity(p) ? 1.25f : In(PatchKind.Woods, p) ? 1.35f : InRiver(p) ? 0.75f : 1f;
 
     public float PowerOf(int side) => _squads.Where(s => s.Side == side && s.IsActive).Sum(s => s.Men * Rules.Of(s.Kind).Power);
 
@@ -161,7 +167,8 @@ public sealed partial class Skirmish
         Time += seconds;
         if (_squads.Count > 0 && (int)Time != thought)
         {
-            foreach (var s in _squads) if (s.IsActive && (s.Id + (int)Time) % 2 == 0) CarryOut(s, Plans[s.Side]);
+            Hide();
+            foreach (var s in _squads) if (s.IsActive && (s.Id + (int)Time) % 2 == 0) { CarryOut(s, Plans[s.Side]); TakeCover(s); }
             Command();
             if (Winner is not null) return;
         }
@@ -183,7 +190,12 @@ public sealed partial class Skirmish
             if (MathF.Abs(s.Position.Y) >= Half.Y) { s.IsGone = true; return; }
         }
         var goal = s.Goal;
-        goal = ByStreet(s.Position, goal);
+        if (s.House >= 0)
+        {
+            if (Vector2.Distance(s.Goal, s.Position) < 12 && !s.IsRouting) goal = s.Position;
+            else LeaveHouse(s);
+        }
+        if (s.House < 0) goal = IsCity && (InCity(s.Position) || InCity(goal) || !Sees(s.Position, goal)) ? ByStreet(s.Position, goal) : IsInfantry(s) ? goal : ByRoad(s.Position, goal);
         var way = goal - s.Position;
         var distance = way.Length();
         s.IsMoving = distance > 4f;
@@ -194,13 +206,10 @@ public sealed partial class Skirmish
             return;
         }
         (s.Still, s.DugIn) = (0, 0);
-        var speed = SpeedOf(s.Kind) * (s.IsRouting ? 1.5f : 1f);
+        var speed = SpeedHere(s) * (s.IsRouting ? 1.5f : 1f);
         if (!s.IsRouting && Plans[s.Side] == BattlePlan.Assault) speed *= 1.5f;
-        if (InCity(s.Position)) speed *= s.Kind == UnitKind.Trucks ? 0.5f : 0.9f;
-        if (InRiver(s.Position)) speed *= 0.35f;
-        else if (OnRoad(s.Position)) speed *= 1.25f;
-        else if (In(PatchKind.Woods, s.Position)) speed *= s.Kind == UnitKind.Trucks ? 0.45f : 0.75f;
         s.Position += way / distance * Math.Min(distance, speed * seconds);
+        if (IsCity) s.Position = OutOfWalls(s.Position, 3);
         Turn(s, MathF.Atan2(way.X, way.Y), seconds);
     }
 
@@ -217,7 +226,7 @@ public sealed partial class Skirmish
             for (var j = i + 1; j < _squads.Count; j++)
             {
                 var (a, b) = (_squads[i], _squads[j]);
-                if (!a.IsActive || !b.IsActive) continue;
+                if (!a.IsActive || !b.IsActive || a.House >= 0 || b.House >= 0) continue;
                 var room = a.Side == b.Side ? 62f : 72f;
                 var apart = a.Position - b.Position;
                 var d = apart.Length();
@@ -237,6 +246,8 @@ public sealed partial class Skirmish
         {
             s.IsFlanked = false;
             s.SinceHit += seconds;
+            s.SinceFired += seconds;
+            s.IsAmbushing = s.AmbushUntil > Time;
         }
         var hits = new float[_squads.Count];
         var shock = new float[_squads.Count];
@@ -244,14 +255,15 @@ public sealed partial class Skirmish
         {
             s.Target = null;
             if (!s.IsActive) continue;
-            var range = RangeFor(s);
+            var hidden = s.IsHidden;
+            var range = RangeFor(s) * (hidden ? 0.75f : 1f); // let them come close first
             Squad? best = null;
             var bestScore = float.MaxValue;
             foreach (var e in _squads)
             {
-                if (e.Side == s.Side || !e.IsOnField) continue;
+                if (e.Side == s.Side || !e.IsOnField || e.IsHidden) continue;
                 var d = Vector2.Distance(e.Position, s.Position);
-                if (d > range || !Sees(s.Position, e.Position)) continue;
+                if (d > range || !Sees(s, e)) continue;
                 var score = d + (e.IsRouting ? 400 : 0);
                 if (score < bestScore) (best, bestScore) = (e, score);
             }
@@ -266,17 +278,21 @@ public sealed partial class Skirmish
             var to = best.Position - s.Position;
             var bearing = MathF.Atan2(to.X, to.Y);
             if (!s.IsMoving) Turn(s, bearing, seconds);
-            if (s.Kind != UnitKind.Trucks && MathF.Abs(MathF.IEEERemainder(bearing - s.Facing, MathF.Tau)) > 0.7f) continue;
+            if (s.Kind != UnitKind.Trucks && s.House < 0 && MathF.Abs(MathF.IEEERemainder(bearing - s.Facing, MathF.Tau)) > 0.7f) continue;
             s.Target = best;
+            s.SinceFired = 0;
+            if (hidden) (s.AmbushUntil, s.IsAmbushing) = (Time + 6, true);
 
             var from = MathF.Abs(MathF.IEEERemainder(MathF.Atan2(-to.X, -to.Y) - best.Facing, MathF.Tau));
-            var flank = best.IsRouting ? 1.2f : from > 2.2f ? 2f : from > 1.15f ? 1.5f : 1f;
-            var cover = CoverAt(best.Position) * (flank == 1f ? 1f + (Plans[best.Side] == BattlePlan.Hold ? 1.1f : 0.5f) * best.DugIn : 1f) * PlanCover(best) * (best.Side == 0 ? _homeCover : 1f);
-            var power = s.Men * Rules.Of(s.Kind).Power * 0.0105f * (strength?.Invoke(s.Army) ?? 1f) * (s.IsMoving ? 0.6f : 1f) * (0.55f + 0.45f * s.Morale / 100f) * PlanPower(s);
+            var flank = best.IsRouting ? 1.2f : best.House >= 0 ? 1f : from > 2.2f ? 2f : from > 1.15f ? 1.5f : 1f;
+            // Walls stop most of it, until someone is at the door.
+            var walls = best.House < 0 ? CoverAt(best.Position) : Vector2.Distance(s.Position, best.Position) < (Plans[s.Side] == BattlePlan.Assault ? StormDistance * 1.5f : StormDistance) ? 1.1f : 1.9f;
+            var cover = walls * (flank == 1f ? 1f + (Plans[best.Side] == BattlePlan.Hold ? 1.1f : 0.5f) * best.DugIn : 1f) * PlanCover(best) * (best.Side == 0 ? _homeCover : 1f);
+            var power = s.Men * Rules.Of(s.Kind).Power * 0.0105f * (strength?.Invoke(s.Army) ?? 1f) * (s.IsMoving ? 0.6f : 1f) * (0.55f + 0.45f * s.Morale / 100f) * PlanPower(s) * (s.IsAmbushing ? 1.9f : 1f);
             var i = _squads.IndexOf(best);
             var lost = power * flank / cover / Rules.Of(best.Kind).Power * seconds;
             hits[i] += lost;
-            shock[i] += lost / best.StartMen * 100f * (flank == 1f ? 1.25f : flank * 1.5f) * (Plans[best.Side] == BattlePlan.Assault ? 1.15f : 1f);
+            shock[i] += lost / best.StartMen * 100f * (flank == 1f ? 1.25f : flank * 1.5f) * (Plans[best.Side] == BattlePlan.Assault ? 1.15f : 1f) * (s.IsAmbushing ? 1.4f : 1f) * (best.House >= 0 ? 0.8f : 1f);
             if (flank > 1.3f) best.IsFlanked = true;
         }
         for (var i = 0; i < _squads.Count; i++)

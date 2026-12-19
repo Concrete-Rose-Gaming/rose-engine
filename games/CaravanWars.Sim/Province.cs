@@ -21,6 +21,7 @@ public sealed class Province
         var largest = polygons.MaxBy(p => MathF.Abs(Polygon.SignedArea(p[0])))!;
         Center = Polygon.Centroid(largest[0]);
         Area = polygons.Sum(p => p.Select((ring, i) => MathF.Abs(Polygon.SignedArea(ring)) * (i == 0 ? 1 : -1)).Sum());
+        ZoneSites = [new ZoneSite(name, Center)];
         Min = new Vector2(float.MaxValue);
         Max = new Vector2(float.MinValue);
         foreach (var point in polygons.SelectMany(p => p[0]))
@@ -44,6 +45,8 @@ public sealed class Province
     public float Area { get; }
     /// <summary>Population before the collapse.</summary>
     public int PeopleBefore { get; internal set; } = 20_000;
+    /// <summary>Its zones of control, the middle first. Never empty.</summary>
+    public IReadOnlyList<ZoneSite> ZoneSites { get; internal set; } = [];
     public Region Region { get; internal set; }
     public Terrain Terrain { get; internal set; }
     /// <summary>Indices of provinces that share a border (touching at a single corner does not count), ascending.</summary>

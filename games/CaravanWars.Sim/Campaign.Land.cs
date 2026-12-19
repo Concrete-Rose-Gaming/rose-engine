@@ -39,7 +39,7 @@ public sealed partial class Campaign
     {
         var c = CountyOf(p);
         var levy = c.Owner is { } o ? Rules.ShareOf(StateOf(o).Levy) / Rules.ShareOf(Levy.Normal) : 1f;
-        return OutputOf(c) * levy + (c.RoadRepaired ? Rules.RoadYield : default);
+        return OutputOf(c) * (levy * HeldShare(c)) + (c.RoadRepaired ? Rules.RoadYield : default);
     }
 
     public Goods UpkeepOf(Army army)

@@ -17,6 +17,9 @@ public sealed class Battle
     internal readonly List<Army>[] SideArmies = [new(), new()];
 
     public required Province Province { get; init; }
+    /// <summary>The part of the county it is about.</summary>
+    public required Zone Zone { get; init; }
+    internal Army? Watch { get; init; }
     public required float StartDay { get; init; }
     /// <summary>Side 0 was there first or owns the land; side 1 came to take it.</summary>
     public IReadOnlyList<Army> Armies(int side) => SideArmies[side];
@@ -32,7 +35,7 @@ public sealed class Battle
     /// <summary>Kilometres on the map for each metre of the field: battles are drawn large enough to see.</summary>
     public const float Scale = 0.047f;
 
-    public Vector2 ToMap(Vector2 field) => Province.Center + (new Vector2(From.Y, -From.X) * field.X + From * field.Y) * Scale;
+    public Vector2 ToMap(Vector2 field) => Zone.Center + (new Vector2(From.Y, -From.X) * field.X + From * field.Y) * Scale;
     public static Vector2 ToField(Vector2 map, Vector2 center, Vector2 from)
     {
         var d = (map - center) / Scale;
@@ -62,8 +65,12 @@ public sealed partial class Campaign
         }
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
-            if (!EnemiesAt(army.Province, army.Faction).Any()) army.IsFighting = false;
-            else if (!army.IsFighting) Join(army);
+            if (IsResting(army)) continue;
+            if (EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)
+            {
+                if (!army.IsFighting) Join(army);
+            }
+            else if (!_battles.Any(b => b.Province == army.Province)) army.IsFighting = false;
         }
         if (Planning is not null) return;
         foreach (var b in _battles.ToArray())
@@ -82,17 +89,26 @@ public sealed partial class Campaign
         var isNew = b is null;
         if (b is null)
         {
-            var enemies = EnemiesAt(army.Province, army.Faction).ToArray();
-            // Whoever owns the land defends it. On free land it is whoever was there first.
             var county = CountyOf(army.Province);
-            var all = enemies.Append(army).OrderBy(a => a.Faction == county.Owner ? 0 : county.Owner is { } o && AtWar(a.Faction, o) ? 2 : 1).ThenBy(a => a.ArrivedAt).ThenBy(a => a.Id).ToArray();
-            var home = all[0];
-            var guest = all.First(a => AtWar(a.Faction, home.Faction));
-            var from = guest.CameFrom is { } p ? Vector2.Normalize(p.Center - army.Province.Center) : new Vector2(0, 1);
-            b = new Battle { Province = army.Province, StartDay = (float)Days, From = from, Skirmish = MakeField(army.Province, from) };
-            (b.Sides[0], b.Sides[1]) = (home.Faction, guest.Faction);
+            var all = EnemiesAt(army.Province, army.Faction).Append(army).OrderBy(a => a.Faction == county.Owner ? 0 : county.Owner is { } o && AtWar(a.Faction, o) ? 2 : 1).ThenBy(a => a.ArrivedAt).ThenBy(a => a.Id).ToArray();
+            // Whoever won the last fight here presses on. At first that is whoever does not own the land, or came last.
+            var first = all[0].Faction;
+            var other = all.FirstOrDefault(a => AtWar(a.Faction, first))?.Faction ?? county.Owner!;
+            var presses = county.Pressing is { } p && (p == first || p == other) ? p : other == county.Owner ? first : other;
+            var holds = presses == first ? other : first;
+            var zone = county.Zones.Where(z => z.Owner == holds).Select(z => z).OrderBy(z => z == NextZone(county, presses) ? 0 : 1).ThenBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => z.Index).FirstOrDefault() ?? NextZone(county, presses) ?? county.Zones[0];
+            var came = _armies.FirstOrDefault(a => a.Province == army.Province && a.Faction == presses)?.CameFrom;
+            var from = came is null ? new Vector2(0, 1) : Vector2.Normalize(came.Center - army.Province.Center);
+            Army? watch = null;
+            if (zone.Owner == county.Owner && zone.Watch >= 20)
+            {
+                watch = new Army(1_000_000 + army.Province.Index * 10 + zone.Index, county.Owner!, $"{zone.Name} Watch", army.Province) { IsWatch = true };
+                watch.Men[(int)UnitKind.Militia] = zone.Watch;
+            }
+            b = new Battle { Province = army.Province, Zone = zone, Watch = watch, StartDay = (float)Days, From = from, Skirmish = MakeField(army.Province, zone, from) };
+            (b.Sides[0], b.Sides[1]) = (holds, presses);
             _battles.Add(b);
-            Say($"Battle in {army.Province.Name}: {home.Faction.Name} against {guest.Faction.Name}", home.Faction, guest.Faction);
+            Say($"Battle for {zone.Name}: {presses.Name} against {holds.Name}", holds, presses);
         }
         Muster(b);
         var mine = Player is { } me ? b.SideOf(me) : -1;
@@ -106,16 +122,17 @@ public sealed partial class Campaign
     private void Muster(Battle b)
     {
         foreach (var side in b.SideArmies)
-            foreach (var gone in side.Where(a => !_armies.Contains(a) || a.Province != b.Province || !a.IsPresent).ToArray())
+            foreach (var gone in side.Where(a => !a.IsWatch && !_armies.Contains(a) || !a.IsWatch && (a.Province != b.Province || !a.IsPresent)).ToArray())
             {
                 side.Remove(gone);
+                if (_armies.Contains(gone)) b.StartMen[b.SideArmies[0] == side ? 0 : 1] -= gone.Troops; // it left, it did not die
                 b.Known.Remove(gone);
                 b.Skirmish.Remove(gone);
                 gone.IsFighting = false;
             }
-        foreach (var a in _armies)
+        foreach (var a in b.Watch is { } w ? _armies.Append(w) : _armies)
         {
-            if (a.Province != b.Province || !a.IsPresent) continue;
+            if (a.Province != b.Province || !a.IsPresent || (IsResting(a) && b.Known.Count > 1 && !b.Known.ContainsKey(a))) continue;
             if (b.Known.TryGetValue(a, out var known))
             {
                 var at = b.SideArmies[0].Contains(a) ? 0 : 1;
@@ -147,14 +164,35 @@ public sealed partial class Campaign
     private void End(Battle b, int winner)
     {
         _battles.Remove(b);
-        var how = b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Province.Name}" : $"{b.Sides[winner].Name} wins the battle in {b.Province.Name}";
+        var (won, lost) = (b.Sides[winner], b.Sides[1 - winner]);
+        var how = b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Zone.Name}" : $"{won.Name} wins the battle for {b.Zone.Name}";
         b.Outcome = $"{how}. Lost: {b.Sides[0].Name} {Math.Max(0, b.StartMen[0] - b.MenOf(0)):0}, {b.Sides[1].Name} {Math.Max(0, b.StartMen[1] - b.MenOf(1)):0}";
         Say(b.Outcome, b.Sides[0], b.Sides[1]);
         foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
-        foreach (var a in b.SideArmies[1 - winner].ToArray())
+        var county = CountyOf(b.Province);
+        county.Pressing = won;
+        if (b.Watch is { } watch)
+        {
+            // The watch goes back to its town, or melts into it.
+            b.Zone.Watch = winner == 0 ? watch.Troops : 0;
+            if (winner != 0) Settle(county, watch.Troops, 0);
+        }
+        var winners = b.SideArmies[winner].Where(a => !a.IsWatch).ToArray();
+        if (winner == 1 && b.Zone.Owner != won) TakeZone(county, b.Zone, won);
+        var strength = b.SideArmies[winner].Sum(a => a.Power);
+        foreach (var a in winners) a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
+        foreach (var a in b.SideArmies[1 - winner].Where(a => !a.IsWatch).ToArray())
+        {
             if (!_armies.Contains(a)) continue;
-            else if (a.Troops < 20) Destroy(a);
+            if (a.Troops < 20) Destroy(a);
+            else if (county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
+            {
+                // There is more of the county to fight for.
+                a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
+                Say($"{a.Name} regroups in {county.Zones.First(z => z.Owner == a.Faction).Name}", a.Faction);
+            }
             else Retreat(a);
+        }
     }
 
     // --- What the player decides.
@@ -182,7 +220,7 @@ public sealed partial class Campaign
     }
 
     /// <summary>The land as a battlefield: the rivers and roads that are there, and woods and ruins that are always the same for a county.</summary>
-    private Skirmish MakeField(Province p, Vector2 from)
+    private Skirmish MakeField(Province p, Zone zone, Vector2 from)
     {
         IEnumerable<Vector2[]> Across(LineKind kind)
         {
@@ -192,7 +230,7 @@ public sealed partial class Campaign
                 var piece = new List<Vector2>();
                 foreach (var q in Infrastructure.Walk(line.Points, 2f))
                 {
-                    var at = Battle.ToField(q, p.Center, from);
+                    var at = Battle.ToField(q, zone.Center, from);
                     if (MathF.Abs(at.X) < Skirmish.Half.X + 80 && MathF.Abs(at.Y) < Skirmish.Half.Y + 80) piece.Add(at);
                     else if (piece.Count > 1) { yield return piece.ToArray(); piece = new(); }
                     else piece.Clear();
@@ -200,17 +238,17 @@ public sealed partial class Campaign
                 if (piece.Count > 1) yield return piece.ToArray();
             }
         }
-        var noise = new Random(p.Fips * 7 + 1); // seeded, so every game and machine gets the same field
+        var noise = new Random(p.Fips * 7 + zone.Index * 101 + 1); // seeded, so every game and machine gets the same field
         var patches = new List<Patch>();
-        var city = Factions.Any(f => StateOf(f).Capital == p);
+        var city = zone.Size != TownSize.Open;
+        var (min, max) = Skirmish.BoundsOf(zone.Size);
         if (CountyOf(p).Has(BuildingKind.Fort)) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
         void Scatter(PatchKind kind, int count, float least, float most)
         {
             for (var tries = 0; count > 0 && tries < 80; tries++)
             {
                 var radius = least + noise.NextSingle() * (most - least);
-                var at = new Vector2((noise.NextSingle() * 2 - 1) * 480, (noise.NextSingle() * 2 - 1) * 260);
-                var (min, max) = Skirmish.CityBounds;
+                var at = new Vector2((noise.NextSingle() * 2 - 1) * 500, (noise.NextSingle() * 2 - 1) * 300);
                 if (city && at.X > min.X - radius - 25 && at.X < max.X + radius + 25 && at.Y > min.Y - radius && at.Y < max.Y + radius) continue;
                 if (patches.Any(q => Vector2.Distance(q.Center, at) < q.Radius + radius + 15)) continue;
                 patches.Add(new Patch(kind, at, radius));
@@ -218,9 +256,9 @@ public sealed partial class Campaign
             }
         }
         Scatter(PatchKind.Ruins, 1, 45, 60);
-        Scatter(PatchKind.Woods, p.Terrain switch { Terrain.Mountain or Terrain.Plateau => 6, Terrain.Plain or Terrain.Basin => 3, _ => 4 }, 45, 80);
+        Scatter(PatchKind.Woods, p.Terrain switch { Terrain.Mountain or Terrain.Plateau => 8, Terrain.Plain or Terrain.Basin => 4, _ => 6 }, 55, 110);
         var field = new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), 1 + (Rules.Cover(p.Terrain) - 1) * 0.4f);
-        return city ? field.WithCity() : field;
+        return field.WithTown(zone.Size, p.Fips + zone.Index).WithLanes(p.Fips * 3 + zone.Index);
     }
 
     // --- Supply lines, for battles on the map.
@@ -287,6 +325,7 @@ public sealed partial class Campaign
         var place = inCity ? rival.Capital : attacker.Capital.Neighbors.Select(n => Map.Provinces[n]).Where(p => OwnerOf(p) is null)
             .OrderBy(p => p.Neighbors.Contains(rival.Capital.Index) ? 0 : 1).ThenBy(p => Vector2.Distance(p.Center, rival.Capital.Center)).First();
         if (!inCity) Take(CountyOf(place), rival);
+        else foreach (var z in CountyOf(place).Zones.Skip(1)) (z.Owner, z.Watch) = (attacker, 0); // straight to the middle of it
         var r = Between(attacker, rival);
         (r.Stance, r.Since, r.TruceUntil) = (Stance.War, (float)Days, 0);
         foreach (var (f, men) in new[] { (attacker, new float[] { 500, 300, 100 }), (rival, new float[] { 600, 200, 50 }) })

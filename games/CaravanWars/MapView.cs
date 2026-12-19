@@ -67,6 +67,7 @@ public sealed class MapView
         _rivers = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, null, 0.14f);
         _rails = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, null, 0.24f);
         _roads = BuildRoads(all.Where(l => l.Kind == LineKind.Interstate));
+        BuildZones();
         _buildings = Works.BuildBuildings(meshes);
         _works = Works.BuildAll(meshes);
         (_dot, _arrow, _banner, _truck) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes), Works.BuildTruck(meshes));
@@ -123,7 +124,10 @@ public sealed class MapView
     {
         var p = army.Position;
         // Two armies in a battle stand apart, each on the side it came from.
-        if (army.IsFighting && _campaign.Battles.FirstOrDefault(b => b.Province == army.Province) is { } battle) return OnLand(p + battle.From * (battle.Armies(1).Contains(army) ? 8f : -8f));
+        if (army.IsFighting && _campaign.Battles.FirstOrDefault(b => b.Province == army.Province) is { } battle) return OnLand(battle.Zone.Center + battle.From * (battle.Armies(1).Contains(army) ? 8f : -8f));
+        // Between two fights for a county each side waits in the part it holds.
+        var zones = _campaign.CountyOf(army.Province).Zones;
+        if (!army.IsMarching && zones.Any(z => z.Owner != zones[0].Owner) && zones.LastOrDefault(z => z.Owner == army.Faction) is { } mine) return OnLand(mine.Center);
         if (!army.IsMarching && _campaign.Factions.Any(f => _campaign.StateOf(f).Capital == army.Province)) p += new Vector2(10, 1);
         return OnLand(p);
     }
@@ -131,13 +135,12 @@ public sealed class MapView
     /// <summary>A battle on the map: its field, shrunk to fit the county, with more soldiers the closer you look.</summary>
     public Ground GroundOf(Battle b, float distance)
     {
-        var top = _tops[b.Province.Index];
         var (men, figure) = distance < 42 ? (1f, 0.21f) : distance < 70 ? (5f, 0.46f) : (14f, 0.82f);
-        return new Ground(b.Province.Center, b.From, Battle.Scale, figure, men, top, p =>
+        return new Ground(b.Zone.Center, b.From, Battle.Scale, figure, men, p =>
         {
             // Road and water are laid on top of the land.
-            var at = Battle.ToField(p, b.Province.Center, b.From);
-            return Math.Max(top, HeightAt(p)) + (b.Skirmish.OnRoad(at, 8) ? 0.34f : b.Skirmish.InRiver(at) ? 0.1f : 0.05f);
+            var at = Battle.ToField(p, b.Zone.Center, b.From);
+            return HeightAt(p) + (b.Skirmish.OnRoad(at, 8) ? 0.34f : b.Skirmish.InRiver(at) ? 0.1f : 0.05f);
         });
     }
 
@@ -347,6 +350,7 @@ public sealed class MapView
                 if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, PaintRoad(i), unlit: 1f);
         if (mode == MapMode.Infrastructure)
             foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0), _campaign.CountyOf(site.Province).IsRestored(site) ? null : new Vector4(0.52f, 0.47f, 0.45f, 1));
+        if (!withRoads && mode is (MapMode.Factions or MapMode.Troops or MapMode.Influence)) DrawZones();
         if (mode == MapMode.Trade) DrawTrade(markScale);
         if (mode == MapMode.Population) foreach (var m in _campaign.Migrants) DrawMigrants(m, markScale);
         if (ShowsArmies(mode))
@@ -355,6 +359,61 @@ public sealed class MapView
     }
 
     /// <summary>The battle draws its own town, street by street, in place of the big sign for one.</summary>
+    /// <summary>The borders between zones, and whose they are while a county is being fought over.</summary>
+    private void DrawZones()
+    {
+        foreach (var (p, zone, area, edge) in _zones)
+        {
+            var county = _campaign.CountyOf(p);
+            var at = new Vector3(0, _tops[p.Index] + 0.03f, 0);
+            var holder = county.Zones[zone].Owner;
+            if (holder != county.Owner) _meshes.Draw(area, at, holder is null ? _colors[p.Index] : ColorOf(holder));
+            _meshes.Draw(edge, at + new Vector3(0, 0.02f, 0), new Vector4(0.30f, 0.22f, 0.18f, 1), unlit: 1f);
+        }
+    }
+
+    private readonly List<(Province Province, int Zone, Handle<Mesh> Area, Handle<Mesh> Edge)> _zones = new();
+
+    private void BuildZones()
+    {
+        foreach (var p in _map.Provinces)
+        {
+            var sites = p.ZoneSites;
+            if (sites.Count < 2) continue;
+            for (var i = 0; i < sites.Count; i++)
+            {
+                // Every point belongs to the town nearest to it: cut the county along the lines half way between them.
+                var rings = p.Polygons.Select(poly => poly[0]).Select(ring => (IEnumerable<Vector2>)ring).Select(ring =>
+                {
+                    var cut = ring.ToList();
+                    for (var k = 0; k < sites.Count; k++) if (k != i) cut = Clip(cut, (sites[i].Center + sites[k].Center) / 2, sites[k].Center - sites[i].Center);
+                    return cut.ToArray();
+                }).Where(ring => ring.Length >= 3 && MathF.Abs(Rose.Geometry.Polygon.SignedArea(ring)) > 2).ToArray();
+                if (rings.Length == 0) continue;
+                var (area, edge) = (new MeshBuilder(), new MeshBuilder());
+                foreach (var ring in rings)
+                {
+                    area.AddPolygon([ring], 0, Vector4.One);
+                    edge.AddBorder([ring], 0, 0.16f, Vector4.One);
+                }
+                _zones.Add((p, i, _meshes.Create(area.Build(), "zone"), _meshes.Create(edge.Build(), "zone edge")));
+            }
+        }
+
+        static List<Vector2> Clip(List<Vector2> ring, Vector2 on, Vector2 outwards)
+        {
+            var kept = new List<Vector2>();
+            for (var i = 0; i < ring.Count; i++)
+            {
+                var (a, b) = (ring[i], ring[(i + 1) % ring.Count]);
+                var (da, db) = (Vector2.Dot(a - on, outwards), Vector2.Dot(b - on, outwards));
+                if (da <= 0) kept.Add(a);
+                if (da < 0 && db > 0 || da > 0 && db < 0) kept.Add(Vector2.Lerp(a, b, da / (da - db)));
+            }
+            return kept;
+        }
+    }
+
     private bool IsFoughtFor(Province p) => _campaign.Battles.Any(b => b.Province == p);
 
     private void DrawBuildings(Province p)

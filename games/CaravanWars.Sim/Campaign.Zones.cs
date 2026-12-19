@@ -1,0 +1,79 @@
+namespace CaravanWars.Sim;
+
+/// <summary>Zones of control: big counties are taken piece by piece, and their towns defend themselves.</summary>
+public sealed partial class Campaign
+{
+    /// <summary>Days both sides take to regroup between two fights in the same county.</summary>
+    public const float RegroupDays = 2;
+
+    private static Zone[] MakeZones(Province p, bool capital)
+    {
+        var count = p.ZoneSites.Count;
+        return p.ZoneSites.Select((z, i) => new Zone
+        {
+            Index = i, Name = z.Name, Center = z.Center,
+            Size = i == 0 ? capital || count >= 4 ? TownSize.City : count == 3 ? TownSize.Town : count == 2 ? TownSize.Village : TownSize.Open : count >= 4 ? TownSize.Town : TownSize.Village,
+        }).ToArray();
+    }
+
+    /// <summary>The zone a faction has to go for next: from the side it came from, and the middle last.</summary>
+    public Zone? NextZone(County c, Faction f)
+    {
+        var from = _armies.FirstOrDefault(a => a.Faction == f && a.Province == c.Province)?.CameFrom?.Center ?? c.Province.Center;
+        return c.Zones.Where(z => z.Owner != f).OrderBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => System.Numerics.Vector2.Distance(z.Center, from)).ThenBy(z => z.Index).FirstOrDefault();
+    }
+
+    /// <summary>Days to walk into every zone of a county that nobody defends. Where there is a fight, that decides instead.</summary>
+    public float DaysToTake(Faction f, Province p) => CaptureDays(f, p) * (1 + (CountyOf(p).Zones.Count - 1) * 0.3f);
+
+    /// <summary>Share of a county its owner really controls.</summary>
+    private static float HeldShare(County c) => c.Owner is null ? 1 : c.Zones.Count(z => z.Owner == c.Owner) / (float)c.Zones.Count;
+
+    public float RegroupLeft(Army a) => Math.Max(0, (a.RestUntil - _steps) / (float)StepsPerDay);
+    private bool IsResting(Army a) => a.RestUntil > _steps;
+
+    /// <summary>The local watch that stands in the way of this faction here, if there is one.</summary>
+    private Zone? WatchAgainst(County c, Faction f) =>
+        Style == BattleStyle.Map && c.Owner is { } o && AtWar(o, f) && NextZone(c, f) is { Watch: >= 20 } z && z.Owner == o ? z : null;
+
+    private void TakeZone(County c, Zone z, Faction f)
+    {
+        (z.Owner, z.Watch, z.DaysAlone) = (f, 0, 0);
+        if (c.Zones.Any(x => x.Owner != f))
+        {
+            Say($"{f.Name} takes {z.Name} in {c.Province.Name} County", c.Owner is { } o ? [f, o] : [f]);
+            return;
+        }
+        var loser = c.Owner;
+        Take(c, f);
+        Say(loser is null ? $"{f.Name} takes {c.Province.Name} County by force" : $"{f.Name} captures {c.Province.Name} from {loser.Name}", loser is null ? [f] : [f, loser]);
+        // Grabbing free land by force makes the others nervous.
+        if (loser is null) foreach (var x in Factions) Feel(x, f, -2);
+    }
+
+    /// <summary>Once a day: towns raise their watch, and zones nobody stays to hold go back.</summary>
+    private void KeepZones()
+    {
+        foreach (var c in _counties)
+        {
+            var fought = _battles.Any(b => b.Province == c.Province);
+            foreach (var z in c.Zones)
+            {
+                if (z.Owner == c.Owner)
+                {
+                    z.DaysAlone = 0;
+                    var wanted = Zone.WatchWanted(z.Size);
+                    if (Style != BattleStyle.Map || fought || c.Owner is not { } o || c.Zones.Any(x => x.Owner != o) || z.Watch >= wanted || c.Influence[o.Index] < 40 || c.Life < Rules.UnrestLife || c.People < 1500) continue;
+                    var join = Math.Min(wanted * 0.05f, wanted - z.Watch);
+                    Leave(c, join);
+                    z.Watch += join;
+                    continue;
+                }
+                if (fought || z.Owner is not { } holder || _armies.Any(a => a.Faction == holder && a.Province == c.Province && a.IsPresent)) { z.DaysAlone = 0; continue; }
+                // Peace, or nobody left behind to keep it.
+                var hurry = c.Owner is { } own && (!AtWar(own, holder) || _armies.Any(a => a.Faction == own && a.Province == c.Province && a.IsPresent));
+                if (hurry || ++z.DaysAlone >= 4) (z.Owner, z.DaysAlone) = (c.Owner, 0);
+            }
+        }
+    }
+}

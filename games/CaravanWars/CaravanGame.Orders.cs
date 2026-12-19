@@ -201,7 +201,7 @@ public sealed partial class CaravanGame
             Title($"Your influence: {county.InfluenceOf(me):0}");
             Order("Send envoys", _campaign.CannotSendEnvoy(me, p), _campaign.EnvoyCostFor(me).ToString(), $"+{Rules.EnvoyInfluence:0} influence, every {Rules.EnvoyWait:0} days", () => _campaign.SendEnvoy(me, p));
             Order("Annex peacefully", _campaign.CannotAnnex(me, p), "Ready to join", $"Needs {Rules.AnnexInfluence:0} influence and a clear lead", () => _campaign.Annex(me, p));
-            Title($"Or march in: {_campaign.CaptureDays(me, p).ToString("0.0", CultureInfo.InvariantCulture)} days to take");
+            Title($"Or march in: {_campaign.DaysToTake(me, p).ToString("0.0", CultureInfo.InvariantCulture)} days to take{(county.Zones.Count > 1 ? $", {county.Zones.Count} zones" : "")}");
         }
 
         // The army goes last, so its rows do not push the others around when it comes or goes.

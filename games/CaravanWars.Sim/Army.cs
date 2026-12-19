@@ -42,6 +42,10 @@ public sealed class Army
     public bool IsCutOff { get; internal set; }
     internal Province? CameFrom { get; set; }
     internal int ArrivedAt { get; set; }
+    /// <summary>The step until which it regroups after a fight.</summary>
+    internal int RestUntil { get; set; }
+    /// <summary>A town's own watch, which exists only while it fights.</summary>
+    public bool IsWatch { get; internal init; }
     /// <summary>Beaten and falling back: it neither fights nor takes orders until it gets there.</summary>
     public bool IsRetreating { get; internal set; }
     /// <summary>Power when the battle it is in began.</summary>

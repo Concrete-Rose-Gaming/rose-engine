@@ -11,7 +11,7 @@ namespace CaravanWars;
 /// <param name="Scale">World units per metre of the field.</param>
 /// <param name="Figure">World units per metre of a soldier. Larger than the ground's scale, or nobody would see them.</param>
 /// <param name="MenPerFigure">How many men one figure stands for.</param>
-public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, float Figure, float MenPerFigure, float Top, Func<Vector2, float> Height)
+public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, float Figure, float MenPerFigure, Func<Vector2, float> Height)
 {
     public float Yaw => MathF.Atan2(From.X, From.Y);
     public Vector2 Flat(Vector2 p) => Center + (new Vector2(From.Y, -From.X) * p.X + From * p.Y) * Scale;
@@ -244,6 +244,7 @@ public sealed class BattleView
         }
         _street = fight.IsCity;
         Follow(fight, time);
+        DrawLanes(fight, g);
         if (fight.IsCity) DrawCity(fight, g);
         DrawPatches(fight, g);
         foreach (var s in fight.Squads)
@@ -252,15 +253,18 @@ public sealed class BattleView
             var tint = Cloth(s.Army.Faction);
             var full = Math.Max(1, (int)MathF.Ceiling(s.StartMen / (s.Kind == UnitKind.Trucks ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure)));
             var count = FiguresIn(s, g);
-            if (_counts.TryGetValue(s, out var before))
+            var house = s.House;
+            var roof = house < 0 ? 0 : HouseOf(fight, house) is var (look, tall) && look == 4 ? 0.1f : tall * (look is 0 or 3 ? 0.97f : 0.64f) + 0.05f;
+            if (house < 0 && _counts.TryGetValue(s, out var before))
                 for (var i = count; i < before && _fallen.Count < 900; i++)
                     _fallen.Add((Where(s) + Spin(Slot(s, i, full, g), Face(s)), Hash(s.Id, i + 900) * MathF.Tau, tint, s.Kind == UnitKind.Trucks));
             _counts[s] = count;
+            if (house >= 0) count = Math.Min(count, g.IsNear ? 22 : 4); // the rest are inside
 
             for (var i = 0; i < count; i++)
             {
-                var at = Where(s) + Spin(Slot(s, i, full, g), Face(s));
-                var where = g.At(at);
+                var at = house < 0 ? Where(s) + Spin(Slot(s, i, full, g), Face(s)) : OnRoof(fight.Buildings[house], i, count);
+                var where = g.At(at) + new Vector3(0, roof, 0);
                 var step = s.IsMoving && s.Kind != UnitKind.Trucks ? MathF.Abs(MathF.Sin(time * 9f + i * 1.7f)) * 0.22f : 0;
                 var kick = 0f;
                 if (s.Target is { } foe)
@@ -293,7 +297,7 @@ public sealed class BattleView
                 }
                 _meshes.Draw(_figures[(int)s.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Face(s) + g.Yaw) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), Face(s) + g.Yaw) * g.Figure), tint);
             }
-            var middle = g.At(Where(s));
+            var middle = g.At(Where(s)) + new Vector3(0, roof, 0);
             _meshes.Draw(_flag, Matrix4x4.CreateScale(g.FlagSize) * Matrix4x4.CreateTranslation(middle), s.IsRouting ? Vector4.One : tint, unlit: 0.4f);
             if (!selected.Contains(s)) continue;
             var glow = new Vector4(1f, 0.95f, 0.75f, 1);
@@ -355,36 +359,73 @@ public sealed class BattleView
         _meshes.Draw(_cube, Matrix4x4.CreateScale(0.09f * size, 0.09f * size, 2.2f * size) * Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(at), new Vector4(1, 0.88f, 0.50f, 1), unlit: 1);
     }
 
+    /// <summary>Along the edge of a roof, looking out.</summary>
+    private static Vector2 OnRoof(Building b, int i, int count)
+    {
+        var half = b.Size / 2 - new Vector2(5);
+        var t = i / (float)Math.Max(1, count) * 4;
+        var part = t - MathF.Floor(t);
+        return b.Center + ((int)t % 4) switch
+        {
+            0 => new Vector2(float.Lerp(-half.X, half.X, part), half.Y), 1 => new Vector2(half.X, float.Lerp(half.Y, -half.Y, part)),
+            2 => new Vector2(float.Lerp(half.X, -half.X, part), -half.Y), _ => new Vector2(-half.X, float.Lerp(-half.Y, half.Y, part)),
+        };
+    }
+
+    /// <summary>Which building stands there, and how tall.</summary>
+    private static (int Kind, float Tall) HouseOf(Skirmish fight, int n)
+    {
+        var kind = (int)(Hash(n, 31) * 4.999f);
+        // Taller towards the middle of a real city.
+        var middle = fight.CityBounds.Max.X > 300 ? 1f - Math.Clamp(MathF.Abs(fight.Buildings[n].Center.X) / 420f, 0, 1) : 0;
+        return (kind, kind == 4 ? 0.9f : kind == 3 ? 0.65f + 0.3f * Hash(n, 33) : 0.75f + 0.5f * Hash(n, 32) + 0.5f * middle);
+    }
+
+    /// <summary>The field's own roads, cracked but good enough to drive on.</summary>
+    private void DrawLanes(Skirmish fight, Ground g)
+    {
+        foreach (var lane in fight.Lanes)
+            for (var i = 1; i < lane.Length; i++)
+            {
+                var pieces = Math.Max(1, (int)(Vector2.Distance(lane[i - 1], lane[i]) / 30));
+                for (var k = 0; k < pieces; k++)
+                {
+                    var (a, b) = (Vector2.Lerp(lane[i - 1], lane[i], k / (float)pieces), Vector2.Lerp(lane[i - 1], lane[i], (k + 1f) / pieces));
+                    var at = (a + b) / 2;
+                    if (fight.InCity(at) || fight.OnRoad(at, 14)) continue;
+                    var way = b - a;
+                    _meshes.Draw(_cube, Matrix4x4.CreateScale(Skirmish.LaneWidth * g.Scale, 0.05f, way.Length() * g.Scale * 1.06f) * Matrix4x4.CreateRotationY(MathF.Atan2(way.X, way.Y) + g.Yaw) * Matrix4x4.CreateTranslation(g.At(at)), new Vector4(0.50f, 0.45f, 0.41f, 1) * (0.96f + 0.08f * Hash(i, k)));
+                }
+            }
+    }
+
     private static readonly Vector4[] Walls = [new(0.72f, 0.52f, 0.42f, 1), new(0.80f, 0.74f, 0.65f, 1), new(0.64f, 0.61f, 0.58f, 1), new(0.74f, 0.63f, 0.48f, 1), new(0.58f, 0.43f, 0.38f, 1)];
 
     /// <summary>Pavement, the buildings that still stand on it, and what was left in the streets.</summary>
     private void DrawCity(Skirmish fight, Ground g)
     {
         Matrix4x4 Turn(float by = 0) => Matrix4x4.CreateRotationY(g.Yaw + by);
-        var (min, max) = Skirmish.CityBounds;
-        const int across = 14, along = 9;
+        var (min, max) = fight.CityBounds;
+        int across = (int)MathF.Round((max.X - min.X) / 55), along = (int)MathF.Round((max.Y - min.Y) / 55);
         var tile = new Vector2((max.X - min.X) / across, (max.Y - min.Y) / along);
         for (var i = 0; i < across; i++)
             for (var k = 0; k < along; k++)
             {
                 var at = min + tile * new Vector2(i + 0.5f, k + 0.5f);
-                var spot = g.At(at) with { Y = g.Top + 0.02f };
+                var spot = g.At(at) - new Vector3(0, 0.03f, 0);
                 _meshes.Draw(_cube, Matrix4x4.CreateScale(tile.X * g.Scale * 1.005f, 0.02f, tile.Y * g.Scale * 1.005f) * Turn() * Matrix4x4.CreateTranslation(spot), new Vector4(0.47f, 0.44f, 0.42f, 1) * (0.97f + 0.05f * Hash(i + 400, k)));
             }
         for (var n = 0; n < fight.Buildings.Count; n++)
         {
             var b = fight.Buildings[n];
             var size = b.Size * g.Scale;
-            var foot = g.At(b.Center) with { Y = g.Top + 0.03f };
+            var foot = g.At(b.Center) - new Vector3(0, 0.02f, 0);
             _meshes.Draw(_cube, Matrix4x4.CreateScale(size.X + 0.22f, 0.05f, size.Y + 0.1f) * Turn() * Matrix4x4.CreateTranslation(foot), new Vector4(0.66f, 0.62f, 0.57f, 1)); // the sidewalk
-            var kind = (int)(Hash(n, 31) * 4.999f);
-            // Lower at the edge of town and on the player's side of the streets, so that there is something to see.
-            var middle = 1f - Math.Clamp(MathF.Abs(b.Center.X) / 420f, 0, 1);
-            var tall = kind == 4 ? 0.9f : kind == 3 ? 0.65f + 0.3f * Hash(n, 33) : 0.75f + 0.5f * Hash(n, 32) + 0.5f * middle;
+            var (kind, tall) = HouseOf(fight, n);
             _meshes.Draw(_houses[kind], Matrix4x4.CreateScale(size.X * 0.94f, tall, size.Y * 0.94f) * Turn(MathF.PI * (int)(Hash(n, 34) * 2)) * Matrix4x4.CreateTranslation(foot with { Y = foot.Y + 0.05f }), Walls[(int)(Hash(n, 35) * 4.999f)]);
             if (Hash(n, 36) > 0.5f) continue;
             var curb = new Vector2(Hash(n, 37) > 0.5f ? b.Max.X + 7 : b.Min.X - 7, b.Min.Y + (b.Max.Y - b.Min.Y) * Hash(n, 38));
-            _meshes.Draw(_car, Matrix4x4.CreateScale(0.11f) * Turn((Hash(n, 39) - 0.5f) * 0.9f) * Matrix4x4.CreateTranslation(g.At(curb) with { Y = g.Top + 0.04f }), Vector4.Lerp(new(0.42f, 0.30f, 0.24f, 1), new(0.45f, 0.50f, 0.52f, 1), Hash(n, 40)));
+            _meshes.Draw(_car, Matrix4x4.CreateScale(0.11f) * Turn((Hash(n, 39) - 0.5f) * 0.9f) * Matrix4x4.CreateTranslation(g.At(curb) - new Vector3(0, 0.01f, 0)), Vector4.Lerp(new(0.42f, 0.30f, 0.24f, 1), new(0.45f, 0.50f, 0.52f, 1), Hash(n, 40)));
         }
     }
 

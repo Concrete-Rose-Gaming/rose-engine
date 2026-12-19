@@ -30,7 +30,7 @@ public sealed class ProvinceMap
 
     public Province? At(Vector2 point) => Provinces.FirstOrDefault(p => p.Contains(point));
 
-    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"), Resource("tennessee.people"));
+    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"), Resource("tennessee.people"), Resource("tennessee.zones"));
 
     internal static string Resource(string name)
     {
@@ -40,7 +40,7 @@ public sealed class ProvinceMap
     }
 
     /// <param name="people">Optional populations; a county without one gets a typical rural figure.</param>
-    public static ProvinceMap Parse(string map, string facts, string people = "")
+    public static ProvinceMap Parse(string map, string facts, string people = "", string zones = "")
     {
         var provinces = new List<Province>();
         var scenery = new List<IReadOnlyList<Vector2[]>>();
@@ -73,6 +73,7 @@ public sealed class ProvinceMap
 
         ReadFacts(provinces, facts);
         ReadPeople(provinces, people);
+        ReadZones(provinces, zones);
         FindNeighbors(provinces);
         return new ProvinceMap(provinces, scenery);
     }
@@ -103,6 +104,30 @@ public sealed class ProvinceMap
             p.Terrain = terrain;
         }
         if (missing.Count > 0) throw new InvalidDataException($"No region or terrain for {string.Join(", ", missing.Values.Select(p => p.Name))}");
+    }
+
+    private static void ReadZones(List<Province> provinces, string zones)
+    {
+        string[] winds = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+        foreach (var line in Lines(zones))
+        {
+            var f = line.Split('|', StringSplitOptions.TrimEntries);
+            if (f.Length != 3 || !int.TryParse(f[0], NumberStyles.None, CultureInfo.InvariantCulture, out var fips) || f[1].Length == 0) throw new InvalidDataException($"Bad zone line '{line}'");
+            var p = provinces.Find(x => x.Fips == fips) ?? throw new InvalidDataException($"'{line}' is not on the map");
+            var all = new List<ZoneSite> { new(f[1], p.Center) };
+            foreach (var part in f[2].Split(',', StringSplitOptions.TrimEntries))
+            {
+                var cut = part.LastIndexOf(' ');
+                var wind = cut < 0 ? -1 : Array.IndexOf(winds, part[(cut + 1)..]);
+                if (wind < 0) throw new InvalidDataException($"'{part}' needs a name and a direction, like 'Bartlett NE'");
+                var (sin, cos) = MathF.SinCos(wind * MathF.PI / 4);
+                // As far out as the county allows, but not so far that the towns lose touch.
+                var far = 14f;
+                while (far > 6 && !p.Contains(p.Center + new Vector2(sin, cos) * (far + 3))) far -= 0.5f;
+                all.Add(new(part[..cut], p.Center + new Vector2(sin, cos) * far));
+            }
+            p.ZoneSites = all;
+        }
     }
 
     private static void ReadPeople(List<Province> provinces, string people)

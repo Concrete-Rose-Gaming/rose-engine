@@ -40,6 +40,10 @@ public sealed class County
     public UnitKind? Recruiting { get; internal set; }
     public float RecruitDaysLeft { get; internal set; }
     public Faction? Capturer { get; internal set; }
+    /// <summary>Its zones of control, the middle first. The county falls when one side has them all.</summary>
+    public IReadOnlyList<Zone> Zones { get; internal set; } = [];
+    /// <summary>Who won the last fight here and is pressing on.</summary>
+    internal Faction? Pressing { get; set; }
     /// <summary>0..1 of the way to changing hands.</summary>
     public float CaptureProgress { get; internal set; }
 

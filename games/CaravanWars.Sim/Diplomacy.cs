@@ -28,7 +28,8 @@ public sealed partial class Campaign
 
     public Relation Between(Faction a, Faction b) => _relations[Math.Min(a.Index, b.Index), Math.Max(a.Index, b.Index)];
     public float Opinion(Faction of, Faction about) => _opinions[of.Index, about.Index];
-    public bool AtWar(Faction a, Faction b) => a != b && Between(a, b).Stance == Stance.War;
+    /// <summary>A war ends with the faction: one that has fallen is nobody's enemy.</summary>
+    public bool AtWar(Faction a, Faction b) => a != b && Between(a, b).Stance == Stance.War && !StateOf(a).IsOut && !StateOf(b).IsOut;
 
     private void Feel(Faction who, Faction about, float change)
     {

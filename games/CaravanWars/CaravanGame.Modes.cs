@@ -175,7 +175,8 @@ public sealed partial class CaravanGame
             if (army.IsFighting) text = "Battle!  " + text;
             if (army.IsCutOff) text += "  cut off";
             else if (army.IsRetreating) text += "  retreating";
-            else if (!army.IsMarching && county.Capturer == army.Faction) text += $"  taking {county.CaptureProgress * 100:0}%";
+            else if (!army.IsMarching && county.Capturer == army.Faction) text += $"  taking {(county.Zones.Count > 1 ? _campaign.NextZone(county, army.Faction)?.Name + " " : "")}{county.CaptureProgress * 100:0}%";
+            else if (!army.IsMarching && county.Zones.Any(z => z.Owner != county.Owner) && _campaign.RegroupLeft(army) is > 0 and var rest) text += $"  regrouping {rest.ToString("0.0", CultureInfo.InvariantCulture)} days";
             // Other factions' plans are not yours to read.
             else if (army.IsMarching && army.Faction == _campaign.Player) text += $"  {Math.Max(0.1f, _campaign.DaysLeft(army)).ToString("0.0", CultureInfo.InvariantCulture)} days";
             if (army.Faction == _campaign.Player && army.Joined >= 1) text += $"  +{army.Joined:0}";
@@ -194,6 +195,11 @@ public sealed partial class CaravanGame
         };
         if (county.Owner is not null) lines.Add($"Gives {Daily(_campaign.YieldOf(p))} a day");
         lines.Add($"{county.People.ToString("N0", CultureInfo.InvariantCulture)} people, living standard {county.Life:0}");
+        if (county.Zones.Count > 1)
+        {
+            lines.AddRange(Wrap(HudFont.Size17, $"{county.Zones.Count} zones: {string.Join(", ", county.Zones.Select(z => z.Owner == county.Owner ? z.Name : $"{z.Name} ({z.Owner?.Name ?? "nobody"})"))}", 330));
+            if (county.Owner is not null && county.Zones.Sum(z => z.Watch) is >= 1 and var watch) lines.Add($"Town watches: {watch:0} militia");
+        }
         if (county.Buildings.Count > 0) lines.Add(string.Join(", ", county.Buildings.Select(b => Rules.Of(b).Name)));
         if (ArmyIn(p) is { } army)
             lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k)} {Rules.Of(k).Name.ToLowerInvariant()}")));

@@ -207,8 +207,23 @@ Battles happen on the map itself: zoom in and the soldiers are there, among the 
 - Woods, ruins, forts and cities give cover, rivers are slow and exposed, roads are fast and cross them. Armies cut off from
   their capital fight worse.
 
-- A fight for a faction's city is fought in its streets: squads move in columns along them, buildings stop bullets, and the
-  defender starts among the houses. Interstates and rivers cut through the blocks where they do on the map.
+**Zones of control.** The 23 most populated counties are split into two to five zones, named after real places in them;
+the rest are one. A county changes hands only when every zone does, and its middle goes last.
+
+- Each fight is for one zone. The loser falls back to the next one if it still holds any and is not too badly beaten, and both
+  sides take two days to regroup. Then whoever won the last fight attacks the next zone, so it can swing back.
+- Towns raise a watch of 60 to 180 militia from their own people. It defends its zone even when no army is there.
+- The owner earns only from the zones it holds. Zones an invader leaves empty go back after four days.
+- `tennessee.zones` lists them and is meant to be edited by hand: a name and where it lies from the county's center.
+
+**Using the ground.**
+
+- **Roads**: trucks drive nearly twice as fast on a road as beside it, and take one when it gets them there sooner.
+- **Woods**: infantry that stands still in woods is hidden until someone comes close. It holds its fire, and its first seconds
+  of shooting do almost double damage. Trucks crawl through.
+- **Buildings**: infantry that stops in a town goes indoors, one squad to a building. It is much harder to hit, cannot be
+  flanked, and shoots from the roof. Coming right up to the door evens that out; the assault plan does it from further away.
+- **Streets**: in built-up zones squads move in columns along the streets, and buildings stop bullets and block the view.
 
 **Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags

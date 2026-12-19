@@ -34,7 +34,10 @@ public class CaravanBattleTests
         for (var i = 0; i < 200 && c.Armies.Any(x => x.IsFighting); i++) c.Advance(0.1);
         Assert.DoesNotContain(c.Armies, x => x.IsFighting);
         Assert.Empty(c.Battles);
-        Assert.Single(c.Armies, x => x.Province == place && !x.IsRetreating && x.Progress == 0);
+        // Only one is left, unless the loser still has another part of the county to fall back to.
+        var left = c.Armies.Where(x => x.Province == place && !x.IsRetreating && x.Progress == 0).ToArray();
+        if (left.Length > 1) Assert.All(left, x => Assert.Contains(c.CountyOf(place).Zones, z => z.Owner == x.Faction));
+        else Assert.Single(left);
         Assert.True(c.TroopsOf(a) < 900 && c.TroopsOf(d) < 850, "both sides lose men");
     }
 
@@ -179,12 +182,13 @@ public class CaravanBattleTests
         c.Advance(5);
         Assert.Equal(day, c.Days);
         Assert.Equal(0f, fight.Time);
-        c.Begin(c.Planning!);
+        var b = c.Planning!;
+        c.Begin(b);
         Assert.Null(c.Planning);
         c.Advance(1);
         Assert.True(c.Days > day + 0.9 && fight.Time > 20);
-        c.Advance(15);
-        Assert.Empty(c.Battles);
+        for (var i = 0; i < 200 && c.Battles.Contains(b); i++) c.Advance(0.1);
+        Assert.DoesNotContain(b, c.Battles);
         Assert.Contains(c.Log, m => m.Text.Contains("Lost: "));
     }
 
@@ -207,7 +211,7 @@ public class CaravanBattleTests
             foreach (var at in lines.SelectMany(l => l).Select(b.ToMap))
                 Assert.Contains(c.Infrastructure.Lines.Where(l => l.Kind == kind), l => Infrastructure.Walk(l.Points, 2f).Any(q => Vector2.Distance(q, at) < 0.05f));
         var somewhere = new Vector2(120, -80);
-        Assert.True(Vector2.Distance(somewhere, Battle.ToField(b.ToMap(somewhere), b.Province.Center, b.From)) < 0.1f);
+        Assert.True(Vector2.Distance(somewhere, Battle.ToField(b.ToMap(somewhere), b.Zone.Center, b.From)) < 0.1f);
         // The road carries troops over the water.
         foreach (var at in fight.Roads.SelectMany(r => r)) Assert.False(fight.InRiver(at));
     }
@@ -331,9 +335,9 @@ public class CaravanBattleTests
                     fight.Step(0.24f);
                     foreach (var s in fight.Squads.Where(s => s.IsActive))
                     {
-                        Assert.DoesNotContain(fight.Buildings, b => s.Position.X > b.Min.X && s.Position.X < b.Max.X && s.Position.Y > b.Min.Y && s.Position.Y < b.Max.Y);
+                        Assert.DoesNotContain(fight.Buildings.Where((_, n) => n != s.House), b => s.Position.X > b.Min.X && s.Position.X < b.Max.X && s.Position.Y > b.Min.Y && s.Position.Y < b.Max.Y);
                         // Both sides have moved a little since the shot was aimed.
-                        if (s.Target is { } t) Assert.DoesNotContain(fight.Buildings, b => new Building(b.Min + new Vector2(12), b.Max - new Vector2(12)) is var core && core.Blocks(s.Position, t.Position));
+                        if (s.Target is { } t) Assert.DoesNotContain(fight.Buildings.Where((_, n) => n != s.House && n != t.House), b => new Building(b.Min + new Vector2(12), b.Max - new Vector2(12)) is var core && core.Blocks(s.Position, t.Position));
                         met |= s.Target is not null;
                     }
                 }
@@ -350,5 +354,219 @@ public class CaravanBattleTests
         Assert.False(b.Blocks(new(-50, 20), new(50, 20)));
         Assert.False(b.Blocks(new(-50, 0), new(-20, 0)));
         Assert.False(b.Blocks(new(15, -50), new(15, 50)));
+    }
+
+    // --- Zones of control, and using the ground.
+
+    [Fact]
+    public void BigCountiesAreSplitIntoZones()
+    {
+        var c = Campaign.StartTennessee();
+        Zone[] Of(string county) => c.CountyOf(c.Map.Find(county)!).Zones.ToArray();
+        Assert.Equal(5, Of("Shelby").Length);
+        Assert.Equal(5, Of("Davidson").Length);
+        Assert.Equal(4, Of("Knox").Length);
+        Assert.Equal(2, Of("Wilson").Length);
+        Assert.Single(Of("Pickett"));
+        foreach (var p in c.Map.Provinces)
+        {
+            var zones = c.CountyOf(p).Zones;
+            Assert.Equal(zones.Count, zones.Select(z => z.Name).Distinct().Count());
+            Assert.All(zones, z => Assert.Equal(p, c.Map.At(z.Center)));
+            Assert.All(zones, z => Assert.Equal(c.OwnerOf(p), z.Owner));
+        }
+    }
+
+    [Fact]
+    public void ACityTakesMoreThanOneFight()
+    {
+        var c = Campaign.StartTennessee();
+        c.Style = BattleStyle.Map;
+        var (a, d) = (c.Factions[1], c.Factions[2]);
+        c.StageBattle(a, inCity: true);
+        var place = d.Capital;
+        var county = c.CountyOf(place);
+        foreach (var z in county.Zones) (z.Owner, z.Watch) = (d, Zone.WatchWanted(z.Size)); // nothing taken yet
+        var army = c.Armies.First(x => x.Faction == a);
+        var fights = new HashSet<string>();
+        var owned = new List<int>();
+        for (var i = 0; i < 600 && c.OwnerOf(place) != a; i++)
+        {
+            new float[] { 2000, 1200, 400 }.CopyTo(army.Men, 0); // an army that does not tire
+            c.Advance(0.1);
+            foreach (var b in c.Battles.Where(b => b.Province == place)) fights.Add(b.Zone.Name);
+            if (c.OwnerOf(place) == d) owned.Add(county.Zones.Count(z => z.Owner == a));
+        }
+        Assert.Equal(a, c.OwnerOf(place));
+        Assert.Equal(county.Zones.Count, fights.Count);
+        Assert.Equal(county.Zones[0].Name, fights.Last()); // the middle falls last
+        Assert.Equal(owned.Order(), owned);
+        Assert.All(county.Zones, z => Assert.Equal(a, z.Owner));
+    }
+
+    [Fact]
+    public void ABeatenDefenderFallsBackToTheNextZone()
+    {
+        var (c, a, d) = Staged(BattleStyle.Map);
+        var b = c.Battles[0];
+        var defender = c.Armies.First(x => x.Faction == d);
+        c.FallBack(b, 0);
+        for (var i = 0; i < 50 && c.Battles.Contains(b); i++) c.Advance(0.02);
+        Assert.Equal(a, b.Zone.Owner);
+        Assert.Equal(d, c.OwnerOf(b.Province));
+        Assert.Equal(b.Province, defender.Province);
+        Assert.False(defender.IsRetreating);
+        Assert.True(c.RegroupLeft(defender) > 1);
+        Assert.Empty(c.Battles);
+        // After a rest the next fight is for the other half.
+        for (var i = 0; i < 40 && c.Planning is null; i++) c.Advance(0.1);
+        Assert.NotEqual(b.Zone, c.Planning!.Zone);
+        Assert.Equal(d, c.Planning.Sides[0]);
+    }
+
+    [Fact]
+    public void ZonesNobodyStaysToHoldGoBack()
+    {
+        var c = Campaign.StartTennessee();
+        c.Style = BattleStyle.Map;
+        var (a, d) = (c.Factions[1], c.Factions[2]);
+        c.StageBattle(a, inCity: true);
+        var place = c.CountyOf(d.Capital);
+        Assert.Contains(place.Zones, z => z.Owner == a);
+        foreach (var x in c.Armies.Where(x => x.Faction == a)) (x.Province, x.CameFrom) = (a.Capital, null);
+        c.Advance(6);
+        Assert.All(place.Zones, z => Assert.Equal(d, z.Owner));
+    }
+
+    [Fact]
+    public void TownsRaiseAWatchFromTheirPeople()
+    {
+        var c = Campaign.StartTennessee();
+        c.Style = BattleStyle.Map;
+        var home = c.CountyOf(c.Factions[0].Capital);
+        foreach (var z in home.Zones) z.Watch = 0;
+        c.Advance(30);
+        Assert.All(home.Zones, z => Assert.True(z.Watch > Zone.WatchWanted(z.Size) * 0.8f, $"{z.Name} {z.Watch}"));
+    }
+
+    private static (Skirmish Fight, Squad Attacker, Squad Defender) Duel(bool city, Func<Skirmish, Vector2> place, float apart, Func<Skirmish, bool>? field = null)
+    {
+        for (var f = 0; f < 5; f++)
+        {
+            var c = Campaign.StartTennessee();
+            c.Style = BattleStyle.Map;
+            c.Player = c.Factions[f];
+            c.StageBattle(c.Player, city);
+            c.Advance(0.02);
+            var fight = c.Planning!.Skirmish;
+            if (field is not null && !field(fight)) continue;
+            (fight.Plans[0], fight.Plans[1]) = (BattlePlan.Hold, BattlePlan.Hold);
+            fight.Begin();
+            foreach (var s in fight.Squads) s.Position = s.Goal = new Vector2(s.Side == 0 ? -590 : 590, s.Side == 0 ? -395 : 395);
+            var defender = fight.Squads.First(s => s.Side == 0 && s.Kind == UnitKind.Militia && s.IsActive);
+            var attacker = fight.Squads.First(s => s.Side == 1 && s.Kind == UnitKind.Militia && s.IsActive);
+            defender.Position = defender.Goal = place(fight);
+            attacker.Position = attacker.Goal = defender.Position + new Vector2(0, apart);
+            (defender.Facing, attacker.Facing) = (0, MathF.PI);
+            return (fight, attacker, defender);
+        }
+        throw new InvalidOperationException("No such field");
+    }
+
+    [Fact]
+    public void InfantryHidesInWoodsAndAmbushes()
+    {
+        static bool HasWoods(Skirmish f) => f.Patches.Any(p => p.Kind == PatchKind.Woods);
+        var (fight, attacker, hiding) = Duel(false, f => f.Patches.First(p => p.Kind == PatchKind.Woods).Center, 400, HasWoods);
+        for (var i = 0; i < 130; i++) fight.Step(0.1f);
+        Assert.True(hiding.IsHidden, $"moving {hiding.IsMoving} at {hiding.Position} for {hiding.Goal}, winner {fight.Winner}");
+        Assert.False(attacker.IsHidden);
+
+        // In range but not yet seen: the hidden side shoots first, and harder.
+        attacker.Position = attacker.Goal = hiding.Position + new Vector2(0, 90);
+        attacker.Facing = MathF.PI;
+        var ambush = false;
+        for (var i = 0; i < 10 && !ambush; i++)
+        {
+            fight.Step(0.1f);
+            ambush = hiding.IsAmbushing;
+        }
+        Assert.True(ambush, $"target {hiding.Target?.Kind} hidden {hiding.IsHidden} sees {fight.Sees(hiding, attacker)} {hiding.Position} {attacker.Position} facing {hiding.Facing}");
+        Assert.Equal(attacker, hiding.Target);
+        for (var i = 0; i < 10; i++) fight.Step(0.1f);
+        Assert.False(hiding.IsHidden); // and gives itself away
+        Assert.True(attacker.StartMen - attacker.Men > (hiding.StartMen - hiding.Men) * 1.5f, $"{attacker.StartMen - attacker.Men} against {hiding.StartMen - hiding.Men}");
+    }
+
+    [Fact]
+    public void InfantryGoesIntoBuildingsAndIsHarderToHitThere()
+    {
+        float Lost(bool indoors)
+        {
+            var (fight, attacker, defender) = Duel(true, f => f.Buildings.OrderBy(b => b.Center.Length()).First().Center, 110);
+            defender.House = indoors ? fight.Buildings.ToList().FindIndex(b => b.Center == defender.Position) : -1;
+            if (!indoors) // the same distance, out in the open
+            {
+                defender.Position = defender.Goal = new Vector2(-400, -370);
+                attacker.Position = attacker.Goal = new Vector2(-400, -260);
+            }
+            for (var i = 0; i < 60; i++)
+            {
+                (defender.Facing, attacker.Facing) = (0, MathF.PI);
+                fight.Step(0.1f);
+            }
+            if (indoors) Assert.True(defender.House >= 0);
+            return defender.StartMen - defender.Men;
+        }
+        var (inside, outside) = (Lost(true), Lost(false));
+        Assert.True(outside > 1 && inside < outside * 0.75f, $"{inside} lost indoors, {outside} outside");
+    }
+
+    [Fact]
+    public void OnlyInfantryGoesIndoors()
+    {
+        var c = Campaign.StartTennessee();
+        c.Style = BattleStyle.Map;
+        c.Player = c.Factions[0];
+        c.StageBattle(c.Player, inCity: true);
+        c.Advance(0.02);
+        var fight = c.Planning!.Skirmish;
+        fight.Begin();
+        var indoors = 0;
+        while (fight.Winner is null)
+        {
+            fight.Step(0.2f);
+            foreach (var s in fight.Squads.Where(s => s.House >= 0))
+            {
+                Assert.NotEqual(UnitKind.Trucks, s.Kind);
+                indoors++;
+            }
+            // One squad to a building.
+            var taken = fight.Squads.Where(s => s.IsOnField && s.House >= 0).Select(s => s.House).ToArray();
+            Assert.Equal(taken.Length, taken.Distinct().Count());
+        }
+        Assert.True(indoors > 50);
+    }
+
+    [Fact]
+    public void RoadsSpeedUpVehicles()
+    {
+        float Driven(bool road)
+        {
+            var (fight, _, _) = Duel(false, _ => new Vector2(-590, -395), 780);
+            var truck = fight.Squads.First(s => s.Side == 0 && s.Kind == UnitKind.Trucks);
+            var lane = fight.Lanes[1];
+            var start = Vector2.Lerp(lane[0], lane[1], 0.3f);
+            truck.Position = road ? start : Enumerable.Range(0, 400).Select(i => new Vector2(-500 + i % 20 * 20, -300 + i / 20 * 20)).First(p => !Enumerable.Range(0, 8).Any(k => fight.OnPaved(p + new Vector2(k * 10, 0)) || fight.InRiver(p + new Vector2(k * 10, 0)) || fight.Patches.Any(x => Vector2.Distance(x.Center, p + new Vector2(k * 10, 0)) < x.Radius + 5)));
+            var from = truck.Position;
+            for (var i = 0; i < 10; i++)
+            {
+                truck.Goal = road ? Vector2.Lerp(lane[0], lane[1], 0.9f) : from + new Vector2(110, 0);
+                fight.Step(0.1f);
+            }
+            return Vector2.Distance(from, truck.Position);
+        }
+        var (on, off) = (Driven(true), Driven(false));
+        Assert.True(off > 5 && on > off * 1.6f, $"{on} on the road, {off} beside it");
     }
 }

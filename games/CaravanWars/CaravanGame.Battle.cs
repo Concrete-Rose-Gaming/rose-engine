@@ -21,7 +21,7 @@ public sealed partial class CaravanGame
     private Battle? MyBattle => _campaign.Player is { } me ? _campaign.Planning ?? _campaign.Battles.FirstOrDefault(b => b.SideOf(me) >= 0) : null;
 
     /// <summary>The player's battle when the camera is close to it, or while it is being planned. Then the screen is about nothing else.</summary>
-    private Battle? Viewing => MyBattle is { } b && (b == _campaign.Planning || (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, b.Province.Center) < 32)) ? b : null;
+    private Battle? Viewing => MyBattle is { } b && (b == _campaign.Planning || (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, b.Zone.Center) < 32)) ? b : null;
 
     private void TryBattle(bool inCity)
     {
@@ -37,7 +37,7 @@ public sealed partial class CaravanGame
     private void LookAt(Battle b, float distance, float back)
     {
         var ahead = b.SideOf(_campaign.Player!) == 1 ? -b.From : b.From;
-        _camera.MoveTo(b.Province.Center - ahead * back, distance, MathF.Atan2(ahead.X, ahead.Y));
+        _camera.MoveTo(b.Zone.Center - ahead * back, distance, MathF.Atan2(ahead.X, ahead.Y));
     }
 
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
@@ -57,11 +57,11 @@ public sealed partial class CaravanGame
         {
             Toast(outcome);
             // Step back from the empty field to see what it changed.
-            if (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, over.Province.Center) < 40) _camera.MoveTo(over.Province.Center, 150, NorthUp);
+            if (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, over.Zone.Center) < 40) _camera.MoveTo(over.Zone.Center, 150, NorthUp);
         }
         _known = now;
         if (now is null) return;
-        Log.Info($"Battle: {now.Province.Name}, {now.Skirmish.Squads.Count} squads");
+        Log.Info($"Battle: {now.Zone.Name}, {now.Skirmish.Squads.Count} squads");
         if (now == _campaign.Planning) LookAt(now, 37, 6f);
     }
 
@@ -71,7 +71,7 @@ public sealed partial class CaravanGame
         foreach (var b in _campaign.Battles)
         {
             var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
-            (b == mine ? _battles : _others).Draw(b.Skirmish, GroundOf(b), _squads, _clock, s => b.Skirmish.HasBegun || s.Side == me);
+            (b == mine ? _battles : _others).Draw(b.Skirmish, GroundOf(b), _squads, _clock, s => s.Side == me || (b.Skirmish.HasBegun && (me < 0 || !s.IsHidden)));
         }
         if (_campaign.Planning is { } plan) _battles.DrawPlan(plan.Skirmish, GroundOf(plan), plan.SideOf(_campaign.Player!), _hoveredPlace, _clock);
     }
@@ -84,7 +84,7 @@ public sealed partial class CaravanGame
         if (MyBattle is not { } b) return;
         var font = HudFont.Size17;
         var me = b.SideOf(_campaign.Player!);
-        var text = $"Battle in {b.Province.Name}: your {b.MenOf(me):N0} against {b.MenOf(1 - me):N0}";
+        var text = $"Battle for {b.Zone.Name}: your {b.MenOf(me):N0} against {b.MenOf(1 - me):N0}";
         var size = new Vector2(font.Measure(text) + 150, 40);
         var corner = new Vector2(MathF.Round((w - size.X) / 2), 66);
         Block(renderer, corner, size);
@@ -102,8 +102,8 @@ public sealed partial class CaravanGame
         var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
         foreach (var s in b.Skirmish.Squads)
         {
-            if (!s.IsOnField || (!b.Skirmish.HasBegun && s.Side != me)) continue;
-            var top = ground.At((b == MyBattle ? _battles : _others).Where(s)) + new Vector3(0, ground.FlagSize * 5.8f, 0);
+            if (!s.IsOnField || (s.Side != me && me >= 0 && (!b.Skirmish.HasBegun || s.IsHidden))) continue;
+            var top = ground.At((b == MyBattle ? _battles : _others).Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.House >= 0 ? 0.9f : 0), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
             var wide = ground.IsNear ? 46f : 34f;
@@ -111,10 +111,10 @@ public sealed partial class CaravanGame
             HudFont.Panel(renderer, _font, corner - Vector2.One, new Vector2(wide + 2, 11), Ink, layer: -2);
             HudFont.Panel(renderer, _font, corner, new Vector2(wide * Math.Min(1, s.Men / s.StartMen), 5), MapView.ColorOf(s.Army.Faction), layer: -1);
             HudFont.Panel(renderer, _font, corner + new Vector2(0, 6), new Vector2(wide * Math.Max(0, s.Morale) / 100f, 3), MoraleColor(s.Morale), layer: -1);
-            var note = s.IsRouting ? "Routed" : s.IsFlanked ? "Flanked!" : null;
+            var note = s.IsRouting ? "Routed" : s.IsAmbushing ? "Ambush!" : s.IsFlanked ? "Flanked!" : s.IsHidden ? "Hidden" : null;
             if (note is null) continue;
             font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2 + 1, -font.Height + 1), Ink, layer: -2);
-            font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2, -font.Height), s.IsRouting ? Paper : new Vector4(1, 0.62f, 0.36f, 1), layer: -1);
+            font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2, -font.Height), s.IsRouting || s.IsHidden ? Paper : s.IsAmbushing ? new Vector4(0.72f, 0.92f, 0.45f, 1) : new Vector4(1, 0.62f, 0.36f, 1), layer: -1);
         }
     }
 
@@ -137,7 +137,7 @@ public sealed partial class CaravanGame
             var men = $"{b.MenOf(side):N0}";
             font.Draw(renderer, _font, men, corner + new Vector2(k == 0 ? 16 : wide - 16 - font.Measure(men), 36), Faded);
         }
-        var what = b == _campaign.Planning ? $"Battle in {b.Province.Name}" : $"Day {(int)(_campaign.Days - b.StartDay) + 1}";
+        var what = b == _campaign.Planning ? $"Battle for {b.Zone.Name}" : $"Day {(int)(_campaign.Days - b.StartDay) + 1}";
         font.Draw(renderer, _font, what, corner + new Vector2((wide - font.Measure(what)) / 2, 36), Paper);
         var (a, e) = ((float)b.MenOf(me), (float)b.MenOf(1 - me));
         var share = a + e < 1 ? 0.5f : a / (a + e);

@@ -200,8 +200,9 @@ public sealed partial class Skirmish
             _startPower[side] = _squads.Where(s => s.Side == side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
             _startCount[side] = PlacedCount(side);
         }
-        // Those who mean to hold have had time to dig.
-        foreach (var s in _squads) if (Plans[s.Side] == BattlePlan.Hold) s.Still = 11;
+        Hide();
+        // Those who mean to hold have had time to dig, and to go indoors.
+        foreach (var s in _squads) if (Plans[s.Side] == BattlePlan.Hold && s.IsActive) { s.Still = 11; if (InCity(s.Position)) TakeCover(s); }
     }
 
     /// <summary>Why no squad can be sent in, or null if one can.</summary>
@@ -254,9 +255,14 @@ public sealed partial class Skirmish
     /// <summary>How a squad carries out the plan.</summary>
     private void CarryOut(Squad s, BattlePlan plan)
     {
-        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive).ToArray();
-        if (enemies.Length == 0) return;
         var ahead = s.Side == 0 ? 1 : -1;
+        // They go for the enemies they can see. Nobody in sight: move up until someone is, and later comb the woods.
+        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive && (!e.IsHidden || Time > 100)).ToArray();
+        if (enemies.Length == 0)
+        {
+            if (plan != BattlePlan.Hold && s.SinceHit > 3) s.Goal = Inside(new Vector2(s.Position.X, ahead * 260));
+            return;
+        }
         if (s.Morale < 38 && s.SinceHit < 3 && plan != BattlePlan.Assault)
         {
             s.Goal = Inside(s.Position + new Vector2(0, -ahead * 110));
@@ -288,11 +294,12 @@ public sealed partial class Skirmish
         }
         var away = s.Position - prey.Position;
         var near = plan == BattlePlan.Assault ? 0.5f : 0.8f;
-        if (!Sees(s.Position, prey.Position)) s.Goal = prey.Position; // round the corner after them
+        if (s.House >= 0 && s.Target is not null) s.Goal = s.Position; // a good place to shoot from
+        else if (!Sees(s, prey)) s.Goal = prey.Position; // round the corner after them
         else s.Goal = away.Length() <= range * near ? s.Position : Inside(prey.Position + Vector2.Normalize(away) * range * near * 0.95f);
     }
 
-    private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? 1.15f : 1f);
+    private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? 1.15f : 1f) * (s.House >= 0 ? 1.1f : 1f);
 
     private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? 1.15f : 1f) * (Plans[s.Side] == BattlePlan.Assault ? 1.35f : 1f);
     private static float PlanCover(Squad s) => s.Bonds.HasFlag(Bond.Line) ? 1.2f : s.Bonds.HasFlag(Bond.Escort) ? 1.25f : 1f;

@@ -39,6 +39,7 @@ public sealed partial class Campaign
         Factions = factions;
         _counties = map.Provinces.Select(p => new County(p, factions.Count)).ToArray();
         Edges = map.Provinces.SelectMany(p => p.Neighbors.Where(n => n > p.Index).Select(n => new TradeRoute(p, map.Provinces[n], Infrastructure.RoadBetween(p, map.Provinces[n])))).ToArray();
+        foreach (var c in _counties) c.Zones = MakeZones(c.Province, factions.Any(f => f.Capital == c.Province));
         _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods, Capital = f.Capital }).ToArray();
         _relations = new Relation[factions.Count, factions.Count];
         _opinions = new float[factions.Count, factions.Count];
@@ -52,6 +53,7 @@ public sealed partial class Campaign
                 if (OwnerOf(p) is { } other) throw new InvalidDataException($"Both {other.Name} and {f.Name} start in {p.Name}");
                 _counties[p.Index].Owner = f;
                 _counties[p.Index].Influence[f.Index] = 100;
+                foreach (var z in _counties[p.Index].Zones) (z.Owner, z.Watch) = (f, Zone.WatchWanted(z.Size) * 0.5f);
             }
             _counties[f.Capital.Index].BuildingList.Add(BuildingKind.Barracks);
             _counties[f.Capital.Index].RoadRepaired = Infrastructure.InterstatesIn(f.Capital).Count > 0;
@@ -218,6 +220,7 @@ public sealed partial class Campaign
         Walk(days);
         if (_steps % StepsPerDay != 0) return;
         Supply();
+        KeepZones();
         RunEconomy();
         Collect();
         SignUp();

@@ -252,6 +252,7 @@ public sealed partial class CaravanGame : IGame
         if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
         if (MapView.ShowsArmies(_mode)) DrawArmies(renderer, w, h);
         if (_mode == MapMode.Population) DrawMigrantTags(renderer, w, h);
+        DrawZoneNames(renderer, w, h);
         DrawNames(renderer, w, h); // last, so they can keep clear of the tags
         if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
         DrawLegend(renderer);
@@ -318,6 +319,31 @@ public sealed partial class CaravanGame : IGame
             var dark = p.Terrain == Terrain.Mountain;
             font.Draw(renderer, _font, label, corner + Vector2.One, dark ? Ink : Paper with { W = 0.55f }, layer: -2);
             font.Draw(renderer, _font, label, corner, dark ? Paper : Ink, layer: -1);
+        }
+    }
+
+    /// <summary>The towns that make up a big county, once you are close enough to care.</summary>
+    private void DrawZoneNames(Renderer renderer, int w, int h)
+    {
+        if (_mode is not (MapMode.Factions or MapMode.Troops or MapMode.Influence) || _camera.Distance > 210) return;
+        var font = HudFont.Size17;
+        foreach (var p in _map.Provinces)
+        {
+            var county = _campaign.CountyOf(p);
+            if (county.Zones.Count < 2) continue;
+            foreach (var zone in county.Zones)
+            {
+                if (zone.Index == 0 && (IsCapital(p) || zone.Owner == county.Owner)) continue; // the county's own name is there
+                var at3 = _view.OnLand(zone.Center);
+                if (!renderer.Camera.IsInFront(at3)) continue;
+                var at = renderer.Camera.WorldToScreen(at3, w, h);
+                var size = new Vector2(font.Measure(zone.Name), font.Height);
+                var corner = at - size / 2;
+                if (at.X < -60 || at.X > w + 60 || at.Y < 0 || at.Y > h || Covered(corner, size)) continue;
+                _tags.Add((corner, size));
+                font.Draw(renderer, _font, zone.Name, corner + Vector2.One, Ink, layer: -2);
+                font.Draw(renderer, _font, zone.Name, corner, Paper, layer: -1);
+            }
         }
     }
 
