@@ -86,7 +86,7 @@ public sealed partial class Campaign
         foreach (var c in _counties)
         {
             var here = _armies.Where(a => a.Province == c.Province && a.IsPresent && !a.IsMarching).ToArray();
-            var taker = here.FirstOrDefault(a => a.Faction != c.Owner && (c.Owner is null || AtWar(a.Faction, c.Owner)))?.Faction;
+            var taker = here.FirstOrDefault(a => a.Faction != c.Owner && (c.Owner is null || AtWar(a.Faction, c.Owner)) && NextZone(c, a.Faction) is not null)?.Faction;
             if (taker is null)
             {
                 if (c.CaptureProgress > 0 && (c.CaptureProgress -= days / 3f) <= 0) (c.Capturer, c.CaptureProgress) = (null, 0);

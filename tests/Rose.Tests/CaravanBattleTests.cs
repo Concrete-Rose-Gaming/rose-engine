@@ -6,11 +6,11 @@ namespace Rose.Tests;
 
 public class CaravanBattleTests
 {
-    private static (Campaign Campaign, Faction Attacker, Faction Defender) Staged(bool player = true, bool begin = true)
+    private static (Campaign Campaign, Faction Attacker, Faction Defender) Staged(bool player = true, bool begin = true, bool city = false)
     {
         var c = Campaign.StartTennessee();
         if (player) c.Player = c.Factions[1];
-        c.StageBattle(c.Factions[1]);
+        c.StageBattle(c.Factions[1], city);
         c.Advance(0.02);
         if (begin && c.Planning is { } b) c.Begin(b);
         return (c, c.Factions[1], c.Factions[2]);
@@ -536,6 +536,63 @@ public class CaravanBattleTests
                     Assert.DoesNotContain(b.Armies(side), x => b.Armies(side).Any(y => c.AtWar(x.Faction, y.Faction)));
             c.Advance(0.1);
         }
+    }
+
+    [Fact]
+    public void GuestsWhoFightOnAnAllysLandDoNotTakeIt()
+    {
+        var c = Campaign.StartTennessee();
+        var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
+        Relate(c, a, d, Stance.War);
+        Relate(c, o, a, Stance.Alliance);
+        Relate(c, o, d, Stance.Alliance);
+        var fayette = c.Map.Find("Fayette")!;
+        c.SetOwner(fayette, o);
+        Post(c, a, "Fayette", 300, "Shelby");
+        Post(c, d, "Fayette", 900, "Shelby").ArrivedAt = 1;
+        c.Advance(0.05);
+        Assert.Single(c.Battles);
+        while (c.Battles.Count > 0) c.Advance(0.1);
+        c.Advance(5);
+        Assert.Equal(o, c.OwnerOf(fayette));
+        Assert.All(c.CountyOf(fayette).Zones, z => Assert.Equal(o, z.Owner));
+    }
+
+    [Fact]
+    public void PeaceGivesBackEveryZoneEvenUnderAnArmy()
+    {
+        var (c, a, d) = Staged(city: true, begin: false);
+        var county = c.CountyOf(d.Capital);
+        Assert.Contains(county.Zones, z => z.Owner == a);
+        c.Between(a, d).Since = -100;
+        Assert.True(c.Propose(a, d, OfferKind.Peace));
+        c.Advance(1.1);
+        Assert.Contains(c.Armies, x => x.Faction == a && x.Province == d.Capital);
+        Assert.All(county.Zones, z => Assert.Equal(d, z.Owner));
+    }
+
+    [Theory]
+    [InlineData(Stance.Peace)]
+    [InlineData(Stance.War)]
+    public void ACountyTwoInvadersShareGoesToWhoHoldsTheMiddle(Stance between)
+    {
+        var c = Campaign.StartTennessee();
+        var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
+        Relate(c, o, a, Stance.War);
+        Relate(c, o, d, Stance.War);
+        Relate(c, a, d, between);
+        var shelby = c.CountyOf(o.Capital);
+        foreach (var z in shelby.Zones) (z.Owner, z.Watch) = (z.Index is 1 or 2 ? d : z.Index == 0 ? o : a, 0);
+        Post(c, o, "Fayette", 100);
+        Post(c, d, "Madison", 100);
+        Post(c, a, "Shelby", 400, "Fayette"); // only the middle is left to take
+        for (var i = 0; i < 300 && shelby.Owner == o; i++) c.Advance(0.02);
+        Assert.Equal(a, shelby.Owner);
+        // At peace they leave each other's part alone until it is over, and the rest is given up the next day.
+        // At war they take it from each other like anyone's.
+        if (between == Stance.Peace) Assert.Equal(d, shelby.Zones[1].Owner);
+        c.Advance(1.1);
+        Assert.All(shelby.Zones, z => Assert.Equal(a, z.Owner));
     }
 
     // --- Zones of control, and using the ground.

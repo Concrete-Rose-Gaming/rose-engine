@@ -179,7 +179,8 @@ public sealed partial class Campaign
         var county = CountyOf(b.Province);
         county.Pressing = won;
         var winners = b.SideArmies[winner].Where(a => !a.IsWatch).ToArray();
-        if (winner == 1 && b.Zone.Owner != won) TakeZone(county, b.Zone, won);
+        // Only from the loser: two guests may fight on land that belongs to neither.
+        if (winner == 1 && (b.Zone.Owner is null || b.Zone.Owner == lost)) TakeZone(county, b.Zone, won);
         var strength = b.SideArmies[winner].Sum(a => a.Power);
         foreach (var a in winners) a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
         foreach (var a in b.SideArmies[1 - winner].Where(a => !a.IsWatch).ToArray())

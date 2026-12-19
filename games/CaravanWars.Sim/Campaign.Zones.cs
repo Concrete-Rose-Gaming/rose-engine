@@ -16,11 +16,11 @@ public sealed partial class Campaign
         }).ToArray();
     }
 
-    /// <summary>The zone a faction has to go for next: from the side it came from, and the middle last.</summary>
+    /// <summary>The zone a faction has to go for next: from the side it came from, and the middle last. Null if nothing is left that it may take.</summary>
     public Zone? NextZone(County c, Faction f)
     {
         var from = _armies.FirstOrDefault(a => a.Faction == f && a.Province == c.Province)?.CameFrom?.Center ?? c.Province.Center;
-        return c.Zones.Where(z => z.Owner != f).OrderBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => System.Numerics.Vector2.Distance(z.Center, from)).ThenBy(z => z.Index).FirstOrDefault();
+        return c.Zones.Where(z => z.Owner is null ? c.Owner is null : AtWar(f, z.Owner)).OrderBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => System.Numerics.Vector2.Distance(z.Center, from)).ThenBy(z => z.Index).FirstOrDefault();
     }
 
     /// <summary>Days to walk into every zone of a county that nobody defends. Where there is a fight, that decides instead.</summary>
@@ -40,16 +40,20 @@ public sealed partial class Campaign
     {
         Settle(c, z.Watch, 0); // what is left of the watch melts into the town
         (z.Owner, z.Watch, z.DaysAlone) = (f, 0, 0);
-        if (c.Zones.Any(x => x.Owner != f))
+        if (c.Zones.Any(x => x.Owner == c.Owner))
         {
             Say($"{f.Name} takes {z.Name} in {c.Province.Name} County", c.Owner is { } o ? [f, o] : [f]);
             return;
         }
-        var loser = c.Owner;
-        Take(c, f);
-        Say(loser is null ? $"{f.Name} takes {c.Province.Name} County by force" : $"{f.Name} captures {c.Province.Name} from {loser.Name}", loser is null ? [f] : [f, loser]);
+        // The owner has nothing left. If two invaders shared it, the county goes to who holds the middle, and the
+        // other keeps its part for as long as they are at war.
+        var (loser, winner) = (c.Owner, c.Zones[0].Owner!);
+        var rest = c.Zones.Where(x => x.Owner != winner).Select(x => (Zone: x, x.Owner)).ToArray();
+        Take(c, winner);
+        foreach (var (part, holder) in rest) part.Owner = holder;
+        Say(loser is null ? $"{winner.Name} takes {c.Province.Name} County by force" : $"{winner.Name} captures {c.Province.Name} from {loser.Name}", loser is null ? [winner] : [winner, loser]);
         // Grabbing free land by force makes the others nervous.
-        if (loser is null) foreach (var x in Factions) Feel(x, f, -2);
+        if (loser is null) foreach (var x in Factions) Feel(x, winner, -2);
     }
 
     /// <summary>Once a day: towns raise their watch, and zones nobody stays to hold go back.</summary>
@@ -70,9 +74,14 @@ public sealed partial class Campaign
                     z.Watch += join;
                     continue;
                 }
+                if (z.Owner is { } guest && c.Owner is { } host && !AtWar(guest, host))
+                {
+                    (z.Owner, z.DaysAlone) = (host, 0); // they made peace: no part of it stays behind
+                    continue;
+                }
                 if (fought || z.Owner is not { } holder || _armies.Any(a => a.Faction == holder && a.Province == c.Province && a.IsPresent)) { z.DaysAlone = 0; continue; }
-                // Peace, or nobody left behind to keep it.
-                var hurry = c.Owner is { } own && (!AtWar(own, holder) || _armies.Any(a => a.Faction == own && a.Province == c.Province && a.IsPresent));
+                // Nobody left behind to keep it.
+                var hurry = c.Owner is { } own && _armies.Any(a => a.Faction == own && a.Province == c.Province && a.IsPresent);
                 if (hurry || ++z.DaysAlone >= 4) (z.Owner, z.DaysAlone) = (c.Owner, 0);
             }
         }
