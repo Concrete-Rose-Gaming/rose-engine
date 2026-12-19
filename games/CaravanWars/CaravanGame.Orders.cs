@@ -261,7 +261,11 @@ public sealed partial class CaravanGame
             Ask(renderer, w, won ? $"Tennessee is yours. It took {_campaign.Days:0} days." : $"{me.Name} has fallen.", ("Keep watching", () => _endSeen = true));
             return;
         }
-        if (_campaign.Offers.Count == 0) return;
+        if (_campaign.Offers.Count == 0)
+        {
+            DrawResult(renderer, w);
+            return;
+        }
         var offer = _campaign.Offers[0];
         Ask(renderer, w, offer.Kind switch
         {

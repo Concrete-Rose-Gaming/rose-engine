@@ -89,14 +89,15 @@ public sealed partial class CaravanGame
         FollowFight(seconds);
         if (now == _known) return;
         _squads.Clear();
-        if (_known is { Outcome: { } outcome } over)
+        if (_known is { Outcome: not null } over)
         {
-            Toast(outcome);
+            _result = ResultOf(over);
             // Step back from the empty field to see what it changed.
             if (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, over.Zone.Center) < 40) _camera.MoveTo(over.Zone.Center, 150, NorthUp);
         }
         _known = now;
         if (now is null) return;
+        if (now == _campaign.Planning) _result = null;
         Log.Info($"Battle: {now.Zone.Name}, {now.Skirmish.Squads.Count} squads");
         if (now == _campaign.Planning) LookAtPlaces(now);
     }
@@ -113,6 +114,44 @@ public sealed partial class CaravanGame
     }
 
     // --- Screen.
+
+    /// <summary>How the last battle ended, until the player closes it.</summary>
+    private (string Title, Vector4 Color, List<string> Lines)? _result;
+
+    private (string, Vector4, List<string>) ResultOf(Battle b)
+    {
+        var me = _campaign.Player!;
+        var won = b.Victor == b.Sides[b.SideOf(me)];
+        var county = _campaign.CountyOf(b.Province);
+        var where = $"{b.Province.Name} County";
+        var lines = b.Outcome!.Split(". ").SelectMany(s => Wrap(HudFont.Size17, s, 420)).ToList();
+        var army = _campaign.Armies.FirstOrDefault(a => a.Faction == me && a.Province == b.Province && !a.IsRetreating);
+        var held = county.Zones.Count(z => z.Owner == me);
+        if (county.Zones.Count > 1 && held > 0) lines.Add($"You hold {(held == county.Zones.Count ? "all" : held)} of {county.Zones.Count} zones in {where}");
+        // What comes next.
+        var regroup = $"after {Campaign.RegroupDays:0} days to regroup";
+        lines.AddRange(Wrap(HudFont.Size17, b.Victor is null ? "Both sides stand down"
+            : army is null ? held > 0 ? "Your army is gone from here, so the zones you hold will not last" : $"You have no army left in {where}"
+            : won && _campaign.NextZone(county, me) is { } next ? $"Next: {next.Name}, {regroup}"
+            : won && held == county.Zones.Count ? $"{where} is yours"
+            : won ? "Your army stays on guard"
+            : $"Next: they come again, {regroup}. Recruit or bring another army", 420));
+        return b.Victor is null ? ($"{b.Zone.Name}: called off", Paper, lines) : won ? ($"Victory at {b.Zone.Name}", Gain, lines) : ($"Defeat at {b.Zone.Name}", Bad, lines);
+    }
+
+    private void DrawResult(Renderer renderer, int w)
+    {
+        if (_result is not var (title, color, lines)) return;
+        var big = HudFont.Size32;
+        var font = HudFont.Size17;
+        var size = new Vector2(Math.Max(460, big.Measure(title) + 40), 100 + lines.Count * (font.Height + 2));
+        var corner = new Vector2(MathF.Round((w - size.X) / 2), 110);
+        Block(renderer, corner, size);
+        HudFont.Panel(renderer, _font, corner, new Vector2(size.X, 3), color, layer: 1);
+        big.Draw(renderer, _font, title, corner + new Vector2(20, 8), color);
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], corner + new Vector2(20, 50 + i * (font.Height + 2)), Paper);
+        Button(renderer, corner + new Vector2(size.X - 120, size.Y - 40), new Vector2(100, 28), "Close", () => _result = null);
+    }
 
     /// <summary>On the wide map: there is a battle, and the way to it.</summary>
     private void DrawBattleNote(Renderer renderer, int w)
