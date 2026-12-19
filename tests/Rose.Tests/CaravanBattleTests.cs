@@ -656,6 +656,36 @@ public class CaravanBattleTests
         Assert.Null(c.CannotRecruit(o, o.Capital, UnitKind.Militia));
     }
 
+    [Fact]
+    public void AnAttackNobodyMakesIsSoonOver()
+    {
+        var (c, fight, me) = Planning();
+        var b = c.Planning!;
+        (fight.Plans[0], fight.Plans[1]) = (BattlePlan.Hold, BattlePlan.Hold);
+        c.Begin(b);
+        while (c.Battles.Contains(b)) c.Advance(0.01);
+        Assert.Equal(1, me);
+        Assert.Equal(0, b.Winner);
+        Assert.InRange(c.Days - b.StartDay, Skirmish.MostQuiet / Campaign.FightSeconds, 4);
+        Assert.Contains("calls off", b.Outcome!);
+    }
+
+    [Fact]
+    public void GivingUpAnAttackMeansLeavingTheCounty()
+    {
+        foreach (var begun in new[] { false, true })
+        {
+            var (c, a, d) = Staged(city: true, begin: begun);
+            var b = c.Battles[0];
+            if (begun) c.Advance(0.3);
+            Assert.Contains(c.CountyOf(b.Province).Zones, z => z.Owner == a); // it could have stayed there
+            var (mine, theirs) = (c.Armies.First(x => x.Faction == a), c.Armies.First(x => x.Faction == d));
+            c.FallBack(b, 1);
+            Assert.True(mine.IsRetreating);
+            Assert.Equal(begun, c.RegroupLeft(theirs) > 0); // who did not fight need not rest
+        }
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]

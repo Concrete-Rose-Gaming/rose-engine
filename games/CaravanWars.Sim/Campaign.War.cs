@@ -51,12 +51,14 @@ public sealed partial class Campaign
         Say($"{army.Name} is destroyed in {army.Province.Name}", army.Faction);
     }
 
+    /// <summary>The county a beaten army would fall back to, or null if it is surrounded.</summary>
+    private Province? WayOut(Army army) => army.Province.Neighbors.Select(n => Map.Provinces[n])
+        .Where(p => MayEnter(army.Faction, p) && !EnemiesAt(p, army.Faction).Any() && !(OwnerOf(p) is { } o && AtWar(o, army.Faction)))
+        .OrderBy(p => OwnerOf(p) == army.Faction ? 0 : 1).ThenBy(p => MarchDays(army.Province, p)).FirstOrDefault();
+
     private void Retreat(Army army)
     {
-        var to = army.Province.Neighbors.Select(n => Map.Provinces[n])
-            .Where(p => MayEnter(army.Faction, p) && !EnemiesAt(p, army.Faction).Any() && !(OwnerOf(p) is { } o && AtWar(o, army.Faction)))
-            .OrderBy(p => OwnerOf(p) == army.Faction ? 0 : 1).ThenBy(p => MarchDays(army.Province, p)).FirstOrDefault();
-        if (to is null)
+        if (WayOut(army) is not { } to)
         {
             Destroy(army);
             return;

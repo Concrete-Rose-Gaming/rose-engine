@@ -65,7 +65,7 @@ public sealed partial class Campaign
             Muster(b);
             b.Skirmish.Step(FightStep, a => b.Strength[a]);
             Report(b);
-            if (b.Winner is { } winner) End(b, winner);
+            if (b.Winner is { } winner) End(b, winner, b.Skirmish.IsQuiet);
         }
     }
 
@@ -169,11 +169,12 @@ public sealed partial class Campaign
         }
     }
 
-    private void End(Battle b, int winner)
+    /// <param name="calledOff">The attack was given up, not beaten off.</param>
+    private void End(Battle b, int winner, bool calledOff)
     {
         _battles.Remove(b);
         var (won, lost) = (b.Sides[winner], b.Sides[1 - winner]);
-        var how = b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Zone.Name}" : $"{won.Name} wins the battle for {b.Zone.Name}";
+        var how = calledOff ? $"{lost.Name} calls off the attack on {b.Zone.Name}" : b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Zone.Name}" : $"{won.Name} wins the battle for {b.Zone.Name}";
         b.Outcome = $"{how}. Lost: {b.Sides[0].Name} {Math.Max(0, b.StartMen[0] - b.MenOf(0)):0}, {b.Sides[1].Name} {Math.Max(0, b.StartMen[1] - b.MenOf(1)):0}";
         Say(b.Outcome, b.Sides[0], b.Sides[1]);
         foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
@@ -183,12 +184,13 @@ public sealed partial class Campaign
         // Only from the loser: two guests may fight on land that belongs to neither.
         if (winner == 1 && (b.Zone.Owner is null || b.Zone.Owner == lost)) TakeZone(county, b.Zone, won);
         var strength = b.SideArmies[winner].Sum(a => a.Power);
-        foreach (var a in winners) a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
+        if (b.Skirmish.HasBegun) foreach (var a in winners) a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
         foreach (var a in b.SideArmies[1 - winner].Where(a => !a.IsWatch).ToArray())
         {
             if (!_armies.Contains(a)) continue;
             if (a.Troops < 20) Destroy(a);
-            else if (county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
+            // Who gives up an attack leaves the county: staying to defend its part of it instead would cost nothing.
+            else if ((!calledOff || a.Faction == county.Owner || WayOut(a) is null) && county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
             {
                 // There is more of the county to fight for.
                 a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
@@ -213,17 +215,17 @@ public sealed partial class Campaign
         s.AutoReserves[0] = s.AutoReserves[1] = true;
         while (s.Winner is null) s.Step(FightStep, a => b.Strength[a]);
         Report(b);
-        End(b, s.Winner.Value);
+        End(b, s.Winner.Value, s.IsQuiet);
     }
 
-    /// <summary>Call the army back. Before the fight it is free; after that it costs some of those under fire.</summary>
+    /// <summary>Call the army back. Before the fight that costs nobody, but the other side need not rest; after that it costs some of those under fire.</summary>
     public void FallBack(Battle b, int side)
     {
         if (!_battles.Contains(b)) return;
         Muster(b);
         if (b.Skirmish.HasBegun) b.Skirmish.Concede(side);
         Report(b);
-        End(b, 1 - side);
+        End(b, 1 - side, side == 1);
     }
 
     /// <summary>The land as a battlefield: the rivers and roads that are there, and woods and ruins that are always the same for a county.</summary>

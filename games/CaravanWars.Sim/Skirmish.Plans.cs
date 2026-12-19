@@ -41,6 +41,8 @@ public sealed partial class Skirmish
     public bool HasBegun { get; private set; }
     /// <summary>The side that was told to retreat or had taken enough.</summary>
     public int? FellBack { get; private set; }
+    /// <summary>It ended because nobody was shooting any more.</summary>
+    public bool IsQuiet => Winner is not null && Time - _lastShot > MostQuiet;
     private readonly float[] _startPower = new float[2], _nextReserve = new float[2];
     private readonly int[] _startCount = new int[2];
 

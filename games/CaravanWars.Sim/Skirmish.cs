@@ -64,10 +64,13 @@ public sealed partial class Skirmish
 {
     public static readonly Vector2 Half = new(600, 400);
     public const float RiverWidth = 50, RoadWidth = 40, MostTime = 300, StartGap = 215;
+    /// <summary>After this long without a shot the attack has failed: neither side means to move.</summary>
+    public const float MostQuiet = 60;
 
     private readonly List<Squad> _squads = new();
     private readonly float _homeCover;
     private int _nextId;
+    private float _lastShot;
 
     /// <param name="homeCover">How much the lie of the land helps whoever defends it, 1 being not at all.</param>
     public Skirmish(IEnumerable<Patch>? patches = null, IEnumerable<Vector2[]>? rivers = null, IEnumerable<Vector2[]>? roads = null, float homeCover = 1)
@@ -182,6 +185,7 @@ public sealed partial class Skirmish
         var ready = new[] { _squads.Any(s => s.Side == 0 && (s.IsActive || s.IsReserve)), _squads.Any(s => s.Side == 1 && (s.IsActive || s.IsReserve)) };
         if (!ready[0] || !ready[1]) Winner = ready[0] ? 0 : ready[1] ? 1 : 0;
         else if (Time > MostTime) Winner = 0; // the attack has run out of steam
+        else if (Time - _lastShot > MostQuiet) (Winner, FellBack) = (0, 1);
     }
 
     private void Move(Squad s, float seconds)
@@ -283,6 +287,7 @@ public sealed partial class Skirmish
             if (s.Kind != UnitKind.Trucks && s.House < 0 && MathF.Abs(MathF.IEEERemainder(bearing - s.Facing, MathF.Tau)) > 0.7f) continue;
             s.Target = best;
             s.SinceFired = 0;
+            _lastShot = Time;
             if (hidden) (s.AmbushUntil, s.IsAmbushing) = (Time + 6, true);
 
             var from = MathF.Abs(MathF.IEEERemainder(MathF.Atan2(-to.X, -to.Y) - best.Facing, MathF.Tau));
