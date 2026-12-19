@@ -263,7 +263,7 @@ public sealed partial class Campaign
         if (c.Owner is not null) return "Already held";
         if (!p.Neighbors.Any(n => _counties[n].Owner == f)) return "Not next to your land";
         var mine = c.Influence[f.Index];
-        if (mine < Rules.AnnexInfluence) return $"Needs {Rules.AnnexInfluence:0} influence (you have {mine:0})";
+        if (mine < Rules.AnnexInfluence) return $"Needs {Rules.AnnexInfluence:0} influence";
         var rival = Factions.Where(o => o != f).Select(o => c.Influence[o.Index]).DefaultIfEmpty(0).Max();
         if (mine < rival + Rules.AnnexLead) return "A rival has too much influence";
         return _armies.Any(a => a.Faction != f && a.IsPresent && a.Province == p) ? "Foreign troops stand here" : null;
