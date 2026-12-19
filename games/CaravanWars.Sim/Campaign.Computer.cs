@@ -11,6 +11,8 @@ public sealed partial class Campaign
         var mine = _counties.Where(c => c.Owner == f).ToArray();
         if (mine.Length == 0) return;
         Talk(f);
+        var life = LifeIn(f);
+        SetLevy(f, life < 36 ? Levy.Low : Factions.Any(o => AtWar(f, o)) && life > 45 ? Levy.High : Levy.Normal);
         Expand(f, mine);
         Develop(f, mine);
         Arm(f, mine);
@@ -72,6 +74,10 @@ public sealed partial class Campaign
                     : border && Factions.Any(o => AtWar(f, o)) ? BuildingKind.Fort
                     : p.Neighbors.Count(n => _counties[n].Owner is null) >= 2 ? BuildingKind.RadioTower
                     : mine.Count(x => x.Has(BuildingKind.Barracks)) * 8 < mine.Length ? BuildingKind.Barracks : wanted;
+                // People without work in a county with something built already: give them a workshop, then a market.
+                if (c.BuildingList.Count >= 1 && kind != BuildingKind.Fort && income.Food >= 2)
+                    if (c.PeopleIn(Livelihood.Jobless) > 1200 && !c.Has(BuildingKind.Workshop)) kind = BuildingKind.Workshop;
+                    else if (c.BuildingList.Count >= 2 && !c.Has(BuildingKind.TradingPost) && Infrastructure.InterstatesIn(p).Count > 0) kind = BuildingKind.TradingPost;
                 if (c.Has(kind)) kind = kind == BuildingKind.Farm ? BuildingKind.Scrapyard : BuildingKind.Farm;
                 if (Build(f, p, kind)) continue;
             }

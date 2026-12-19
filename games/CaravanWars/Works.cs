@@ -92,6 +92,18 @@ internal static class Works
                 foreach (var (x, z, hx, hz) in new[] { (0f, 2f, 2.3f, 0.3f), (0f, -2f, 2.3f, 0.3f), (2f, 0f, 0.3f, 2f), (-2f, 0f, 0.3f, 2f) }) Box(b, x, z, hx, hz, 0, 1.5f, Concrete);
                 foreach (var x in new[] { -2f, 2f }) foreach (var z in new[] { -2f, 2f }) Box(b, x, z, 0.6f, 0.6f, 0, 2.4f, Concrete);
                 break;
+            case BuildingKind.Workshop:
+                Box(b, 0, 0, 2.2f, 1.4f, 0, 1.6f, Rust);
+                foreach (var x in new[] { -1.4f, 0f, 1.4f }) Box(b, x, 0, 0.4f, 1.4f, 1.6f, 2.3f, Glass);
+                Round(b, 1.8f, -1.0f, 0.35f, 1.6f, 4.2f, Steel);
+                break;
+            case BuildingKind.TradingPost:
+                foreach (var (x, cloth) in new[] { (-1.8f, Hot), (0f, Vector4.One), (1.8f, Glass) })
+                {
+                    Box(b, x, 0, 0.7f, 0.9f, 0, 0.8f, Wood);
+                    Box(b, x, 0, 0.85f, 1.1f, 1.5f, 1.8f, cloth);
+                }
+                break;
         }
         return b.Build();
     }
@@ -112,6 +124,17 @@ internal static class Works
         var b = new MeshBuilder();
         b.AddPolygon([Circle(0, 0, 0.95f, 10)], 0, Vector4.One);
         return meshes.Create(b.Build(), "trail dot");
+    }
+
+    /// <summary>A trader's truck, pointing north. Its load takes the colour of the goods.</summary>
+    public static Handle<Mesh> BuildTruck(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        var dark = new Vector4(0.16f, 0.13f, 0.12f, 1);
+        Box(b, 0, 0, 1.0f, 2.0f, 0.3f, 0.8f, dark);
+        Box(b, 0, -0.6f, 1.1f, 1.4f, 0.8f, 2.4f, Vector4.One);
+        Box(b, 0, 1.5f, 0.9f, 0.5f, 0.8f, 1.8f, new(0.35f, 0.30f, 0.28f, 1));
+        return meshes.Create(b.Build(), "truck");
     }
 
     /// <summary>Points north before it is turned.</summary>

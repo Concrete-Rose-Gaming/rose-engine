@@ -171,21 +171,29 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
 `tennessee.provinces` gives each county its region and terrain, and `tennessee.factions` lists the factions with their
 capital, colour and starting counties, and `tennessee.sites` places the bridges, dams, plants and refineries. All three
 are meant to be edited by hand. `tennessee.lines` (interstates, railroads, rivers) is cut from Natural Earth, which is
-public domain, by `tools/map/build_lines.py`.
+public domain, by `tools/map/build_lines.py`. `tennessee.people` holds each county's population in 2019, US Census Bureau
+estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Rules.Survivors` decides how many are left.
 
 ### How it plays
 
 Pick one of five factions; the computer runs the rest. Select a county to see what you can do there.
 
-- **Build** farms, scrapyards, stills, barracks, radio towers and forts. **Restore** dams, plants, bridges and interstates.
+- **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Recruit** militia, rangers and gun trucks where you have a barracks. Right-click sends the selected army marching.
 - **Influence** seeps into neighbouring counties and envoys speed it up. At 50 with a clear lead, annex a county peacefully.
 - **Capture** land by standing an army on it. Influence makes that quicker; taking free land by force costs goodwill.
 - **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace.
+- **People**: every county has farmers, workers, traders and people without work. They fill the jobs you build, save, have
+  children, and move to where life is better. A farm with nobody to work it grows nothing, and recruits leave their county.
+- **Markets**: each county has its own prices for food, fuel, scrap and wares. Traders carry goods to whichever neighbour
+  pays more, as fast as the road allows; repaired interstates and trading posts help, war and enemy armies stop them.
+- **Levy**: your stores are a share of what people make. A high one fills them faster and makes people poorer. Counties that
+  live badly drift from you and in the end throw you out; good ones win over their neighbours.
 
 All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a
-day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent.
-Map modes are on keys 1 to 6. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
+day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent and
+`Campaign.Economy.cs` the people and their trade.
+Map modes are on keys 1 to 9. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
 
 ## Milestones
 

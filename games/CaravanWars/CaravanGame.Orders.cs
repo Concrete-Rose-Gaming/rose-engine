@@ -16,7 +16,7 @@ public sealed partial class CaravanGame
 
     private static readonly Vector4 Bright = new(0.26f, 0.19f, 0.15f, 0.95f);
     private static readonly Vector4 Dim = new(0.58f, 0.50f, 0.43f, 1f);
-    private static readonly Vector4 Good = new(0.62f, 0.80f, 0.46f, 1f);
+    private static readonly Vector4 Gain = new(0.62f, 0.80f, 0.46f, 1f);
     private static readonly Vector4 Bad = new(0.95f, 0.52f, 0.38f, 1f);
 
     private readonly List<(Vector2 Corner, Vector2 Size)> _blocks = new();
@@ -126,7 +126,7 @@ public sealed partial class CaravanGame
         _actionsTop = y + font.Height + 18;
 
         static (string, Vector4)[] Pair(string name, float stock, float change) =>
-            [($"  {name} {stock:0}", Paper), (change.ToString("+0.0;-0.0", CultureInfo.InvariantCulture), change < 0 ? Bad : Good)];
+            [($"  {name} {stock:0}", Paper), (change.ToString("+0.0;-0.0", CultureInfo.InvariantCulture), change < 0 ? Bad : Gain)];
     }
 
     private float _actionsTop;
@@ -179,7 +179,7 @@ public sealed partial class CaravanGame
             if (r.Stance == Stance.War) Order("Offer peace", _campaign.WhyRefuse(me, them, OfferKind.Peace), "They will accept", "Ends the war with a truce of 15 days", () => _campaign.Propose(me, them, OfferKind.Peace));
             else
             {
-                if (!r.Trade) Order("Offer trade", _campaign.WhyRefuse(me, them, OfferKind.Trade), "They will accept", "Both sides get " + Daily(Rules.TradeYield) + " a day", () => _campaign.Propose(me, them, OfferKind.Trade));
+                if (!r.Trade) Order("Offer trade", _campaign.WhyRefuse(me, them, OfferKind.Trade), "They will accept", "Both sides get " + Daily(Rules.TradeYield) + " a day, and your people may trade across the border", () => _campaign.Propose(me, them, OfferKind.Trade));
                 if (r.Stance != Stance.Alliance) Order("Offer alliance", _campaign.WhyRefuse(me, them, OfferKind.Alliance), "They will accept", "Armies may pass, and they defend you when attacked", () => _campaign.Propose(me, them, OfferKind.Alliance));
                 Order("Send a gift", _campaign.StateOf(me).Stock.Covers(Rules.GiftCost) ? null : "Cannot afford it", Rules.GiftCost.ToString(), $"+{Rules.GiftOpinion:0} opinion", () => _campaign.SendGift(me, them));
                 Order("Declare war", _campaign.CannotDeclareWar(me, them), "", r.Stance == Stance.Alliance ? "Betrayal: every faction will hold it against you" : "Opens their land to your armies. The others will think less of you", () => _campaign.DeclareWar(me, them));
@@ -194,7 +194,9 @@ public sealed partial class CaravanGame
         }
 
         var font = HudFont.Size17;
-        const float width = 350, rowHeight = 28, pad = 10;
+        const float width = 350, pad = 10;
+        // Long lists squeeze a little to keep clear of the help line in a small window.
+        var rowHeight = Math.Clamp(MathF.Floor((h - _actionsTop - 120) / Math.Max(1, rows.Count)), 22, 28);
         var size = new Vector2(width, rows.Count * rowHeight + pad * 2);
         var corner = new Vector2(w - 20 - width, _actionsTop);
         Block(renderer, corner, size);
@@ -214,7 +216,7 @@ public sealed partial class CaravanGame
             else if (Button(renderer, box, rowSize, row.Text, row.Press, right: row.Right)) _hint = row.Hint;
             y += rowHeight;
         }
-        if (_hint is null) return;
+        if (_hint is null || _hintInLegend) return;
         var lines = Wrap(font, _hint, width - pad * 2);
         var hintSize = new Vector2(width, lines.Count * (font.Height + 2) + 12);
         Block(renderer, new Vector2(corner.X, corner.Y + size.Y + 4), hintSize);

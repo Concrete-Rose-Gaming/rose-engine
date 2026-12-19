@@ -19,7 +19,7 @@ public readonly record struct Goods(float Food, float Fuel, float Scrap)
     }
 }
 
-public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort }
+public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, Workshop, TradingPost }
 public enum UnitKind { Militia, Rangers, Trucks }
 
 public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yield, string Effect);
@@ -32,7 +32,7 @@ public static class Rules
     public static readonly Goods StartingGoods = new(120, 30, 120);
     public static readonly Goods CapitalYield = new(14, 2, 6);
     public const int StartingMilitia = 500;
-    public const int BuildingSlots = 2, CapitalSlots = 4;
+    public const int BuildingSlots = 3, CapitalSlots = 5;
 
     /// <summary>Km a day across country, along a ruined interstate, and along a repaired one.</summary>
     public const float MarchSpeed = 30f, BrokenRoadSpeed = 42f, RoadSpeed = 70f;
@@ -47,6 +47,8 @@ public static class Rules
         BuildingKind.Barracks => new("Barracks", new(0, 0, 50), 6, default, "Recruit units here"),
         BuildingKind.RadioTower => new("Radio tower", new(0, 5, 40), 5, default, "Spreads influence faster to the counties around"),
         BuildingKind.Fort => new("Fort", new(0, 0, 60), 7, default, "Defenders fight 50% better, capture takes twice as long"),
+        BuildingKind.Workshop => new("Workshop", new(0, 0, 45), 5, default, "Turns scrap into wares, which people want once they are fed. Many jobs"),
+        BuildingKind.TradingPost => new("Trading post", new(0, 0, 40), 4, default, "Much more trade with the counties around"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -100,4 +102,43 @@ public static class Rules
     // Diplomacy. Opinion runs from -100 to 100.
     public static readonly Goods GiftCost = new(15, 0, 25), TradeYield = new(3, 0, 3);
     public const float GiftOpinion = 14f, TradeOpinion = 5f, AllianceOpinion = 45f, TruceDays = 15f;
+
+    // People. Counts are everyone living off a kind of work, children included.
+
+    /// <summary>How many are alive at the start. Cities fell harder than the countryside, so this squeezes the difference.</summary>
+    public static float Survivors(int before) => 8f * MathF.Pow(before, 0.6f);
+
+    /// <summary>The yields above are the government's share at the normal levy. Counties make this many times as much.</summary>
+    public const float OutputPerYield = 4f;
+    public static float ShareOf(Levy levy) => levy switch { Levy.Low => 0.15f, Levy.High => 0.40f, _ => 0.25f };
+
+    /// <summary>Part of people's savings that goes each day: to the levy, and to leaks and bad luck.</summary>
+    public static float SavingsLost(Levy? levy) => levy switch { null => 0.01f, Levy.Low => 0.012f, Levy.High => 0.035f, _ => 0.018f };
+
+    /// <summary>Daily wants of a thousand people who can afford them.</summary>
+    public static float Want(Good good) => good switch { Good.Food => 1.3f, Good.Fuel => 0.12f, Good.Scrap => 0.28f, _ => 0.30f };
+    /// <summary>Price in caps when there is just enough.</summary>
+    public static float BasePrice(Good good) => good switch { Good.Food => 2f, Good.Fuel => 4f, Good.Scrap => 3f, _ => 7f };
+
+    public const float LandJobs = 1400, FarmJobs = 1800, CityJobs = 9000;
+    public static float WorkerJobs(BuildingKind kind) => kind switch
+    {
+        BuildingKind.Workshop => 2200, BuildingKind.Scrapyard => 1300, BuildingKind.Still => 900, BuildingKind.Barracks => 400, BuildingKind.RadioTower => 100, _ => 0,
+    };
+    public static float WorkerJobs(SiteKind kind) => kind switch
+    {
+        SiteKind.Nuclear => 1800, SiteKind.Refinery => 1600, SiteKind.Research => 1200, SiteKind.Distillery => 900, SiteKind.Dam => 700, _ => 300,
+    };
+    /// <summary>Who works there, or null if it runs itself.</summary>
+    public static Livelihood? JobsIn(BuildingKind kind) => kind switch
+    {
+        BuildingKind.Farm => Livelihood.Farmer, BuildingKind.TradingPost => Livelihood.Trader, BuildingKind.Fort => null, _ => Livelihood.Worker,
+    };
+    public const float WorkshopScrap = 3f, WorkshopWares = 7f, HandmadeWares = 0.4f;
+
+    /// <summary>Most goods a day across a county line: no road, a ruined interstate, a repaired one, and more with a trading post.</summary>
+    public const float TrackTrade = 2f, BrokenRoadTrade = 5f, RoadTrade = 14f, PostTrade = 6f;
+
+    /// <summary>Below this, a county turns on whoever runs it.</summary>
+    public const float UnrestLife = 30f, RevoltInfluence = 12f;
 }

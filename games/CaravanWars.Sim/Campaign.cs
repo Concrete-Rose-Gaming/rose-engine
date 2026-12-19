@@ -38,6 +38,7 @@ public sealed partial class Campaign
         Infrastructure = infrastructure ?? new Infrastructure(map, [], []);
         Factions = factions;
         _counties = map.Provinces.Select(p => new County(p, factions.Count)).ToArray();
+        Edges = map.Provinces.SelectMany(p => p.Neighbors.Where(n => n > p.Index).Select(n => new TradeRoute(p, map.Provinces[n], Infrastructure.RoadBetween(p, map.Provinces[n])))).ToArray();
         _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods, Capital = f.Capital }).ToArray();
         _relations = new Relation[factions.Count, factions.Count];
         _opinions = new float[factions.Count, factions.Count];
@@ -56,6 +57,7 @@ public sealed partial class Campaign
             _counties[f.Capital.Index].RoadRepaired = Infrastructure.InterstatesIn(f.Capital).Count > 0;
             Raise(f, f.Capital, UnitKind.Militia, Rules.StartingMilitia);
         }
+        Settle();
         // Factions that begin as neighbours start wary of each other, but with time to settle in.
         foreach (var a in factions)
             foreach (var b in factions)
@@ -209,6 +211,7 @@ public sealed partial class Campaign
         Capture(days);
         Work(days);
         if (_steps % StepsPerDay != 0) return;
+        RunEconomy();
         Collect();
         SpreadInfluence();
         DriftOpinions();

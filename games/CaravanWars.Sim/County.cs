@@ -43,6 +43,33 @@ public sealed class County
     /// <summary>0..1 of the way to changing hands.</summary>
     public float CaptureProgress { get; internal set; }
 
+    // --- People and market. Updated once a day by Campaign.Economy.cs.
+    internal readonly float[] Folk = new float[4], Savings = new float[4], Lives = new float[4], Jobs = new float[4];
+    internal readonly float[] Price = new float[4], Made = new float[4], Wanted = new float[4], Got = new float[4], Store = new float[4], In = new float[4], Out = new float[4];
+
+    public float People => Folk.Sum();
+    public float PeopleIn(Livelihood work) => Folk[(int)work];
+    /// <summary>All savings in the county, in caps.</summary>
+    public float Wealth => Savings.Sum();
+    /// <summary>Savings per hundred people.</summary>
+    public float WealthEach => People < 1 ? 0 : Wealth / People * 100f;
+    /// <summary>Standard of living, 0 to 100: mostly food, then fuel, wares and savings.</summary>
+    public float Life { get; internal set; } = 45;
+    public float LifeOf(Livelihood work) => Lives[(int)work];
+    /// <summary>Share of the jobs of one kind that are filled.</summary>
+    public float Staffing(Livelihood work) => Jobs[(int)work] < 1 ? 1 : Math.Min(1, Folk[(int)work] / Jobs[(int)work]);
+    public float PriceOf(Good good) => Price[(int)good];
+    /// <summary>Savings per hundred people of one kind.</summary>
+    public float WealthEachOf(Livelihood work) => Folk[(int)work] < 1 ? 0 : Savings[(int)work] / Folk[(int)work] * 100f;
+    public float JobsFor(Livelihood work) => Jobs[(int)work];
+    /// <summary>1 is the base price, 2 is double.</summary>
+    public float PriceLevel(Good good) => Price[(int)good] / Rules.BasePrice(good);
+    public float MadeOf(Good good) => Made[(int)good];
+    public float WantedOf(Good good) => Wanted[(int)good];
+    /// <summary>Goods a day arriving from other counties, less what leaves.</summary>
+    public float NetImport(Good good) => In[(int)good] - Out[(int)good];
+    public float TradeVolume => In.Sum() + Out.Sum();
+
     public float InfluenceOf(Faction f) => Influence[f.Index];
 }
 
@@ -50,6 +77,7 @@ public sealed class County
 public sealed class Treasury
 {
     public Goods Stock { get; internal set; }
+    public Levy Levy { get; internal set; } = Levy.Normal;
     /// <summary>Null once the faction has been beaten.</summary>
     public Province? Capital { get; internal set; }
     public bool IsOut => Capital is null;

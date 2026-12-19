@@ -1,0 +1,122 @@
+using System.Globalization;
+using System.Numerics;
+using CaravanWars.Sim;
+using Rose.Render;
+
+namespace CaravanWars;
+
+/// <summary>Population, Wealth and Trade modes: the totals, the levy and what the county panel says about its people.</summary>
+public sealed partial class CaravanGame
+{
+    /// <summary>The hint under the pointer belongs to the panel on the left, not to the orders on the right.</summary>
+    private bool _hintInLegend;
+
+    private static string Count(float n) => n.ToString("N0", CultureInfo.InvariantCulture);
+    private static string One(float n) => n.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static string Plural(Livelihood work) => work == Livelihood.Jobless ? "Without work" : work + "s";
+
+    private void DrawPeopleLegend(Renderer renderer)
+    {
+        var font = HudFont.Size17;
+        var row = font.Height + 6;
+        const float left = 20, width = 226, pad = 14;
+        (Vector4 Color, string Text)[] keys = _mode switch
+        {
+            MapMode.Population => [(MapView.PeopleColor(2000), "2,000 people"), (MapView.PeopleColor(9000), "9,000"), (MapView.PeopleColor(40000), "40,000")],
+            MapMode.Wealth => [(MapView.WealthColor(0), "0 caps per 100 people"), (MapView.WealthColor(12), "12"), (MapView.WealthColor(24), "24 or more")],
+            _ when _view.Traded is null => Enum.GetValues<Good>().Select(g => (MapView.ColorOf(g), g.ToString())).Append((MapView.BusyColor, "County: much trade")).Append((MapView.WarColor, "Stopped by troops")).ToArray(),
+            _ => [(MapView.PriceColor(0.3f), "Cheap"), (MapView.PriceColor(1), "Usual price"), (MapView.PriceColor(2.5f), "Dear")],
+        };
+        var me = _campaign.Player;
+        var all = me is null ? default : _campaign.CensusOf(me);
+        (string Name, string Value)[] totals = me is null ? [] : _mode switch
+        {
+            MapMode.Population => [("People", Count(all.People)), ("Without work", $"{all.Jobless / Math.Max(1, all.People) * 100:0}%"), ("Living standard", $"{all.Life:0}")],
+            MapMode.Wealth => [("Savings", Count(all.Wealth)), ("Per 100 people", One(all.WealthEach)), ("Living standard", $"{all.Life:0}")],
+            _ => [("Goods moved a day", Count(all.Trade))],
+        };
+        var picks = _mode == MapMode.Trade;
+        var height = 20 + row * (1 + keys.Length + totals.Length) + (totals.Length > 0 ? 8 : 0) + (picks ? 62 : 0) + (me is null ? 0 : 32 + row);
+        Block(renderer, new Vector2(left, 20), new Vector2(width, height));
+        var y = 30f;
+        font.Draw(renderer, _font, _mode switch { MapMode.Wealth => "Savings", MapMode.Trade => _view.Traded is { } shown ? $"Price of {shown.ToString().ToLowerInvariant()}" : "Goods on the road", _ => "Population" }, new Vector2(left + pad, y), Faded);
+        y += row;
+        if (picks)
+        {
+            (string, Good?)[] choices = [("All", null), ("Food", Good.Food), ("Fuel", Good.Fuel), ("Scrap", Good.Scrap), ("Wares", Good.Wares)];
+            var x = left + pad;
+            foreach (var (label, good) in choices)
+            {
+                var size = new Vector2(62, 26);
+                Button(renderer, new Vector2(x, y), size, label, () => _view.Traded = good, on: _view.Traded == good);
+                x += 66;
+                if (x + size.X <= left + width - pad + 1) continue;
+                x = left + pad;
+                y += 30;
+            }
+            y += 32;
+        }
+        foreach (var (color, text) in keys)
+        {
+            HudFont.Panel(renderer, _font, new Vector2(left + pad, y + 3), new Vector2(14, 14), color, layer: 1);
+            font.Draw(renderer, _font, text, new Vector2(left + pad + 24, y), Paper);
+            y += row;
+        }
+        if (me is null) return;
+        y += 8;
+        foreach (var (name, value) in totals)
+        {
+            font.Draw(renderer, _font, name, new Vector2(left + pad, y), Faded);
+            font.Draw(renderer, _font, value, new Vector2(left + width - pad - font.Measure(value), y), Paper);
+            y += row;
+        }
+        font.Draw(renderer, _font, $"Your levy: {Rules.ShareOf(_campaign.StateOf(me).Levy) * 100:0}% of goods", new Vector2(left + pad, y), Faded);
+        y += row;
+        var at = left + pad;
+        foreach (var levy in Enum.GetValues<Levy>())
+        {
+            if (Button(renderer, new Vector2(at, y), new Vector2(63, 26), levy.ToString(), () => _campaign.SetLevy(me, levy), on: _campaign.StateOf(me).Levy == levy))
+                (_hint, _hintInLegend) = (levy switch
+                {
+                    Levy.Low => "Takes 15%. Less for your stores; people save, live better and grow faster",
+                    Levy.High => "Takes 40%. More for your stores; people grow poorer, and counties that live badly break away",
+                    _ => "Takes 25%",
+                }, true);
+            at += 67;
+        }
+        if (!_hintInLegend) return;
+        var lines = Wrap(font, _hint!, width - pad * 2);
+        Block(renderer, new Vector2(left, 24 + height), new Vector2(width, lines.Count * (font.Height + 2) + 12));
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], new Vector2(left + pad, 30 + height + i * (font.Height + 2)), Paper, layer: 1);
+    }
+
+    private (string[] Lines, string Note) AboutPeople(County c, string holder)
+    {
+        var lines = new List<string> { holder };
+        if (_mode == MapMode.Population)
+        {
+            lines.Add($"{Count(c.People)} people, living standard {c.Life:0}");
+            foreach (var work in Enum.GetValues<Livelihood>())
+                lines.Add($"{Plural(work)}: {Count(c.PeopleIn(work))}" + (work == Livelihood.Jobless ? "" : $" in {Count(c.JobsFor(work))} jobs"));
+            return (lines.ToArray(), $"{Count(c.Province.PeopleBefore)} lived here before the collapse");
+        }
+        if (_mode == MapMode.Wealth)
+        {
+            lines.Add($"{Count(c.Wealth)} caps saved, {One(c.WealthEach)} per 100 people");
+            lines.Add($"Living standard {c.Life:0}");
+            foreach (var work in Enum.GetValues<Livelihood>())
+                if (c.PeopleIn(work) >= 1) lines.Add($"{Plural(work)}: {One(c.WealthEachOf(work))} caps, living {c.LifeOf(work):0}");
+            return (lines.ToArray(), c.Life < Rules.UnrestLife && c.Owner is not null ? "People here are turning against their rulers" : "");
+        }
+        var routes = _campaign.TradeRoutes.Where(r => r.A == c.Province || r.B == c.Province).ToArray();
+        lines.Add($"Trade {One(c.TradeVolume)} goods a day, room for {One(routes.Sum(r => r.Capacity))}");
+        foreach (var good in Enum.GetValues<Good>())
+        {
+            var net = c.NetImport(good);
+            lines.Add($"{good} {One(c.PriceOf(good))} caps: makes {One(c.MadeOf(good))}, wants {One(c.WantedOf(good))}" + (MathF.Abs(net) < 0.05f ? "" : net > 0 ? $", buys {One(net)}" : $", sells {One(-net)}"));
+        }
+        var blocked = routes.Where(r => r.Blocked).Select(r => (r.A == c.Province ? r.B : r.A).Name).ToArray();
+        return (lines.ToArray(), blocked.Length > 0 ? "Enemy troops stop the trade with " + string.Join(", ", blocked) : "");
+    }
+}

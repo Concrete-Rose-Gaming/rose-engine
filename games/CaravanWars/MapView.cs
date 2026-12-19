@@ -15,7 +15,7 @@ public sealed class MapView
     private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
     private readonly Vector4[] _colors;
-    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner;
+    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck;
     private readonly Dictionary<SiteKind, Handle<Mesh>> _works;
     private readonly Dictionary<BuildingKind, Handle<Mesh>> _buildings;
     /// <summary>Interstates cut at the county lines, because each county repairs its own stretch. The last entry is out of state.</summary>
@@ -69,7 +69,8 @@ public sealed class MapView
         _roads = BuildRoads(all.Where(l => l.Kind == LineKind.Interstate));
         _buildings = Works.BuildBuildings(meshes);
         _works = Works.BuildAll(meshes);
-        (_dot, _arrow, _banner) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes));
+        (_dot, _arrow, _banner, _truck) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes), Works.BuildTruck(meshes));
+        _trails = campaign.TradeRoutes.Select(r => _lines.Drape([r.A.Center, r.B.Center], 3f)).ToArray();
     }
 
     public static readonly Vector4 RoadColor = new(0.96f, 0.71f, 0.22f, 1), RailColor = new(0.27f, 0.21f, 0.19f, 1), RiverColor = new(0.30f, 0.53f, 0.66f, 1);
@@ -252,6 +253,9 @@ public sealed class MapView
             MapMode.Infrastructure => Vector4.Lerp(own, ConditionColor(_campaign.ConditionOf(p)), 0.88f),
             MapMode.Influence => PaintInfluence(p, quiet),
             MapMode.Diplomacy => owner is null ? Vector4.Lerp(own, quiet, 0.8f) : Vector4.Lerp(own, StanceColor(_campaign, owner), 0.85f),
+            MapMode.Population => Vector4.Lerp(own, PeopleColor(_campaign.CountyOf(p).People), 0.92f),
+            MapMode.Wealth => Vector4.Lerp(own, WealthColor(_campaign.CountyOf(p).WealthEach), 0.92f),
+            MapMode.Trade => Vector4.Lerp(own, Traded is { } good ? PriceColor(_campaign.CountyOf(p).PriceLevel(good)) : Vector4.Lerp(quiet, BusyColor, Math.Clamp(_campaign.CountyOf(p).TradeVolume / 40f, 0, 0.8f)), 0.92f),
             MapMode.Troops => Vector4.Lerp(Vector4.Lerp(own, quiet, 0.6f), owner is null ? quiet : ColorOf(owner), owner is null ? 0f : 0.5f),
             _ => owner is null ? own : Vector4.Lerp(own, ColorOf(owner), 0.8f),
         };
@@ -305,6 +309,7 @@ public sealed class MapView
             var at = new Vector3(0, _lift[p.Index], 0);
             _meshes.Draw(_land[p.Index], at, tint with { W = 1 });
             if (p == selected) _meshes.Draw(_outlines[p.Index], at, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
+            else if ((mode is MapMode.Population or MapMode.Wealth or MapMode.Trade) && _campaign.OwnerOf(p) is { } holder) _meshes.Draw(_outlines[p.Index], at, ColorOf(holder), unlit: 1f); // the land shows figures, so the edge shows whose it is
             else if (p == hovered) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.28f, 0.19f, 0.14f, 1), unlit: 1f);
             else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
         }
@@ -321,7 +326,8 @@ public sealed class MapView
                 if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, PaintRoad(i), unlit: 1f);
         if (mode == MapMode.Infrastructure)
             foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0), _campaign.CountyOf(site.Province).IsRestored(site) ? null : new Vector4(0.52f, 0.47f, 0.45f, 1));
-        if (mode is not (MapMode.Terrain or MapMode.Infrastructure))
+        if (mode == MapMode.Trade) DrawTrade(markScale);
+        if (ShowsArmies(mode))
             foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
     }
 
@@ -336,11 +342,70 @@ public sealed class MapView
 
         void At(BuildingKind kind, float grown)
         {
-            var (s, c) = MathF.SinCos(0.5f + (int)kind * MathF.Tau / 6);
+            var (s, c) = MathF.SinCos(0.5f + (int)kind * MathF.Tau / Enum.GetValues<BuildingKind>().Length);
             var offset = new Vector2(c, s) * (capital ? 11f : 7f);
             var spot = p.Center + offset;
             if (!p.Contains(spot)) spot = p.Center + offset * 0.5f;
             _meshes.Draw(_buildings[kind], Matrix4x4.CreateScale(1.15f, 1.15f * grown, 1.15f) * Matrix4x4.CreateTranslation(spot.X, _tops[p.Index] + 0.1f, spot.Y));
+        }
+    }
+
+    public static bool ShowsArmies(MapMode mode) => mode is MapMode.Factions or MapMode.Troops or MapMode.Influence or MapMode.Diplomacy or MapMode.Trade;
+
+    /// <summary>The goods Trade mode shows; null for everything.</summary>
+    public Good? Traded { get; set; }
+    private readonly List<Vector3>[] _trails;
+
+    public static Vector4 ColorOf(Good good) => good switch
+    {
+        Good.Food => new(0.52f, 0.74f, 0.28f, 1), Good.Fuel => new(0.93f, 0.50f, 0.16f, 1), Good.Scrap => new(0.55f, 0.66f, 0.76f, 1), _ => new(0.86f, 0.42f, 0.66f, 1),
+    };
+
+    public static readonly Vector4 EmptyColor = new(0.78f, 0.72f, 0.62f, 1), CrowdColor = new(0.42f, 0.14f, 0.36f, 1), PoorColor = new(0.62f, 0.25f, 0.18f, 1), MiddlingColor = new(0.88f, 0.76f, 0.50f, 1),
+        RichColor = new(0.20f, 0.52f, 0.36f, 1), BusyColor = new(0.28f, 0.42f, 0.56f, 1);
+
+    private static Vector4 Ramp(float t, Vector4 low, Vector4 middle, Vector4 high) =>
+        t < 0.5f ? Vector4.Lerp(low, middle, Math.Clamp(t * 2, 0, 1)) : Vector4.Lerp(middle, high, Math.Clamp(t * 2 - 1, 0, 1));
+
+    /// <summary>From 2,000 people to 40,000, each doubling one even step.</summary>
+    public static Vector4 PeopleColor(float people) => Vector4.Lerp(EmptyColor, CrowdColor, Math.Clamp(MathF.Log(Math.Max(1, people) / 2000f) / MathF.Log(20f), 0, 1));
+    public static Vector4 WealthColor(float each) => Ramp(each / 24f, PoorColor, MiddlingColor, RichColor);
+    /// <summary>Cheap is green, the usual price sandy, dear is red.</summary>
+    public static Vector4 PriceColor(float level) => Ramp(level < 1 ? (1 - level) / 1.4f + 0.5f : 0.5f - (level - 1) / 3f, PoorColor, MiddlingColor, RichColor);
+
+    /// <summary>Trucks on their way between county seats, one for every few goods a day.</summary>
+    private void DrawTrade(float scale)
+    {
+        for (var i = 0; i < _trails.Length; i++)
+        {
+            var route = _campaign.TradeRoutes[i];
+            var trail = _trails[i];
+            foreach (var good in Enum.GetValues<Good>())
+            {
+                if (Traded is { } only && only != good) continue;
+                var flow = route.FlowOf(good);
+                if (MathF.Abs(flow) < 0.25f) continue;
+                // Each kind keeps its own lane, and opposite directions keep to their own side of the road.
+                var along = Vector3.Normalize((trail[^1] - trail[0]) with { Y = 0 }) * MathF.Sign(flow);
+                var side = new Vector3(along.Z, 0, -along.X) * (0.8f + (Traded is null ? (int)good * 1.1f : 0)) * scale;
+                var heading = MathF.Atan2(along.X, along.Z);
+                var color = ColorOf(good);
+                if (Traded is not null)
+                    for (var k = 6; k < trail.Count - 6; k += 5) _meshes.Draw(_dot, Matrix4x4.CreateScale(0.5f * scale) * Matrix4x4.CreateTranslation(trail[k] + side + new Vector3(0, 0.5f, 0)), color, unlit: 1f);
+                var trucks = 1 + (int)Math.Min(4, MathF.Abs(flow) / 3f);
+                for (var n = 0; n < trucks; n++)
+                {
+                    var t = _campaign.Days / 1.6 + (double)n / trucks + i * 0.37 + (int)good * 0.23;
+                    var at = (float)(t - Math.Floor(t));
+                    if (flow < 0) at = 1 - at;
+                    var exact = at * (trail.Count - 1);
+                    var step = Math.Min((int)exact, trail.Count - 2);
+                    var size = 1.1f * scale;
+                    _meshes.Draw(_truck, Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(heading) * Matrix4x4.CreateTranslation(Vector3.Lerp(trail[step], trail[step + 1], exact - step) + side + new Vector3(0, 0.3f, 0)), color);
+                }
+            }
+            if (!route.Blocked || _campaign.OwnerOf(route.A) is null || _campaign.OwnerOf(route.B) is null) continue;
+            for (var k = 3; k < trail.Count - 3; k += 4) _meshes.Draw(_dot, Matrix4x4.CreateScale(0.8f * scale) * Matrix4x4.CreateTranslation(trail[k] + new Vector3(0, 0.6f, 0)), WarColor, unlit: 1f);
         }
     }
 

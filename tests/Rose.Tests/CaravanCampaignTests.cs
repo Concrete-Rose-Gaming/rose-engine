@@ -111,11 +111,11 @@ public class CaravanCampaignTests
         Assert.True(c.Build(f, f.Capital, BuildingKind.Farm));
         Assert.Equal("Busy: Farm", c.CannotBuild(f, f.Capital, BuildingKind.Still));
         c.Advance(4.1);
-        Assert.Equal(income.Food + 3, c.IncomeOf(f).Food, 3);
+        Assert.InRange(c.IncomeOf(f).Food, income.Food + 0.4f, income.Food + 3.1f); // it fills with workers over the next days
         Assert.Equal("Already built", c.CannotBuild(f, f.Capital, BuildingKind.Farm));
         c.SetOwner(At(c, "Wilson"), f);
         c.Advance(30);
-        foreach (var k in new[] { BuildingKind.Farm, BuildingKind.Scrapyard })
+        foreach (var k in new[] { BuildingKind.Farm, BuildingKind.Scrapyard, BuildingKind.Workshop })
         {
             Assert.True(c.Build(f, At(c, "Wilson"), k));
             c.Advance(6);
@@ -145,14 +145,14 @@ public class CaravanCampaignTests
     public void ConditionCountsOnlyFinishedWork()
     {
         var (c, f, _) = Pair();
-        // Four building places, two dams and an interstate; the barracks and the road work from the start.
-        Assert.Equal((2, 7), c.ConditionOf(f.Capital));
+        // Five building places, two dams and an interstate; the barracks and the road work from the start.
+        Assert.Equal((2, 8), c.ConditionOf(f.Capital));
         Assert.True(c.Restore(f, c.Infrastructure.SitesIn(f.Capital).First()));
         c.Advance(5);
-        Assert.Equal((2, 7), c.ConditionOf(f.Capital));
+        Assert.Equal((2, 8), c.ConditionOf(f.Capital));
         c.Advance(5.1);
-        Assert.Equal((3, 7), c.ConditionOf(f.Capital));
-        Assert.Equal((0, 2), c.ConditionOf(At(c, "Lawrence")));
+        Assert.Equal((3, 8), c.ConditionOf(f.Capital));
+        Assert.Equal((0, 3), c.ConditionOf(At(c, "Lawrence")));
     }
 
     [Fact]
@@ -287,5 +287,109 @@ public class CaravanCampaignTests
             return string.Join("|", c.Map.Provinces.Select(p => c.OwnerOf(p)?.Id ?? "-")) + string.Join("|", c.Armies.Select(a => $"{a.Name}{a.Troops}{a.Province.Name}"));
         }
         Assert.Equal(Play(), Play());
+    }
+
+    [Fact]
+    public void TheSurvivorsComeFromRealCensusFigures()
+    {
+        var c = New();
+        Assert.Equal(6_829_174, c.Map.Provinces.Sum(p => p.PeopleBefore));
+        Assert.Equal("Shelby", c.Map.Provinces.MaxBy(p => c.CountyOf(p).People)!.Name);
+        Assert.Equal("Pickett", c.Map.Provinces.MinBy(p => p.PeopleBefore)!.Name);
+    }
+
+    [Fact]
+    public void MarketsStaySaneForALongTime()
+    {
+        var c = New();
+        c.ComputerPlays = true;
+        for (var i = 0; i < 25; i++)
+        {
+            c.Advance(10);
+            foreach (var k in c.Map.Provinces.Select(c.CountyOf))
+            {
+                Assert.True(float.IsFinite(k.People) && k.People > 100, $"{k.Province.Name} has {k.People} people");
+                Assert.True(float.IsFinite(k.Wealth) && k.Wealth >= 0, $"{k.Province.Name} has {k.Wealth} caps");
+                Assert.InRange(k.Life, 0f, 100f);
+                foreach (var g in Enum.GetValues<Good>()) Assert.InRange(k.PriceLevel(g), 0.25f, 2.6f);
+            }
+            foreach (var e in c.TradeRoutes) Assert.True(e.Volume <= e.Capacity + 0.01f, "no route carries more than it can");
+        }
+    }
+
+    [Fact]
+    public void GoodsFlowFromCheapToDearAndWarStopsThem()
+    {
+        var (c, f, rival) = Pair();
+        var will = At(c, "Williamson");
+        c.SetOwner(will, f);
+        c.Advance(15);
+        var route = c.TradeRoutes.Single(r => (r.A == will && r.B == f.Capital) || (r.A == f.Capital && r.B == will));
+        // Williamson cannot feed itself; the city's fields can.
+        var toWilliamson = route.B == will ? route.FlowOf(Good.Food) : -route.FlowOf(Good.Food);
+        Assert.True(toWilliamson > 0.5f, $"food moves: {toWilliamson}");
+        var hungry = c.CountyOf(will).Life;
+
+        c.Advance(30);
+        Assert.True(c.DeclareWar(rival, f));
+        c.Grant(rival, new Goods(200, 0, 0));
+        Assert.True(c.March(c.Armies.First(a => a.Faction == rival), will));
+        for (var i = 0; i < 400 && c.Armies.First(a => a.Faction == rival).IsMarching; i++) c.Advance(0.01);
+        c.Advance(1);
+        Assert.True(route.Blocked);
+        Assert.Equal(0f, route.Volume);
+        Assert.True(hungry > 0);
+    }
+
+    [Fact]
+    public void FarmsNeedHandsAndAHigherLevyTakesMoreButHurts()
+    {
+        var low = New();
+        var high = New();
+        foreach (var (c, levy) in new[] { (low, Levy.Low), (high, Levy.High) })
+        {
+            var f = c.Factions[4];
+            c.SetLevy(f, levy);
+            Assert.True(c.IncomeOf(f).Scrap > 0);
+            c.Advance(60);
+        }
+        var (a, b) = (low.Factions[4], high.Factions[4]);
+        Assert.True(high.IncomeOf(b).Scrap > low.IncomeOf(a).Scrap * 1.5f);
+        Assert.True(high.CensusOf(b).Life < low.CensusOf(a).Life - 2, $"{high.CensusOf(b).Life} against {low.CensusOf(a).Life}");
+        Assert.True(high.CensusOf(b).WealthEach < low.CensusOf(a).WealthEach);
+
+        var county = low.CountyOf(low.Map.Find("Pickett")!);
+        low.SetOwner(county.Province, a);
+        low.Advance(1);
+        var before = county.Staffing(Livelihood.Farmer);
+        Assert.True(low.Build(a, county.Province, BuildingKind.Farm));
+        low.Advance(5);
+        Assert.True(county.Staffing(Livelihood.Farmer) < before, "a farm in an empty county stands short of hands");
+    }
+
+    [Fact]
+    public void RecruitsLeaveTheirCounty()
+    {
+        var (c, f, _) = Pair();
+        var before = c.CountyOf(f.Capital).People;
+        Assert.True(c.Recruit(f, f.Capital, UnitKind.Militia));
+        Assert.Equal(before - 100, c.CountyOf(f.Capital).People, 0.5f);
+    }
+
+    [Fact]
+    public void NeglectedCountiesBreakAwayAndGreedMakesItWorse()
+    {
+        int Lost(Levy levy)
+        {
+            var c = New();
+            var f = c.Factions[1];
+            foreach (var p in c.Map.Provinces) if (c.OwnerOf(p) is null) c.SetOwner(p, f);
+            c.SetLevy(f, levy);
+            var before = c.CountProvinces(f);
+            c.Advance(200);
+            return before - c.CountProvinces(f);
+        }
+        var (low, high) = (Lost(Levy.Low), Lost(Levy.High));
+        Assert.True(low > 0 && high > low, $"{low} lost with a low levy, {high} with a high one");
     }
 }

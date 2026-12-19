@@ -30,7 +30,7 @@ public sealed class ProvinceMap
 
     public Province? At(Vector2 point) => Provinces.FirstOrDefault(p => p.Contains(point));
 
-    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"));
+    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"), Resource("tennessee.people"));
 
     internal static string Resource(string name)
     {
@@ -39,7 +39,8 @@ public sealed class ProvinceMap
         return reader.ReadToEnd();
     }
 
-    public static ProvinceMap Parse(string map, string facts)
+    /// <param name="people">Optional populations; a county without one gets a typical rural figure.</param>
+    public static ProvinceMap Parse(string map, string facts, string people = "")
     {
         var provinces = new List<Province>();
         var scenery = new List<IReadOnlyList<Vector2[]>>();
@@ -71,6 +72,7 @@ public sealed class ProvinceMap
         if (provinces.Count == 0) throw new InvalidDataException("The map has no provinces");
 
         ReadFacts(provinces, facts);
+        ReadPeople(provinces, people);
         FindNeighbors(provinces);
         return new ProvinceMap(provinces, scenery);
     }
@@ -101,6 +103,18 @@ public sealed class ProvinceMap
             p.Terrain = terrain;
         }
         if (missing.Count > 0) throw new InvalidDataException($"No region or terrain for {string.Join(", ", missing.Values.Select(p => p.Name))}");
+    }
+
+    private static void ReadPeople(List<Province> provinces, string people)
+    {
+        foreach (var line in Lines(people))
+        {
+            var f = line.Split('|', StringSplitOptions.TrimEntries);
+            if (f.Length != 3 || !int.TryParse(f[0], NumberStyles.None, CultureInfo.InvariantCulture, out var fips) || !int.TryParse(f[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+                throw new InvalidDataException($"Bad population line '{line}'");
+            var p = provinces.Find(x => x.Fips == fips) ?? throw new InvalidDataException($"'{line}' is not on the map");
+            p.PeopleBefore = count;
+        }
     }
 
     /// <summary>Neighbours walk their shared border through exactly the same points, so a shared edge is a shared border.</summary>

@@ -42,6 +42,8 @@ public sealed class Province
     public Vector2 Max { get; }
     /// <summary>Square km.</summary>
     public float Area { get; }
+    /// <summary>Population before the collapse.</summary>
+    public int PeopleBefore { get; internal set; } = 20_000;
     public Region Region { get; internal set; }
     public Terrain Terrain { get; internal set; }
     /// <summary>Indices of provinces that share a border (touching at a single corner does not count), ascending.</summary>

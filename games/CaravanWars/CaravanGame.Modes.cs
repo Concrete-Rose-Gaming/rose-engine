@@ -60,6 +60,11 @@ public sealed partial class CaravanGame
 
     private void DrawLegend(Renderer renderer)
     {
+        if (_mode is MapMode.Population or MapMode.Wealth or MapMode.Trade)
+        {
+            DrawPeopleLegend(renderer);
+            return;
+        }
         var rows = _mode switch
         {
             MapMode.Terrain => Enum.GetValues<Terrain>().Select(t => (MapView.ColorOf(t), Capital(Describe(t)), "")).ToArray(),
@@ -185,11 +190,13 @@ public sealed partial class CaravanGame
             $"{p.Region} Tennessee, {Describe(p.Terrain)}",
         };
         if (county.Owner is not null) lines.Add($"Gives {Daily(_campaign.YieldOf(p))} a day");
+        lines.Add($"{county.People.ToString("N0", CultureInfo.InvariantCulture)} people, living standard {county.Life:0}");
         if (county.Buildings.Count > 0) lines.Add(string.Join(", ", county.Buildings.Select(b => Rules.Of(b).Name)));
         if (ArmyIn(p) is { } army)
             lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k)} {Rules.Of(k).Name.ToLowerInvariant()}")));
 
         if (_mode == MapMode.Infrastructure) return Condition(p, lines[0]);
+        if (_mode is MapMode.Population or MapMode.Wealth or MapMode.Trade) return AboutPeople(county, lines[0]);
         var note = _mode switch
         {
             MapMode.Terrain => "Borders " + string.Join(", ", p.Neighbors.Select(i => _map.Provinces[i].Name).Order()),
@@ -210,7 +217,7 @@ public sealed partial class CaravanGame
         foreach (var site in works.SitesIn(p)) lines.Add($"{site.Name}: {State(county.IsRestored(site), county.Project?.Site == site)}");
         if (works.InterstatesIn(p) is { Count: > 0 } roads)
             foreach (var line in Wrap(HudFont.Size17, $"{string.Join(", ", roads)}: {State(county.RoadRepaired, county.Project is { Kind: ProjectKind.Road }).Replace("working", "repaired")}", 300)) lines.Add(line);
-        foreach (var b in county.Buildings) lines.Add($"{Rules.Of(b).Name}: working");
+        foreach (var b in county.Buildings) lines.Add($"{Rules.Of(b).Name}: {(Rules.JobsIn(b) is { } work && county.Staffing(work) < 0.95f ? $"{county.Staffing(work) * 100:0}% of jobs filled" : "working")}");
         if (county.Project is { Kind: ProjectKind.Building } job) lines.Add($"{job.Name}: {job.Done * 100:0}% built");
 
         var free = _campaign.SlotsIn(p) - county.Buildings.Count - (county.Project is { Kind: ProjectKind.Building } ? 1 : 0);

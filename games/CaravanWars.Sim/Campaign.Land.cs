@@ -20,15 +20,26 @@ public sealed partial class Campaign
 
     private bool HasResearch(Faction f) => _counties.Any(c => c.Owner == f && c.RestoredSites.Any(s => s.Kind == SiteKind.Research));
 
+    /// <summary>What a county makes in a day for its government at the normal levy, with the people it has.</summary>
+    private Goods OutputOf(County c)
+    {
+        var farmers = c.Staffing(Livelihood.Farmer);
+        var workers = c.Staffing(Livelihood.Worker);
+        var total = Rules.Yield(c.Province.Terrain) * farmers;
+        if (IsCapital(c)) total += Rules.CapitalYield * workers;
+        foreach (var b in c.Buildings) total += Rules.Of(b).Yield * (b == BuildingKind.Farm ? farmers : workers);
+        foreach (var s in c.RestoredSites) total += Rules.Of(s.Kind).Yield * workers;
+        return total;
+    }
+
+    private bool IsCapital(County c) => c.Owner is { } o && StateOf(o).Capital == c.Province;
+
+    /// <summary>What the government gets from a county each day: its levy on what is made there, and road tolls.</summary>
     public Goods YieldOf(Province p)
     {
         var c = CountyOf(p);
-        var total = Rules.Yield(p.Terrain);
-        if (c.Owner is { } o && StateOf(o).Capital == p) total += Rules.CapitalYield;
-        foreach (var b in c.Buildings) total += Rules.Of(b).Yield;
-        foreach (var s in c.RestoredSites) total += Rules.Of(s.Kind).Yield;
-        if (c.RoadRepaired) total += Rules.RoadYield;
-        return total;
+        var levy = c.Owner is { } o ? Rules.ShareOf(StateOf(o).Levy) / Rules.ShareOf(Levy.Normal) : 1f;
+        return OutputOf(c) * levy + (c.RoadRepaired ? Rules.RoadYield : default);
     }
 
     public Goods UpkeepOf(Army army)
@@ -42,6 +53,7 @@ public sealed partial class Campaign
     public Goods IncomeOf(Faction f)
     {
         var total = default(Goods);
+        if (StateOf(f).IsOut) return total;
         foreach (var c in _counties) if (c.Owner == f) total += YieldOf(c.Province);
         foreach (var o in Factions) if (o != f && !StateOf(o).IsOut && Between(f, o).Trade) total += Rules.TradeYield;
         foreach (var a in _armies) if (a.Faction == f) total -= UpkeepOf(a);
@@ -123,6 +135,7 @@ public sealed partial class Campaign
         if (c.Owner != f) return "Not your county";
         if (!c.Has(BuildingKind.Barracks)) return "Needs a barracks";
         if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
+        if (c.People < Rules.Of(kind).Men * 8) return "Too few people left";
         return StateOf(f).Stock.Covers(Rules.Of(kind).Cost) ? null : "Cannot afford it";
     }
 
@@ -130,6 +143,7 @@ public sealed partial class Campaign
     {
         if (CannotRecruit(f, p, kind) is not null || !Pay(f, Rules.Of(kind).Cost)) return false;
         (CountyOf(p).Recruiting, CountyOf(p).RecruitDaysLeft) = (kind, Rules.Of(kind).Days);
+        Leave(CountyOf(p), Rules.Of(kind).Men);
         return true;
     }
 
@@ -179,13 +193,15 @@ public sealed partial class Campaign
     public float InfluenceGain(Faction f, Province p)
     {
         var c = CountyOf(p);
-        if (c.Owner == f) return 4f;
+        // People who live badly under you drift away from you.
+        if (c.Owner == f) return c.Life >= Rules.UnrestLife ? 4f : (c.Life - Rules.UnrestLife) / 4f;
         var gain = 0f;
         foreach (var n in p.Neighbors)
         {
             var from = _counties[n];
             if (from.Owner != f) continue;
-            gain += 0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f);
+            // Good lives next door are the best argument.
+            gain += (0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f)) * (0.5f + from.Life / 100f);
         }
         if (gain == 0) return -0.5f;
         if (HasResearch(f)) gain *= 1.5f;

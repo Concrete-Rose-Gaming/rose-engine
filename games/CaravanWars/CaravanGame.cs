@@ -63,7 +63,7 @@ public sealed partial class CaravanGame : IGame
         _right = _input.Button("TurnRight").Bind(Key.E);
         _home = _input.Button("Home").Bind(Key.Space);
         _pause = _input.Button("Pause").Bind(Key.P);
-        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6];
+        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9];
         for (var i = 0; i < Modes.Length; i++) _modeKeys[i] = _input.Button($"Mode{i + 1}").Bind(digits[i]);
 
         _renderer.ClearColor = new Vector4(MapView.Haze, 1);
@@ -222,9 +222,10 @@ public sealed partial class CaravanGame : IGame
         _blocks.Clear();
         _buttons.Clear();
         _hint = null;
+        _hintInLegend = false;
         DrawCapitals(renderer, w, h);
         if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
-        if (_mode is not (MapMode.Terrain or MapMode.Infrastructure)) DrawArmies(renderer, w, h);
+        if (MapView.ShowsArmies(_mode)) DrawArmies(renderer, w, h);
         DrawNames(renderer, w, h); // last, so they can keep clear of the tags
         if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
         DrawLegend(renderer);
@@ -240,6 +241,18 @@ public sealed partial class CaravanGame : IGame
         DrawNews(renderer, w, h);
         DrawOffers(renderer, w, h);
     }
+
+    /// <summary>The number that goes with a county's name in modes that are about numbers.</summary>
+    private string? Figure(Province p) => _mode switch
+    {
+        MapMode.Infrastructure => Score(p),
+        MapMode.Population => Thousands(_campaign.CountyOf(p).People),
+        MapMode.Wealth => _campaign.CountyOf(p).WealthEach.ToString("0", CultureInfo.InvariantCulture),
+        MapMode.Trade => _view.Traded is { } good ? _campaign.CountyOf(p).PriceOf(good).ToString("0.0", CultureInfo.InvariantCulture) : _campaign.CountyOf(p).TradeVolume.ToString("0", CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
+    private static string Thousands(float n) => (n / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "k";
 
     /// <summary>"3/7": how much of what this county could have is working.</summary>
     private string Score(Province p) => _campaign.ConditionOf(p) is var (working, possible) ? $"{working}/{possible}" : "";
@@ -258,10 +271,10 @@ public sealed partial class CaravanGame : IGame
             if (at.X < -80 || at.X > w + 80 || at.Y < -20 || at.Y > h + 20) continue;
             var label = p.Name;
             if (_mode == MapMode.Influence && _campaign.Player is { } me && _campaign.CountyOf(p).InfluenceOf(me) is >= 1 and var pull) label += $" {pull:0}";
-            if (_mode == MapMode.Infrastructure) label += " " + Score(p);
+            if (Figure(p) is { } figure) label += " " + figure;
             var width = font.Measure(label);
             var across = Vector2.Distance(at, camera.WorldToScreen(center + right * MathF.Sqrt(p.Area), w, h));
-            if (_mode == MapMode.Infrastructure && across < width * 1.02f) width = font.Measure(label = Score(p)); // the score matters more than the name here
+            if (Figure(p) is { } alone && across < width * 1.02f) width = font.Measure(label = alone); // the figure matters more than the name here
             if (p != _selected && across < width * 1.02f) continue;
             var corner = at - new Vector2(width, font.Height) * 0.5f;
             if (Covered(corner, new Vector2(width, font.Height))) continue;
@@ -280,7 +293,7 @@ public sealed partial class CaravanGame : IGame
         {
             if (_campaign.StateOf(f).Capital is not { } seat) continue;
             var name = seat == f.Capital ? f.City : $"{f.Name} ({seat.Name})";
-            if (_mode == MapMode.Infrastructure) name += " " + Score(seat);
+            if (Figure(seat) is { } figure) name += " " + figure;
             var foot = new Vector3(seat.Center.X, _view.Heights[seat.Index], seat.Center.Y);
             if (!renderer.Camera.IsInFront(foot)) continue;
             var size = new Vector2(font.Measure(name) + 14, font.Height + 4);
@@ -306,7 +319,7 @@ public sealed partial class CaravanGame : IGame
 
         const float pad = 16;
         var size = new Vector2(
-            Math.Max(332, big.Measure(name) + pad * 2 + 6),
+            Math.Max(332, Math.Max(big.Measure(name), lines.Max(small.Measure)) + pad * 2 + 6),
             pad * 2 + big.Height + (lines.Length + borders.Count) * (small.Height + 2) + (borders.Count > 0 ? 8 : 0));
         var corner = new Vector2(20, h - 20 - size.Y);
         Block(renderer, corner, size);
@@ -326,7 +339,7 @@ public sealed partial class CaravanGame : IGame
             y += small.Height + 2;
         }
 
-        const string help = "Right-click: march    Right-drag or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    1-6: map mode    P: pause";
+        const string help = "Right-click: march    Right-drag or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    1-9: map mode    P: pause";
         var helpWidth = small.Measure(help);
         if (helpWidth + size.X + 80 > w) return;
         HudFont.Panel(renderer, _font, new Vector2(w - helpWidth - 44, h - 20 - small.Height - 12), new Vector2(helpWidth + 24, small.Height + 12), PanelColor);
