@@ -84,7 +84,7 @@ public sealed class Infrastructure
             var at = f[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (at.Length != 2 || !double.TryParse(at[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) || !double.TryParse(at[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
                 throw new InvalidDataException($"{f[1]} has a bad position '{f[2]}'; write latitude then longitude");
-            var province = map.Find(f[3]) ?? throw new InvalidDataException($"{f[1]} is in '{f[3]}', which is not a county on the map");
+            var province = map.FindAll(f[3], f[1] + " is in").First();
             parsedSites.Add(new Site(kind, f[1], Albers.Project(lat, lon), province));
         }
         return new Infrastructure(map, parsedLines, parsedSites);

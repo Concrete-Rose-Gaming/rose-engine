@@ -59,16 +59,6 @@ public sealed partial class CaravanGame
         return hot;
     }
 
-    private static string AtStart(Faction f) => f.Id switch
-    {
-        "memphis" => "Far from everyone: safe room to grow, the refinery and two great bridges",
-        "nashville" => "The middle of the map, two dams at home, and a rival next door",
-        "murfreesboro" => "On the road between Nashville and Chattanooga, with good farmland",
-        "knoxville" => "Behind the mountains, close to Oak Ridge and the eastern dams",
-        "chattanooga" => "Guards the south, with a nuclear plant and a dam at home",
-        _ => "",
-    };
-
     private void DrawFactionPick(Renderer renderer, int w, int h)
     {
         var big = HudFont.Size32;
@@ -83,7 +73,7 @@ public sealed partial class CaravanGame
             Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => Lead(f), right: "");
             HudFont.Panel(renderer, _font, new Vector2(corner.X + 24, y), new Vector2(8, 36), MapView.ColorOf(f), layer: 2);
             font.Draw(renderer, _font, f.Name, new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
-            font.Draw(renderer, _font, AtStart(f), new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
+            font.Draw(renderer, _font, f.Situation, new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
             y += 42;
         }
         DrawBattleIntro(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
