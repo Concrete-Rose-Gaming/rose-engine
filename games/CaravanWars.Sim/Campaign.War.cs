@@ -133,6 +133,7 @@ public sealed partial class Campaign
             Announce($"{from.Name} moves its capital to {next.Province.Name}", from);
             return;
         }
+        foreach (var a in _armies.Where(a => a.Faction == from)) Settle(CountyOf(a.Province), a.Men.Sum(), 0); // the war is over for them
         _armies.RemoveAll(a => a.Faction == from);
         _offers.RemoveAll(o => o.From == from);
         CallOffBattles();
