@@ -189,12 +189,12 @@ public sealed class BattleView
 
     private static Vector4 Cloth(Faction f) => Vector4.Lerp(MapView.ColorOf(f), Vector4.One, 0.12f);
 
-    private static int FiguresIn(Squad s, Ground g) => (int)MathF.Ceiling(s.Men / (s.Kind == UnitKind.Trucks ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure));
+    private static int FiguresIn(Squad s, Ground g) => (int)MathF.Ceiling(s.Men / (s.IsVehicle ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure));
 
     /// <summary>Where each figure of a squad stands, in metres from its middle, before turning.</summary>
     private Vector2 Slot(Squad s, int i, int full, Ground g)
     {
-        var trucks = s.Kind == UnitKind.Trucks;
+        var trucks = s.IsVehicle;
         // In a city they go in columns, narrow enough for the streets.
         var wide = trucks ? Math.Min(full, _street ? 2 : 5) : Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(full * (_street ? 1f : 4f))));
         var body = g.Figure / g.Scale; // metres of ground a one-metre body covers
@@ -251,13 +251,13 @@ public sealed class BattleView
         {
             if (!s.IsOnField || seen?.Invoke(s) == false) continue;
             var tint = Cloth(s.Army.Faction);
-            var full = Math.Max(1, (int)MathF.Ceiling(s.StartMen / (s.Kind == UnitKind.Trucks ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure)));
+            var full = Math.Max(1, (int)MathF.Ceiling(s.StartMen / (s.IsVehicle ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure)));
             var count = FiguresIn(s, g);
             var house = s.House;
             var roof = house < 0 ? 0 : HouseOf(fight, house) is var (look, tall) && look == 4 ? 0.1f : tall * (look is 0 or 3 ? 0.97f : 0.64f) + 0.05f;
             if (house < 0 && _counts.TryGetValue(s, out var before))
                 for (var i = count; i < before && _fallen.Count < 900; i++)
-                    _fallen.Add((Where(s) + Spin(Slot(s, i, full, g), Face(s)), Hash(s.Id, i + 900) * MathF.Tau, tint, s.Kind == UnitKind.Trucks));
+                    _fallen.Add((Where(s) + Spin(Slot(s, i, full, g), Face(s)), Hash(s.Id, i + 900) * MathF.Tau, tint, s.IsVehicle));
             _counts[s] = count;
             if (house >= 0) count = Math.Min(count, g.IsNear ? 22 : 4); // the rest are inside
 
@@ -265,13 +265,13 @@ public sealed class BattleView
             {
                 var at = house < 0 ? Where(s) + Spin(Slot(s, i, full, g), Face(s)) : OnRoof(fight.Buildings[house], i, count);
                 var where = g.At(at) + new Vector3(0, roof, 0);
-                var step = s.IsMoving && s.Kind != UnitKind.Trucks ? MathF.Abs(MathF.Sin(time * 9f + i * 1.7f)) * 0.22f : 0;
+                var step = s.IsMoving && !s.IsVehicle ? MathF.Abs(MathF.Sin(time * 9f + i * 1.7f)) * 0.22f : 0;
                 var kick = 0f;
                 if (s.Target is { } foe)
                 {
-                    var beat = time * (s.Kind == UnitKind.Trucks ? 2.6f : 0.55f) + Hash(s.Id, i);
+                    var beat = time * (s.IsVehicle ? 2.6f : 0.55f) + Hash(s.Id, i);
                     var phase = beat - MathF.Floor(beat);
-                    var muzzle = where + Turned(new Vector3(s.Kind == UnitKind.Trucks ? 0 : 0.2f, s.Kind == UnitKind.Trucks ? 2.6f : 1.28f, 1.35f), Face(s) + g.Yaw) * g.Figure;
+                    var muzzle = where + Turned(new Vector3(s.IsVehicle ? 0 : 0.2f, s.IsVehicle ? 2.6f : 1.28f, 1.35f), Face(s) + g.Yaw) * g.Figure;
                     if (phase < 0.10f)
                     {
                         kick = 0.12f;
@@ -280,7 +280,7 @@ public sealed class BattleView
                     if (phase < 0.22f)
                     {
                         var hit = g.At(Where(foe) + Spin(Slot(foe, (int)(Hash(i, (int)beat) * 12), 12, g), Face(foe))) + new Vector3(0, g.Figure, 0);
-                        Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (s.Kind == UnitKind.Trucks ? 1.5f : 1f));
+                        Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (s.IsVehicle ? 1.5f : 1f));
                     }
                     else if (phase < 0.75f && i % 2 == 0)
                     {
@@ -289,7 +289,7 @@ public sealed class BattleView
                         _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 0.75f * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, 1.9f * t, 0) * g.Figure), new Vector4(0.90f, 0.86f, 0.78f, 1), unlit: 0.6f);
                     }
                 }
-                if (s.IsMoving && s.Kind == UnitKind.Trucks)
+                if (s.IsMoving && s.IsVehicle)
                 {
                     var t = time * 1.4f + Hash(s.Id, i);
                     t -= MathF.Floor(t);
