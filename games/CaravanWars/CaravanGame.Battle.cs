@@ -175,9 +175,24 @@ public sealed partial class CaravanGame
         var ground = GroundOf(b);
         var font = HudFont.Size17;
         var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
-        foreach (var s in b.Skirmish.Squads)
+        var seen = b.Skirmish.Squads.Where(s => s.IsOnField && (s.Side == me || me < 0 || (b.Skirmish.HasBegun && !s.IsHidden))).ToArray();
+        if (_camera.Distance > 70)
         {
-            if (!s.IsOnField || (s.Side != me && me >= 0 && (!b.Skirmish.HasBegun || s.IsHidden))) continue;
+            // Too small for squads: one bar for each side.
+            foreach (var side in seen.GroupBy(s => s.Side))
+            {
+                var middle = ground.At(side.Select(_battles.Where).Aggregate(Vector2.Add) / side.Count());
+                if (!renderer.Camera.IsInFront(middle)) continue;
+                var spot = renderer.Camera.WorldToScreen(middle, w, h);
+                var left = new Vector2(MathF.Round(spot.X - 35), MathF.Round(spot.Y - 40));
+                HudFont.Panel(renderer, _font, left - Vector2.One, new Vector2(72, 9), Ink, layer: -2);
+                HudFont.Panel(renderer, _font, left, new Vector2(70 * Math.Min(1, side.Sum(s => s.Men) / side.Sum(s => s.StartMen)), 7), MapView.ColorOf(b.Sides[side.Key]), layer: -1);
+            }
+            return;
+        }
+        var notes = new List<(int Weight, string Text, Vector4 Color, Vector2 Corner)>();
+        foreach (var s in seen)
+        {
             var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f : 0), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
@@ -186,10 +201,18 @@ public sealed partial class CaravanGame
             HudFont.Panel(renderer, _font, corner - Vector2.One, new Vector2(wide + 2, 11), Ink, layer: -2);
             HudFont.Panel(renderer, _font, corner, new Vector2(wide * Math.Min(1, s.Men / s.StartMen), 5), MapView.ColorOf(s.Army.Faction), layer: -1);
             HudFont.Panel(renderer, _font, corner + new Vector2(0, 6), new Vector2(wide * Math.Max(0, s.Morale) / 100f, 3), MoraleColor(s.Morale), layer: -1);
-            var note = s.IsRouting ? "Routed" : s.IsAmbushing ? "Ambush!" : s.IsFlanked ? "Flanked!" : s.IsHidden ? "Hidden" : null;
-            if (note is null) continue;
-            font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2 + 1, -font.Height + 1), Ink, layer: -2);
-            font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2, -font.Height), s.IsRouting || s.IsHidden ? Paper : s.IsAmbushing ? new Vector4(0.72f, 0.92f, 0.45f, 1) : new Vector4(1, 0.62f, 0.36f, 1), layer: -1);
+            (int, string, Vector4)? note = s.IsRouting ? (0, "Routed", Paper) : s.IsFlanked ? (1, "Flanked!", new(1, 0.62f, 0.36f, 1)) : s.IsAmbushing ? (2, "Ambush!", new(0.72f, 0.92f, 0.45f, 1)) : s.IsHidden ? (3, "Hidden", Paper) : null;
+            if (note is var (weight, text, color)) notes.Add((weight, text, color, corner + new Vector2((wide - font.Measure(text)) / 2, -font.Height)));
+        }
+        // Where squads crowd together, only the worst news is written.
+        var written = new List<(Vector2 Corner, Vector2 Size)>();
+        foreach (var (_, text, color, corner) in notes.OrderBy(n => n.Weight))
+        {
+            var size = new Vector2(font.Measure(text), font.Height);
+            if (written.Any(o => MathF.Abs(o.Corner.X - corner.X) < (o.Size.X + size.X) / 2 + 4 && MathF.Abs(o.Corner.Y - corner.Y) < size.Y)) continue;
+            written.Add((corner, size));
+            font.Draw(renderer, _font, text, corner + Vector2.One, Ink, layer: -1);
+            font.Draw(renderer, _font, text, corner, color, layer: 0);
         }
     }
 
