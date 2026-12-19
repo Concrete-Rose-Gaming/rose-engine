@@ -173,7 +173,10 @@ public sealed partial class CaravanGame
             var men = $"{b.MenOf(side):N0}";
             font.Draw(renderer, _font, men, corner + new Vector2(k == 0 ? 16 : wide - 16 - font.Measure(men), 36), Faded);
         }
-        var what = b == _campaign.Planning ? $"Battle for {b.Zone.Name}" : $"Day {(int)(_campaign.Days - b.StartDay) + 1}";
+        // Counted the way the attacker goes: the one it needs next after those it holds.
+        var zones = _campaign.CountyOf(b.Province).Zones;
+        var what = (zones.Count > 1 ? $"{b.Zone.Name}, zone {Math.Min(zones.Count, zones.Count(z => z.Owner == b.Sides[1]) + 1)} of {zones.Count}" : $"Battle for {b.Zone.Name}")
+            + (b == _campaign.Planning ? "" : $", day {(int)(_campaign.Days - b.StartDay) + 1}");
         font.Draw(renderer, _font, what, corner + new Vector2((wide - font.Measure(what)) / 2, 36), Paper);
         var (a, e) = ((float)b.MenOf(me), (float)b.MenOf(1 - me));
         var share = a + e < 1 ? 0.5f : a / (a + e);
