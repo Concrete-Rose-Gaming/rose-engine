@@ -220,11 +220,16 @@ public sealed partial class CaravanGame : IGame
         if (_grab.IsDown && !_grab.TakePress()) _camera.Drag(_lastPointer, pointer, w, h);
         if (_turn.IsDown && !_turn.TakePress()) _camera.Rotate((pointer.X - _lastPointer.X) * 0.005f);
         if (_home.TakePress())
+        {
             _camera.MoveTo(Middle, Overview, NorthUp);
+            _following = false;
+        }
+        if (_pan.Value != Vector2.Zero || _left.IsDown || _right.IsDown || ((_grab.IsDown || _turn.IsDown) && pointer != _lastPointer)) _following = false;
         _lastPointer = pointer;
 
         var wheel = _input.TakeWheel();
         if (wheel == 0) return;
+        _following = false;
         _camera.Apply(_renderer.Camera);
         _camera.Zoom(wheel, _input.HasPointer ? StrategyCamera.Ground(_renderer.Camera, pointer, w, h) : null);
     }

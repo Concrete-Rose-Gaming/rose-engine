@@ -44,12 +44,37 @@ public sealed partial class CaravanGame
     {
         if (b.Skirmish.IsCity) LookAt(b, 28, -5.5f);
         else LookAt(b, 27, 2);
+        _watched = null;
+        _following = true;
+    }
+
+    /// <summary>The camera keeps the fighting in the middle until the player moves it.</summary>
+    private bool _following;
+    /// <summary>The place on the field it looks at now.</summary>
+    private Vector2? _watched;
+
+    private void FollowFight(float seconds)
+    {
+        if (!_following || MyBattle is not { Skirmish: { HasBegun: true } fight } b) return;
+        var me = b.SideOf(_campaign.Player!);
+        var seen = fight.Squads.Where(s => s.IsActive && (s.Side == me || !s.IsHidden)).ToArray(); // not towards an ambush the player cannot know of
+        var busy = seen.Where(s => s.Target is not null).ToArray();
+        if (busy.Length > 0) seen = busy;
+        if (seen.Length == 0) return;
+        var (min, max) = (seen.Select(s => s.Position).Aggregate(Vector2.Min), seen.Select(s => s.Position).Aggregate(Vector2.Max));
+        var t = 1 - MathF.Exp(-1.2f * seconds);
+        _watched = Vector2.Lerp(_watched ?? (min + max) / 2, (min + max) / 2, t);
+        // Far enough back for all of them, but near enough to see every soldier.
+        var reach = (max - min) / 2 * Battle.Scale;
+        var distance = Math.Clamp(10 + Math.Max(reach.X * 1.2f, reach.Y * 2), 24, 40);
+        _camera.MoveTo(b.ToMap(_watched.Value), float.Lerp(_camera.Distance, distance, t));
     }
 
     private void UpdateBattles(float seconds)
     {
         if (!_paused) _clock += seconds * _speed;
         var now = MyBattle;
+        FollowFight(seconds);
         if (now == _known) return;
         _squads.Clear();
         if (_known is { Outcome: { } outcome } over)
