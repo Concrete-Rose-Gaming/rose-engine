@@ -37,8 +37,11 @@ public sealed partial class CaravanGame
     private void LookAt(Battle b, float distance, float back)
     {
         var ahead = b.SideOf(_campaign.Player!) == 1 ? -b.From : b.From;
-        _camera.MoveTo(b.Zone.Center - ahead * back, distance, MathF.Atan2(ahead.X, ahead.Y));
+        _camera.MoveTo(Aim(b, b.Zone.Center - ahead * back, ahead), distance, MathF.Atan2(ahead.X, ahead.Y));
     }
+
+    /// <summary>The camera looks at height 0, so to get a place on raised land in the middle it has to look past it.</summary>
+    private Vector2 Aim(Battle b, Vector2 place, Vector2 ahead) => place + ahead * (_view.Heights[b.Province.Index] / MathF.Tan(_camera.Pitch));
 
     /// <summary>Behind the player's own places, far enough back that the panels at the sides cover none.</summary>
     private void LookAtPlaces(Battle b)
@@ -46,10 +49,10 @@ public sealed partial class CaravanGame
         const float back = 10;
         var (w, h) = _renderer.Viewport;
         var side = b.SideOf(_campaign.Player!);
-        var corner = Vector2.Abs(b.Skirmish.SlotAt(side, 0, Skirmish.Rows - 1)) * Battle.Scale + new Vector2(1.5f);
+        var corner = Vector2.Abs(b.Skirmish.SlotAt(side, 0, Skirmish.Rows - 1)) * Battle.Scale + new Vector2(3);
         var room = Math.Max(150f, w / 2f - PlanPanel - 20);
         var depth = corner.X * h / 2 / (room * MathF.Tan(_renderer.Camera.FieldOfViewY / 2));
-        LookAt(b, depth + (corner.Y - back) * 0.8f, back);
+        LookAt(b, depth + (corner.Y - back) * 0.8f + _view.Heights[b.Province.Index] * 0.6f, back);
     }
 
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
@@ -79,8 +82,9 @@ public sealed partial class CaravanGame
         _watched = Vector2.Lerp(_watched ?? (min + max) / 2, (min + max) / 2, t);
         // Far enough back for all of them, but near enough to see every soldier.
         var reach = (max - min) / 2 * Battle.Scale;
-        var distance = Math.Clamp(10 + Math.Max(reach.X * 1.2f, reach.Y * 2), 24, 40);
-        _camera.MoveTo(b.ToMap(_watched.Value), float.Lerp(_camera.Distance, distance, t));
+        var distance = Math.Clamp(14 + Math.Max(reach.X * 1.5f, reach.Y * 2.5f), 24, 41);
+        var ahead = new Vector2(MathF.Sin(_camera.Yaw), MathF.Cos(_camera.Yaw));
+        _camera.MoveTo(Aim(b, b.ToMap(_watched.Value), ahead), float.Lerp(_camera.Distance, distance, t));
     }
 
     private void UpdateBattles(float seconds)
