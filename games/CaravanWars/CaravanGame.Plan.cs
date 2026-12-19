@@ -96,7 +96,7 @@ public sealed partial class CaravanGame
             x += 89;
         }
         y += 34;
-        var lost = Wrap(font, fight.Resolves[me] is Resolve.LastMan ? "They fight until nobody is left standing" : $"After losing {Rules.Percent(1 - Rules.GivesUpAt(fight.Resolves[me]))} of your strength", wide - pad * 2);
+        var lost = Wrap(font, fight.Resolves[me] is Resolve.LastMan ? "They fight until nobody is left standing" : $"When {Rules.Percent(1 - Rules.GivesUpAt(fight.Resolves[me]))} of your strength is dead or running", wide - pad * 2);
         for (var i = 0; i < lost.Count; i++) font.Draw(renderer, _font, lost[i], new Vector2(corner.X + pad, y + i * line), Faded);
 
         // Right: what the formation gives, and what is known.
@@ -203,8 +203,11 @@ public sealed partial class CaravanGame
         x = corner.X + font.Measure(plan) + 36;
         font.Draw(renderer, _font, label, new Vector2(x, corner.Y + 13), why is null ? Paper : Dim);
         x += labelWidth + 10;
+        // Once a squad has run, the buttons glow on and off: help is waiting.
+        var glow = why is null && mine.Any(s => s.IsRouting || s.IsGone) ? 0.5f + 0.5f * MathF.Sin((float)_seconds * 5) : 0;
         foreach (var (lane, name) in new[] { (Lane.Left, "Left"), (Lane.Center, "Center"), (Lane.Right, "Right") })
         {
+            if (glow > 0) HudFont.Panel(renderer, _font, new Vector2(x - 3, corner.Y + 5), new Vector2(86, 36), new Vector4(0.98f, 0.78f, 0.28f, glow), layer: 1);
             Button(renderer, new Vector2(x, corner.Y + 8), new Vector2(80, 30), name, why is null ? () => fight.Reinforce(me, lane) : null);
             x += 84;
         }
