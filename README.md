@@ -234,6 +234,8 @@ day with no randomness, so the same orders always give the same game. `Campaign.
 `Campaign.Economy.cs` the people and their trade.
 Map modes are on keys 1 to 9. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
 
+`docs/save-plan.md` is the plan for saving games, which is not built yet.
+
 ## Milestones
 
 The MMO pivot plan sets the order; each milestone closes on a gate.
