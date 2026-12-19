@@ -143,7 +143,7 @@ public sealed partial class CaravanGame
         var right = corner.X + size.X + 8;
         Button(renderer, new Vector2(right, corner.Y), new Vector2(190, 50), "Play", () => Run(_speed), on: true);
         Button(renderer, new Vector2(right, corner.Y + 56), new Vector2(93, 26), "Auto-resolve", () => _campaign.Settle(b));
-        Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.FallBack(b, me));
+        if (Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.FallBack(b, me))) DrawTip(renderer, GivingUp(b, me), right + 190, corner.Y - 8);
         Button(renderer, new Vector2(right, corner.Y + 86), new Vector2(190, 26), "Arrange for this plan", () => { _squads.Clear(); fight.Arrange(me); });
     }
 
@@ -211,6 +211,27 @@ public sealed partial class CaravanGame
             Button(renderer, new Vector2(x, corner.Y + 8), new Vector2(80, 30), name, why is null ? () => fight.Reinforce(me, lane) : null);
             x += 84;
         }
-        Button(renderer, new Vector2(x + 14, corner.Y + 8), new Vector2(104, 30), "Retreat", () => _campaign.FallBack(b, me));
+        if (Button(renderer, new Vector2(x + 14, corner.Y + 8), new Vector2(104, 30), "Retreat", () => _campaign.FallBack(b, me))) DrawTip(renderer, GivingUp(b, me), x + 118, corner.Y - 8);
+    }
+
+    /// <summary>What calling the army back means, which depends on who attacks and what else it holds here.</summary>
+    private string GivingUp(Battle b, int me)
+    {
+        var county = _campaign.CountyOf(b.Province);
+        var stays = me == 1 ? county.Owner == _campaign.Player : county.Zones.Any(z => z != b.Zone && z.Owner == _campaign.Player);
+        return (me == 1 ? "Gives up the attack. " : $"Gives up {b.Zone.Name}. ")
+            + (stays ? "Your army regroups in the zones you still hold here. " : $"Your army leaves {b.Province.Name} County. ")
+            + (b.Skirmish.HasBegun ? "Squads under fire lose men as they turn away" : "Nobody is lost, but the enemy does not need to rest");
+    }
+
+    /// <summary>A few lines that explain a button, above it and up to its right edge.</summary>
+    private void DrawTip(Renderer renderer, string text, float right, float bottom)
+    {
+        var font = HudFont.Size17;
+        const float wide = 330;
+        var lines = Wrap(font, text, wide - 24);
+        var corner = new Vector2(right - wide, bottom - lines.Count * (font.Height + 2) - 14);
+        HudFont.Panel(renderer, _font, corner, new Vector2(wide, bottom - corner.Y), PanelColor, layer: 3);
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], corner + new Vector2(12, 7 + i * (font.Height + 2)), Paper, layer: 4);
     }
 }
