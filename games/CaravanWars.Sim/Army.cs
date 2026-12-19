@@ -19,6 +19,10 @@ public sealed class Army
     public int Id { get; }
     public Faction Faction { get; }
     public string Name { get; }
+    /// <summary>Take on willing locals wherever it stands.</summary>
+    public bool SignsUp { get; internal set; } = true;
+    /// <summary>Locals who joined at the last count.</summary>
+    public float Joined { get; internal set; }
     public int Troops => (int)MathF.Round(Men.Sum());
     public int Count(UnitKind kind) => (int)MathF.Round(Men[(int)kind]);
     /// <summary>Fighting strength on open ground: one militiaman is 1.</summary>

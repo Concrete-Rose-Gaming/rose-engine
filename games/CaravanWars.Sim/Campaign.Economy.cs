@@ -122,7 +122,8 @@ public sealed partial class Campaign
     {
         RunMarkets();
         Hire();
-        GrowAndMigrate();
+        Grow();
+        SetOut();
         Unrest();
     }
 
@@ -198,6 +199,7 @@ public sealed partial class Campaign
                 c.Savings[j] = purse * keep;
                 var each = c.Savings[j] / c.Folk[j] * 100f;
                 var target = 45f * enough[0] * (0.5f + 0.5f * food) + 12f * enough[1] * fuel + 18f * enough[3] * wares + 25f * each / (each + 12f);
+                Judge(c, j, enough[0] * (0.5f + 0.5f * food), enough[1] * fuel, enough[3] * wares);
                 c.Lives[j] += (target - c.Lives[j]) * 0.12f;
                 life += c.Lives[j] * c.Folk[j];
             }
@@ -287,7 +289,7 @@ public sealed partial class Campaign
             }
     }
 
-    private void GrowAndMigrate()
+    private void Grow()
     {
         foreach (var c in _counties)
         {
@@ -295,21 +297,6 @@ public sealed partial class Campaign
             var rate = c.Life >= 35 ? (c.Life - 35) / 65f * 0.002f : (c.Life - 35) / 35f * 0.006f;
             for (var j = 0; j < WorkKinds; j++) c.Folk[j] *= 1 + rate;
         }
-        foreach (var e in Edges)
-        {
-            if (e.Capacity <= 0) continue;
-            var (a, b) = (_counties[e.A.Index], _counties[e.B.Index]);
-            var pull = Appeal(b) - Appeal(a);
-            if (MathF.Abs(pull) < 4) continue;
-            var (from, to) = pull > 0 ? (a, b) : (b, a);
-            var count = from.People * Math.Min(0.004f, (MathF.Abs(pull) - 4) * 0.00012f);
-            if (from.People - count < 300) continue;
-            var savings = Leave(from, count);
-            to.Folk[Jobless] += count;
-            to.Savings[Jobless] += savings;
-        }
-
-        static float Appeal(County c) => c.Life + 30f * Math.Clamp((c.Jobs.Sum() - c.People) / Math.Max(1, c.People), -0.5f, 0.5f);
     }
 
     private void Unrest()

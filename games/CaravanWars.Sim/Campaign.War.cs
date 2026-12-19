@@ -36,6 +36,7 @@ public sealed partial class Campaign
         if (other is null) return;
         var (into, from) = army.Id < other.Id ? (army, other) : (other, army);
         for (var k = 0; k < into.Men.Length; k++) into.Men[k] += from.Men[k];
+        into.SignsUp |= from.SignsUp;
         into.PowerAtStart += from.PowerAtStart > 0 ? from.PowerAtStart : from.Power;
         _armies.Remove(from);
     }

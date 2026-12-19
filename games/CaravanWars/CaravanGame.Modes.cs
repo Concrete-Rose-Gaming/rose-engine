@@ -176,6 +176,7 @@ public sealed partial class CaravanGame
             else if (!army.IsMarching && county.Capturer == army.Faction) text += $"  taking {county.CaptureProgress * 100:0}%";
             // Other factions' plans are not yours to read.
             else if (army.IsMarching && army.Faction == _campaign.Player) text += $"  {Math.Max(0.1f, _campaign.DaysLeft(army)).ToString("0.0", CultureInfo.InvariantCulture)} days";
+            if (army.Faction == _campaign.Player && army.Joined >= 1) text += $"  +{army.Joined:0}";
             DrawTag(renderer, _view.Stand(army) + new Vector3(0, 11.5f * MarkScale, 0), text, MapView.ColorOf(army.Faction) * new Vector4(0.82f, 0.82f, 0.82f, 1), Vector4.One, w, h, always: true);
         }
     }

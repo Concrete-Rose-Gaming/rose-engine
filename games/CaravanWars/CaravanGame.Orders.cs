@@ -193,6 +193,16 @@ public sealed partial class CaravanGame
             Title($"Or march in: {_campaign.CaptureDays(me, p).ToString("0.0", CultureInfo.InvariantCulture)} days to take");
         }
 
+        // The army goes last, so its rows do not push the others around when it comes or goes.
+        if (ArmyIn(p) is { } army && army.Faction == me)
+        {
+            Title(army.Name);
+            var why = _campaign.CannotSignUp(army);
+            rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army):0} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
+                $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per 100. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
+            Order("Send 100 home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
+        }
+
         var font = HudFont.Size17;
         const float width = 350, pad = 10;
         // Long lists squeeze a little to keep clear of the help line in a small window.

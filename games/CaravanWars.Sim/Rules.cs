@@ -141,4 +141,14 @@ public static class Rules
 
     /// <summary>Below this, a county turns on whoever runs it.</summary>
     public const float UnrestLife = 30f, RevoltInfluence = 12f;
+
+    // Moving. A household that goes without for a while looks for somewhere better within a few days' walk.
+
+    /// <summary>Share of a kind of household that leaves each day, by how much it goes without.</summary>
+    public static float Leaving(float unmet) => Math.Clamp((unmet - 0.25f) * 0.04f, 0, 0.03f);
+    public const int GatherDays = 4;
+    public const float SmallestGroup = 40, FamilySpeed = 0.8f, FarthestWalk = 9;
+
+    /// <summary>Locals join an army only where its side is this well liked, and only while there is food to spare.</summary>
+    public const float SignUpInfluence = 20, SignUpFood = 60, SignUpSpare = 2, SignUpScrap = 10;
 }

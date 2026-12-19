@@ -210,9 +210,11 @@ public sealed partial class Campaign
         Fight(days);
         Capture(days);
         Work(days);
+        Walk(days);
         if (_steps % StepsPerDay != 0) return;
         RunEconomy();
         Collect();
+        SignUp();
         SpreadInfluence();
         DriftOpinions();
         if (ComputerPlays)

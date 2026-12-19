@@ -226,6 +226,7 @@ public sealed partial class CaravanGame : IGame
         DrawCapitals(renderer, w, h);
         if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
         if (MapView.ShowsArmies(_mode)) DrawArmies(renderer, w, h);
+        if (_mode == MapMode.Population) DrawMigrantTags(renderer, w, h);
         DrawNames(renderer, w, h); // last, so they can keep clear of the tags
         if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
         DrawLegend(renderer);

@@ -183,8 +183,13 @@ Pick one of five factions; the computer runs the rest. Select a county to see wh
 - **Influence** seeps into neighbouring counties and envoys speed it up. At 50 with a clear lead, annex a county peacefully.
 - **Capture** land by standing an army on it. Influence makes that quicker; taking free land by force costs goodwill.
 - **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace.
-- **People**: every county has farmers, workers, traders and people without work. They fill the jobs you build, save, have
-  children, and move to where life is better. A farm with nobody to work it grows nothing, and recruits leave their county.
+- **People**: every county has farmers, workers, traders and people without work. They fill the jobs you build, save and have
+  children. A farm with nobody to work it grows nothing.
+- **Migration**: households that go without food, work, safety, fuel or wares for a while set out for a county that has it,
+  up to nine days' walk away and across any border. Population mode shows every group on the road and what it is looking for.
+- **Armies draw on the people**: wherever an army stands, locals without work or in need join it as militia if they like its
+  side, and leave the county's population. It stops by itself when food runs short; switch it off or send men home under the
+  army's name. Barracks train the better troops.
 - **Markets**: each county has its own prices for food, fuel, scrap and wares. Traders carry goods to whichever neighbour
   pays more, as fast as the road allows; repaired interstates and trading posts help, war and enemy armies stop them.
 - **Levy**: your stores are a share of what people make. A high one fills them faster and makes people poorer. Counties that

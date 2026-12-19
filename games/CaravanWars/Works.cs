@@ -126,6 +126,20 @@ internal static class Works
         return meshes.Create(b.Build(), "trail dot");
     }
 
+    /// <summary>A family on foot with a handcart, heading north. The cart's load takes the tint.</summary>
+    public static Handle<Mesh> BuildWalkers(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        var coat = new Vector4(0.24f, 0.19f, 0.18f, 1);
+        foreach (var (x, z, tall) in new[] { (-0.9f, 1.3f, 2.2f), (0.7f, 1.7f, 2.0f), (1.3f, 0.1f, 1.4f) })
+        {
+            b.AddCone(new Vector3(x, 0, z), 0.55f, tall, 6, coat, Vector4.One);
+            Round(b, x, z, 0.36f, tall - 0.3f, tall + 0.35f, new(0.93f, 0.78f, 0.62f, 1));
+        }
+        Box(b, -0.2f, -1.3f, 0.9f, 1.1f, 0.4f, 1.5f, Vector4.One);
+        return meshes.Create(b.Build(), "walkers");
+    }
+
     /// <summary>A trader's truck, pointing north. Its load takes the colour of the goods.</summary>
     public static Handle<Mesh> BuildTruck(MeshBatch meshes)
     {

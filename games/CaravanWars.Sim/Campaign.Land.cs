@@ -73,7 +73,12 @@ public sealed partial class Campaign
                 if (!t.Starving) Say($"{f.Name} is out of {(next.Food < 0 ? "food" : "fuel")}: troops are deserting", f);
                 foreach (var a in _armies.Where(a => a.Faction == f))
                     for (var k = 0; k < a.Men.Length; k++)
-                        if (next.Food < 0 || k == (int)UnitKind.Trucks) a.Men[k] *= 0.95f;
+                        if (next.Food < 0 || k == (int)UnitKind.Trucks)
+                        {
+                            // Deserters blend in with the people around them.
+                            Settle(CountyOf(a.Province), a.Men[k] * 0.05f, 0);
+                            a.Men[k] *= 0.95f;
+                        }
             }
             t.Starving = short_;
             var most = Rules.Storage(CountProvinces(f));

@@ -89,8 +89,10 @@ public sealed partial class Campaign
     {
         var income = IncomeOf(f);
         var war = Factions.Any(o => AtWar(f, o));
+        var enough = PowerOf(f) >= 500 + mine.Length * (war ? 220 : 120);
+        foreach (var a in _armies) if (a.Faction == f) a.SignsUp = !enough;
         if (income.Food < (war ? 0f : 6f) && !(war && StateOf(f).Stock.Food > 120)) return;
-        if (PowerOf(f) >= 500 + mine.Length * (war ? 220 : 120)) return;
+        if (enough) return;
         foreach (var c in mine.Where(c => c.Has(BuildingKind.Barracks)))
         {
             if (income.Fuel > 1.5f && Recruit(f, c.Province, UnitKind.Trucks)) continue;

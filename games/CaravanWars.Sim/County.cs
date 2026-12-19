@@ -70,6 +70,17 @@ public sealed class County
     public float NetImport(Good good) => In[(int)good] - Out[(int)good];
     public float TradeVolume => In.Sum() + Out.Sum();
 
+    internal readonly float[] Unmet = new float[4];
+    internal readonly Need[] Lacks = new Need[4];
+    /// <summary>How badly off these households are, 0 to 1. Above a quarter they start to leave.</summary>
+    public float UnmetOf(Livelihood work) => Unmet[(int)work];
+    /// <summary>What they lack most.</summary>
+    public Need LackOf(Livelihood work) => Lacks[(int)work];
+    /// <summary>People a day who moved here or away lately.</summary>
+    public float Arrived { get; internal set; }
+    public float Left { get; internal set; }
+    public Need LeftFor { get; internal set; }
+
     public float InfluenceOf(Faction f) => Influence[f.Index];
 }
 

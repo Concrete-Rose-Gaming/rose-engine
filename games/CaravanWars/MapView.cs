@@ -15,7 +15,7 @@ public sealed class MapView
     private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
     private readonly Vector4[] _colors;
-    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck;
+    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck, _walkers;
     private readonly Dictionary<SiteKind, Handle<Mesh>> _works;
     private readonly Dictionary<BuildingKind, Handle<Mesh>> _buildings;
     /// <summary>Interstates cut at the county lines, because each county repairs its own stretch. The last entry is out of state.</summary>
@@ -70,6 +70,8 @@ public sealed class MapView
         _buildings = Works.BuildBuildings(meshes);
         _works = Works.BuildAll(meshes);
         (_dot, _arrow, _banner, _truck) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes), Works.BuildTruck(meshes));
+        _walkers = Works.BuildWalkers(meshes);
+        for (var i = 0; i < campaign.TradeRoutes.Count; i++) _trailOf[(campaign.TradeRoutes[i].A.Index, campaign.TradeRoutes[i].B.Index)] = i;
         _trails = campaign.TradeRoutes.Select(r => _lines.Drape([r.A.Center, r.B.Center], 3f)).ToArray();
     }
 
@@ -327,6 +329,7 @@ public sealed class MapView
         if (mode == MapMode.Infrastructure)
             foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0), _campaign.CountyOf(site.Province).IsRestored(site) ? null : new Vector4(0.52f, 0.47f, 0.45f, 1));
         if (mode == MapMode.Trade) DrawTrade(markScale);
+        if (mode == MapMode.Population) foreach (var m in _campaign.Migrants) DrawMigrants(m, markScale);
         if (ShowsArmies(mode))
             foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
     }
@@ -372,6 +375,54 @@ public sealed class MapView
     public static Vector4 WealthColor(float each) => Ramp(each / 24f, PoorColor, MiddlingColor, RichColor);
     /// <summary>Cheap is green, the usual price sandy, dear is red.</summary>
     public static Vector4 PriceColor(float level) => Ramp(level < 1 ? (1 - level) / 1.4f + 0.5f : 0.5f - (level - 1) / 3f, PoorColor, MiddlingColor, RichColor);
+
+    private readonly Dictionary<(int, int), int> _trailOf = new();
+
+    public static Vector4 ColorOf(Need need) => need switch
+    {
+        Need.Food => ColorOf(Good.Food), Need.Work => new(0.98f, 0.86f, 0.30f, 1), Need.Safety => new(0.90f, 0.24f, 0.18f, 1), Need.Fuel => ColorOf(Good.Fuel), _ => ColorOf(Good.Wares),
+    };
+
+    /// <summary>The way from the middle of one county to the next, and whether it has to be read backwards.</summary>
+    private (List<Vector3> Trail, bool Back) TrailBetween(Province from, Province to) =>
+        from.Index < to.Index ? (_trails[_trailOf[(from.Index, to.Index)]], false) : (_trails[_trailOf[(to.Index, from.Index)]], true);
+
+    private static Vector3 Along(List<Vector3> trail, bool back, float t)
+    {
+        var exact = Math.Clamp(back ? 1 - t : t, 0, 1) * (trail.Count - 1);
+        var step = Math.Min((int)exact, trail.Count - 2);
+        return Vector3.Lerp(trail[step], trail[step + 1], exact - step);
+    }
+
+    /// <summary>Where a group on the road is right now.</summary>
+    public Vector3 Stand(Migrants m)
+    {
+        if (m.Route.Count == 0) return OnLand(m.Province.Center);
+        var (trail, back) = TrailBetween(m.Province, m.Route[0]);
+        return Along(trail, back, m.Progress);
+    }
+
+    /// <summary>People walking, with dots along the way still ahead of them.</summary>
+    private void DrawMigrants(Migrants m, float scale)
+    {
+        if (m.Route.Count == 0) return;
+        var color = ColorOf(m.Reason);
+        var at = Stand(m);
+        var (now, back) = TrailBetween(m.Province, m.Route[0]);
+        var ahead = Along(now, back, Math.Min(1, m.Progress + 0.06f)) - Along(now, back, Math.Max(0, m.Progress - 0.06f));
+        var size = scale * Math.Clamp(0.75f + m.Count / 500f, 0.8f, 1.7f);
+        _meshes.Draw(_walkers, Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(MathF.Atan2(ahead.X, ahead.Z)) * Matrix4x4.CreateTranslation(at + new Vector3(0, 0.2f, 0)), color);
+        var from = m.Province;
+        var start = m.Progress + 0.12f;
+        foreach (var next in m.Route)
+        {
+            var (trail, reverse) = TrailBetween(from, next);
+            var gap = 4f * scale / trail.Count;
+            for (; start < 1; start += gap) _meshes.Draw(_dot, Matrix4x4.CreateScale(0.45f * scale) * Matrix4x4.CreateTranslation(Along(trail, reverse, start) + new Vector3(0, 0.5f, 0)), color, unlit: 1f);
+            start -= 1;
+            from = next;
+        }
+    }
 
     /// <summary>Trucks on their way between county seats, one for every few goods a day.</summary>
     private void DrawTrade(float scale)

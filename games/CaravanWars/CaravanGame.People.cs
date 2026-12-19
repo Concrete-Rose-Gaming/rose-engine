@@ -16,6 +16,23 @@ public sealed partial class CaravanGame
 
     private static string Plural(Livelihood work) => work == Livelihood.Jobless ? "Without work" : work + "s";
 
+    private static string Short(Need need) => need == Need.Wares ? "wares" : need.ToString().ToLowerInvariant();
+
+    /// <summary>People a day coming to and leaving the counties of a faction.</summary>
+    private string Moves(Faction f)
+    {
+        var mine = _map.Provinces.Select(_campaign.CountyOf).Where(c => c.Owner == f).ToArray();
+        return $"{mine.Sum(c => c.Arrived):0} / {mine.Sum(c => c.Left):0}";
+    }
+
+    /// <summary>Close up, how many are in each group on the road.</summary>
+    private void DrawMigrantTags(Renderer renderer, int w, int h)
+    {
+        if (_camera.Distance > 260) return;
+        foreach (var m in _campaign.Migrants.OrderByDescending(m => m.Count))
+            DrawTag(renderer, _view.Stand(m) + new Vector3(0, 4.5f * MarkScale, 0), Count(m.Count), PanelColor, MapView.ColorOf(m.Reason), w, h);
+    }
+
     private void DrawPeopleLegend(Renderer renderer)
     {
         var font = HudFont.Size17;
@@ -23,7 +40,7 @@ public sealed partial class CaravanGame
         const float left = 20, width = 226, pad = 14;
         (Vector4 Color, string Text)[] keys = _mode switch
         {
-            MapMode.Population => [(MapView.PeopleColor(2000), "2,000 people"), (MapView.PeopleColor(9000), "9,000"), (MapView.PeopleColor(40000), "40,000")],
+            MapMode.Population => [(MapView.PeopleColor(2000), "2,000 people"), (MapView.PeopleColor(9000), "9,000"), (MapView.PeopleColor(40000), "40,000"), .. Enum.GetValues<Need>().Select(n => (MapView.ColorOf(n), "Seeking " + Short(n)))],
             MapMode.Wealth => [(MapView.WealthColor(0), "0 caps per 100 people"), (MapView.WealthColor(12), "12"), (MapView.WealthColor(24), "24 or more")],
             _ when _view.Traded is null => Enum.GetValues<Good>().Select(g => (MapView.ColorOf(g), g.ToString())).Append((MapView.BusyColor, "County: much trade")).Append((MapView.WarColor, "Stopped by troops")).ToArray(),
             _ => [(MapView.PriceColor(0.3f), "Cheap"), (MapView.PriceColor(1), "Usual price"), (MapView.PriceColor(2.5f), "Dear")],
@@ -32,7 +49,7 @@ public sealed partial class CaravanGame
         var all = me is null ? default : _campaign.CensusOf(me);
         (string Name, string Value)[] totals = me is null ? [] : _mode switch
         {
-            MapMode.Population => [("People", Count(all.People)), ("Without work", $"{all.Jobless / Math.Max(1, all.People) * 100:0}%"), ("Living standard", $"{all.Life:0}")],
+            MapMode.Population => [("People", Count(all.People)), ("Without work", $"{all.Jobless / Math.Max(1, all.People) * 100:0}%"), ("Living standard", $"{all.Life:0}"), ("Moving in / out", Moves(me))],
             MapMode.Wealth => [("Savings", Count(all.Wealth)), ("Per 100 people", One(all.WealthEach)), ("Living standard", $"{all.Life:0}")],
             _ => [("Goods moved a day", Count(all.Trade))],
         };
@@ -98,8 +115,11 @@ public sealed partial class CaravanGame
         {
             lines.Add($"{Count(c.People)} people, living standard {c.Life:0}");
             foreach (var work in Enum.GetValues<Livelihood>())
-                lines.Add($"{Plural(work)}: {Count(c.PeopleIn(work))}" + (work == Livelihood.Jobless ? "" : $" in {Count(c.JobsFor(work))} jobs"));
-            return (lines.ToArray(), $"{Count(c.Province.PeopleBefore)} lived here before the collapse");
+                lines.Add($"{Plural(work)}: {Count(c.PeopleIn(work))}" + (work == Livelihood.Jobless ? "" : $" in {Count(c.JobsFor(work))} jobs") + (c.PeopleIn(work) >= 1 && c.UnmetOf(work) > 0.25f ? $", need {Short(c.LackOf(work))}" : ""));
+            var moves = new List<string>();
+            if (c.Left >= 1) moves.Add($"{Count(c.Left)} a day leave {Campaign.Why(c.LeftFor)}");
+            if (c.Arrived >= 1) moves.Add($"{Count(c.Arrived)} a day arrive");
+            return (lines.ToArray(), moves.Count > 0 ? string.Join(", ", moves) : $"{Count(c.Province.PeopleBefore)} lived here before the collapse");
         }
         if (_mode == MapMode.Wealth)
         {

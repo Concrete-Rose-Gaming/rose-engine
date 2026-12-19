@@ -91,6 +91,7 @@ public class CaravanCampaignTests
     public void RecruitingCostsGoodsTakesTimeAndJoinsTheGarrison()
     {
         var (c, f, _) = Pair();
+        foreach (var a in c.Armies) c.SetSignUp(a, false);
         var home = f.Capital;
         var before = c.StateOf(f).Stock;
         Assert.True(c.Recruit(f, home, UnitKind.Militia));
@@ -391,5 +392,115 @@ public class CaravanCampaignTests
         }
         var (low, high) = (Lost(Levy.Low), Lost(Levy.High));
         Assert.True(low > 0 && high > low, $"{low} lost with a low levy, {high} with a high one");
+    }
+
+    private static float Everyone(Campaign c) => c.Map.Provinces.Sum(p => c.CountyOf(p).People) + c.Migrants.Sum(m => m.Count);
+
+    [Fact]
+    public void PeopleInNeedWalkToWhereLifeIsBetter()
+    {
+        var c = New();
+        // Williamson begins with far more people than food or work.
+        var will = c.CountyOf(At(c, "Williamson"));
+        var before = will.People;
+        var seen = new HashSet<Migrants>();
+        for (var i = 0; i < 80 && seen.Count == 0; i++)
+        {
+            c.Advance(0.1);
+            seen.UnionWith(c.Migrants.Where(m => m.From == will.Province));
+        }
+        var gone = seen.ToArray();
+        Assert.NotEmpty(gone);
+        Assert.Contains(gone, m => m.Reason is Need.Food or Need.Work);
+        foreach (var m in gone)
+        {
+            Assert.True(m.Count >= Rules.SmallestGroup);
+            Assert.NotEqual(will.Province, m.Destination);
+            // Every stretch of the way is a real border.
+            var at = m.Province;
+            foreach (var next in m.Route) { Assert.Contains(next.Index, at.Neighbors); at = next; }
+        }
+        c.Advance(40);
+        Assert.True(will.People < before * 0.85f, $"{will.People} of {before} left");
+        Assert.True(will.UnmetOf(Livelihood.Farmer) < 0.5f);
+    }
+
+    [Fact]
+    public void NobodyIsLostOnTheRoad()
+    {
+        var c = New();
+        for (var i = 0; i < 60; i++)
+        {
+            var before = Everyone(c);
+            c.Advance(1);
+            // Births and hunger change the total by at most 0.6% a day, and armies take a few dozen.
+            Assert.InRange(Everyone(c), before * 0.993f - 250, before * 1.003f);
+        }
+        Assert.NotEmpty(c.Migrants);
+    }
+
+    [Fact]
+    public void PeopleFleeAnInvasion()
+    {
+        var (c, f, rival) = Pair();
+        var will = At(c, "Williamson");
+        c.SetOwner(will, f);
+        c.Advance(45);
+        Assert.True(c.DeclareWar(rival, f));
+        Assert.True(c.March(c.Armies.First(a => a.Faction == rival), will));
+        var fled = 0f;
+        for (var i = 0; i < 12; i++)
+        {
+            c.Advance(0.5);
+            fled = Math.Max(fled, c.Migrants.Where(m => m.From == will && m.Reason == Need.Safety).Sum(m => m.Count));
+        }
+        Assert.True(fled > 100, $"{fled} fled");
+    }
+
+    [Fact]
+    public void ArmiesGrowFromThePeopleAroundThem()
+    {
+        var (c, f, _) = Pair();
+        var army = c.Armies.First(a => a.Faction == f);
+        var troops = army.Troops;
+        Assert.Null(c.CannotSignUp(army));
+        var food = c.StateOf(f).Stock.Food;
+        c.Advance(3);
+        Assert.True(army.Troops > troops + 20, $"{army.Troops}");
+        Assert.True(army.Joined > 0);
+
+        c.SetSignUp(army, false);
+        troops = army.Troops;
+        c.Advance(3);
+        Assert.Equal(troops, army.Troops);
+
+        // Without food to spare nobody is taken on, so this cannot starve an army by itself.
+        c.SetSignUp(army, true);
+        c.Advance(80);
+        Assert.True(c.IncomeOf(f).Food > 0 && !c.StateOf(f).Starving);
+        Assert.Equal("You need more food", c.CannotSignUp(army));
+    }
+
+    [Fact]
+    public void SoldiersSentHomeBecomePeopleAgain()
+    {
+        var (c, f, _) = Pair();
+        var army = c.Armies.First(a => a.Faction == f);
+        var (people, troops) = (c.CountyOf(f.Capital).People, army.Troops);
+        Assert.True(c.SendHome(army));
+        Assert.Equal(troops - 100, army.Troops);
+        Assert.Equal(people + 100, c.CountyOf(f.Capital).People, 0.5f);
+        Assert.False(army.SignsUp);
+    }
+
+    [Fact]
+    public void StrangersDoNotJoin()
+    {
+        var (c, f, _) = Pair();
+        var army = c.Armies.First(a => a.Faction == f);
+        Assert.True(c.March(army, At(c, "Cheatham")));
+        Assert.Equal("On the march", c.CannotSignUp(army));
+        while (army.IsMarching) c.Advance(0.05);
+        Assert.Equal("They do not trust you", c.CannotSignUp(army));
     }
 }
