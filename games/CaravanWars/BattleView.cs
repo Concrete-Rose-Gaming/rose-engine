@@ -213,7 +213,7 @@ public sealed class BattleView
     {
         var trucks = s.IsVehicle;
         // In a city they go in columns, narrow enough for the streets.
-        var wide = trucks ? Math.Min(full, _street ? 1 : 5) : _street ? Math.Min(full, 4) : Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(full * 4f)));
+        var wide = trucks ? Math.Min(full, _street ? 2 : 5) : _street ? Math.Min(full, 4) : Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(full * 4f)));
         var body = g.Figure / g.Scale; // metres of ground a one-metre body covers
         var gap = (trucks ? 4.2f : 1.25f) * body;
         var loose = s.IsRouting ? 2.4f : 1f;

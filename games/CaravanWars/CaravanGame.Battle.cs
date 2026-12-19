@@ -42,7 +42,7 @@ public sealed partial class CaravanGame
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
     private void Watch(Battle b)
     {
-        if (b.Skirmish.IsCity) LookAt(b, 25, -7f);
+        if (b.Skirmish.IsCity) LookAt(b, 28, -5.5f);
         else LookAt(b, 27, 2);
     }
 

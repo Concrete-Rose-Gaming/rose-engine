@@ -1025,4 +1025,27 @@ public class CaravanBattleTests
             }
         }
     }
+
+    [Fact]
+    public void EveryTownHasStreetsAndTheCapitalsHaveTheirRealOnes()
+    {
+        var map = ProvinceMap.LoadTennessee();
+        Assert.All(map.Provinces.Where(p => p.ZoneSites.Count > 1), p => Assert.Equal(p.ZoneSites.Count, p.TownPlans.Count));
+        foreach (var (county, blocks) in new[] { ("Shelby", 30), ("Davidson", 28), ("Rutherford", 30), ("Knox", 35), ("Hamilton", 35) })
+            Assert.True(map.Find(county)!.TownPlans[0].Blocks.Count >= blocks, county);
+    }
+
+    [Fact]
+    public void ACounterAttackFromTheSameCountyStillHasADirection()
+    {
+        var c = Campaign.StartTennessee();
+        c.Player = c.Factions[1];
+        c.StageBattle(c.Player, inCity: true);
+        for (var i = 0; i < 400; i++)
+        {
+            c.Advance(0.1);
+            Assert.All(c.Battles, b => Assert.InRange(b.From.Length(), 0.99f, 1.01f));
+            if (c.Planning is { } next) c.Settle(next);
+        }
+    }
 }
