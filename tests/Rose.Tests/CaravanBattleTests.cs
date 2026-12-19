@@ -415,6 +415,7 @@ public class CaravanBattleTests
         Assert.Empty(c.Battles);
         Assert.Null(c.Planning);
         Assert.Contains("called off", b.Outcome!);
+        Assert.Null(b.Victor);
         Assert.DoesNotContain(c.Armies, x => x.IsFighting);
         c.Settle(b); // too late
         c.Advance(3);
@@ -672,6 +673,7 @@ public class CaravanBattleTests
         Assert.Equal(0, b.Winner);
         Assert.InRange(c.Days - b.StartDay, Skirmish.MostQuiet / Campaign.FightSeconds, 4);
         Assert.Contains("calls off", b.Outcome!);
+        Assert.Equal(b.Sides[0], b.Victor);
     }
 
     [Fact]

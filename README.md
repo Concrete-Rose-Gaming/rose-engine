@@ -176,7 +176,7 @@ estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Ru
 
 ### How it plays
 
-Pick one of five factions; the computer runs the rest. Select a county to see what you can do there.
+Pick one of five factions; the computer runs the rest. The game starts paused, with a short list of what to do first. Select a county to see what you can do there.
 
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Recruit** militia, rangers and gun trucks where you have a barracks. Right-click sends the selected army marching.

@@ -25,14 +25,17 @@ public sealed partial class CaravanGame
     private string? _hint;
     private string? _toast;
     private double _toastUntil;
+    /// <summary>Real time, which goes on while the game is paused.</summary>
+    private double _seconds;
     private bool _endSeen;
 
-    private void Toast(string text) => (_toast, _toastUntil) = (text, _campaign.Days + 1.5);
+    private void Toast(string text) => (_toast, _toastUntil) = (text, _seconds + 5);
 
     private void Lead(Faction f)
     {
         _campaign.Player = f;
         _campaign.ComputerPlays = true;
+        _paused = true; // time to look around first
         _selected = f.Capital;
         _camera.MoveTo(f.Capital.Center, 330f, NorthUp);
         Log.Info($"Playing {f.Name}");
@@ -240,7 +243,7 @@ public sealed partial class CaravanGame
         var font = HudFont.Size17;
         var me = _campaign.Player!;
         var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || m.About.Contains(me))).TakeLast(5).Select(m => (m.Text, Color: m.About.Contains(me) ? Paper : Faded)).ToList();
-        if (_toast is not null && _campaign.Days < _toastUntil) news.Add((_toast, Bad));
+        if (_toast is not null && _seconds < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
         var y = h - 64f - news.Count * (font.Height + 4);
         foreach (var (text, color) in news)
@@ -252,6 +255,30 @@ public sealed partial class CaravanGame
         }
     }
 
+    private bool _firstStepsSeen;
+
+    /// <summary>For the first days: how a faction grows.</summary>
+    private void DrawFirstSteps(Renderer renderer)
+    {
+        if (_firstStepsSeen || _campaign.Days > 10 || MyBattle is not null || _result is not null || _campaign.Offers.Count > 0) return;
+        var font = HudFont.Size17;
+        const float wide = 440;
+        List<string> lines =
+        [
+            .. Wrap(font, "1. Click a county next to yours and send envoys. Do it again until you can annex it: that is how you grow without a fight.", wide - 32),
+            .. Wrap(font, "2. Click your capital and build a farm. Armies eat a lot.", wide - 32),
+            .. Wrap(font, "3. Recruit there, before a neighbor finds you weak.", wide - 32),
+        ];
+        var corner = new Vector2(260, 66);
+        var size = new Vector2(wide, 90 + lines.Count * (font.Height + 2));
+        Block(renderer, corner, size);
+        HudFont.Panel(renderer, _font, corner, new Vector2(wide, 3), Rust, layer: 1);
+        HudFont.Size32.Draw(renderer, _font, "What to do first", corner + new Vector2(16, 4), Paper);
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], corner + new Vector2(16, 46 + i * (font.Height + 2)), Paper);
+        if (_paused) font.Draw(renderer, _font, "The game is paused. Press 1x to start", corner + new Vector2(16, size.Y - 33), Faded);
+        Button(renderer, corner + size - new Vector2(106, 38), new Vector2(90, 28), "Got it", () => _firstStepsSeen = true);
+    }
+
     private void DrawOffers(Renderer renderer, int w, int h)
     {
         var me = _campaign.Player!;
@@ -261,7 +288,11 @@ public sealed partial class CaravanGame
             Ask(renderer, w, won ? $"Tennessee is yours. It took {_campaign.Days:0} days." : $"{me.Name} has fallen.", ("Keep watching", () => _endSeen = true));
             return;
         }
-        if (_campaign.Offers.Count == 0) return;
+        if (_campaign.Offers.Count == 0)
+        {
+            DrawResult(renderer, w);
+            return;
+        }
         var offer = _campaign.Offers[0];
         Ask(renderer, w, offer.Kind switch
         {

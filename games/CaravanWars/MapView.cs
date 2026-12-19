@@ -276,7 +276,7 @@ public sealed class MapView
         var owner = _campaign.OwnerOf(p);
         var quiet = new Vector4(0.74f, 0.69f, 0.60f, 1);
         // Soldiers in faction colours need plainer ground to stand out from.
-        if (mode is (MapMode.Factions or MapMode.Troops or MapMode.Diplomacy) && _campaign.Battles.Any(b => b.Province == p)) return Vector4.Lerp(own, owner is null ? own : ColorOf(owner), 0.22f);
+        if (mode is (MapMode.Factions or MapMode.Troops or MapMode.Diplomacy) && _campaign.Battles.Any(b => b.Province == p)) return Vector4.Lerp(own, owner is null ? own : ColorOf(owner), 0.45f);
         return mode switch
         {
             MapMode.Terrain => own,

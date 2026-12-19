@@ -9,6 +9,8 @@ namespace CaravanWars;
 public sealed partial class CaravanGame
 {
     private (int Column, int Row)? _hoveredPlace;
+    /// <summary>How wide the panels on both sides are while planning.</summary>
+    private const float PlanPanel = 290;
 
     /// <summary>The squad picked up, to be put somewhere.</summary>
     private Squad? Held => _campaign.Planning is not null && _squads.Count == 1 ? _squads.First() : null;
@@ -68,7 +70,7 @@ public sealed partial class CaravanGame
         var font = HudFont.Size17;
         var big = HudFont.Size32;
         var line = font.Height + 4;
-        const float wide = 290, pad = 14;
+        const float wide = PlanPanel, pad = 14;
 
         // Left: the plan.
         var about = Wrap(font, Skirmish.About(fight.Plans[me]), wide - pad * 2);
@@ -94,7 +96,7 @@ public sealed partial class CaravanGame
             x += 89;
         }
         y += 34;
-        var lost = Wrap(font, fight.Resolves[me] is Resolve.LastMan ? "They fight until nobody is left standing" : $"After losing {Rules.Percent(1 - Rules.GivesUpAt(fight.Resolves[me]))} of your strength", wide - pad * 2);
+        var lost = Wrap(font, fight.Resolves[me] is Resolve.LastMan ? "They fight until nobody is left standing" : $"When {Rules.Percent(1 - Rules.GivesUpAt(fight.Resolves[me]))} of your strength is dead or running", wide - pad * 2);
         for (var i = 0; i < lost.Count; i++) font.Draw(renderer, _font, lost[i], new Vector2(corner.X + pad, y + i * line), Faded);
 
         // Right: what the formation gives, and what is known.
@@ -141,7 +143,7 @@ public sealed partial class CaravanGame
         var right = corner.X + size.X + 8;
         Button(renderer, new Vector2(right, corner.Y), new Vector2(190, 50), "Play", () => Run(_speed), on: true);
         Button(renderer, new Vector2(right, corner.Y + 56), new Vector2(93, 26), "Auto-resolve", () => _campaign.Settle(b));
-        Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.FallBack(b, me));
+        if (Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.FallBack(b, me))) DrawTip(renderer, GivingUp(b, me), right + 190, corner.Y - 8);
         Button(renderer, new Vector2(right, corner.Y + 86), new Vector2(190, 26), "Arrange for this plan", () => { _squads.Clear(); fight.Arrange(me); });
     }
 
@@ -201,11 +203,35 @@ public sealed partial class CaravanGame
         x = corner.X + font.Measure(plan) + 36;
         font.Draw(renderer, _font, label, new Vector2(x, corner.Y + 13), why is null ? Paper : Dim);
         x += labelWidth + 10;
+        // Once a squad has run, the buttons glow on and off: help is waiting.
+        var glow = why is null && mine.Any(s => s.IsRouting || s.IsGone) ? 0.5f + 0.5f * MathF.Sin((float)_seconds * 5) : 0;
         foreach (var (lane, name) in new[] { (Lane.Left, "Left"), (Lane.Center, "Center"), (Lane.Right, "Right") })
         {
+            if (glow > 0) HudFont.Panel(renderer, _font, new Vector2(x - 3, corner.Y + 5), new Vector2(86, 36), new Vector4(0.98f, 0.78f, 0.28f, glow), layer: 1);
             Button(renderer, new Vector2(x, corner.Y + 8), new Vector2(80, 30), name, why is null ? () => fight.Reinforce(me, lane) : null);
             x += 84;
         }
-        Button(renderer, new Vector2(x + 14, corner.Y + 8), new Vector2(104, 30), "Retreat", () => _campaign.FallBack(b, me));
+        if (Button(renderer, new Vector2(x + 14, corner.Y + 8), new Vector2(104, 30), "Retreat", () => _campaign.FallBack(b, me))) DrawTip(renderer, GivingUp(b, me), x + 118, corner.Y - 8);
+    }
+
+    /// <summary>What calling the army back means, which depends on who attacks and what else it holds here.</summary>
+    private string GivingUp(Battle b, int me)
+    {
+        var county = _campaign.CountyOf(b.Province);
+        var stays = me == 1 ? county.Owner == _campaign.Player : county.Zones.Any(z => z != b.Zone && z.Owner == _campaign.Player);
+        return (me == 1 ? "Gives up the attack. " : $"Gives up {b.Zone.Name}. ")
+            + (stays ? "Your army regroups in the zones you still hold here. " : $"Your army leaves {b.Province.Name} County. ")
+            + (b.Skirmish.HasBegun ? "Squads under fire lose men as they turn away" : "Nobody is lost, but the enemy does not need to rest");
+    }
+
+    /// <summary>A few lines that explain a button, above it and up to its right edge.</summary>
+    private void DrawTip(Renderer renderer, string text, float right, float bottom)
+    {
+        var font = HudFont.Size17;
+        const float wide = 330;
+        var lines = Wrap(font, text, wide - 24);
+        var corner = new Vector2(right - wide, bottom - lines.Count * (font.Height + 2) - 14);
+        HudFont.Panel(renderer, _font, corner, new Vector2(wide, bottom - corner.Y), PanelColor, layer: 3);
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], corner + new Vector2(12, 7 + i * (font.Height + 2)), Paper, layer: 4);
     }
 }

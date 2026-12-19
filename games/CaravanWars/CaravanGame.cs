@@ -150,6 +150,7 @@ public sealed partial class CaravanGame : IGame
         var (w, h) = _renderer.Viewport;
         if (w == 0) return; // nothing has been drawn yet, so there is no view to point into
 
+        _seconds += time.Delta;
         MoveCamera(time.Delta, w, h);
         UpdateBattles(time.Delta);
         _camera.Update(time.Delta);
@@ -196,6 +197,7 @@ public sealed partial class CaravanGame : IGame
     {
         if (!_dragging && _buttons.FindLast(b => Inside(b.Box, _input.Pointer)) is { Press: { } press })
         {
+            _toast = null; // it was about an earlier order
             press();
             return;
         }
@@ -220,11 +222,16 @@ public sealed partial class CaravanGame : IGame
         if (_grab.IsDown && !_grab.TakePress()) _camera.Drag(_lastPointer, pointer, w, h);
         if (_turn.IsDown && !_turn.TakePress()) _camera.Rotate((pointer.X - _lastPointer.X) * 0.005f);
         if (_home.TakePress())
+        {
             _camera.MoveTo(Middle, Overview, NorthUp);
+            _following = false;
+        }
+        if (_pan.Value != Vector2.Zero || _left.IsDown || _right.IsDown || ((_grab.IsDown || _turn.IsDown) && pointer != _lastPointer)) _following = false;
         _lastPointer = pointer;
 
         var wheel = _input.TakeWheel();
         if (wheel == 0) return;
+        _following = false;
         _camera.Apply(_renderer.Camera);
         _camera.Zoom(wheel, _input.HasPointer ? StrategyCamera.Ground(_renderer.Camera, pointer, w, h) : null);
     }
@@ -266,6 +273,7 @@ public sealed partial class CaravanGame : IGame
         DrawActions(renderer, w, h);
         DrawNews(renderer, w, h);
         DrawBattleNote(renderer, w);
+        DrawFirstSteps(renderer);
         DrawOffers(renderer, w, h);
     }
 
@@ -321,11 +329,23 @@ public sealed partial class CaravanGame : IGame
         }
     }
 
+    /// <summary>Where a zone's name may go instead, in widths and heights of the name.</summary>
+    private static readonly Vector2[] Nudges = [new(0, 0), new(0, 1.1f), new(0, -1.1f), new(0.6f, 0), new(-0.6f, 0), new(0.6f, 1.1f), new(-0.6f, 1.1f), new(0.6f, -1.1f), new(-0.6f, -1.1f), new(0, 2.2f), new(0, -2.2f), new(1.1f, 0), new(-1.1f, 0)];
+
     /// <summary>The towns that make up a big county, once you are close enough to care.</summary>
     private void DrawZoneNames(Renderer renderer, int w, int h)
     {
         if (_mode is not (MapMode.Factions or MapMode.Troops or MapMode.Influence) || _camera.Distance > 210) return;
         var font = HudFont.Size17;
+        // Not across the towers of a capital either.
+        var across = Vector3.Transform(Vector3.UnitX, renderer.Camera.Rotation) * 7;
+        foreach (var seat in _campaign.Factions.Select(f => _campaign.StateOf(f).Capital).OfType<Province>())
+        {
+            var foot = _view.OnLand(seat.Center);
+            if (!renderer.Camera.IsInFront(foot)) continue;
+            var (left, right, top) = (renderer.Camera.WorldToScreen(foot - across, w, h), renderer.Camera.WorldToScreen(foot + across, w, h), renderer.Camera.WorldToScreen(foot + new Vector3(0, 10, 0), w, h));
+            _tags.Add((new Vector2(left.X, top.Y), new Vector2(right.X - left.X, left.Y - top.Y)));
+        }
         foreach (var p in _map.Provinces)
         {
             var county = _campaign.CountyOf(p);
@@ -337,11 +357,15 @@ public sealed partial class CaravanGame : IGame
                 if (!renderer.Camera.IsInFront(at3)) continue;
                 var at = renderer.Camera.WorldToScreen(at3, w, h);
                 var size = new Vector2(font.Measure(zone.Name), font.Height);
-                var corner = at - size / 2;
-                if (at.X < -60 || at.X > w + 60 || at.Y < 0 || at.Y > h || Covered(corner, size)) continue;
+                if (at.X < -60 || at.X > w + 60 || at.Y < 0 || at.Y > h) continue;
+                // A little up, down or aside if something is in the way.
+                var free = Nudges.Select(n => at + n * size - size / 2).Where(c => !Covered(c, size)).Cast<Vector2?>().FirstOrDefault();
+                if (free is not { } corner) continue;
                 _tags.Add((corner, size));
-                font.Draw(renderer, _font, zone.Name, corner + Vector2.One, Ink, layer: -2);
-                font.Draw(renderer, _font, zone.Name, corner, Paper, layer: -1);
+                // Dark like the county names on bare land, light on a faction's colour.
+                var bare = zone.Owner is null;
+                font.Draw(renderer, _font, zone.Name, corner + Vector2.One, bare ? Paper with { W = 0.4f } : Ink, layer: -2);
+                font.Draw(renderer, _font, zone.Name, corner, bare ? Ink with { W = 0.75f } : Paper, layer: -1);
             }
         }
     }

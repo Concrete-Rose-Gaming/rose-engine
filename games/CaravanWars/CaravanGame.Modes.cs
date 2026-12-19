@@ -37,6 +37,7 @@ public sealed partial class CaravanGame
             Toast(why);
             return;
         }
+        _toast = null;
         _ordered = army;
         _followed = army.Province;
         _selected = army.Province;
@@ -184,6 +185,13 @@ public sealed partial class CaravanGame
         }
     }
 
+    /// <summary>How far a county that is fought over has changed hands.</summary>
+    private string HeldZones(County county)
+    {
+        var holder = county.Zones.Any(z => z.Owner == _campaign.Player) ? _campaign.Player : county.Owner;
+        return $"{(holder == _campaign.Player ? "You hold" : holder is null ? "Nobody holds" : $"{holder.Name} holds")} {county.Zones.Count(z => z.Owner == holder)} of {county.Zones.Count} zones";
+    }
+
     /// <summary>What the county panel says: bright lines, then a fainter note that depends on the mode.</summary>
     private (string[] Lines, string Note) About(Province p)
     {
@@ -197,6 +205,7 @@ public sealed partial class CaravanGame
         lines.Add($"{county.People.ToString("N0", CultureInfo.InvariantCulture)} people, living standard {county.Life:0}");
         if (county.Zones.Count > 1)
         {
+            if (county.Zones.Any(z => z.Owner != county.Owner)) lines.Add(HeldZones(county));
             lines.AddRange(Wrap(HudFont.Size17, $"{county.Zones.Count} zones: {string.Join(", ", county.Zones.Select(z => z.Owner == county.Owner ? z.Name : $"{z.Name} ({z.Owner?.Name ?? "nobody"})"))}", 330));
             if (county.Owner is not null && county.Zones.Sum(z => z.Watch) is >= 1 and var watch) lines.Add($"Town watches: {watch:0} militia");
         }

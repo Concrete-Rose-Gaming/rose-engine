@@ -25,6 +25,7 @@ public sealed partial class CaravanGame
     private void TryBattle(bool inCity)
     {
         Lead(_campaign.Factions.First(f => f.Id == "nashville"));
+        _firstStepsSeen = true;
         _campaign.StageBattle(_campaign.Player!, inCity);
         _campaign.Advance(0.01);
         _selected = _campaign.Planning?.Province;
@@ -36,7 +37,22 @@ public sealed partial class CaravanGame
     private void LookAt(Battle b, float distance, float back)
     {
         var ahead = b.SideOf(_campaign.Player!) == 1 ? -b.From : b.From;
-        _camera.MoveTo(b.Zone.Center - ahead * back, distance, MathF.Atan2(ahead.X, ahead.Y));
+        _camera.MoveTo(Aim(b, b.Zone.Center - ahead * back, ahead), distance, MathF.Atan2(ahead.X, ahead.Y));
+    }
+
+    /// <summary>The camera looks at height 0, so to get a place on raised land in the middle it has to look past it.</summary>
+    private Vector2 Aim(Battle b, Vector2 place, Vector2 ahead) => place + ahead * (_view.Heights[b.Province.Index] / MathF.Tan(_camera.Pitch));
+
+    /// <summary>Behind the player's own places, far enough back that the panels at the sides cover none.</summary>
+    private void LookAtPlaces(Battle b)
+    {
+        const float back = 10;
+        var (w, h) = _renderer.Viewport;
+        var side = b.SideOf(_campaign.Player!);
+        var corner = Vector2.Abs(b.Skirmish.SlotAt(side, 0, Skirmish.Rows - 1)) * Battle.Scale + new Vector2(3);
+        var room = Math.Max(150f, w / 2f - PlanPanel - 20);
+        var depth = corner.X * h / 2 / (room * MathF.Tan(_renderer.Camera.FieldOfViewY / 2));
+        LookAt(b, depth + (corner.Y - back) * 0.8f + _view.Heights[b.Province.Index] * 0.6f, back);
     }
 
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
@@ -44,24 +60,51 @@ public sealed partial class CaravanGame
     {
         if (b.Skirmish.IsCity) LookAt(b, 28, -5.5f);
         else LookAt(b, 27, 2);
+        _watched = null;
+        _following = true;
+    }
+
+    /// <summary>The camera keeps the fighting in the middle until the player moves it.</summary>
+    private bool _following;
+    /// <summary>The place on the field it looks at now.</summary>
+    private Vector2? _watched;
+
+    private void FollowFight(float seconds)
+    {
+        if (!_following || MyBattle is not { Skirmish: { HasBegun: true } fight } b) return;
+        var me = b.SideOf(_campaign.Player!);
+        var seen = fight.Squads.Where(s => s.IsActive && (s.Side == me || !s.IsHidden)).ToArray(); // not towards an ambush the player cannot know of
+        var busy = seen.Where(s => s.Target is not null).ToArray();
+        if (busy.Length > 0) seen = busy;
+        if (seen.Length == 0) return;
+        var (min, max) = (seen.Select(s => s.Position).Aggregate(Vector2.Min), seen.Select(s => s.Position).Aggregate(Vector2.Max));
+        var t = 1 - MathF.Exp(-1.2f * seconds);
+        _watched = Vector2.Lerp(_watched ?? (min + max) / 2, (min + max) / 2, t);
+        // Far enough back for all of them, but near enough to see every soldier.
+        var reach = (max - min) / 2 * Battle.Scale;
+        var distance = Math.Clamp(14 + Math.Max(reach.X * 1.5f, reach.Y * 2.5f), 24, 41);
+        var ahead = new Vector2(MathF.Sin(_camera.Yaw), MathF.Cos(_camera.Yaw));
+        _camera.MoveTo(Aim(b, b.ToMap(_watched.Value), ahead), float.Lerp(_camera.Distance, distance, t));
     }
 
     private void UpdateBattles(float seconds)
     {
         if (!_paused) _clock += seconds * _speed;
         var now = MyBattle;
+        FollowFight(seconds);
         if (now == _known) return;
         _squads.Clear();
-        if (_known is { Outcome: { } outcome } over)
+        if (_known is { Outcome: not null } over)
         {
-            Toast(outcome);
+            _result = ResultOf(over);
             // Step back from the empty field to see what it changed.
             if (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, over.Zone.Center) < 40) _camera.MoveTo(over.Zone.Center, 150, NorthUp);
         }
         _known = now;
         if (now is null) return;
+        if (now == _campaign.Planning) _result = null;
         Log.Info($"Battle: {now.Zone.Name}, {now.Skirmish.Squads.Count} squads");
-        if (now == _campaign.Planning) LookAt(now, 37, 6f);
+        if (now == _campaign.Planning) LookAtPlaces(now);
     }
 
     private void DrawBattles3D()
@@ -76,6 +119,44 @@ public sealed partial class CaravanGame
     }
 
     // --- Screen.
+
+    /// <summary>How the last battle ended, until the player closes it.</summary>
+    private (string Title, Vector4 Color, List<string> Lines)? _result;
+
+    private (string, Vector4, List<string>) ResultOf(Battle b)
+    {
+        var me = _campaign.Player!;
+        var won = b.Victor == b.Sides[b.SideOf(me)];
+        var county = _campaign.CountyOf(b.Province);
+        var where = $"{b.Province.Name} County";
+        var lines = b.Outcome!.Split(". ").SelectMany(s => Wrap(HudFont.Size17, s, 420)).ToList();
+        var army = _campaign.Armies.FirstOrDefault(a => a.Faction == me && a.Province == b.Province && !a.IsRetreating);
+        var held = county.Zones.Count(z => z.Owner == me);
+        if (county.Zones.Count > 1 && held > 0) lines.Add($"You hold {(held == county.Zones.Count ? "all" : held)} of {county.Zones.Count} zones in {where}");
+        // What comes next.
+        var regroup = $"after {Campaign.RegroupDays:0} days to regroup";
+        lines.AddRange(Wrap(HudFont.Size17, b.Victor is null ? "Both sides stand down"
+            : army is null ? held > 0 ? "Your army is gone from here, so the zones you hold will not last" : $"You have no army left in {where}"
+            : won && _campaign.NextZone(county, me) is { } next ? $"Next: {next.Name}, {regroup}"
+            : won && held == county.Zones.Count ? $"{where} is yours"
+            : won ? "Your army stays on guard"
+            : $"Next: they come again, {regroup}. Recruit or bring another army", 420));
+        return b.Victor is null ? ($"{b.Zone.Name}: called off", Paper, lines) : won ? ($"Victory at {b.Zone.Name}", Gain, lines) : ($"Defeat at {b.Zone.Name}", Bad, lines);
+    }
+
+    private void DrawResult(Renderer renderer, int w)
+    {
+        if (_result is not var (title, color, lines)) return;
+        var big = HudFont.Size32;
+        var font = HudFont.Size17;
+        var size = new Vector2(Math.Max(460, big.Measure(title) + 40), 100 + lines.Count * (font.Height + 2));
+        var corner = new Vector2(MathF.Round((w - size.X) / 2), 110);
+        Block(renderer, corner, size);
+        HudFont.Panel(renderer, _font, corner, new Vector2(size.X, 3), color, layer: 1);
+        big.Draw(renderer, _font, title, corner + new Vector2(20, 8), color);
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], corner + new Vector2(20, 50 + i * (font.Height + 2)), Paper);
+        Button(renderer, corner + new Vector2(size.X - 120, size.Y - 40), new Vector2(100, 28), "Close", () => _result = null);
+    }
 
     /// <summary>On the wide map: there is a battle, and the way to it.</summary>
     private void DrawBattleNote(Renderer renderer, int w)
@@ -99,9 +180,24 @@ public sealed partial class CaravanGame
         var ground = GroundOf(b);
         var font = HudFont.Size17;
         var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
-        foreach (var s in b.Skirmish.Squads)
+        var seen = b.Skirmish.Squads.Where(s => s.IsOnField && (s.Side == me || me < 0 || (b.Skirmish.HasBegun && !s.IsHidden))).ToArray();
+        if (_camera.Distance > 70)
         {
-            if (!s.IsOnField || (s.Side != me && me >= 0 && (!b.Skirmish.HasBegun || s.IsHidden))) continue;
+            // Too small for squads: one bar for each side.
+            foreach (var side in seen.GroupBy(s => s.Side))
+            {
+                var middle = ground.At(side.Select(_battles.Where).Aggregate(Vector2.Add) / side.Count());
+                if (!renderer.Camera.IsInFront(middle)) continue;
+                var spot = renderer.Camera.WorldToScreen(middle, w, h);
+                var left = new Vector2(MathF.Round(spot.X - 35), MathF.Round(spot.Y - 40));
+                HudFont.Panel(renderer, _font, left - Vector2.One, new Vector2(72, 9), Ink, layer: -2);
+                HudFont.Panel(renderer, _font, left, new Vector2(70 * Math.Min(1, side.Sum(s => s.Men) / side.Sum(s => s.StartMen)), 7), MapView.ColorOf(b.Sides[side.Key]), layer: -1);
+            }
+            return;
+        }
+        var notes = new List<(int Weight, string Text, Vector4 Color, Vector2 Corner)>();
+        foreach (var s in seen)
+        {
             var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f : 0), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
@@ -110,10 +206,18 @@ public sealed partial class CaravanGame
             HudFont.Panel(renderer, _font, corner - Vector2.One, new Vector2(wide + 2, 11), Ink, layer: -2);
             HudFont.Panel(renderer, _font, corner, new Vector2(wide * Math.Min(1, s.Men / s.StartMen), 5), MapView.ColorOf(s.Army.Faction), layer: -1);
             HudFont.Panel(renderer, _font, corner + new Vector2(0, 6), new Vector2(wide * Math.Max(0, s.Morale) / 100f, 3), MoraleColor(s.Morale), layer: -1);
-            var note = s.IsRouting ? "Routed" : s.IsAmbushing ? "Ambush!" : s.IsFlanked ? "Flanked!" : s.IsHidden ? "Hidden" : null;
-            if (note is null) continue;
-            font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2 + 1, -font.Height + 1), Ink, layer: -2);
-            font.Draw(renderer, _font, note, corner + new Vector2((wide - font.Measure(note)) / 2, -font.Height), s.IsRouting || s.IsHidden ? Paper : s.IsAmbushing ? new Vector4(0.72f, 0.92f, 0.45f, 1) : new Vector4(1, 0.62f, 0.36f, 1), layer: -1);
+            (int, string, Vector4)? note = s.IsRouting ? (0, "Routed", Paper) : s.IsFlanked ? (1, "Flanked!", new(1, 0.62f, 0.36f, 1)) : s.IsAmbushing ? (2, "Ambush!", new(0.72f, 0.92f, 0.45f, 1)) : s.IsHidden ? (3, "Hidden", Paper) : null;
+            if (note is var (weight, text, color)) notes.Add((weight, text, color, corner + new Vector2((wide - font.Measure(text)) / 2, -font.Height)));
+        }
+        // Where squads crowd together, only the worst news is written.
+        var written = new List<(Vector2 Corner, Vector2 Size)>();
+        foreach (var (_, text, color, corner) in notes.OrderBy(n => n.Weight))
+        {
+            var size = new Vector2(font.Measure(text), font.Height);
+            if (written.Any(o => MathF.Abs(o.Corner.X - corner.X) < (o.Size.X + size.X) / 2 + 4 && MathF.Abs(o.Corner.Y - corner.Y) < size.Y)) continue;
+            written.Add((corner, size));
+            font.Draw(renderer, _font, text, corner + Vector2.One, Ink, layer: -1);
+            font.Draw(renderer, _font, text, corner, color, layer: 0);
         }
     }
 
@@ -136,7 +240,10 @@ public sealed partial class CaravanGame
             var men = $"{b.MenOf(side):N0}";
             font.Draw(renderer, _font, men, corner + new Vector2(k == 0 ? 16 : wide - 16 - font.Measure(men), 36), Faded);
         }
-        var what = b == _campaign.Planning ? $"Battle for {b.Zone.Name}" : $"Day {(int)(_campaign.Days - b.StartDay) + 1}";
+        // Counted the way the attacker goes: the one it needs next after those it holds.
+        var zones = _campaign.CountyOf(b.Province).Zones;
+        var what = (zones.Count > 1 ? $"{b.Zone.Name}, zone {Math.Min(zones.Count, zones.Count(z => z.Owner == b.Sides[1]) + 1)} of {zones.Count}" : $"Battle for {b.Zone.Name}")
+            + (b == _campaign.Planning ? "" : $", day {(int)(_campaign.Days - b.StartDay) + 1}");
         font.Draw(renderer, _font, what, corner + new Vector2((wide - font.Measure(what)) / 2, 36), Paper);
         var (a, e) = ((float)b.MenOf(me), (float)b.MenOf(1 - me));
         var share = a + e < 1 ? 0.5f : a / (a + e);

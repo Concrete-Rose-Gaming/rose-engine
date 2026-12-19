@@ -25,6 +25,8 @@ public sealed class Battle
     public int? Winner => Skirmish.Winner;
     /// <summary>How it ended, in a sentence.</summary>
     public string? Outcome { get; internal set; }
+    /// <summary>Who won, or null while it goes on and if it was called off.</summary>
+    public Faction? Victor { get; internal set; }
 
     /// <summary>Kilometres on the map for each metre of the field: battles are drawn large enough to see.</summary>
     public const float Scale = 0.047f;
@@ -185,6 +187,7 @@ public sealed partial class Campaign
     {
         _battles.Remove(b);
         var (won, lost) = (b.Sides[winner], b.Sides[1 - winner]);
+        b.Victor = won;
         var how = calledOff ? $"{lost.Name} calls off the attack on {b.Zone.Name}" : b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Zone.Name}" : $"{won.Name} wins the battle for {b.Zone.Name}";
         b.Outcome = $"{how}. Lost: {b.Sides[0].Name} {Math.Max(0, b.StartMen[0] - b.MenOf(0)):0}, {b.Sides[1].Name} {Math.Max(0, b.StartMen[1] - b.MenOf(1)):0}";
         Say(b.Outcome, b.Sides[0], b.Sides[1]);
