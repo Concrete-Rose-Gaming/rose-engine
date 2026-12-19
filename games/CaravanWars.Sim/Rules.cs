@@ -23,7 +23,12 @@ public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, W
 public enum UnitKind { Militia, Rangers, Trucks }
 
 public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yield, string Effect);
-public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect);
+/// <param name="Men">In the group you recruit, and in a full squad.</param>
+/// <param name="Range">Metres it can shoot in a battle.</param>
+/// <param name="Pace">Metres a second in a battle, on open ground.</param>
+/// <param name="MostSquads">An army fields at most this many squads of the kind; more men make them larger.</param>
+/// <param name="IsVehicle">Drives on roads, shoots on the move, cannot hide, dig in or go indoors.</param>
+public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false);
 public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect);
 
 /// <summary>Every number that balances the game, in one place. Yields and upkeep are per day.</summary>
@@ -52,11 +57,15 @@ public static class Rules
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    public static UnitRule Of(UnitKind kind) => kind switch
+    // Asked for many times a second in a battle, so made once.
+    private static readonly UnitRule[] Units = Enum.GetValues<UnitKind>().Select(Make).ToArray();
+    public static UnitRule Of(UnitKind kind) => Units[(int)kind];
+
+    private static UnitRule Make(UnitKind kind) => kind switch
     {
-        UnitKind.Militia => new("Militia", 100, new(20, 0, 5), 2, 1.0f, 1.0f, new(2, 0, 0), "Cheap"),
-        UnitKind.Rangers => new("Rangers", 100, new(30, 0, 20), 4, 1.7f, 1.3f, new(2.4f, 0, 0), "Stronger and faster"),
-        UnitKind.Trucks => new("Gun trucks", 50, new(20, 20, 45), 6, 4.0f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel"),
+        UnitKind.Militia => new("Militia", 100, new(20, 0, 5), 2, 1.0f, 1.0f, new(2, 0, 0), "Cheap", Range: 130, Pace: 13, MostSquads: 8),
+        UnitKind.Rangers => new("Rangers", 100, new(30, 0, 20), 4, 1.7f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 4),
+        UnitKind.Trucks => new("Gun trucks", 50, new(20, 20, 45), 6, 4.0f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel", Range: 155, Pace: 30, MostSquads: 4, IsVehicle: true),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

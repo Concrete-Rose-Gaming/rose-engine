@@ -12,7 +12,7 @@ public sealed partial class Skirmish
     public const float SpotDistance = 80;
     private const float StormDistance = 65;
 
-    private static bool IsInfantry(Squad s) => s.Kind != UnitKind.Trucks;
+    private static bool IsInfantry(Squad s) => !s.IsVehicle;
     public bool OnPaved(Vector2 p) => OnRoad(p) || Near(Lanes, p, LaneWidth / 2 + 4) || InCity(p);
 
     private float SpeedHere(Squad s)

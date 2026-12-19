@@ -117,7 +117,7 @@ public sealed partial class Skirmish
             foreach (var kind in order)
             {
                 if (placed >= MostPlaced || mine.Find(s => s.Kind == kind && s.Slot is null) is not { } s) continue;
-                var (columns, row) = kind switch { UnitKind.Militia => (front, 0), UnitKind.Rangers => (back, 1), _ => (wings, 0) };
+                var (columns, row) = kind switch { UnitKind.Militia => (front, 0), UnitKind.Rangers => (back, 1), UnitKind.Trucks => (wings, 0), _ => throw new ArgumentOutOfRangeException(nameof(kind)) };
                 if (columns.Where(c => InSlot(side, c, row) is null).Cast<int?>().FirstOrDefault() is not { } column) continue;
                 Stand(s, (column, row));
                 placed++;
@@ -146,9 +146,10 @@ public sealed partial class Skirmish
                     if (Kind(0, -1) == UnitKind.Militia) s.Bonds |= Bond.Overwatch;
                     if (Beside(UnitKind.Trucks)) s.Bonds |= Bond.Spotters;
                     break;
-                default:
+                case UnitKind.Trucks:
                     if (Beside(UnitKind.Militia)) s.Bonds |= Bond.Escort;
                     break;
+                default: throw new InvalidOperationException($"No bonds worked out for {s.Kind}");
             }
         }
     }
@@ -158,7 +159,7 @@ public sealed partial class Skirmish
     {
         var mine = _squads.Where(s => s.Side == side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
         var theirs = _squads.Where(s => s.Side != side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
-        var trucks = _squads.Count(s => s.Side == side && s.Kind == UnitKind.Trucks);
+        var trucks = _squads.Count(s => s.Side == side && s.IsVehicle);
         var flank = seed % 2 == 0 ? BattlePlan.FlankLeft : BattlePlan.FlankRight;
         Plans[side] = side == 0 && mine < theirs * 1.35f ? BattlePlan.Hold : mine > theirs * 1.6f ? BattlePlan.Assault : trucks > 0 && seed % 3 != 0 ? flank : BattlePlan.Advance;
         Arrange(side);
@@ -183,7 +184,7 @@ public sealed partial class Skirmish
     {
         if (plan is not (BattlePlan.FlankLeft or BattlePlan.FlankRight) || s.Slot is not { } slot) return null;
         var left = plan == BattlePlan.FlankLeft;
-        if (s.Kind != UnitKind.Trucks && (left ? slot.Column > 2 : slot.Column < Columns - 3)) return null;
+        if (!s.IsVehicle && (left ? slot.Column > 2 : slot.Column < Columns - 3)) return null;
         return (left ? -530f : 530f) * (s.Side == 0 ? 1 : -1);
     }
 
@@ -271,7 +272,7 @@ public sealed partial class Skirmish
         var range = RangeFor(s);
         if (plan == BattlePlan.Hold)
         {
-            if (s.Kind != UnitKind.Trucks || enemies.Min(e => Vector2.Distance(e.Position, s.Position)) > 280) return;
+            if (!s.IsVehicle || enemies.Min(e => Vector2.Distance(e.Position, s.Position)) > 280) return;
         }
         else if (Swings(s, plan) is { } edge)
         {
@@ -286,7 +287,7 @@ public sealed partial class Skirmish
         else if (plan is BattlePlan.FlankLeft or BattlePlan.FlankRight && Time < 22) return; // give the wing time to get there
         // Mostly whoever is straight ahead, so that the line stays a line.
         var prey = enemies.OrderBy(e => new Vector2((e.Position.X - s.Position.X) * 1.5f, e.Position.Y - s.Position.Y).Length() + _squads.Count(f => f != s && f.Side == s.Side && f.Target == e) * 40f).ThenBy(e => e.Id).First();
-        if (s.Kind == UnitKind.Trucks && plan is (BattlePlan.Hold or BattlePlan.Advance))
+        if (s.IsVehicle && plan is (BattlePlan.Hold or BattlePlan.Advance))
         {
             var side = s.Position.X >= prey.Position.X ? 1 : -1;
             s.Goal = Inside(prey.Position + new Vector2(side * range * 0.7f, -ahead * range * 0.35f));

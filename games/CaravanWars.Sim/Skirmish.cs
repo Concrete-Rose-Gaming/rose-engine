@@ -20,6 +20,7 @@ public sealed class Squad
     public int Side { get; }
     public Army Army { get; }
     public UnitKind Kind { get; }
+    public bool IsVehicle => Rules.Of(Kind).IsVehicle;
     public float Men { get; internal set; }
     public float StartMen { get; internal set; }
     /// <summary>0 to 100. They run when it gets low.</summary>
@@ -87,8 +88,8 @@ public sealed partial class Skirmish
     /// <summary>The side that holds the field, once the other has nobody left who will fight.</summary>
     public int? Winner { get; private set; }
 
-    public static float RangeOf(UnitKind kind) => kind switch { UnitKind.Militia => 130, UnitKind.Rangers => 185, _ => 155 };
-    public static float SpeedOf(UnitKind kind) => kind switch { UnitKind.Militia => 13, UnitKind.Rangers => 17, _ => 30 };
+    public static float RangeOf(UnitKind kind) => Rules.Of(kind).Range;
+    public static float SpeedOf(UnitKind kind) => Rules.Of(kind).Pace;
     private static bool Near(IReadOnlyList<Vector2[]> lines, Vector2 p, float distance)
     {
         foreach (var line in lines)
@@ -126,7 +127,7 @@ public sealed partial class Skirmish
         {
             var men = army.Men[(int)kind];
             if (men < 1) continue;
-            var count = Math.Clamp((int)MathF.Round(men / Rules.Of(kind).Men), 1, kind == UnitKind.Militia ? 8 : 4);
+            var count = Math.Clamp((int)MathF.Round(men / Rules.Of(kind).Men), 1, Rules.Of(kind).MostSquads);
             for (var i = 0; i < count; i++) made.Add(new Squad(_nextId++, side, army, kind, men / count));
         }
         _squads.AddRange(made);
@@ -202,7 +203,7 @@ public sealed partial class Skirmish
         if (!s.IsMoving)
         {
             s.Still += seconds;
-            s.DugIn = s.Kind == UnitKind.Trucks ? 0 : Math.Clamp((s.Still - 4f) / 10f, 0, 1);
+            s.DugIn = s.IsVehicle ? 0 : Math.Clamp((s.Still - 4f) / 10f, 0, 1);
             return;
         }
         (s.Still, s.DugIn) = (0, 0);
@@ -216,7 +217,7 @@ public sealed partial class Skirmish
     private static void Turn(Squad s, float to, float seconds)
     {
         var off = MathF.IEEERemainder(to - s.Facing, MathF.Tau);
-        var most = (s.Kind == UnitKind.Trucks ? 2.2f : 1.4f) * seconds;
+        var most = (s.IsVehicle ? 2.2f : 1.4f) * seconds;
         s.Facing = MathF.IEEERemainder(s.Facing + Math.Clamp(off, -most, most), MathF.Tau);
     }
 
@@ -269,7 +270,7 @@ public sealed partial class Skirmish
             }
             if (best is null) continue;
             // On foot they stop to shoot; trucks shoot on the move.
-            if (s.IsMoving && s.Kind != UnitKind.Trucks)
+            if (s.IsMoving && !s.IsVehicle)
             {
                 var passing = Plans[s.Side] == BattlePlan.Assault || (Swings(s, Plans[s.Side]) is not null && !s.HasSwung);
                 if (s.Morale >= 38 && (!passing || bestScore < 75)) s.Goal = s.Position;
@@ -278,7 +279,7 @@ public sealed partial class Skirmish
             var to = best.Position - s.Position;
             var bearing = MathF.Atan2(to.X, to.Y);
             if (!s.IsMoving) Turn(s, bearing, seconds);
-            if (s.Kind != UnitKind.Trucks && s.House < 0 && MathF.Abs(MathF.IEEERemainder(bearing - s.Facing, MathF.Tau)) > 0.7f) continue;
+            if (!s.IsVehicle && s.House < 0 && MathF.Abs(MathF.IEEERemainder(bearing - s.Facing, MathF.Tau)) > 0.7f) continue;
             s.Target = best;
             s.SinceFired = 0;
             if (hidden) (s.AmbushUntil, s.IsAmbushing) = (Time + 6, true);

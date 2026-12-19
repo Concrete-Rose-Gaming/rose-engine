@@ -61,7 +61,7 @@ public sealed partial class CaravanGame
         else DrawFight(renderer, b, b.Skirmish, me, w, h);
     }
 
-    private static string Kind(Squad s) => s.Kind == UnitKind.Trucks ? "Gun trucks" : s.Kind.ToString();
+    private static string Kind(Squad s) => Rules.Of(s.Kind).Name;
 
     private void DrawPlanning(Renderer renderer, Battle b, Skirmish fight, int me, int w, int h)
     {
