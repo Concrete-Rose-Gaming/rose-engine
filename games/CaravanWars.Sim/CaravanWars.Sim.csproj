@@ -4,6 +4,9 @@
     <ProjectReference Include="../../src/Rose.Core/Rose.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="Maps/*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

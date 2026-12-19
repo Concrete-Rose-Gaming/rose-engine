@@ -198,6 +198,11 @@ public sealed partial class Campaign
         _owed += days * StepsPerDay;
         while (_owed >= 1 - 1e-4)
         {
+            if (Field is not null)
+            {
+                _owed = 0; // the map waits while the player fights
+                return;
+            }
             _owed -= 1;
             Step(1f / StepsPerDay);
         }
@@ -212,6 +217,7 @@ public sealed partial class Campaign
         Work(days);
         Walk(days);
         if (_steps % StepsPerDay != 0) return;
+        Supply();
         RunEconomy();
         Collect();
         SignUp();

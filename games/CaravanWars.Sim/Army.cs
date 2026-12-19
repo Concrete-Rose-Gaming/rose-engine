@@ -37,6 +37,11 @@ public sealed class Army
     public float Progress { get; internal set; }
     public bool IsMarching => Path.Count > 0;
     public bool IsFighting { get; internal set; }
+    /// <summary>0 to 100. Falls while enemies hold the road home, when battles are fought on the map.</summary>
+    public float Supply { get; internal set; } = 100;
+    public bool IsCutOff { get; internal set; }
+    internal Province? CameFrom { get; set; }
+    internal int ArrivedAt { get; set; }
     /// <summary>Beaten and falling back: it neither fights nor takes orders until it gets there.</summary>
     public bool IsRetreating { get; internal set; }
     /// <summary>Power when the battle it is in began.</summary>

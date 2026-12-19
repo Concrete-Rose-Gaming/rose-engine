@@ -73,7 +73,7 @@ public sealed partial class CaravanGame
     {
         var big = HudFont.Size32;
         var font = HudFont.Size17;
-        var size = new Vector2(760, 74 + _campaign.Factions.Count * 42);
+        var size = new Vector2(760, 148 + _campaign.Factions.Count * 42);
         var corner = new Vector2(MathF.Round((w - size.X) / 2), MathF.Round(Math.Max(70, h - size.Y - 14)));
         Block(renderer, corner, size);
         big.Draw(renderer, _font, "Who will you lead?", corner + new Vector2(24, 12), Paper);
@@ -86,6 +86,7 @@ public sealed partial class CaravanGame
             font.Draw(renderer, _font, AtStart(f), new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
             y += 42;
         }
+        DrawStylePick(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
     }
 
     private void DrawStores(Renderer renderer, int w)
@@ -196,7 +197,7 @@ public sealed partial class CaravanGame
         // The army goes last, so its rows do not push the others around when it comes or goes.
         if (ArmyIn(p) is { } army && army.Faction == me)
         {
-            Title(army.Name);
+            Title(_campaign.Style != BattleStyle.Map ? army.Name : $"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army):0} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
                 $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per 100. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
@@ -241,7 +242,7 @@ public sealed partial class CaravanGame
         var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || m.About.Contains(me))).TakeLast(5).Select(m => (m.Text, Color: m.About.Contains(me) ? Paper : Faded)).ToList();
         if (_toast is not null && _campaign.Days < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
-        var y = h - 64f - news.Count * (font.Height + 4);
+        var y = h - (_campaign.Style == BattleStyle.Map && MyBattle is not null ? 128f : 64f) - news.Count * (font.Height + 4);
         foreach (var (text, color) in news)
         {
             var width = font.Measure(text);
@@ -257,32 +258,32 @@ public sealed partial class CaravanGame
         var won = _campaign.Factions.All(f => f == me || _campaign.StateOf(f).IsOut);
         if ((_campaign.StateOf(me).IsOut || won) && !_endSeen)
         {
-            Ask(won ? $"Tennessee is yours. It took {_campaign.Days:0} days." : $"{me.Name} has fallen.", ("Keep watching", () => _endSeen = true));
+            Ask(renderer, w, won ? $"Tennessee is yours. It took {_campaign.Days:0} days." : $"{me.Name} has fallen.", ("Keep watching", () => _endSeen = true));
             return;
         }
         if (_campaign.Offers.Count == 0) return;
         var offer = _campaign.Offers[0];
-        Ask(offer.Kind switch
+        Ask(renderer, w, offer.Kind switch
         {
             OfferKind.Peace => $"{offer.From.Name} asks for peace",
             OfferKind.Trade => $"{offer.From.Name} offers to trade: {Daily(Rules.TradeYield)} a day for each of you",
             _ => $"{offer.From.Name} offers an alliance",
         }, ("Accept", () => _campaign.Answer(offer, true)), ("Refuse", () => _campaign.Answer(offer, false)));
+    }
 
-        void Ask(string text, params (string Label, Action Press)[] answers)
+    private void Ask(Renderer renderer, int w, string text, params (string Label, Action Press)[] answers)
+    {
+        var font = HudFont.Size17;
+        var size = new Vector2(Math.Max(300, font.Measure(text) + 48), 92);
+        var corner = new Vector2(MathF.Round((w - size.X) / 2), 110);
+        Block(renderer, corner, size);
+        HudFont.Panel(renderer, _font, corner, new Vector2(size.X, 3), Rust, layer: 1);
+        font.Draw(renderer, _font, text, corner + new Vector2((size.X - font.Measure(text)) / 2, 18), Paper, layer: 1);
+        var x = corner.X + (size.X - answers.Length * 130 + 10) / 2;
+        foreach (var (label, press) in answers)
         {
-            var font = HudFont.Size17;
-            var size = new Vector2(Math.Max(300, font.Measure(text) + 48), 92);
-            var corner = new Vector2(MathF.Round((w - size.X) / 2), 110);
-            Block(renderer, corner, size);
-            HudFont.Panel(renderer, _font, corner, new Vector2(size.X, 3), Rust, layer: 1);
-            font.Draw(renderer, _font, text, corner + new Vector2((size.X - font.Measure(text)) / 2, 18), Paper, layer: 1);
-            var x = corner.X + (size.X - answers.Length * 130 + 10) / 2;
-            foreach (var (label, press) in answers)
-            {
-                Button(renderer, new Vector2(x, corner.Y + 50), new Vector2(120, 28), label, press);
-                x += 130;
-            }
+            Button(renderer, new Vector2(x, corner.Y + 50), new Vector2(120, 28), label, press);
+            x += 130;
         }
     }
 }

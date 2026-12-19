@@ -31,7 +31,7 @@ public sealed partial class CaravanGame : IGame
     private Handle<Texture> _font;
     private Renderer _renderer = null!;
     private Input _input = null!;
-    private readonly StrategyCamera _camera = new() { MinDistance = 70, MaxDistance = 900, NearPitch = 0.62f, FarPitch = 1.0f };
+    private readonly StrategyCamera _camera = new() { MinDistance = 38, MaxDistance = 900, NearPitch = 0.58f, FarPitch = 1.0f };
     private InputAxis2D _pan = null!;
     private InputButton _select = null!, _grab = null!, _turn = null!, _left = null!, _right = null!, _home = null!;
     private Vector2 _lastPointer;
@@ -52,6 +52,8 @@ public sealed partial class CaravanGame : IGame
         _campaign = Campaign.StartTennessee();
         _map = _campaign.Map;
         _view = new MapView(_campaign, _renderer.Meshes);
+        (_battles, _others) = (new BattleView(_renderer.Meshes), new BattleView(_renderer.Meshes));
+        _campaign.Style = BattleStyle.Map;
         _font = context.Assets.LoadTexture(Assets.Ui.Font);
         Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders, {_campaign.Factions.Count} factions");
 
@@ -95,6 +97,9 @@ public sealed partial class CaravanGame : IGame
     {
         for (var i = 0; i + 1 < args.Count; i++)
         {
+            if (args[i] == "--battles")
+                _campaign.Style = Enum.TryParse<BattleStyle>(args[i + 1], ignoreCase: true, out var style) && Enum.IsDefined(style) ? style : throw new ArgumentException($"--battles is one of {string.Join(", ", Enum.GetNames<BattleStyle>())}, got '{args[i + 1]}'");
+            if (args[i] == "--try" && args[i + 1] == "battle") TryBattle();
             if (args[i] == "--play") Lead(_campaign.Factions.FirstOrDefault(f => f.Id == args[i + 1]) ?? throw new ArgumentException($"--play is one of {string.Join(", ", _campaign.Factions.Select(f => f.Id))}, got '{args[i + 1]}'"));
             if (args[i] == "--select")
             {
@@ -121,11 +126,14 @@ public sealed partial class CaravanGame : IGame
 
     /// <summary>How many days pass in one real second, at normal speed.</summary>
     private const float DaysPerSecond = 0.25f;
+    /// <summary>On the map, the player needs time to give orders.</summary>
+    private const float SlowWhileFighting = 0.2f;
     private int _speed = 1;
 
     public void FixedUpdate(in Time time)
     {
-        if (!_paused && _campaign.Player is not null) _campaign.Advance(time.Delta * DaysPerSecond * _speed);
+        if (!_paused && _campaign.Player is not null) _campaign.Advance(time.Delta * DaysPerSecond * _speed * (_campaign.Style == BattleStyle.Map && MyBattle is not null ? SlowWhileFighting : 1));
+        StepBattles(time.Delta);
         Follow();
     }
 
@@ -147,29 +155,33 @@ public sealed partial class CaravanGame : IGame
         if (w == 0) return; // nothing has been drawn yet, so there is no view to point into
 
         MoveCamera(time.Delta, w, h);
-        _camera.Update(time.Delta);
-        _camera.Apply(_renderer.Camera);
-        _renderer.Lighting.HazeStart = _camera.Distance * 1.15f;
-        _renderer.Lighting.HazeEnd = _camera.Distance * 3.2f + 250f;
+        UpdateBattles(time.Delta);
+        Cam.Update(time.Delta);
+        Cam.Apply(_renderer.Camera);
+        // On a battlefield the sun stands behind the player, whichever side that is.
+        _renderer.Lighting.ToLight = Field is null ? new(-0.55f, 0.75f, -0.30f) : new(-0.35f, 0.75f, MathF.Abs(_fieldCamera.Yaw) < 1.6f ? -0.55f : 0.55f);
+        _renderer.Lighting.HazeStart = Field is null ? _camera.Distance * 1.15f : 420 + _fieldCamera.Distance * 0.7f;
+        _renderer.Lighting.HazeEnd = Field is null ? _camera.Distance * 3.2f + 250f : 1000 + _fieldCamera.Distance;
 
-        for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress()) SetMode(Modes[i]);
+        for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress() && Field is null) SetMode(Modes[i]);
         if (_pause.TakePress()) _paused = !_paused;
 
         // Right button: a drag moves the map, a click gives an order.
-        if (_wasGrabbing && !_grab.IsDown && !OverPanel(_input.Pointer) && Vector2.Distance(_grab.PressedAt, _input.Pointer) <= ClickSlop) OrderMarch(Pick(_input.Pointer, w, h));
-        else if (!_wasGrabbing && !_grab.IsDown && _grab.TakePress() && !OverPanel(_grab.PressedAt)) OrderMarch(Pick(_grab.PressedAt, w, h)); // pressed and released within one frame
+        if (_wasGrabbing && !_grab.IsDown && !OverPanel(_input.Pointer) && Vector2.Distance(_grab.PressedAt, _input.Pointer) <= ClickSlop) RightClick(_input.Pointer, w, h);
+        else if (!_wasGrabbing && !_grab.IsDown && _grab.TakePress() && !OverPanel(_grab.PressedAt)) RightClick(_grab.PressedAt, w, h); // pressed and released within one frame
         _wasGrabbing = _grab.IsDown;
 
         var busy = _grab.IsDown || _turn.IsDown;
-        _hovered = _input.HasPointer && !busy && !OverPanel(_input.Pointer) ? Pick(_input.Pointer, w, h) : null;
+        _hovered = Field is null && _input.HasPointer && !busy && !OverPanel(_input.Pointer) ? Pick(_input.Pointer, w, h) : null;
 
         // A click selects when it ends, if the pointer stayed put.
-        if (_wasSelecting && !_select.IsDown && Vector2.Distance(_select.PressedAt, _input.Pointer) <= ClickSlop)
-            Select(Pick(_input.Pointer, w, h));
+        if (_wasSelecting && !_select.IsDown && (Vector2.Distance(_select.PressedAt, _input.Pointer) <= ClickSlop || _boxing))
+            Select(_input.Pointer, w, h);
         else if (!_wasSelecting && !_select.IsDown && _select.TakePress())
-            Select(Pick(_select.PressedAt, w, h)); // pressed and released within one frame
+            Select(_select.PressedAt, w, h); // pressed and released within one frame
         _wasSelecting = _select.IsDown;
         if (_wasSelecting) _select.TakePress();
+        _boxing = _wasSelecting && MyBattle?.Skirmish is not null && !OverPanel(_select.PressedAt) && Vector2.Distance(_select.PressedAt, _input.Pointer) > ClickSlop;
 
         _view.Update(_selected, _mode == MapMode.Factions, time.Delta);
     }
@@ -181,14 +193,22 @@ public sealed partial class CaravanGame : IGame
 
     private Province? Pick(Vector2 pixel, int w, int h) => MapPicker.Pick(_map, _view.Heights, _renderer.Camera.ScreenToRay(pixel, w, h));
 
-    private void Select(Province? p)
+    private void RightClick(Vector2 at, int w, int h)
     {
-        if (_buttons.FindLast(b => Inside(b.Box, _input.Pointer)) is { Press: { } press })
+        if (!OrderSquads(at, w, h)) OrderMarch(Pick(at, w, h));
+    }
+
+    private void Select(Vector2 at, int w, int h)
+    {
+        if (!_boxing && _buttons.FindLast(b => Inside(b.Box, _input.Pointer)) is { Press: { } press })
         {
             press();
             return;
         }
-        if (_selected == p || OverPanel(_input.Pointer) || _campaign.Player is null) return;
+        if ((!_boxing && OverPanel(at)) || _campaign.Player is null || PickSquads(_boxing ? _select.PressedAt : at, at, w, h)) return;
+        var p = Pick(at, w, h);
+        if (_selected == p) return;
+        _closed = null;
         _selected = p;
         if (p is not null) Log.Info($"Selected {p.Name} County ({p.Region}, {p.Terrain}), {p.Neighbors.Count} neighbours");
     }
@@ -196,18 +216,22 @@ public sealed partial class CaravanGame : IGame
     private void MoveCamera(float seconds, int w, int h)
     {
         var pointer = _input.Pointer;
-        if (_pan.Value != Vector2.Zero) _camera.Pan(_pan.Value, seconds);
-        if (_left.IsDown) _camera.Rotate(1.4f * seconds);
-        if (_right.IsDown) _camera.Rotate(-1.4f * seconds);
-        if (_grab.IsDown && !_grab.TakePress()) _camera.Drag(_lastPointer, pointer, w, h);
-        if (_turn.IsDown && !_turn.TakePress()) _camera.Rotate((pointer.X - _lastPointer.X) * 0.005f);
-        if (_home.TakePress()) _camera.MoveTo(Middle, Overview, NorthUp);
+        if (_pan.Value != Vector2.Zero) Cam.Pan(_pan.Value, seconds);
+        if (_left.IsDown) Cam.Rotate(1.4f * seconds);
+        if (_right.IsDown) Cam.Rotate(-1.4f * seconds);
+        if (_grab.IsDown && !_grab.TakePress()) Cam.Drag(_lastPointer, pointer, w, h);
+        if (_turn.IsDown && !_turn.TakePress()) Cam.Rotate((pointer.X - _lastPointer.X) * 0.005f);
+        if (_home.TakePress())
+        {
+            if (Field is null) _camera.MoveTo(Middle, Overview, NorthUp);
+            else _fieldCamera.MoveTo(Vector2.Zero, 620);
+        }
         _lastPointer = pointer;
 
         var wheel = _input.TakeWheel();
         if (wheel == 0) return;
-        _camera.Apply(_renderer.Camera);
-        _camera.Zoom(wheel, _input.HasPointer ? StrategyCamera.Ground(_renderer.Camera, pointer, w, h) : null);
+        Cam.Apply(_renderer.Camera);
+        Cam.Zoom(wheel, _input.HasPointer ? StrategyCamera.Ground(_renderer.Camera, pointer, w, h) : null);
     }
 
     private float MarkScale => Math.Clamp(_camera.Distance / 200f, 1f, 2.2f);
@@ -215,14 +239,17 @@ public sealed partial class CaravanGame : IGame
     public void Render(in Time time, Renderer renderer)
     {
         var (w, h) = renderer.Viewport;
-        if (w == 0) _camera.Apply(renderer.Camera);
+        if (w == 0) Cam.Apply(renderer.Camera);
+        if (Field is not null && _fieldShown == Field)
+        {
+            RenderField(renderer, w, h);
+            return;
+        }
         _view.Draw(_mode, _selected, _hovered, MarkScale);
+        DrawBattles3D();
         if (w == 0) return;
-        _tags.Clear();
-        _blocks.Clear();
-        _buttons.Clear();
-        _hint = null;
-        _hintInLegend = false;
+        ClearUi();
+        if (_campaign.Style == BattleStyle.Map && _camera.Distance < 170) foreach (var b in _campaign.Battles) DrawSquadBars(renderer, b, w, h);
         DrawCapitals(renderer, w, h);
         if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
         if (MapView.ShowsArmies(_mode)) DrawArmies(renderer, w, h);
@@ -240,7 +267,19 @@ public sealed partial class CaravanGame : IGame
         DrawStores(renderer, w);
         DrawActions(renderer, w, h);
         DrawNews(renderer, w, h);
+        if (_campaign.Style == BattleStyle.Map && MyBattle is { Skirmish: not null } fight) DrawCards(renderer, fight, w, h);
+        DrawFront(renderer, w, h);
+        DrawBox(renderer);
         DrawOffers(renderer, w, h);
+    }
+
+    private void ClearUi()
+    {
+        _tags.Clear();
+        _blocks.Clear();
+        _buttons.Clear();
+        _hint = null;
+        _hintInLegend = false;
     }
 
     /// <summary>The number that goes with a county's name in modes that are about numbers.</summary>
@@ -267,7 +306,7 @@ public sealed partial class CaravanGame : IGame
         foreach (var p in _map.Provinces)
         {
             var center = new Vector3(p.Center.X, _view.Heights[p.Index] + 0.2f, p.Center.Y);
-            if (!camera.IsInFront(center) || IsCapital(p)) continue; // capitals get a tag instead
+            if (!camera.IsInFront(center) || IsCapital(p) || _campaign.Battles.Any(b => b.Province == p)) continue; // capitals get a tag instead
             var at = camera.WorldToScreen(center, w, h);
             if (at.X < -80 || at.X > w + 80 || at.Y < -20 || at.Y > h + 20) continue;
             var label = p.Name;
@@ -323,6 +362,7 @@ public sealed partial class CaravanGame : IGame
             Math.Max(332, Math.Max(big.Measure(name), lines.Max(small.Measure)) + pad * 2 + 6),
             pad * 2 + big.Height + (lines.Length + borders.Count) * (small.Height + 2) + (borders.Count > 0 ? 8 : 0));
         var corner = new Vector2(20, h - 20 - size.Y);
+        _panelRight = corner.X + size.X;
         Block(renderer, corner, size);
         HudFont.Panel(renderer, _font, corner, new Vector2(4, size.Y), shown is null ? Faded : Rust, layer: 1);
         var y = corner.Y + pad - 4;
@@ -342,7 +382,7 @@ public sealed partial class CaravanGame : IGame
 
         const string help = "Right-click: march    Right-drag or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    1-9: map mode    P: pause";
         var helpWidth = small.Measure(help);
-        if (helpWidth + size.X + 80 > w) return;
+        if (helpWidth + size.X + 80 > w || _frontShown || (_campaign.Style == BattleStyle.Map && MyBattle is not null)) return;
         HudFont.Panel(renderer, _font, new Vector2(w - helpWidth - 44, h - 20 - small.Height - 12), new Vector2(helpWidth + 24, small.Height + 12), PanelColor);
         small.Draw(renderer, _font, help, new Vector2(w - helpWidth - 32, h - 14 - small.Height - 12), Faded);
     }

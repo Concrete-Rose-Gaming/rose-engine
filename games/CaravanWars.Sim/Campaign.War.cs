@@ -19,6 +19,8 @@ public sealed partial class Campaign
             army.IsFighting = false;
             army.Progress += days / MarchDays(army.Province, army.Path[0], army.Speed);
             if (army.Progress < 1) continue;
+            army.CameFrom = army.Province;
+            army.ArrivedAt = _steps;
             army.Province = army.Path[0];
             army.Path.RemoveAt(0);
             army.Progress = 0;
@@ -34,7 +36,8 @@ public sealed partial class Campaign
     {
         var other = _armies.FirstOrDefault(a => a != army && a.Faction == army.Faction && a.Province == army.Province && a.IsPresent && !a.IsMarching);
         if (other is null) return;
-        var (into, from) = army.Id < other.Id ? (army, other) : (other, army);
+        // A battle goes on around the army that is in it.
+        var (into, from) = !other.IsFighting && army.Id < other.Id ? (army, other) : (other, army);
         for (var k = 0; k < into.Men.Length; k++) into.Men[k] += from.Men[k];
         into.SignsUp |= from.SignsUp;
         into.PowerAtStart += from.PowerAtStart > 0 ? from.PowerAtStart : from.Power;
@@ -49,12 +52,12 @@ public sealed partial class Campaign
         return Rules.Cover(army.Province.Terrain) * (c.Has(BuildingKind.Fort) ? 1.5f : 1f);
     }
 
-    private void Fight(float days)
+    private void QuickFight(float days, Func<Army, bool> who)
     {
         var losses = new Dictionary<Army, float>();
         foreach (var army in _armies)
         {
-            if (!army.IsPresent) continue;
+            if (!army.IsPresent || !who(army)) continue;
             var enemies = EnemiesAt(army.Province, army.Faction).ToArray();
             if (enemies.Length == 0)
             {

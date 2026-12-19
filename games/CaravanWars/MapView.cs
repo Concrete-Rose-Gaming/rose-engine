@@ -122,9 +122,20 @@ public sealed class MapView
     public Vector3 Stand(Army army)
     {
         var p = army.Position;
+        // Two armies in a battle stand apart, each on the side it came from.
+        if (army.IsFighting && _campaign.Battles.FirstOrDefault(b => b.Province == army.Province) is { } battle) return OnLand(p + battle.From * (battle.Armies(1).Contains(army) ? 8f : -8f));
         if (!army.IsMarching && _campaign.Factions.Any(f => _campaign.StateOf(f).Capital == army.Province)) p += new Vector2(10, 1);
         return OnLand(p);
     }
+
+    /// <summary>A battle on the map: its field, shrunk to fit the county.</summary>
+    public Ground GroundOf(Battle b)
+    {
+        var top = _tops[b.Province.Index];
+        return new Ground(b.Province.Center, b.From, b.Front is null ? 0.047f : 0.05f, b.Front is null ? 0.82f : 2.6f, 14f, p => Math.Max(top, HeightAt(p)) + 0.15f);
+    }
+
+    private float HeightAt(Vector2 p) => _lines.HeightAt(p);
 
     /// <summary>Current top height of each province, by index, for <see cref="MapPicker"/>.</summary>
     public ReadOnlySpan<float> Heights => _tops;
@@ -249,6 +260,8 @@ public sealed class MapView
         var own = _colors[p.Index];
         var owner = _campaign.OwnerOf(p);
         var quiet = new Vector4(0.74f, 0.69f, 0.60f, 1);
+        // Soldiers in faction colours need plainer ground to stand out from.
+        if (mode is (MapMode.Factions or MapMode.Troops or MapMode.Diplomacy) && _campaign.Battles.Any(b => b.Province == p)) return Vector4.Lerp(own, owner is null ? own : ColorOf(owner), 0.22f);
         return mode switch
         {
             MapMode.Terrain => own,
@@ -332,6 +345,7 @@ public sealed class MapView
         if (mode == MapMode.Population) foreach (var m in _campaign.Migrants) DrawMigrants(m, markScale);
         if (ShowsArmies(mode))
             foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
+        if (_campaign.Style == BattleStyle.Map && mode is (MapMode.Troops or MapMode.Factions)) DrawSupply(markScale);
     }
 
     private void DrawBuildings(Province p)
@@ -460,10 +474,24 @@ public sealed class MapView
         }
     }
 
+    /// <summary>The road supplies take from the capital to each of the player's armies away from home.</summary>
+    private void DrawSupply(float scale)
+    {
+        foreach (var army in _campaign.Armies)
+        {
+            if (army.Faction != _campaign.Player || _campaign.SupplyLine(army) is not { Count: > 1 } line) continue;
+            for (var i = 1; i < line.Count; i++)
+            {
+                var (trail, _) = TrailBetween(line[i - 1], line[i]);
+                for (var k = 0; k < trail.Count; k += 4) _meshes.Draw(_dot, Matrix4x4.CreateScale(0.55f * scale) * Matrix4x4.CreateTranslation(trail[k] + new Vector3(0, 0.55f, 0)), OwnColor, unlit: 1f);
+            }
+        }
+    }
+
     private void DrawArmy(Army army, float scale)
     {
         var color = ColorOf(army.Faction);
-        _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
+        if (!(army.IsFighting && _campaign.Style is (BattleStyle.Map or BattleStyle.Front))) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
         if (!army.IsMarching) return;
 
         // A dotted trail along what is left of the route, with an arrowhead at the end.

@@ -110,13 +110,13 @@ internal static class Works
 
     private static Vector4 RiverBlue => MapView.RiverColor;
 
-    private static void Box(MeshBuilder b, float x, float z, float halfX, float halfZ, float bottom, float top, Vector4 color) =>
+    internal static void Box(MeshBuilder b, float x, float z, float halfX, float halfZ, float bottom, float top, Vector4 color) =>
         b.AddPrism([[new(x - halfX, z - halfZ), new(x + halfX, z - halfZ), new(x + halfX, z + halfZ), new(x - halfX, z + halfZ)]], bottom, top, color, color, color * new Vector4(0.8f, 0.8f, 0.8f, 1));
 
-    private static void Round(MeshBuilder b, float x, float z, float radius, float bottom, float top, Vector4 color) =>
+    internal static void Round(MeshBuilder b, float x, float z, float radius, float bottom, float top, Vector4 color) =>
         b.AddPrism([Circle(x, z, radius, 10)], bottom, top, color, color, color * new Vector4(0.8f, 0.8f, 0.8f, 1));
 
-    private static Vector2[] Circle(float x, float z, float radius, int sides) =>
+    internal static Vector2[] Circle(float x, float z, float radius, int sides) =>
         Enumerable.Range(0, sides).Select(i => new Vector2(x + MathF.Cos(i * MathF.Tau / sides) * radius, z + MathF.Sin(i * MathF.Tau / sides) * radius)).ToArray();
 
     public static Handle<Mesh> BuildDot(MeshBatch meshes)

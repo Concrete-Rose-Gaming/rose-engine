@@ -195,6 +195,18 @@ Pick one of five factions; the computer runs the rest. Select a county to see wh
 - **Levy**: your stores are a share of what people make. A high one fills them faster and makes people poorer. Counties that
   live badly drift from you and in the end throw you out; good ones win over their neighbours.
 
+#### Battle styles (prototypes)
+
+Three ways to fight, to compare before settling on one. Choose on the first screen, where **Try a battle now** starts one at
+once, or with flags: `scripts/run-caravan.sh --battles Map --try battle`.
+
+- `Map`: squads fight on the campaign map in slowed time. Armies need a supply line to their capital; cut off, they weaken.
+- `Field`: the player's battles get a field of their own while the map waits. Place squads, then begin.
+- `Front`: companies in a front and reserves, bonuses, dice and a choice of tactic, in a window.
+
+In the first two, click or drag to select squads, right-click to move or attack. Flanks, cover, digging in, hills and morale
+count. `Skirmish.cs` holds those rules, `FrontBattle.cs` the third style's, `Campaign.Battles.cs` ties them to the campaign.
+
 All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a
 day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent and
 `Campaign.Economy.cs` the people and their trade.

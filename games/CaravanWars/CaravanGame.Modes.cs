@@ -170,8 +170,10 @@ public sealed partial class CaravanGame
         foreach (var army in _campaign.Armies)
         {
             var text = army.Troops.ToString("N0", CultureInfo.InvariantCulture);
+            if (army.IsFighting && _campaign.Style == BattleStyle.Map && _camera.Distance < 170) continue; // its squads have their own bars
             var county = _campaign.CountyOf(army.Province);
             if (army.IsFighting) text = "Battle!  " + text;
+            if (army.IsCutOff) text += "  cut off";
             else if (army.IsRetreating) text += "  retreating";
             else if (!army.IsMarching && county.Capturer == army.Faction) text += $"  taking {county.CaptureProgress * 100:0}%";
             // Other factions' plans are not yours to read.

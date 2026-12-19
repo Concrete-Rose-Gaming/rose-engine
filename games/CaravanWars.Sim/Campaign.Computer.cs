@@ -31,7 +31,7 @@ public sealed partial class Campaign
             var strength = PowerOf(f) / Math.Max(1f, PowerOf(o));
             if (r.Stance == Stance.War)
             {
-                if (strength < 0.8f || Days - r.Since > 30) Propose(f, o, OfferKind.Peace);
+                if ((strength < 0.8f && Days - r.Since > 6) || Days - r.Since > 30) Propose(f, o, OfferKind.Peace);
                 continue;
             }
             if (!r.Trade && opinion >= Rules.TradeOpinion) Propose(f, o, OfferKind.Trade);
