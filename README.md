@@ -204,23 +204,32 @@ Battles happen on the map itself: zoom in and the soldiers are there, among the 
 - Squads help their neighbors: militia side by side, rangers behind militia, rangers beside trucks, trucks beside militia.
 - Press **Play** and the officers carry it out while the world goes on, slower. You give no orders to squads. You can send in
   reserves on the left, center or right, and call a retreat. An army also falls back by itself at the point you chose.
-- Woods, ruins, forts and cities give cover, rivers are slow and exposed, roads are fast and cross them. Armies cut off from
-  their capital fight worse.
+- Giving up an attack, before or during the fight, means leaving the county, and an enemy who did not have to fight need not
+  rest. An attack in which nobody fires for two and a half days counts as given up. Peace ends a battle and nobody takes anything.
+- **Auto-resolve** gives the battle you would have watched, with your plan and officers who send the reserves.
+- Woods, ruins and cities give cover, rivers are slow and exposed, roads are fast and cross them. In a county with a fort all
+  the owner's squads fight 50% better. Armies cut off from their capital fight worse, by the supplies they joined the battle with.
+- An army in battle takes no marching orders. Nobody marches past an enemy army or a town that has a watch.
+- The computer sets out when it expects to win, with about twice the enemy's strength for a city. It leaves rather than attack
+  with less than 0.7 times what it needs.
 
 **Zones of control.** The 23 most populated counties are split into two to five zones, named after real places in them;
-the rest are one. A county changes hands only when every zone does, and its middle goes last.
+the rest are one. A county changes hands only when its owner has no zone left, and its middle goes last.
 
 - Each fight is for one zone. The loser falls back to the next one if it still holds any and is not too badly beaten, and both
-  sides take two days to regroup. Then whoever won the last fight attacks the next zone, so it can swing back.
+  sides take two days to regroup. Then whoever won the last fight attacks the next zone, so it can swing back. An owner only
+  attacks to win back zones, and only with an army: a watch stays in its town.
+- If two invaders share a county, whoever holds the middle gets it. The other keeps its zones while the two are at war, and
+  gives them up the next day if they are not. Peace gives back any zone held in the other's county in the same way.
 - Towns raise a watch of 60 to 180 militia from their own people. It defends its zone even when no army is there.
-- The owner earns only from the zones it holds. Zones an invader leaves empty go back after four days.
+- The owner earns only from the zones it holds, and cannot build or recruit where it holds none. Zones an invader leaves empty go back after four days.
 - `tennessee.zones` lists them and is meant to be edited by hand: a name and where it lies from the county's center.
 
 **Using the ground.**
 
 - **Roads**: trucks drive nearly twice as fast on a road as beside it, and take one when it gets them there sooner.
 - **Woods**: infantry that stands still in woods is hidden until someone comes close. It holds its fire, and its first seconds
-  of shooting do almost double damage. Trucks crawl through.
+  of shooting do almost double damage. Attackers who see nobody for a while go in and look. Trucks crawl through.
 - **Buildings**: infantry that stops in a town goes indoors, one squad to a building. It is much harder to hit, cannot be
   flanked, and shoots from the roof. Coming right up to the door evens that out; the assault plan does it from further away.
 - **Streets**: in built-up zones squads move in columns along the streets, and buildings stop bullets and block the view.
