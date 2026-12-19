@@ -150,6 +150,7 @@ public sealed partial class CaravanGame : IGame
         var (w, h) = _renderer.Viewport;
         if (w == 0) return; // nothing has been drawn yet, so there is no view to point into
 
+        _seconds += time.Delta;
         MoveCamera(time.Delta, w, h);
         UpdateBattles(time.Delta);
         _camera.Update(time.Delta);
@@ -196,6 +197,7 @@ public sealed partial class CaravanGame : IGame
     {
         if (!_dragging && _buttons.FindLast(b => Inside(b.Box, _input.Pointer)) is { Press: { } press })
         {
+            _toast = null; // it was about an earlier order
             press();
             return;
         }

@@ -37,6 +37,7 @@ public sealed partial class CaravanGame
             Toast(why);
             return;
         }
+        _toast = null;
         _ordered = army;
         _followed = army.Province;
         _selected = army.Province;

@@ -25,9 +25,11 @@ public sealed partial class CaravanGame
     private string? _hint;
     private string? _toast;
     private double _toastUntil;
+    /// <summary>Real time, which goes on while the game is paused.</summary>
+    private double _seconds;
     private bool _endSeen;
 
-    private void Toast(string text) => (_toast, _toastUntil) = (text, _campaign.Days + 1.5);
+    private void Toast(string text) => (_toast, _toastUntil) = (text, _seconds + 5);
 
     private void Lead(Faction f)
     {
@@ -240,7 +242,7 @@ public sealed partial class CaravanGame
         var font = HudFont.Size17;
         var me = _campaign.Player!;
         var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || m.About.Contains(me))).TakeLast(5).Select(m => (m.Text, Color: m.About.Contains(me) ? Paper : Faded)).ToList();
-        if (_toast is not null && _campaign.Days < _toastUntil) news.Add((_toast, Bad));
+        if (_toast is not null && _seconds < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
         var y = h - 64f - news.Count * (font.Height + 4);
         foreach (var (text, color) in news)
