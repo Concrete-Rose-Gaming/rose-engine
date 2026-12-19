@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CaravanWars.Sim;
 
 /// <summary>An amount of each thing a faction can stockpile.</summary>
@@ -17,19 +19,33 @@ public readonly record struct Goods(float Food, float Fuel, float Scrap)
         if (Scrap != 0) parts.Add($"{Scrap:0} scrap");
         return parts.Count == 0 ? "free" : string.Join(", ", parts);
     }
+
+    /// <summary>"+2 food, +3 scrap a day": what something brings in.</summary>
+    public string Gain()
+    {
+        var parts = new[] { (Food, "food"), (Fuel, "fuel"), (Scrap, "scrap") }.Where(x => x.Item1 != 0).Select(x => "+" + x.Item1.ToString("0.#", CultureInfo.InvariantCulture) + " " + x.Item2);
+        return string.Join(", ", parts) + " a day";
+    }
 }
 
 public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, Workshop, TradingPost }
 public enum UnitKind { Militia, Rangers, Trucks }
 
-public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yield, string Effect);
+public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yield, string Effect)
+{
+    /// <summary>One that is there for what it makes.</summary>
+    internal BuildingRule(string name, Goods cost, float days, Goods yield) : this(name, cost, days, yield, yield.Gain()) { }
+}
 /// <param name="Men">In the group you recruit, and in a full squad.</param>
 /// <param name="Range">Metres it can shoot in a battle.</param>
 /// <param name="Pace">Metres a second in a battle, on open ground.</param>
 /// <param name="MostSquads">An army fields at most this many squads of the kind; more men make them larger.</param>
 /// <param name="IsVehicle">Drives on roads, shoots on the move, cannot hide, dig in or go indoors.</param>
 public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false);
-public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect);
+public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect)
+{
+    internal SiteRule(Goods cost, float days, Goods yield) : this(cost, days, yield, yield.Gain()) { }
+}
 
 /// <summary>Every number that balances the game, in one place. Yields and upkeep are per day.</summary>
 public static class Rules
@@ -44,11 +60,22 @@ public static class Rules
     public static readonly Goods RoadCost = new(0, 0, 25), RoadYield = new(0, 0, 1);
     public const float RoadDays = 4f;
 
-    public static BuildingRule Of(BuildingKind kind) => kind switch
+    /// <summary>A share in words: 0.25 is "25%".</summary>
+    public static string Percent(float share) => $"{MathF.Round(share * 100):0}%";
+
+    // Looked up for every county every day and on every frame, so each rule is made once.
+    private static readonly BuildingRule[] Buildings = Enum.GetValues<BuildingKind>().Select(Make).ToArray();
+    private static readonly UnitRule[] Units = Enum.GetValues<UnitKind>().Select(Make).ToArray();
+    private static readonly SiteRule[] Sites = Enum.GetValues<SiteKind>().Select(Make).ToArray();
+    public static BuildingRule Of(BuildingKind kind) => Buildings[(int)kind];
+    public static UnitRule Of(UnitKind kind) => Units[(int)kind];
+    public static SiteRule Of(SiteKind kind) => Sites[(int)kind];
+
+    private static BuildingRule Make(BuildingKind kind) => kind switch
     {
-        BuildingKind.Farm => new("Farm", new(0, 0, 30), 4, new(3, 0, 0), "+3 food a day"),
-        BuildingKind.Scrapyard => new("Scrapyard", new(0, 0, 35), 4, new(0, 0, 2), "+2 scrap a day"),
-        BuildingKind.Still => new("Fuel still", new(0, 0, 40), 5, new(0, 2, 0), "+2 fuel a day"),
+        BuildingKind.Farm => new("Farm", new(0, 0, 30), 4, new(3, 0, 0)),
+        BuildingKind.Scrapyard => new("Scrapyard", new(0, 0, 35), 4, new(0, 0, 2)),
+        BuildingKind.Still => new("Fuel still", new(0, 0, 40), 5, new(0, 2, 0)),
         BuildingKind.Barracks => new("Barracks", new(0, 0, 50), 6, default, "Recruit units here"),
         BuildingKind.RadioTower => new("Radio tower", new(0, 5, 40), 5, default, "Spreads influence faster to the counties around"),
         BuildingKind.Fort => new("Fort", new(0, 0, 60), 7, default, "Defenders fight 50% better, capture takes twice as long"),
@@ -56,10 +83,6 @@ public static class Rules
         BuildingKind.TradingPost => new("Trading post", new(0, 0, 40), 4, default, "Much more trade with the counties around"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
-
-    // Asked for many times a second in a battle, so made once.
-    private static readonly UnitRule[] Units = Enum.GetValues<UnitKind>().Select(Make).ToArray();
-    public static UnitRule Of(UnitKind kind) => Units[(int)kind];
 
     private static UnitRule Make(UnitKind kind) => kind switch
     {
@@ -69,14 +92,14 @@ public static class Rules
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    public static SiteRule Of(SiteKind kind) => kind switch
+    private static SiteRule Make(SiteKind kind) => kind switch
     {
-        SiteKind.Bridge => new(new(0, 0, 60), 8, new(1, 0, 3), "+3 scrap, +1 food a day"),
-        SiteKind.Dam => new(new(0, 0, 80), 10, new(2, 0, 3), "+3 scrap, +2 food a day"),
-        SiteKind.Nuclear => new(new(0, 40, 200), 20, new(0, 6, 8), "+8 scrap, +6 fuel a day"),
-        SiteKind.Refinery => new(new(0, 0, 110), 12, new(0, 6, 0), "+6 fuel a day"),
-        SiteKind.Research => new(new(0, 20, 120), 14, default, "Influence spreads 50% faster, building takes 25% less time"),
-        SiteKind.Distillery => new(new(0, 0, 50), 6, new(0, 3, 0), "+3 fuel a day"),
+        SiteKind.Bridge => new(new(0, 0, 60), 8, new(1, 0, 3)),
+        SiteKind.Dam => new(new(0, 0, 80), 10, new(2, 0, 3)),
+        SiteKind.Nuclear => new(new(0, 40, 200), 20, new(0, 6, 8)),
+        SiteKind.Refinery => new(new(0, 0, 110), 12, new(0, 6, 0)),
+        SiteKind.Research => new(new(0, 20, 120), 14, default, $"Influence spreads {Percent(ResearchInfluence - 1)} faster, building takes {Percent(1 - ResearchWork)} less time"),
+        SiteKind.Distillery => new(new(0, 0, 50), 6, new(0, 3, 0)),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -97,6 +120,9 @@ public static class Rules
         Terrain.Ridge or Terrain.Rim => 1.2f,
         _ => 1.1f,
     };
+
+    /// <summary>With a research site: how much faster influence spreads, and how long building takes of what it did.</summary>
+    public const float ResearchInfluence = 1.5f, ResearchWork = 0.75f;
 
     // Influence, 0 to 100 for each faction in each county.
     public const float AnnexInfluence = 50f, AnnexLead = 15f, EnvoyInfluence = 20f, EnvoyWait = 3f;
@@ -153,11 +179,25 @@ public static class Rules
 
     // Moving. A household that goes without for a while looks for somewhere better within a few days' walk.
 
+    /// <summary>Households that go without more than this, 0 to 1, are in need: they think of leaving, or of joining an army.</summary>
+    public const float InNeed = 0.25f;
     /// <summary>Share of a kind of household that leaves each day, by how much it goes without.</summary>
-    public static float Leaving(float unmet) => Math.Clamp((unmet - 0.25f) * 0.04f, 0, 0.03f);
+    public static float Leaving(float unmet) => Math.Clamp((unmet - InNeed) * 0.04f, 0, 0.03f);
     public const int GatherDays = 4;
     public const float SmallestGroup = 40, FamilySpeed = 0.8f, FarthestWalk = 9;
 
     /// <summary>Locals join an army only where its side is this well liked, and only while there is food to spare.</summary>
     public const float SignUpInfluence = 20, SignUpFood = 60, SignUpSpare = 2, SignUpScrap = 10;
+    /// <summary>Soldiers who go home at a time.</summary>
+    public const int SentHome = 100;
+
+    // Battles: what plans and formations do. The finer points of fighting are in Skirmish*.cs, beside the code.
+
+    /// <summary>Militia side by side that make a line.</summary>
+    public const int LineLength = 3;
+    /// <summary>How many times harder to hit squads in a line are, and trucks with militia beside them.</summary>
+    public const float LineCover = 1.2f, EscortCover = 1.25f;
+    public const float OverwatchPower = 1.15f, SpotterRange = 1.15f, AssaultPower = 1.35f;
+    /// <summary>An army falls back by itself when it has less than this share of its strength left.</summary>
+    public static float GivesUpAt(Resolve resolve) => resolve switch { Resolve.Careful => 0.65f, Resolve.Steady => 0.38f, _ => 0f };
 }

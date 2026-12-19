@@ -381,6 +381,18 @@ public class CaravanCampaignTests
     }
 
     [Fact]
+    public void TextsFollowTheRules()
+    {
+        Assert.Equal("+3 food a day", Rules.Of(BuildingKind.Farm).Effect);
+        Assert.Equal("+6 fuel, +8 scrap a day", Rules.Of(SiteKind.Nuclear).Effect);
+        Assert.Equal("Influence spreads 50% faster, building takes 25% less time", Rules.Of(SiteKind.Research).Effect);
+        Assert.Equal("3 militia side by side: take 17% less", Skirmish.About(Bond.Line));
+        Assert.Equal("Trucks beside militia: take 20% less", Skirmish.About(Bond.Escort));
+        Assert.Contains("35% more", Skirmish.About(BattlePlan.Assault));
+        Assert.Equal("40%", Rules.Percent(Rules.ShareOf(Levy.High)));
+    }
+
+    [Fact]
     public void RecruitsLeaveTheirCounty()
     {
         var (c, f, _) = Pair();

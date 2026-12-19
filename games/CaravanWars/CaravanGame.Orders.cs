@@ -179,7 +179,7 @@ public sealed partial class CaravanGame
             if (ruins.Length > 0 || road) Title("Restore");
             foreach (var site in ruins)
                 Order(site.Name, _campaign.CannotRestore(me, site), Rules.Of(site.Kind).Cost.ToString(), $"{Rules.Of(site.Kind).Effect}. {Rules.Of(site.Kind).Days:0} days", () => _campaign.Restore(me, site));
-            if (road) Order(string.Join(", ", _campaign.Infrastructure.InterstatesIn(p).Take(3)), _campaign.CannotRepairRoad(me, p), Rules.RoadCost.ToString(), $"Faster marching between repaired counties, +1 scrap a day. {Rules.RoadDays:0} days", () => _campaign.RepairRoad(me, p));
+            if (road) Order(string.Join(", ", _campaign.Infrastructure.InterstatesIn(p).Take(3)), _campaign.CannotRepairRoad(me, p), Rules.RoadCost.ToString(), $"Faster marching between repaired counties, {Rules.RoadYield.Gain()}. {Rules.RoadDays:0} days", () => _campaign.RepairRoad(me, p));
         }
         else if (county.Owner is { } them)
         {
@@ -187,7 +187,7 @@ public sealed partial class CaravanGame
             var truce = r.Stance == Stance.Peace && r.TruceUntil > _campaign.Days;
             Title($"{them.Name}: {(r.Stance == Stance.War ? "at war with you" : r.Stance == Stance.Alliance ? "your ally" : truce ? "truce" : "at peace")}{(r.Trade ? ", trading" : "")}");
             Title($"Their opinion of you: {_campaign.Opinion(them, me):0}");
-            if (r.Stance == Stance.War) Order("Offer peace", _campaign.WhyRefuse(me, them, OfferKind.Peace), "They will accept", "Ends the war with a truce of 15 days", () => _campaign.Propose(me, them, OfferKind.Peace));
+            if (r.Stance == Stance.War) Order("Offer peace", _campaign.WhyRefuse(me, them, OfferKind.Peace), "They will accept", $"Ends the war with a truce of {Rules.TruceDays:0} days", () => _campaign.Propose(me, them, OfferKind.Peace));
             else
             {
                 if (!r.Trade) Order("Offer trade", _campaign.WhyRefuse(me, them, OfferKind.Trade), "They will accept", "Both sides get " + Daily(Rules.TradeYield) + " a day, and your people may trade across the border", () => _campaign.Propose(me, them, OfferKind.Trade));
@@ -210,8 +210,8 @@ public sealed partial class CaravanGame
             Title(!_campaign.UsesSupply ? army.Name : $"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army):0} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
-                $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per 100. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
-            Order("Send 100 home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
+                $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per {Rules.Of(UnitKind.Militia).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
+            Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
         }
 
         var font = HudFont.Size17;

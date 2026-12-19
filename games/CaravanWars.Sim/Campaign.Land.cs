@@ -128,7 +128,7 @@ public sealed partial class Campaign
     public bool RepairRoad(Faction f, Province p) =>
         CannotRepairRoad(f, p) is null && Begin(f, p, Rules.RoadCost, new Project { Kind = ProjectKind.Road, Name = "Interstate", TotalDays = WorkDays(f, Rules.RoadDays) });
 
-    private float WorkDays(Faction f, float days) => HasResearch(f) ? days * 0.75f : days;
+    private float WorkDays(Faction f, float days) => HasResearch(f) ? days * Rules.ResearchWork : days;
 
     private bool Begin(Faction f, Province p, Goods cost, Project project)
     {
@@ -213,7 +213,7 @@ public sealed partial class Campaign
             gain += (0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f)) * (0.5f + from.Life / 100f);
         }
         if (gain == 0) return -0.5f;
-        if (HasResearch(f)) gain *= 1.5f;
+        if (HasResearch(f)) gain *= Rules.ResearchInfluence;
         return c.Owner is null ? gain : gain * 0.4f;
     }
 
