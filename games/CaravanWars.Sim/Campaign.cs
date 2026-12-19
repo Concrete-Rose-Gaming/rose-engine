@@ -214,7 +214,7 @@ public sealed partial class Campaign
     {
         _steps++;
         MoveArmies(days);
-        Fight(days);
+        Fight();
         Capture(days);
         Work(days);
         Walk(days);

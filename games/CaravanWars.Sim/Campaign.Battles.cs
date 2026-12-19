@@ -6,6 +6,8 @@ namespace CaravanWars.Sim;
 public sealed class Battle
 {
     internal readonly Dictionary<Army, float[]> Known = new();
+    /// <summary>How well each army fights, from the supplies it had when it joined. What happens on the roads meanwhile counts next time.</summary>
+    internal readonly Dictionary<Army, float> Strength = new();
     internal readonly List<Army>[] SideArmies = [new(), new()];
 
     public required Province Province { get; init; }
@@ -41,13 +43,15 @@ public sealed partial class Campaign
 {
     /// <summary>Seconds of squad fighting in a day on the map.</summary>
     public const float FightSeconds = 24;
+    /// <summary>Every fight moves in steps this long, watched or not: other steps would give another winner.</summary>
+    public const float FightStep = FightSeconds / StepsPerDay;
 
     private readonly List<Battle> _battles = new();
     public IReadOnlyList<Battle> Battles => _battles;
     /// <summary>A battle waiting for the player to set up. The world stands still until it begins.</summary>
     public Battle? Planning => _battles.Find(b => !b.Skirmish.HasBegun);
 
-    private void Fight(float days)
+    private void Fight()
     {
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
@@ -62,7 +66,7 @@ public sealed partial class Campaign
         foreach (var b in _battles.ToArray())
         {
             Muster(b);
-            b.Skirmish.Step(days * FightSeconds, StrengthOf);
+            b.Skirmish.Step(FightStep, a => b.Strength[a]);
             Report(b);
             if (b.Winner is { } winner) End(b, winner);
         }
@@ -131,6 +135,7 @@ public sealed partial class Campaign
                 b.SideArmies[side].Add(a);
                 b.StartMen[side] += a.Troops;
                 b.Skirmish.Deploy(side, a);
+                b.Strength[a] = StrengthOf(a);
                 a.IsFighting = true;
             }
             b.Known[a] = (float[])a.Men.Clone();
@@ -192,7 +197,7 @@ public sealed partial class Campaign
         var s = b.Skirmish;
         s.Begin();
         s.AutoReserves[0] = s.AutoReserves[1] = true;
-        while (s.Winner is null) s.Step(0.1f, StrengthOf);
+        while (s.Winner is null) s.Step(FightStep, a => b.Strength[a]);
         Report(b);
         End(b, s.Winner.Value);
     }
