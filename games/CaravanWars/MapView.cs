@@ -135,12 +135,13 @@ public sealed class MapView
     /// <summary>A battle on the map: its field, shrunk to fit the county, with more soldiers the closer you look.</summary>
     public Ground GroundOf(Battle b, float distance)
     {
-        var (men, figure) = distance < 42 ? (1f, 0.21f) : distance < 70 ? (5f, 0.46f) : (14f, 0.82f);
+        // In the streets two men share a figure: the columns would be as long as the blocks.
+        var (men, figure) = distance < 42 ? (b.Skirmish.IsCity ? 2f : 1f, 0.21f) : distance < 70 ? (5f, 0.46f) : (14f, 0.82f);
         return new Ground(b.Zone.Center, b.From, Battle.Scale, figure, men, p =>
         {
             // Road and water are laid on top of the land.
             var at = Battle.ToField(p, b.Zone.Center, b.From);
-            return HeightAt(p) + (b.Skirmish.OnRoad(at, 8) ? 0.34f : b.Skirmish.InRiver(at) ? 0.1f : 0.05f);
+            return (_level == b.Province ? _tops[b.Province.Index] : HeightAt(p)) + (b.Skirmish.OnRoad(at, 8) ? 0.06f : 0.04f);
         });
     }
 
@@ -252,13 +253,19 @@ public sealed class MapView
     private static Vector4 Shade(Vector4 c, float by) => new(c.X * by, c.Y * by, c.Z * by, c.W);
 
     /// <summary>Ease the selected province up and the others back down.</summary>
+    private Province? _level;
+
     /// <param name="lift">False while roads lie across the land: they would not rise with it.</param>
-    public void Update(Province? selected, bool lift, float seconds)
+    /// <param name="battle">Being looked at: the land around it is levelled, so that no county border cuts through the field.</param>
+    public void Update(Province? selected, bool lift, Battle? battle, float seconds)
     {
+        _level = battle?.Province;
         var t = 1f - MathF.Exp(-14f * seconds);
         for (var i = 0; i < _lift.Length; i++)
         {
-            _lift[i] = float.Lerp(_lift[i], lift && selected?.Index == i ? LiftHeight : 0f, t);
+            var p = _map.Provinces[i];
+            var near = battle is not null && Vector2.Clamp(battle.Zone.Center, p.Min, p.Max) is var q && Vector2.Distance(q, battle.Zone.Center) < 36;
+            _lift[i] = float.Lerp(_lift[i], near ? _base[battle!.Province.Index] - _base[i] : lift && selected?.Index == i ? LiftHeight : 0f, t);
             _tops[i] = _base[i] + _lift[i];
         }
     }
@@ -322,7 +329,7 @@ public sealed class MapView
     }
 
     /// <param name="markScale">Size of armies and their trails; larger when zoomed out, so they stay readable.</param>
-    public void Draw(MapMode mode, Province? selected, Province? hovered, float markScale, bool withRoads = false)
+    public void Draw(MapMode mode, Province? selected, Province? hovered, float markScale, bool inBattle = false)
     {
         _meshes.Draw(_scenery, Vector3.Zero, unlit: 1f);
         foreach (var p in _map.Provinces)
@@ -338,19 +345,19 @@ public sealed class MapView
             else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
         }
         foreach (var f in _campaign.Factions)
-            if (_campaign.StateOf(f).Capital is { } seat && !IsFoughtFor(seat)) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
-        foreach (var p in _map.Provinces) DrawBuildings(p);
+            if (_campaign.StateOf(f).Capital is { } seat && !inBattle && !IsFoughtFor(seat)) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
+        if (!inBattle) foreach (var p in _map.Provinces) DrawBuildings(p);
         foreach (var (province, local, tint) in _peaks)
             _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
 
-        if (mode != MapMode.Factions) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
+        if (mode != MapMode.Factions && !inBattle) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
         if (mode is MapMode.Infrastructure) _meshes.Draw(_rails, Vector3.Zero, unlit: 1f);
-        if (withRoads || mode is MapMode.Infrastructure or MapMode.Troops)
+        if (mode is MapMode.Infrastructure or MapMode.Troops)
             for (var i = 0; i < _roads.Length; i++)
                 if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, PaintRoad(i), unlit: 1f);
         if (mode == MapMode.Infrastructure)
             foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0), _campaign.CountyOf(site.Province).IsRestored(site) ? null : new Vector4(0.52f, 0.47f, 0.45f, 1));
-        if (!withRoads && mode is (MapMode.Factions or MapMode.Troops or MapMode.Influence)) DrawZones();
+        if (!inBattle && mode is (MapMode.Factions or MapMode.Troops or MapMode.Influence)) DrawZones();
         if (mode == MapMode.Trade) DrawTrade(markScale);
         if (mode == MapMode.Population) foreach (var m in _campaign.Migrants) DrawMigrants(m, markScale);
         if (ShowsArmies(mode))

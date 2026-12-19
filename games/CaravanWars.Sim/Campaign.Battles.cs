@@ -260,7 +260,7 @@ public sealed partial class Campaign
         }
         var noise = new Random(p.Fips * 7 + zone.Index * 101 + 1); // seeded, so every game and machine gets the same field
         var patches = new List<Patch>();
-        var city = zone.Size != TownSize.Open;
+        var city = zone.Size != TownSize.Open && p.TownPlans.Count > 0;
         var (min, max) = Skirmish.BoundsOf(zone.Size);
         if (fort) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
         void Scatter(PatchKind kind, int count, float least, float most)
@@ -278,7 +278,8 @@ public sealed partial class Campaign
         Scatter(PatchKind.Ruins, 1, 45, 60);
         Scatter(PatchKind.Woods, p.Terrain switch { Terrain.Mountain or Terrain.Plateau => 8, Terrain.Plain or Terrain.Basin => 4, _ => 6 }, 55, 110);
         var field = new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), Rules.HomeCover(p.Terrain) * (fort ? Rules.FortDefence : 1));
-        return field.WithTown(zone.Size, p.Fips + zone.Index).WithLanes(p.Fips * 3 + zone.Index);
+        if (city) field.WithTown(p.TownPlans[zone.Index], zone.Size, from);
+        return field.WithLanes(p.Fips * 3 + zone.Index);
     }
 
     // --- Supply lines: armies cut off from their capital weaken.

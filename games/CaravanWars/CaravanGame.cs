@@ -52,7 +52,7 @@ public sealed partial class CaravanGame : IGame
         _campaign = Campaign.StartTennessee();
         _map = _campaign.Map;
         _view = new MapView(_campaign, _renderer.Meshes);
-        (_battles, _others) = (new BattleView(_renderer.Meshes), new BattleView(_renderer.Meshes));
+        _battles = new BattleView(_renderer.Meshes);
         _font = context.Assets.LoadTexture(Assets.Ui.Font);
         Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders, {_campaign.Factions.Count} factions");
 
@@ -177,7 +177,7 @@ public sealed partial class CaravanGame : IGame
         if (_wasSelecting) _select.TakePress();
         _dragging = _wasSelecting && _campaign.Planning is not null && !OverPanel(_select.PressedAt) && Vector2.Distance(_select.PressedAt, _input.Pointer) > ClickSlop;
 
-        _view.Update(Viewing is null ? _selected : null, _mode == MapMode.Factions, time.Delta);
+        _view.Update(Viewing is null ? _selected : null, _mode == MapMode.Factions, Viewing, time.Delta);
     }
 
     private bool OverPanel(Vector2 p) => _blocks.Any(b => Inside(b, p));
@@ -237,7 +237,7 @@ public sealed partial class CaravanGame : IGame
         if (w == 0) _camera.Apply(renderer.Camera);
         // Close up, a battle shows the land itself: the rivers and roads there decide things.
         if (Viewing is null) _view.Draw(_mode, _selected, _hovered, MarkScale);
-        else _view.Draw(MapMode.Terrain, null, null, MarkScale, withRoads: true);
+        else _view.Draw(MapMode.Terrain, null, null, MarkScale, inBattle: true);
         DrawBattles3D();
         if (w == 0) return;
         ClearUi();

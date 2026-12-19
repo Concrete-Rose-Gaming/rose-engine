@@ -89,25 +89,9 @@ public sealed partial class Skirmish
     /// <summary>Squads that stop in a town go indoors; squads that hold near woods go in among the trees.</summary>
     private void TakeCover(Squad s)
     {
-        if (!IsInfantry(s) || s.IsMoving || s.House >= 0) return;
+        if (!IsInfantry(s) || s.IsMoving || s.Block >= 0) return;
         var plan = Plans[s.Side];
-        if (IsCity && plan != BattlePlan.Assault)
-        {
-            var best = -1;
-            var least = 64f;
-            for (var i = 0; i < Buildings.Count; i++)
-            {
-                var d = Vector2.Distance(Buildings[i].Center, s.Position);
-                if (d >= least || _squads.Any(o => o.House == i && o.IsOnField)) continue;
-                (best, least) = (i, d);
-            }
-            if (best >= 0)
-            {
-                s.House = best;
-                s.Position = s.Goal = Buildings[best].Center;
-                return;
-            }
-        }
+        if (IsCity && plan != BattlePlan.Assault && EnterBlock(s, HasBegun && Time > 0 ? 45 : 80)) return;
         if (plan != BattlePlan.Hold || s.SinceHit < 6 || Time > 25 || In(PatchKind.Woods, s.Position)) return;
         foreach (var p in Patches)
         {
@@ -118,27 +102,23 @@ public sealed partial class Skirmish
         }
     }
 
-    /// <summary>Back out onto the street, on the side it wants to go.</summary>
-    private void LeaveHouse(Squad s)
-    {
-        if (s.House < 0) return;
-        var b = Buildings[s.House];
-        s.House = -1;
-        var left = s.Goal.X < b.Center.X;
-        s.Position = new Vector2(left ? b.Min.X - 21 : b.Max.X + 21, s.Position.Y);
-    }
-
     internal Skirmish WithLanes(int seed)
     {
         var noise = new Random(seed);
         float Off(float most) => (noise.NextSingle() * 2 - 1) * most;
-        // Through a town they are its main streets; in the open they wander.
-        var (x, bend) = IsCity ? (0f, 0f) : (Off(260), 45f);
-        var reach = IsCity ? _cityHalf + 30 : 130;
+        if (IsCity)
+        {
+            // From the ends of the streets out into the country.
+            var ends = Streets.SelectMany(t => new[] { t.Line[0], t.Line[^1] }).ToArray();
+            var (north, south, west, east) = (ends.MaxBy(p => p.Y), ends.MinBy(p => p.Y), ends.MinBy(p => p.X), ends.MaxBy(p => p.X));
+            Lanes = [[north, new(north.X + Off(60), Half.Y + 60)], [south, new(south.X, -Half.Y - 60)], [west, new(-Half.X - 60, west.Y)], [east, new(Half.X + 60, east.Y)]];
+            return this;
+        }
+        var x = Off(260);
         Lanes =
         [
-            [new(x + Off(90), -Half.Y - 60), new(x, -reach), new(x + Off(bend), -60), new(x + Off(bend), 60), new(x, reach), new(x + Off(90), Half.Y + 60)],
-            [new(-Half.X - 60, Off(60)), new(-reach - 60, Off(bend)), new(0, 0), new(reach + 60, Off(bend)), new(Half.X + 60, Off(60))],
+            [new(x + Off(90), -Half.Y - 60), new(x, -130), new(x + Off(45), -60), new(x + Off(45), 60), new(x, 130), new(x + Off(90), Half.Y + 60)],
+            [new(-Half.X - 60, Off(60)), new(-190, Off(45)), new(0, 0), new(190, Off(45)), new(Half.X + 60, Off(60))],
         ];
         return this;
     }

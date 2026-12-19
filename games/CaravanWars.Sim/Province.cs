@@ -47,6 +47,8 @@ public sealed class Province
     public int PeopleBefore { get; internal set; } = 20_000;
     /// <summary>Its zones of control, the middle first. Never empty.</summary>
     public IReadOnlyList<ZoneSite> ZoneSites { get; internal set; } = [];
+    /// <summary>Streets and city blocks of each zone; empty for open country.</summary>
+    public IReadOnlyList<TownPlan> TownPlans { get; internal set; } = [];
     public Region Region { get; internal set; }
     public Terrain Terrain { get; internal set; }
     /// <summary>Indices of provinces that share a border (touching at a single corner does not count), ascending.</summary>

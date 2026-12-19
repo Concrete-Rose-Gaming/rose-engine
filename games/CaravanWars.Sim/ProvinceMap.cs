@@ -53,7 +53,7 @@ public sealed class ProvinceMap
 
     public Province? At(Vector2 point) => Provinces.FirstOrDefault(p => p.Contains(point));
 
-    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"), Resource("tennessee.people"), Resource("tennessee.zones"));
+    public static ProvinceMap LoadTennessee() => Parse(Resource("tennessee.map"), Resource("tennessee.provinces"), Resource("tennessee.people"), Resource("tennessee.zones"), Resource("tennessee.streets"));
 
     internal static string Resource(string name)
     {
@@ -63,7 +63,7 @@ public sealed class ProvinceMap
     }
 
     /// <param name="people">Optional populations; a county without one gets a typical rural figure.</param>
-    public static ProvinceMap Parse(string map, string facts, string people = "", string zones = "")
+    public static ProvinceMap Parse(string map, string facts, string people = "", string zones = "", string streets = "")
     {
         var provinces = new List<Province>();
         var scenery = new List<IReadOnlyList<Vector2[]>>();
@@ -97,6 +97,7 @@ public sealed class ProvinceMap
         ReadFacts(provinces, facts);
         ReadPeople(provinces, people);
         ReadZones(provinces, zones);
+        ReadStreets(provinces, streets);
         FindNeighbors(provinces);
         return new ProvinceMap(provinces, scenery);
     }
@@ -151,6 +152,14 @@ public sealed class ProvinceMap
             }
             p.ZoneSites = all;
         }
+    }
+
+    private static void ReadStreets(List<Province> provinces, string streets)
+    {
+        var plans = TownPlan.Read(streets);
+        foreach (var p in provinces)
+            if (p.ZoneSites.Count > 1)
+                p.TownPlans = p.ZoneSites.Select((z, i) => plans.GetValueOrDefault((p.Fips, i)) ?? throw new InvalidDataException($"No streets for {z.Name} (zone {p.Fips} {i}): run tools/map/build_streets.py")).ToArray();
     }
 
     private static void ReadPeople(List<Province> provinces, string people)

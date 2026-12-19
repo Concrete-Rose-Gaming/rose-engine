@@ -230,9 +230,15 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 - **Roads**: trucks drive nearly twice as fast on a road as beside it, and take one when it gets them there sooner.
 - **Woods**: infantry that stands still in woods is hidden until someone comes close. It holds its fire, and its first seconds
   of shooting do almost double damage. Attackers who see nobody for a while go in and look. Trucks crawl through.
-- **Buildings**: infantry that stops in a town goes indoors, one squad to a building. It is much harder to hit, cannot be
-  flanked, and shoots from the roof. Coming right up to the door evens that out; the assault plan does it from further away.
-- **Streets**: in built-up zones squads move in columns along the streets, and buildings stop bullets and block the view.
+- **City blocks**: infantry that stops next to a block moves into all of it, up to three squads in a large one, and fires from
+  its edges. The block takes the color of whoever holds it. Squads there are much harder to hit and cannot be flanked. Coming
+  right up to the block evens that out; the assault plan does it from further away. An enemy block has to be emptied first.
+- **Streets**: the five capitals have their real downtown streets. Squads find their way along them in columns, and blocks stop
+  bullets and the view.
+
+`tennessee.streets` holds the streets and blocks. `tools/map/build_streets.py` makes it from `tools/map/streets/`, which has the
+middle of Memphis, Nashville, Murfreesboro, Knoxville and Chattanooga from US Census Bureau maps (TIGERweb, public domain).
+The other 50 or so zones have an invented small-town grid until a file with their streets is added there.
 
 **Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags

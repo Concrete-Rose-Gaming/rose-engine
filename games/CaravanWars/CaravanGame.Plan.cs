@@ -149,7 +149,7 @@ public sealed partial class CaravanGame
     {
         foreach (var p in fight.Patches)
             if (p.Holds(at)) return p.Kind switch { PatchKind.Woods => "In woods: infantry hides here and ambushes, vehicles crawl", PatchKind.Ruins => "In ruins: much harder to hit", _ => "At the fort: it helps every squad of its owner" };
-        if (fight.InCity(at)) return "In town: infantry goes into the buildings, roads for vehicles";
+        if (fight.InCity(at)) return "In town: infantry takes over whole blocks, vehicles keep to the streets";
         return fight.OnRoad(at) ? "On the interstate: moves faster" : fight.InRiver(at) ? "In the river: slow and exposed" : "Open ground";
     }
 
@@ -169,7 +169,7 @@ public sealed partial class CaravanGame
         if (press is not null) Button(renderer, box, new Vector2(wide, 52), "", press, on);
         else HudFont.Panel(renderer, _font, box, new Vector2(wide, 52), Bright, layer: 1);
         font.Draw(renderer, _font, Kind(s), box + new Vector2(8, 2), off ? Dim : Paper, layer: 3);
-        font.Draw(renderer, _font, s.IsGone ? "left the field" : s.IsRouting ? "running" : s.IsReserve ? $"{s.Men:0} waiting" : $"{s.Men:0} {(s.IsHidden ? "hidden" : s.House >= 0 ? "indoors" : s.Target is not null ? "firing" : s.IsMoving ? "moving" : "")}", box + new Vector2(8, 20), off ? Dim : Faded, layer: 3);
+        font.Draw(renderer, _font, s.IsGone ? "left the field" : s.IsRouting ? "running" : s.IsReserve ? $"{s.Men:0} waiting" : $"{s.Men:0} {(s.IsHidden ? "hidden" : s.Block >= 0 ? "in block" : s.Target is not null ? "firing" : s.IsMoving ? "moving" : "")}", box + new Vector2(8, 20), off ? Dim : Faded, layer: 3);
         HudFont.Panel(renderer, _font, box + new Vector2(8, 40), new Vector2(wide - 16, 4), Ink, layer: 2);
         HudFont.Panel(renderer, _font, box + new Vector2(8, 40), new Vector2((wide - 16) * s.Men / s.StartMen, 4), MapView.ColorOf(s.Army.Faction), layer: 3);
         HudFont.Panel(renderer, _font, box + new Vector2(8, 46), new Vector2(wide - 16, 3), Ink, layer: 2);

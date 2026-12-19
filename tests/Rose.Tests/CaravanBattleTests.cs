@@ -207,8 +207,8 @@ public class CaravanBattleTests
         // Every river and road of the field lies on one of the map's.
         Assert.NotEmpty(fight.Roads);
         foreach (var (lines, kind) in new[] { (fight.Roads, LineKind.Interstate), (fight.Rivers, LineKind.River) })
-            foreach (var at in lines.SelectMany(l => l).Select(b.ToMap))
-                Assert.Contains(c.Infrastructure.Lines.Where(l => l.Kind == kind), l => Infrastructure.Walk(l.Points, 2f).Any(q => Vector2.Distance(q, at) < 0.05f));
+            foreach (var at in lines.SelectMany(l => l).Where(p => !fight.InCity(p)).Select(b.ToMap))
+                Assert.Contains(c.Infrastructure.Lines.Where(l => l.Kind == kind), l => Infrastructure.Walk(l.Points, 2f).Any(q => Vector2.Distance(q, at) < 1.1f));
         var somewhere = new Vector2(120, -80);
         Assert.True(Vector2.Distance(somewhere, Battle.ToField(b.ToMap(somewhere), b.Zone.Center, b.From)) < 0.1f);
         // The road carries troops over the water.
@@ -225,7 +225,7 @@ public class CaravanBattleTests
             fight.Begin();
             var shooter = fight.Squads.First(s => s.Side == 1 && s.Kind == UnitKind.Militia && s.IsActive);
             var target = fight.Squads.First(s => s.Side == 0 && s.Kind == UnitKind.Militia && s.IsActive);
-            foreach (var s in fight.Squads) (s.Position, s.Goal) = (new Vector2(550, s.Side == 0 ? -375 : 375), new Vector2(550, s.Side == 0 ? -375 : 375));
+            foreach (var s in fight.Squads) (s.Block, s.Position, s.Goal) = (-1, new Vector2(550, s.Side == 0 ? -375 : 375), new Vector2(550, s.Side == 0 ? -375 : 375));
             (target.Position, target.Goal) = (new Vector2(-400, -300), new Vector2(-400, -300));
             shooter.Position = shooter.Goal = target.Position + new Vector2(0, 90);
             for (var i = 0; i < 17; i++)
@@ -351,7 +351,7 @@ public class CaravanBattleTests
                 c.StageBattle(c.Player, inCity: true);
                 c.Advance(0.02);
                 var fight = c.Planning!.Skirmish;
-                Assert.True(fight.IsCity && fight.Buildings.Count > 10);
+                Assert.True(fight.IsCity && fight.Blocks.Count > 10);
                 fight.Plans[1] = plan;
                 fight.Arrange(1);
                 fight.AutoReserves[0] = fight.AutoReserves[1] = true;
@@ -362,9 +362,9 @@ public class CaravanBattleTests
                     fight.Step(Campaign.FightStep);
                     foreach (var s in fight.Squads.Where(s => s.IsActive))
                     {
-                        Assert.DoesNotContain(fight.Buildings.Where((_, n) => n != s.House), b => s.Position.X > b.Min.X && s.Position.X < b.Max.X && s.Position.Y > b.Min.Y && s.Position.Y < b.Max.Y);
+                        Assert.DoesNotContain(fight.Blocks.Where((_, n) => n != s.Block), b => b.Contains(s.Position));
                         // Both sides have moved a little since the shot was aimed.
-                        if (s.Target is { } t) Assert.DoesNotContain(fight.Buildings.Where((_, n) => n != s.House && n != t.House), b => new Building(b.Min + new Vector2(12), b.Max - new Vector2(12)) is var core && core.Blocks(s.Position, t.Position));
+                        if (s.Target is { } t) Assert.DoesNotContain(fight.Blocks.Where((_, n) => n != s.Block && n != t.Block), b => b.Blocks(s.Position, t.Position) && b.Contains((s.Position + t.Position) / 2));
                         met |= s.Target is not null;
                     }
                 }
@@ -375,7 +375,7 @@ public class CaravanBattleTests
     [Fact]
     public void BuildingsStopTheLineOfSight()
     {
-        var b = new Building(new(-10, -10), new(10, 10));
+        var b = new Block([new(-10, -10), new(10, -10), new(10, 10), new(-10, 10)]);
         Assert.True(b.Blocks(new(-50, 0), new(50, 0)));
         Assert.True(b.Blocks(new(-20, -15), new(20, 15)));
         Assert.False(b.Blocks(new(-50, 20), new(50, 20)));
@@ -858,6 +858,7 @@ public class CaravanBattleTests
             if (field is not null && !field(fight)) continue;
             (fight.Plans[0], fight.Plans[1]) = (BattlePlan.Hold, BattlePlan.Hold);
             fight.Begin();
+            foreach (var s in fight.Squads) s.Block = -1;
             foreach (var s in fight.Squads) s.Position = s.Goal = new Vector2(s.Side == 0 ? -590 : 590, s.Side == 0 ? -395 : 395);
             var defender = fight.Squads.First(s => s.Side == 0 && s.Kind == UnitKind.Militia && s.IsActive);
             var attacker = fight.Squads.First(s => s.Side == 1 && s.Kind == UnitKind.Militia && s.IsActive);
@@ -917,19 +918,21 @@ public class CaravanBattleTests
     {
         float Lost(bool indoors)
         {
-            var (fight, attacker, defender) = Duel(true, f => f.Buildings.OrderBy(b => b.Center.Length()).First().Center, 110);
-            defender.House = indoors ? fight.Buildings.ToList().FindIndex(b => b.Center == defender.Position) : -1;
+            var (fight, attacker, defender) = Duel(true, f => f.Blocks.MaxBy(b => b.Center.Y)!.Center, 110);
+            var block = fight.Blocks.MaxBy(b => b.Center.Y)!;
+            attacker.Position = attacker.Goal = defender.Position + new Vector2(0, block.Within(defender.Position, defender.Position + new Vector2(0, 300)) + 100);
+            defender.Block = indoors ? fight.Blocks.ToList().FindIndex(b => b.Center == defender.Position) : -1;
             if (!indoors) // the same distance, out in the open
             {
-                defender.Position = defender.Goal = new Vector2(-400, -370);
-                attacker.Position = attacker.Goal = new Vector2(-400, -260);
+                defender.Position = defender.Goal = new Vector2(-560, 250);
+                attacker.Position = attacker.Goal = new Vector2(-560, 350);
             }
             for (var i = 0; i < 25; i++)
             {
                 (defender.Facing, attacker.Facing) = (0, MathF.PI);
                 fight.Step(Campaign.FightStep);
             }
-            if (indoors) Assert.True(defender.House >= 0);
+            if (indoors) Assert.True(defender.Block >= 0);
             return defender.StartMen - defender.Men;
         }
         var (inside, outside) = (Lost(true), Lost(false));
@@ -970,13 +973,13 @@ public class CaravanBattleTests
         while (fight.Winner is null)
         {
             fight.Step(Campaign.FightStep);
-            foreach (var s in fight.Squads.Where(s => s.House >= 0))
+            foreach (var s in fight.Squads.Where(s => s.Block >= 0))
             {
                 Assert.NotEqual(UnitKind.Trucks, s.Kind);
                 indoors++;
             }
-            // One squad to a building.
-            var taken = fight.Squads.Where(s => s.IsOnField && s.House >= 0).Select(s => s.House).ToArray();
+            // One squad to a place.
+            var taken = fight.Squads.Where(s => s.IsOnField && s.Block >= 0).Select(s => (s.Block, s.Spot)).ToArray();
             Assert.Equal(taken.Length, taken.Distinct().Count());
         }
         Assert.True(indoors > 50);

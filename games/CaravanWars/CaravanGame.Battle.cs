@@ -9,8 +9,6 @@ namespace CaravanWars;
 public sealed partial class CaravanGame
 {
     private BattleView _battles = null!;
-    /// <summary>Battles between others, so that the fallen of one are not swept away by drawing the next.</summary>
-    private BattleView _others = null!;
     /// <summary>The squad picked up while planning: one or none. A set, because that is what drawing a battle takes.</summary>
     private readonly HashSet<Squad> _squads = new();
     private Battle? _known;
@@ -44,7 +42,7 @@ public sealed partial class CaravanGame
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
     private void Watch(Battle b)
     {
-        if (b.Skirmish.IsCity) LookAt(b, 23, -3.5f);
+        if (b.Skirmish.IsCity) LookAt(b, 25, -7f);
         else LookAt(b, 27, 2);
     }
 
@@ -72,7 +70,7 @@ public sealed partial class CaravanGame
         foreach (var b in _campaign.Battles)
         {
             var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
-            (b == mine ? _battles : _others).Draw(b.Skirmish, GroundOf(b), _squads, _clock, s => s.Side == me || (b.Skirmish.HasBegun && (me < 0 || !s.IsHidden)));
+            _battles.Draw(b.Skirmish, GroundOf(b), _squads, _clock, s => s.Side == me || (b.Skirmish.HasBegun && (me < 0 || !s.IsHidden)));
         }
         if (_campaign.Planning is { } plan) _battles.DrawPlan(plan.Skirmish, GroundOf(plan), plan.SideOf(_campaign.Player!), _hoveredPlace, _clock);
     }
@@ -104,7 +102,7 @@ public sealed partial class CaravanGame
         foreach (var s in b.Skirmish.Squads)
         {
             if (!s.IsOnField || (s.Side != me && me >= 0 && (!b.Skirmish.HasBegun || s.IsHidden))) continue;
-            var top = ground.At((b == MyBattle ? _battles : _others).Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.House >= 0 ? 0.9f : 0), 0);
+            var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f : 0), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
             var wide = ground.IsNear ? 46f : 34f;

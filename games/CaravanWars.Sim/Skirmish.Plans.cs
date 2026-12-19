@@ -70,7 +70,8 @@ public sealed partial class Skirmish
     // --- Before the battle.
 
     /// <summary>Column 0 is on the army's own left; row 0 is the front.</summary>
-    public Vector2 SlotAt(int side, int column, int row) => new((column - (Columns - 1) / 2) * 110f * (side == 0 ? 1 : -1), (side == 0 ? -1 : 1) * (StartGap + row * 68f));
+    public Vector2 SlotAt(int side, int column, int row) => _places.TryGetValue((side, column, row), out var at) ? at : GridAt(side, column, row);
+    private static Vector2 GridAt(int side, int column, int row) => new((column - (Columns - 1) / 2) * 110f * (side == 0 ? 1 : -1), (side == 0 ? -1 : 1) * (StartGap + row * 68f));
 
     public Squad? InSlot(int side, int column, int row) => _squads.Find(s => s.Side == side && s.Slot == (column, row));
     public int PlacedCount(int side) => _squads.Count(s => s.Side == side && s.Slot is not null);
@@ -273,7 +274,7 @@ public sealed partial class Skirmish
         var range = RangeFor(s);
         if (plan == BattlePlan.Hold)
         {
-            if (!s.IsVehicle || enemies.Min(e => Vector2.Distance(e.Position, s.Position)) > 280) return;
+            if (!s.IsVehicle || enemies.Min(e => Vector2.Distance(e.Position, s.Position)) > (IsCity ? 170 : 280)) return;
         }
         else if (Swings(s, plan) is { } edge)
         {
@@ -301,12 +302,13 @@ public sealed partial class Skirmish
         }
         var away = s.Position - prey.Position;
         var near = plan == BattlePlan.Assault ? 0.5f : 0.8f;
-        if (s.House >= 0 && s.Target is not null) s.Goal = s.Position; // a good place to shoot from
+        if (s.Block >= 0 && s.Target is not null) s.Goal = s.Position; // a good place to shoot from
         else if (!Sees(s, prey)) s.Goal = prey.Position; // round the corner after them
-        else s.Goal = away.Length() <= range * near ? s.Position : Inside(prey.Position + Vector2.Normalize(away) * range * near * 0.95f);
+        else if (Gap(s, prey) <= range * near) s.Goal = s.Position;
+        else s.Goal = Inside(prey.Position + Vector2.Normalize(away) * (range * near * 0.95f + away.Length() - Gap(s, prey)));
     }
 
-    private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? Rules.SpotterRange : 1f) * (s.House >= 0 ? 1.1f : 1f);
+    private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? Rules.SpotterRange : 1f) * (s.Block >= 0 ? 1.1f : 1f);
 
     private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? Rules.OverwatchPower : 1f) * (Plans[s.Side] == BattlePlan.Assault ? Rules.AssaultPower : 1f);
     private static float PlanCover(Squad s) => s.Bonds.HasFlag(Bond.Line) ? Rules.LineCover : s.Bonds.HasFlag(Bond.Escort) ? Rules.EscortCover : 1f;
