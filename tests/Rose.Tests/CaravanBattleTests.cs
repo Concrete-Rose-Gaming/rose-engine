@@ -643,6 +643,19 @@ public class CaravanBattleTests
         Assert.Equal(before, Everyone(c), 1.0);
     }
 
+    [Fact]
+    public void AnOwnerWhoHoldsNoPartOfACountyOrdersNothingThere()
+    {
+        var c = Campaign.StartTennessee();
+        var (o, a) = (c.Factions[0], c.Factions[1]);
+        Assert.Null(c.CannotRecruit(o, o.Capital, UnitKind.Militia));
+        foreach (var z in c.CountyOf(o.Capital).Zones) z.Owner = a;
+        Assert.Equal("Enemies hold all of it", c.CannotRecruit(o, o.Capital, UnitKind.Militia));
+        Assert.Equal("Enemies hold all of it", c.CannotBuild(o, o.Capital, BuildingKind.Farm));
+        c.CountyOf(o.Capital).Zones[0].Owner = o; // some of it is enough
+        Assert.Null(c.CannotRecruit(o, o.Capital, UnitKind.Militia));
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]

@@ -94,6 +94,7 @@ public sealed partial class Campaign
     {
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
+        if (HeldShare(c) == 0) return "Enemies hold all of it";
         if (IsBattlefield(c)) return "There is a battle here";
         if (c.Project is { } busy) return $"Busy: {busy.Name}";
         return StateOf(f).Stock.Covers(cost) ? null : "Cannot afford it";
@@ -142,6 +143,7 @@ public sealed partial class Campaign
     {
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
+        if (HeldShare(c) == 0) return "Enemies hold all of it";
         if (!c.Has(BuildingKind.Barracks)) return "Needs a barracks";
         if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
         if (c.People < Rules.Of(kind).Men * 8) return "Too few people left";
