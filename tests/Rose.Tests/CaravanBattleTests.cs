@@ -641,6 +641,9 @@ public class CaravanBattleTests
         var before = Everyone(c);
         c.SetOwner(f.Capital, c.Factions[1]);
         Assert.Equal(before, Everyone(c), 1.0);
+        c.SetOwner(c.Map.Find("Pickett")!, null); // and now it falls, and its soldiers go home
+        Assert.True(c.StateOf(f).IsOut);
+        Assert.Equal(before, Everyone(c), 1.0);
     }
 
     [Fact]
@@ -894,9 +897,12 @@ public class CaravanBattleTests
     [Fact]
     public void AttackersCombTheWoodsBeforeTheyGiveUp()
     {
-        var (fight, _, hiding) = Duel(false, f => f.Patches.First(p => p.Kind == PatchKind.Woods).Center, 300, f => f.Patches.Any(p => p.Kind == PatchKind.Woods));
-        foreach (var s in fight.Squads.Where(s => s.Side == 0 && s != hiding)) s.IsGone = true;
-        fight.Plans[1] = BattlePlan.Advance;
+        var (fight, near, hiding) = Duel(false, f => f.Patches.First(p => p.Kind == PatchKind.Woods).Center, 300, f => f.Patches.Any(p => p.Kind == PatchKind.Woods));
+        // Rangers like to shoot from farther away than anyone in the woods can be seen.
+        var seeking = fight.Squads.First(s => s.Side == 1 && s.Kind == UnitKind.Rangers && s.IsActive);
+        seeking.Position = seeking.Goal = near.Position + new Vector2(hiding.Position.X > 0 ? -250 : 250, 0);
+        foreach (var s in fight.Squads.Where(s => s != seeking && s != hiding)) (s.IsGone, s.IsReserve) = (true, false);
+        (fight.Plans[1], fight.Resolves[0], fight.Resolves[1]) = (BattlePlan.Advance, Resolve.LastMan, Resolve.LastMan);
         var met = false;
         while (fight.Winner is null && !met)
         {

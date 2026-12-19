@@ -288,6 +288,11 @@ public sealed partial class Skirmish
         else if (plan is BattlePlan.FlankLeft or BattlePlan.FlankRight && Time < 22) return; // give the wing time to get there
         // Mostly whoever is straight ahead, so that the line stays a line.
         var prey = enemies.OrderBy(e => new Vector2((e.Position.X - s.Position.X) * 1.5f, e.Position.Y - s.Position.Y).Length() + _squads.Count(f => f != s && f.Side == s.Side && f.Target == e) * 40f).ThenBy(e => e.Id).First();
+        if (prey.IsHidden)
+        {
+            s.Goal = prey.Position; // all the way: from a good range nobody would see them
+            return;
+        }
         if (s.Kind == UnitKind.Trucks && plan is (BattlePlan.Hold or BattlePlan.Advance))
         {
             var side = s.Position.X >= prey.Position.X ? 1 : -1;
