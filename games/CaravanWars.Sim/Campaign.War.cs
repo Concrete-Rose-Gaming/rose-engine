@@ -56,9 +56,15 @@ public sealed partial class Campaign
         .Where(p => MayEnter(army.Faction, p) && !EnemiesAt(p, army.Faction).Any() && !(OwnerOf(p) is { } o && AtWar(o, army.Faction)))
         .OrderBy(p => OwnerOf(p) == army.Faction ? 0 : 1).ThenBy(p => MarchDays(army.Province, p)).FirstOrDefault();
 
-    private void Retreat(Army army)
+    /// <summary>The way out, or back where it came from: an army that has not been beaten can risk enemy land.</summary>
+    private Province? WayBack(Army army) =>
+        WayOut(army) ?? (army.CameFrom is { } p && p.Neighbors.Contains(army.Province.Index) && MayEnter(army.Faction, p) && !EnemiesAt(p, army.Faction).Any() ? p : null);
+
+    private void Retreat(Army army) => Retreat(army, WayOut(army));
+
+    private void Retreat(Army army, Province? to)
     {
-        if (WayOut(army) is not { } to)
+        if (to is null)
         {
             Destroy(army);
             return;

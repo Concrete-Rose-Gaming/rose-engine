@@ -259,7 +259,7 @@ public sealed partial class Skirmish
     {
         var ahead = s.Side == 0 ? 1 : -1;
         // They go for the enemies they can see. Nobody in sight: move up until someone is, and later comb the woods.
-        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive && (!e.IsHidden || Time > 100)).ToArray();
+        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive && (!e.IsHidden || Time > 100 || Time - _lastShot > MostQuiet / 2)).ToArray();
         if (enemies.Length == 0)
         {
             if (plan != BattlePlan.Hold && s.SinceHit > 3) s.Goal = Inside(new Vector2(s.Position.X, ahead * 260));

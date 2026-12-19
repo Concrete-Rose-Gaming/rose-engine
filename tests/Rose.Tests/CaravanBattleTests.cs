@@ -686,6 +686,72 @@ public class CaravanBattleTests
         }
     }
 
+    /// <summary>Nashville, played by the computer or not, with this many militia in a zone of Rutherford, and as many as it likes against it.</summary>
+    private static (Campaign Campaign, Army Attacker) InRutherford(float attackers, float defenders, bool computer)
+    {
+        var c = Campaign.StartTennessee();
+        var (a, d) = (c.Factions[1], c.Factions[2]);
+        c.ComputerPlays = true;
+        if (!computer) c.Player = a;
+        Relate(c, a, d, Stance.War);
+        var county = c.CountyOf(d.Capital);
+        foreach (var z in county.Zones) (z.Owner, z.Watch) = (z.Index == 1 ? a : d, 0);
+        county.Pressing = a; // it won the last fight
+        Post(c, d, "Rutherford", defenders);
+        return (c, Post(c, a, "Rutherford", attackers, "Davidson"));
+    }
+
+    [Fact]
+    public void TheComputerGoesHomeWhenAnAttackIsHopeless()
+    {
+        var (c, army) = InRutherford(300, 600, computer: true);
+        c.Advance(0.02);
+        Assert.Empty(c.Battles);
+        Assert.True(army.IsRetreating);
+        Assert.Equal(300, army.Troops);
+
+        (c, army) = InRutherford(700, 600, computer: true); // it might work
+        c.Advance(0.02);
+        Assert.Equal(army.Faction, Assert.Single(c.Battles).Sides[1]);
+
+        (c, army) = InRutherford(300, 600, computer: false); // the player may try anything
+        c.Advance(0.02);
+        Assert.NotNull(c.Planning);
+        Assert.False(army.IsRetreating);
+    }
+
+    [Fact]
+    public void AComputerThatCannotWinItsLandBackWaits()
+    {
+        var (c, army) = InRutherford(600, 300, computer: false);
+        c.CountyOf(army.Province).Pressing = c.Factions[2];
+        c.Advance(0.02);
+        Assert.Equal(army.Faction, c.Planning!.Sides[1]);
+    }
+
+    [Theory]
+    [InlineData("Cannon", 1.5f, true)]
+    [InlineData("Rutherford", 1.5f, false)]
+    [InlineData("Rutherford", 2.5f, true)]
+    public void TheComputerBringsMoreToACity(string county, float odds, bool goes)
+    {
+        var c = Campaign.StartTennessee();
+        var (a, d) = (c.Factions[1], c.Factions[2]);
+        c.ComputerPlays = true;
+        foreach (var x in c.Factions)
+            foreach (var y in c.Factions)
+                if (x.Index < y.Index) Relate(c, x, y, Stance.Peace);
+        Relate(c, a, d, Stance.War);
+        foreach (var p in new[] { "Cannon", "Wilson" }) c.SetOwner(c.Map.Find(p)!, p == county ? d : a);
+        if (county == "Cannon") c.SetOwner(d.Capital, null);
+        c.SetOwner(c.Map.Find("Shelby")!, d); // somewhere to live in either case
+        Post(c, d, county, 600);
+        var army = Post(c, a, "Wilson", 600 * odds);
+        c.Grant(a, new Goods(200, 0, 0));
+        c.Advance(1);
+        Assert.Equal(goes, army.Destination?.Name == county);
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]
@@ -823,6 +889,21 @@ public class CaravanBattleTests
         Run(fight, 1f);
         Assert.False(hiding.IsHidden); // and gives itself away
         Assert.True(attacker.StartMen - attacker.Men > (hiding.StartMen - hiding.Men) * 1.5f, $"{attacker.StartMen - attacker.Men} against {hiding.StartMen - hiding.Men}");
+    }
+
+    [Fact]
+    public void AttackersCombTheWoodsBeforeTheyGiveUp()
+    {
+        var (fight, _, hiding) = Duel(false, f => f.Patches.First(p => p.Kind == PatchKind.Woods).Center, 300, f => f.Patches.Any(p => p.Kind == PatchKind.Woods));
+        foreach (var s in fight.Squads.Where(s => s.Side == 0 && s != hiding)) s.IsGone = true;
+        fight.Plans[1] = BattlePlan.Advance;
+        var met = false;
+        while (fight.Winner is null && !met)
+        {
+            fight.Step(Campaign.FightStep);
+            met = fight.Squads.Any(s => s.Target is not null);
+        }
+        Assert.True(met);
     }
 
     [Fact]

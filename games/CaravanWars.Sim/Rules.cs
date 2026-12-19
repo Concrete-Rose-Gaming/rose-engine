@@ -94,6 +94,11 @@ public static class Rules
     /// <summary>How much better an owner fights in a county with a fort.</summary>
     public const float FortDefence = 1.5f;
 
+    /// <summary>What the computer expects a town to be worth to its defenders. A battle uses the streets and buildings instead.</summary>
+    public static float TownDefence(TownSize size) => size switch { TownSize.City => 1.5f, TownSize.Town => 1.25f, TownSize.Village => 1.1f, _ => 1 };
+    /// <summary>The computer sets out to attack when it is this many times as strong as it needs to be, and gives up below the second.</summary>
+    public const float GoodOdds = 1.33f, HopelessOdds = 0.7f;
+
     // Influence, 0 to 100 for each faction in each county.
     public const float AnnexInfluence = 50f, AnnexLead = 15f, EnvoyInfluence = 20f, EnvoyWait = 3f;
     /// <summary>Every county held makes the next one dearer to win over.</summary>

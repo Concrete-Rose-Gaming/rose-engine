@@ -110,20 +110,45 @@ public sealed partial class Campaign
             var here = CountyOf(a.Province);
             if (here.Capturer == f || (here.Owner != f && here.Zones.Any(z => z.Owner == f))) continue; // finish the job
 
-            float Enemies(Province p) => _armies.Where(x => x.Province == p && AtWar(f, x.Faction)).Sum(x => x.Power * Rules.HomeCover(p.Terrain) * (HasFort(CountyOf(p), x.Faction) ? Rules.FortDefence : 1))
-                + (CountyOf(p).Owner is { } o && AtWar(f, o) ? CountyOf(p).Zones.Select(z => z.Watch).DefaultIfEmpty(0).Max() * 1.3f : 0);
-            var threat = _counties.Where(c => c.Owner == f && (c.Capturer is { } x && AtWar(x, f) || Enemies(c.Province) > 0))
-                .Where(c => Enemies(c.Province) < a.Power * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).FirstOrDefault();
+            var strength = a.Power * StrengthOf(a);
+            // All of the county has to be taken, so the hardest part of it counts.
+            float Needed(County c) => c.Zones.Where(z => z.Owner is { } o && AtWar(f, o)).Select(z => StrengthNeeded(f, c, z)).DefaultIfEmpty(EnemyPower(f, c)).Max();
+            var threat = _counties.Where(c => c.Owner == f && (c.Capturer is { } x && AtWar(x, f) || EnemyPower(f, c) > 0))
+                .Where(c => Needed(c) < strength * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).FirstOrDefault();
             if (threat is not null && March(a, threat.Province)) continue;
 
             // Enemy land within reach that this army can expect to win.
             var goal = _counties.Where(c => c.Owner is { } o && AtWar(f, o) && c.Province.Neighbors.Any(n => _counties[n].Owner == f || _counties[n].Province == a.Province))
-                .Where(c => Enemies(c.Province) < a.Power * 0.75f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).FirstOrDefault();
+                .Where(c => Needed(c) * Rules.GoodOdds < strength).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).FirstOrDefault();
             if (goal is not null && March(a, goal.Province)) continue;
 
             // In peace the spare armies gather at the capital.
             if (a.Province != home) March(a, home);
         }
+    }
+
+    private float EnemyPower(Faction f, County c) => _armies.Where(a => a.Province == c.Province && AtWar(f, a.Faction)).Sum(a => a.Power * StrengthOf(a));
+
+    /// <summary>How strong an army has to be for an even fight against whoever holds this zone, watch, ground, town and fort included.</summary>
+    private float StrengthNeeded(Faction f, County c, Zone z) =>
+        (EnemyPower(f, c) + (z.Owner == c.Owner ? z.Watch : 0)) * Rules.HomeCover(c.Province.Terrain) * Rules.TownDefence(z.Size) * (z.Owner is { } o && HasFort(c, o) ? Rules.FortDefence : 1);
+
+    /// <summary>Would a computer faction throw its troops away by attacking here? The player decides that alone.</summary>
+    private bool IsHopeless(County c, Zone z, Faction by, Faction against)
+    {
+        if (!ComputerPlays || by == Player) return false;
+        var ours = _armies.Where(a => a.Province == c.Province && a.IsPresent && !AtWar(by, a.Faction) && AtWar(a.Faction, against)).Sum(a => a.Power * StrengthOf(a));
+        return ours < StrengthNeeded(by, c, z) * Rules.HopelessOdds;
+    }
+
+    /// <summary>Leave a county without a fight.</summary>
+    /// <returns>False if somebody has nowhere to go.</returns>
+    private bool Withdraw(County c, Faction f)
+    {
+        var here = _armies.Where(a => a.Province == c.Province && a.Faction == f && a.IsPresent).ToArray();
+        if (here.Any(a => WayBack(a) is null)) return false;
+        foreach (var a in here) Retreat(a, WayBack(a));
+        return true;
     }
 
     private static float MarchDaysRough(Province a, Province b) => System.Numerics.Vector2.Distance(a.Center, b.Center);

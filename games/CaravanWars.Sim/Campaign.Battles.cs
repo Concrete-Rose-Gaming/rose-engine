@@ -55,7 +55,7 @@ public sealed partial class Campaign
     {
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
-            if (IsResting(army)) continue;
+            if (IsResting(army) || !army.IsPresent) continue;
             if (!army.IsFighting && (IsBattlefield(CountyOf(army.Province)) || EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)) Join(army);
         }
         if (Planning is not null) return;
@@ -85,7 +85,12 @@ public sealed partial class Campaign
             var presses = other == county.Owner ? first : other;
             if (county.Pressing == first && (first != county.Owner || county.Zones.Any(z => z.Owner == other))) presses = first;
             var holds = presses == first ? other : first;
-            var zone = county.Zones.Where(z => z.Owner == holds).OrderBy(z => z == NextZone(county, presses) ? 0 : 1).ThenBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => z.Index).FirstOrDefault() ?? NextZone(county, presses) ?? county.Zones[0];
+            // The computer does not attack without hope: an owner waits for them to come, anyone else goes home.
+            for (var turn = 0; turn < 2 && IsHopeless(county, ZoneToFightFor(county, holds, presses), presses, holds); turn++)
+                if (presses == county.Owner) (holds, presses) = (presses, holds);
+                else if (Withdraw(county, presses)) return;
+                else break;
+            var zone = ZoneToFightFor(county, holds, presses);
             var came = _armies.FirstOrDefault(a => a.Province == army.Province && a.Faction == presses)?.CameFrom;
             var from = came is null || came == army.Province ? new Vector2(0, 1) : Vector2.Normalize(came.Center - army.Province.Center);
             Army? watch = null;
@@ -105,6 +110,12 @@ public sealed partial class Campaign
         if (!isNew) return; // newcomers wait in reserve
         for (var side = 0; side < 2; side++) b.Skirmish.ChoosePlan(side, army.Province.Fips + (int)Days);
         if (mine < 0) b.Skirmish.Begin();
+    }
+
+    private Zone ZoneToFightFor(County c, Faction holds, Faction presses)
+    {
+        var next = NextZone(c, presses);
+        return c.Zones.Where(z => z.Owner == holds).OrderBy(z => z == next ? 0 : 1).ThenBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => z.Index).FirstOrDefault() ?? next ?? c.Zones[0];
     }
 
     /// <summary>Bring the battle in line with which armies are here and how many they are.</summary>
@@ -190,13 +201,13 @@ public sealed partial class Campaign
             if (!_armies.Contains(a)) continue;
             if (a.Troops < 20) Destroy(a);
             // Who gives up an attack leaves the county: staying to defend its part of it instead would cost nothing.
-            else if ((!calledOff || a.Faction == county.Owner || WayOut(a) is null) && county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
+            else if ((!calledOff || a.Faction == county.Owner || WayBack(a) is null) && county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
             {
                 // There is more of the county to fight for.
                 a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
                 Say($"{a.Name} regroups in {county.Zones.First(z => z.Owner == a.Faction).Name}", a.Faction);
             }
-            else Retreat(a);
+            else Retreat(a, calledOff ? WayBack(a) : WayOut(a));
         }
     }
 
