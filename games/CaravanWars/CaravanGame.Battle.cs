@@ -39,6 +39,18 @@ public sealed partial class CaravanGame
         _camera.MoveTo(b.Zone.Center - ahead * back, distance, MathF.Atan2(ahead.X, ahead.Y));
     }
 
+    /// <summary>Behind the player's own places, far enough back that the panels at the sides cover none.</summary>
+    private void LookAtPlaces(Battle b)
+    {
+        const float back = 10;
+        var (w, h) = _renderer.Viewport;
+        var side = b.SideOf(_campaign.Player!);
+        var corner = Vector2.Abs(b.Skirmish.SlotAt(side, 0, Skirmish.Rows - 1)) * Battle.Scale + new Vector2(1.5f);
+        var room = Math.Max(150f, w / 2f - PlanPanel - 20);
+        var depth = corner.X * h / 2 / (room * MathF.Tan(_renderer.Camera.FieldOfViewY / 2));
+        LookAt(b, depth + (corner.Y - back) * 0.8f, back);
+    }
+
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
     private void Watch(Battle b)
     {
@@ -86,7 +98,7 @@ public sealed partial class CaravanGame
         _known = now;
         if (now is null) return;
         Log.Info($"Battle: {now.Zone.Name}, {now.Skirmish.Squads.Count} squads");
-        if (now == _campaign.Planning) LookAt(now, 37, 6f);
+        if (now == _campaign.Planning) LookAtPlaces(now);
     }
 
     private void DrawBattles3D()

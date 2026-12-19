@@ -9,6 +9,8 @@ namespace CaravanWars;
 public sealed partial class CaravanGame
 {
     private (int Column, int Row)? _hoveredPlace;
+    /// <summary>How wide the panels on both sides are while planning.</summary>
+    private const float PlanPanel = 290;
 
     /// <summary>The squad picked up, to be put somewhere.</summary>
     private Squad? Held => _campaign.Planning is not null && _squads.Count == 1 ? _squads.First() : null;
@@ -68,7 +70,7 @@ public sealed partial class CaravanGame
         var font = HudFont.Size17;
         var big = HudFont.Size32;
         var line = font.Height + 4;
-        const float wide = 290, pad = 14;
+        const float wide = PlanPanel, pad = 14;
 
         // Left: the plan.
         var about = Wrap(font, Skirmish.About(fight.Plans[me]), wide - pad * 2);
