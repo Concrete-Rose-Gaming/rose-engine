@@ -84,7 +84,7 @@ public sealed partial class Campaign
             var most = Rules.Storage(CountProvinces(f));
             t.Stock = new Goods(Math.Clamp(next.Food, 0, most), Math.Clamp(next.Fuel, 0, most), Math.Clamp(next.Scrap, 0, most));
         }
-        _armies.RemoveAll(a => a.Troops < 10);
+        _armies.RemoveAll(a => a.Troops < 2);
     }
 
     /// <summary>Nobody builds while there is fighting around them.</summary>
@@ -146,7 +146,7 @@ public sealed partial class Campaign
         if (HeldShare(c) == 0) return "Enemies hold all of it";
         if (!c.Has(BuildingKind.Barracks)) return "Needs a barracks";
         if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
-        if (c.People < Rules.Of(kind).Men * 8) return "Too few people left";
+        if (c.People < Rules.Of(kind).Men * 40) return "Too few people left";
         return StateOf(f).Stock.Covers(Rules.Of(kind).Cost) ? null : "Cannot afford it";
     }
 

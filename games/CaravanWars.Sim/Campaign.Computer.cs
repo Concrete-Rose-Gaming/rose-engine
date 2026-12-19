@@ -131,7 +131,7 @@ public sealed partial class Campaign
 
     /// <summary>How strong an army has to be for an even fight against whoever holds this zone, watch, ground, town and fort included.</summary>
     private float StrengthNeeded(Faction f, County c, Zone z) =>
-        (EnemyPower(f, c) + (z.Owner == c.Owner ? z.Watch : 0)) * Rules.HomeCover(c.Province.Terrain) * Rules.TownDefence(z.Size) * (z.Owner is { } o && HasFort(c, o) ? Rules.FortDefence : 1);
+        (EnemyPower(f, c) + (z.Owner == c.Owner ? z.Watch * Rules.Of(UnitKind.Militia).Power : 0)) * Rules.HomeCover(c.Province.Terrain) * Rules.TownDefence(z.Size) * (z.Owner is { } o && HasFort(c, o) ? Rules.FortDefence : 1);
 
     /// <summary>Would a computer faction throw its troops away by attacking here? The player decides that alone.</summary>
     private bool IsHopeless(County c, Zone z, Faction by, Faction against)

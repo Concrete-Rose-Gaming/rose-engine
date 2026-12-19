@@ -27,6 +27,7 @@ public sealed class Block
         if (!Contains(Center)) Center = Deepest();
         _reach = corners.Max(c => Vector2.Distance(c, Center));
         Spots = Places();
+        Posts = Windows().ToArray();
     }
 
     public Vector2[] Corners { get; }
@@ -34,6 +35,9 @@ public sealed class Block
     public float Area { get; }
     /// <summary>Where the squads in it gather: room for one in a small block, for up to three in a large one.</summary>
     public IReadOnlyList<Vector2> Spots { get; }
+
+    /// <summary>Windows and roof edges that look out on the streets, one for each soldier.</summary>
+    public IReadOnlyList<Vector2> Posts { get; }
 
     public bool Contains(Vector2 p)
     {
@@ -100,6 +104,25 @@ public sealed class Block
                 if (Contains(p) && Vector2.Distance(p, Edge(p)) is var d && d > most) (best, most) = (p, d);
             }
         return best;
+    }
+
+    /// <summary>Places to shoot from: all along the outer houses, and a second row behind them.</summary>
+    private IEnumerable<Vector2> Windows()
+    {
+        foreach (var deep in new[] { 6f, 15f })
+            for (var i = 0; i < Corners.Length; i++)
+            {
+                var (a, b) = (Corners[i], Corners[(i + 1) % Corners.Length]);
+                var way = Vector2.Normalize(b - a);
+                var count = (int)((Vector2.Distance(a, b) - 2 * deep) / 8);
+                for (var k = 0; k <= count; k++)
+                {
+                    var on = a + way * (deep + k * 8);
+                    var side = new Vector2(-way.Y, way.X) * deep;
+                    if (Contains(on + side)) yield return on + side;
+                    else if (Contains(on - side)) yield return on - side;
+                }
+            }
     }
 
     private Vector2[] Places()

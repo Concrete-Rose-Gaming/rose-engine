@@ -97,9 +97,9 @@ public class CaravanCampaignTests
         Assert.True(c.Recruit(f, home, UnitKind.Militia));
         Assert.Equal(before - Rules.Of(UnitKind.Militia).Cost, c.StateOf(f).Stock);
         Assert.False(c.Recruit(f, home, UnitKind.Militia)); // one unit at a time
-        Assert.Equal(500, c.TroopsOf(f));
+        Assert.Equal(100, c.TroopsOf(f));
         c.Advance(2.1);
-        Assert.Equal(600, c.TroopsOf(f));
+        Assert.Equal(120, c.TroopsOf(f));
         Assert.Single(c.Armies, a => a.Faction == f);
         Assert.Equal("Not your county", c.CannotRecruit(f, At(c, "Wilson"), UnitKind.Militia));
     }
@@ -219,7 +219,7 @@ public class CaravanCampaignTests
         Assert.True(c.March(c.Armies.First(x => x.Faction == a), b.Capital));
         c.Advance(30);
         Assert.Same(a, c.OwnerOf(b.Capital));
-        Assert.True(c.TroopsOf(a) > 300);
+        Assert.True(c.TroopsOf(a) > 60);
         // The beaten army may have run off and settled somewhere; take that too and they are finished.
         foreach (var p in c.Map.Provinces.Where(p => c.OwnerOf(p) == b)) c.SetOwner(p, a);
         Assert.True(c.StateOf(b).IsOut);
@@ -398,7 +398,7 @@ public class CaravanCampaignTests
         var (c, f, _) = Pair();
         var before = c.CountyOf(f.Capital).People;
         Assert.True(c.Recruit(f, f.Capital, UnitKind.Militia));
-        Assert.Equal(before - 100, c.CountyOf(f.Capital).People, 0.5f);
+        Assert.Equal(before - 20, c.CountyOf(f.Capital).People, 0.5f);
     }
 
     [Fact]
@@ -490,7 +490,7 @@ public class CaravanCampaignTests
         Assert.Null(c.CannotSignUp(army));
         var food = c.StateOf(f).Stock.Food;
         c.Advance(3);
-        Assert.True(army.Troops > troops + 20, $"{army.Troops}");
+        Assert.True(army.Troops > troops + 8, $"{army.Troops}");
         Assert.True(army.Joined > 0);
 
         c.SetSignUp(army, false);
@@ -512,8 +512,8 @@ public class CaravanCampaignTests
         var army = c.Armies.First(a => a.Faction == f);
         var (people, troops) = (c.CountyOf(f.Capital).People, army.Troops);
         Assert.True(c.SendHome(army));
-        Assert.Equal(troops - 100, army.Troops);
-        Assert.Equal(people + 100, c.CountyOf(f.Capital).People, 0.5f);
+        Assert.Equal(troops - 20, army.Troops);
+        Assert.Equal(people + 20, c.CountyOf(f.Capital).People, 0.5f);
         Assert.False(army.SignsUp);
     }
 

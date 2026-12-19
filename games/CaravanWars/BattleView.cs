@@ -10,8 +10,8 @@ namespace CaravanWars;
 /// <param name="From">World direction (x, z) of the attacking side, as a unit vector.</param>
 /// <param name="Scale">World units per metre of the field.</param>
 /// <param name="Figure">World units per metre of a soldier. Larger than the ground's scale, or nobody would see them.</param>
-/// <param name="MenPerFigure">How many men one figure stands for.</param>
-public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, float Figure, float MenPerFigure, Func<Vector2, float> Height)
+/// <param name="Every">Draw one soldier in so many: from far away they are drawn larger, and fewer.</param>
+public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, float Figure, int Every, Func<Vector2, float> Height)
 {
     public float Yaw => MathF.Atan2(From.X, From.Y);
     public Vector2 Flat(Vector2 p) => Center + (new Vector2(From.Y, -From.X) * p.X + From * p.Y) * Scale;
@@ -22,8 +22,8 @@ public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, 
     }
     public Vector2 Back(Vector2 world) => Battle.ToField(world, Center, From);
     /// <summary>Close up every soldier is drawn; further away a few larger figures stand for a squad.</summary>
-    public bool IsNear => MenPerFigure < 3;
-    public float FlagSize => Figure * (IsNear ? 1.7f : MenPerFigure < 8 ? 1.25f : 1f);
+    public bool IsNear => Every == 1;
+    public float FlagSize => Figure * (IsNear ? 1.7f : Every < 4 ? 1.25f : 1f);
 }
 
 /// <summary>Draws soldiers, trucks, gunfire and the ground they fight over.</summary>
@@ -34,14 +34,10 @@ public sealed class BattleView
     private readonly Handle<Mesh> _tree, _ruin, _wall, _cube, _puff, _ring, _flag, _fallenMesh;
     private readonly Handle<Mesh>[] _houses;
     private readonly Handle<Mesh> _car;
-    private bool _street;
-    private float _detail;
-    private readonly Dictionary<Squad, int> _counts = new();
 
     /// <summary>What has to be remembered about one battle while it lasts. There can be several at once.</summary>
     private sealed class Scene
     {
-        public readonly List<(Vector2 At, float Turn, Vector4 Tint, bool Truck)> Fallen = new();
         public float Last;
         public Handle<Mesh>? Streets;
         public Handle<Mesh>[] Plates = [];
@@ -206,32 +202,17 @@ public sealed class BattleView
 
     private static Vector4 Cloth(Faction f) => Vector4.Lerp(MapView.ColorOf(f), Vector4.One, 0.12f);
 
-    private static int FiguresIn(Squad s, Ground g) => (int)MathF.Ceiling(s.Men / (s.IsVehicle ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure));
-
-    /// <summary>Where each figure of a squad stands, in metres from its middle, before turning.</summary>
-    private Vector2 Slot(Squad s, int i, int full, Ground g)
-    {
-        var trucks = s.IsVehicle;
-        // In a city they go in columns, narrow enough for the streets.
-        var wide = trucks ? Math.Min(full, _street ? 2 : 5) : _street ? Math.Min(full, 4) : Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(full * 4f)));
-        var body = g.Figure / g.Scale; // metres of ground a one-metre body covers
-        var gap = (trucks ? 4.2f : 1.25f) * body;
-        var loose = s.IsRouting ? 2.4f : 1f;
-        var jitter = new Vector2(Hash(s.Id, i * 2) - 0.5f, Hash(s.Id, i * 2 + 1) - 0.5f) * gap * (s.IsRouting ? 1.6f : 0.35f);
-        return new Vector2(i % wide - (Math.Min(full, wide) - 1) / 2f, -(i / wide) + 0.8f) * new Vector2(gap, gap * (trucks ? 1.4f : 1.15f)) * loose + jitter;
-    }
-
     private static Vector2 Spin(Vector2 v, float turn)
     {
         var (s, c) = MathF.SinCos(turn);
         return new Vector2(v.X * c + v.Y * s, v.Y * c - v.X * s);
     }
 
-    private readonly Dictionary<Squad, (Vector2 At, float Turn)> _shown = new();
+    private readonly Dictionary<Squad, Vector2> _shown = new();
+    private readonly Dictionary<Soldier, (Vector2 At, float Turn, float High)> _people = new();
 
-    /// <summary>Where a squad is drawn: it glides between the steps of the rules.</summary>
-    public Vector2 Where(Squad s) => _shown.TryGetValue(s, out var x) ? x.At : s.Position;
-    private float Face(Squad s) => _shown.TryGetValue(s, out var x) ? x.Turn : s.Facing;
+    /// <summary>The middle of a squad as drawn: it glides between the steps of the rules.</summary>
+    public Vector2 Where(Squad s) => _shown.TryGetValue(s, out var at) ? at : s.Position;
 
     private void Follow(Skirmish fight, float time)
     {
@@ -239,9 +220,30 @@ public sealed class BattleView
         _scene.Last = time;
         foreach (var s in fight.Squads)
         {
-            var (at, turn) = _shown.TryGetValue(s, out var x) && Vector2.Distance(x.At, s.Position) < 60 ? x : (s.Position, s.Facing);
-            _shown[s] = (Vector2.Lerp(at, s.Position, t), turn + MathF.IEEERemainder(s.Facing - turn, MathF.Tau) * t);
+            if (!s.IsOnField) continue;
+            var (sum, count) = (Vector2.Zero, 0);
+            foreach (var m in s.Soldiers)
+            {
+                if (m.IsDead && _people.ContainsKey(m)) continue; // they lie where they fell
+                var high = m.IsIndoors ? RoofAt(s.Block, m.Position) : 0;
+                var (at, turn, up) = _people.TryGetValue(m, out var x) && Vector2.Distance(x.At, m.Position) < 40 ? x : (m.Position, m.Facing, high);
+                _people[m] = (at, turn, up) = (Vector2.Lerp(at, m.Position, t), turn + MathF.IEEERemainder(m.Facing - turn, MathF.Tau) * t, float.Lerp(up, high, t * 0.5f));
+                if (!m.IsDead) (sum, count) = (sum + at, count + 1);
+            }
+            if (count > 0) _shown[s] = sum / count;
         }
+    }
+
+    /// <summary>How high the houses are at some place in a block. Between them people are in the yard.</summary>
+    private float RoofAt(int block, Vector2 at)
+    {
+        if (block < 0) return 0;
+        foreach (var lot in _scene.Lots[block])
+        {
+            var off = Spin(at - lot.At, -lot.Turn);
+            if (MathF.Abs(off.X) < lot.Size * 0.48f && MathF.Abs(off.Y) < lot.Size * 0.48f) return lot.Roof;
+        }
+        return 0;
     }
 
     private void Forget(Skirmish fight)
@@ -253,23 +255,17 @@ public sealed class BattleView
         foreach (var s in fight.Squads)
         {
             _shown.Remove(s);
-            _counts.Remove(s);
+            foreach (var m in s.Soldiers) _people.Remove(m);
         }
     }
 
     public void Draw(Skirmish fight, Ground g, IReadOnlySet<Squad> selected, float time, Func<Squad, bool>? seen = null)
     {
-        if (_detail != g.MenPerFigure)
-        {
-            _detail = g.MenPerFigure;
-            _counts.Clear(); // fewer figures after zooming out are not losses
-        }
         if (!_scenes.TryGetValue(fight, out _scene!))
         {
             foreach (var old in _scenes.Keys.Where(f => f.Winner is not null).ToArray()) Forget(old);
             _scenes[fight] = _scene = fight.IsCity ? BuildTown(fight) : new Scene();
         }
-        _street = fight.IsCity;
         Follow(fight, time);
         foreach (var river in fight.Rivers) DrawStrip(river, Skirmish.RiverWidth * 0.8f, 0.01f, new(0.32f, 0.53f, 0.66f, 1), fight, g);
         foreach (var lane in fight.Lanes) DrawStrip(lane, Skirmish.LaneWidth, 0.02f, Asphalt * 1.12f, fight, g);
@@ -278,64 +274,67 @@ public sealed class BattleView
         DrawPatches(fight, g);
         foreach (var s in fight.Squads)
         {
-            if (!s.IsOnField || seen?.Invoke(s) == false) continue;
             var tint = Cloth(s.Army.Faction);
-            var full = Math.Max(1, (int)MathF.Ceiling(s.StartMen / (s.IsVehicle ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure)));
-            var count = FiguresIn(s, g);
-            var block = s.Block;
-            var lots = block < 0 ? null : LotsOf(s, fight);
-            var roof = lots is null ? 0 : lots.Max(l => l.Roof);
-            if (block < 0 && _counts.TryGetValue(s, out var before))
-                for (var i = count; i < before && _scene.Fallen.Count < 900; i++)
-                    _scene.Fallen.Add((Where(s) + Spin(Slot(s, i, full, g), Face(s)), Hash(s.Id, i + 900) * MathF.Tau, tint, s.IsVehicle));
-            _counts[s] = count;
-            if (lots is not null) count = Math.Min(count, g.IsNear ? 34 : 6); // the rest are inside
-
-            for (var i = 0; i < count; i++)
+            var there = s.IsOnField && seen?.Invoke(s) != false;
+            var highest = 0f;
+            foreach (var m in s.Soldiers)
             {
-                var at = lots is null ? Where(s) + Spin(Slot(s, i, full, g), Face(s)) : OnRoof(lots[i % lots.Length], s, i);
-                var where = g.At(at) + new Vector3(0, lots is null ? 0 : lots[i % lots.Length].Roof, 0);
-                var step = s.IsMoving && !s.IsVehicle ? MathF.Abs(MathF.Sin(time * 9f + i * 1.7f)) * 0.22f : 0;
-                var kick = 0f;
-                if (s.Target is { } foe)
+                if (!_people.TryGetValue(m, out var shown)) continue;
+                if (m.IsDead)
                 {
-                    var beat = time * (s.IsVehicle ? 2.6f : 0.55f) + Hash(s.Id, i);
-                    var phase = beat - MathF.Floor(beat);
-                    var muzzle = where + Turned(new Vector3(s.IsVehicle ? 0 : 0.2f, s.IsVehicle ? 2.6f : 1.28f, 1.35f), Face(s) + g.Yaw) * g.Figure;
-                    if (phase < 0.10f)
-                    {
-                        kick = 0.12f;
-                        _meshes.Draw(_puff, Matrix4x4.CreateScale(0.36f * g.Figure) * Matrix4x4.CreateTranslation(muzzle), new Vector4(1, 0.82f, 0.35f, 1), unlit: 1);
-                    }
-                    if (phase < 0.22f)
-                    {
-                        var hit = g.At(Where(foe) + Spin(Slot(foe, (int)(Hash(i, (int)beat) * 12), 12, g), Face(foe))) + new Vector3(0, g.Figure, 0);
-                        Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (s.IsVehicle ? 1.5f : 1f));
-                    }
-                    else if (phase < 0.75f && i % 2 == 0)
-                    {
-                        // Smoke rises from the line and thins out.
-                        var t = (phase - 0.22f) / 0.53f;
-                        _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 0.75f * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, 1.9f * t, 0) * g.Figure), new Vector4(0.90f, 0.86f, 0.78f, 1), unlit: 0.6f);
-                    }
+                    if (s.IsVehicle) _meshes.Draw(_figures[2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(shown.Turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(shown.At)), new Vector4(0.25f, 0.21f, 0.20f, 1)); // burnt out
+                    else if (g.IsNear) _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High, 0)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
+                    continue;
                 }
-                if (s.IsMoving && s.IsVehicle)
-                {
-                    var t = time * 1.4f + Hash(s.Id, i);
-                    t -= MathF.Floor(t);
-                    _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 1.1f * MathF.Sin(MathF.PI * t)) * Matrix4x4.CreateTranslation(where + Turned(new Vector3(0, 0.5f + t, -2.8f - 3f * t), Face(s) + g.Yaw) * g.Figure), new Vector4(0.80f, 0.70f, 0.55f, 1), unlit: 0.5f);
-                }
-                _meshes.Draw(_figures[(int)s.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Face(s) + g.Yaw) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), Face(s) + g.Yaw) * g.Figure), tint);
+                highest = Math.Max(highest, shown.High);
+                if (there && (s.IsVehicle ? m.Id % Math.Min(2, g.Every) : m.Id % g.Every) == 0) DrawOne(m, shown, tint, g, time);
             }
-            var middle = g.At(Where(s)) + new Vector3(0, roof, 0);
+            if (!there) continue;
+            var middle = g.At(Where(s)) + new Vector3(0, highest, 0);
             _meshes.Draw(_flag, Matrix4x4.CreateScale(g.FlagSize) * Matrix4x4.CreateTranslation(middle), s.IsRouting ? Vector4.One : tint, unlit: 0.4f);
             if (!selected.Contains(s)) continue;
             var glow = new Vector4(1f, 0.95f, 0.75f, 1);
             _meshes.Draw(_ring, Matrix4x4.CreateScale(48f * g.Scale) * Matrix4x4.CreateTranslation(middle + new Vector3(0, 0.12f * g.Figure, 0)), glow, unlit: 1);
         }
-        foreach (var (at, turn, tint, truck) in _scene.Fallen)
-            if (truck) _meshes.Draw(_figures[2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(at)), new Vector4(0.25f, 0.21f, 0.20f, 1)); // burnt out
-            else _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(at)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
+    }
+
+    /// <summary>One soldier or vehicle, with the smoke and dust that go with what it is doing.</summary>
+    private void DrawOne(Soldier m, (Vector2 At, float Turn, float High) shown, Vector4 tint, Ground g, float time)
+    {
+        var truck = m.Squad.IsVehicle;
+        var face = shown.Turn + g.Yaw;
+        var where = g.At(shown.At) + new Vector3(0, shown.High, 0);
+        var step = m.IsMoving && !truck ? MathF.Abs(MathF.Sin(time * 9f + m.Id * 1.7f)) * 0.22f : 0;
+        var kick = 0f;
+        if (m.Aim is { } foe && _people.TryGetValue(foe, out var target))
+        {
+            var beat = time * (truck ? 2.6f : 0.55f) + Hash(m.Id, 1);
+            var phase = beat - MathF.Floor(beat);
+            var muzzle = where + Turned(new Vector3(truck ? 0 : 0.2f, truck ? 2.6f : 1.28f, 1.35f), face) * g.Figure;
+            if (phase < 0.10f)
+            {
+                kick = 0.12f;
+                _meshes.Draw(_puff, Matrix4x4.CreateScale(0.36f * g.Figure) * Matrix4x4.CreateTranslation(muzzle), new Vector4(1, 0.82f, 0.35f, 1), unlit: 1);
+            }
+            if (phase < 0.22f)
+            {
+                var hit = g.At(target.At) + new Vector3(0, target.High + g.Figure, 0);
+                Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (truck ? 1.5f : 1f));
+            }
+            else if (phase < 0.75f)
+            {
+                // Smoke rises from the line and thins out.
+                var t = (phase - 0.22f) / 0.53f;
+                _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 0.6f * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, 1.9f * t, 0) * g.Figure), new Vector4(0.90f, 0.86f, 0.78f, 1), unlit: 0.6f);
+            }
+        }
+        if (m.IsMoving && truck)
+        {
+            var t = time * 1.4f + Hash(m.Id, 2);
+            t -= MathF.Floor(t);
+            _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 1.1f * MathF.Sin(MathF.PI * t)) * Matrix4x4.CreateTranslation(where + Turned(new Vector3(0, 0.5f + t, -2.8f - 3f * t), face) * g.Figure), new Vector4(0.80f, 0.70f, 0.55f, 1), unlit: 0.5f);
+        }
+        _meshes.Draw(_figures[(int)m.Squad.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), face) * g.Figure), tint);
     }
 
     /// <summary>The player's grid before a planned battle: places, who supports whom, and the way each squad means to go.</summary>
@@ -390,26 +389,6 @@ public sealed class BattleView
     }
 
     private static readonly Vector4 Asphalt = new(0.40f, 0.38f, 0.38f, 1), Sidewalk = new(0.66f, 0.62f, 0.56f, 1);
-
-    /// <summary>The buildings a squad is spread over: those of its block nearest to where it gathers.</summary>
-    private Lot[] LotsOf(Squad s, Skirmish fight)
-    {
-        var all = _scene.Lots[s.Block];
-        if (all.Length == 0) return [new Lot(s.Position, 20, 0, 4, 0.9f, Sidewalk)];
-        var (block, spot) = (fight.Blocks[s.Block], s.Position);
-        // At the edge facing the enemy, if there is one.
-        if (s.Target is { } foe) spot += Vector2.Normalize(foe.Position - spot) * MathF.Sqrt(block.Area) * 0.4f;
-        return all.OrderBy(l => Vector2.DistanceSquared(l.At, spot)).Take(Math.Max(3, all.Length / block.Spots.Count)).Take(8).ToArray();
-    }
-
-    /// <summary>Along the front of a roof, looking out.</summary>
-    private static Vector2 OnRoof(Lot lot, Squad s, int i)
-    {
-        var face = s.Target is { } foe ? MathF.Atan2(foe.Position.X - lot.At.X, foe.Position.Y - lot.At.Y) : s.Facing;
-        // The side of the roof that looks that way.
-        face = lot.Turn + MathF.Round((face - lot.Turn) / (MathF.PI / 2)) * MathF.PI / 2;
-        return lot.At + Spin(new Vector2((Hash(s.Id, i + 60) - 0.5f) * lot.Size * 0.8f, lot.Size * (0.40f - 0.25f * Hash(s.Id, i + 160))), face);
-    }
 
     private static readonly Vector4[] Walls = [new(0.72f, 0.52f, 0.42f, 1), new(0.80f, 0.74f, 0.65f, 1), new(0.64f, 0.61f, 0.58f, 1), new(0.74f, 0.63f, 0.48f, 1), new(0.58f, 0.43f, 0.38f, 1), new(0.55f, 0.53f, 0.54f, 1)];
 

@@ -34,7 +34,7 @@ public sealed partial class Campaign
 
     /// <summary>The local watch that stands in the way of this faction here, if there is one.</summary>
     private Zone? WatchAgainst(County c, Faction f) =>
-        c.Owner is { } o && AtWar(o, f) && NextZone(c, f) is { Watch: >= 20 } z && z.Owner == o ? z : null;
+        c.Owner is { } o && AtWar(o, f) && NextZone(c, f) is { Watch: >= 4 } z && z.Owner == o ? z : null;
 
     private void TakeZone(County c, Zone z, Faction f)
     {

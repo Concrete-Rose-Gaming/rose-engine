@@ -127,16 +127,20 @@ public sealed partial class Skirmish
 
     // --- The way through the streets.
 
-    /// <summary>Where to walk next to get to a place.</summary>
-    private Vector2 ByStreet(Squad s, Vector2 to)
+    /// <summary>Where to walk next to get to a place, or null if the way has not been worked out yet.</summary>
+    private Vector2? Follow(Route r, Vector2 at, Vector2 to, ref int searches)
     {
-        if (Clear(s.Position, to)) { s.Path = null; return to; }
-        if (s.Path is null || s.PathAge > 8 || Vector2.Distance(s.PathTo, to) > 60 || (s.Path.Count > 0 && !Clear(s.Position, s.Path[0])))
-            (s.Path, s.PathTo, s.PathAge) = (FindWay(s.Position, to), to, 0);
+        if (Clear(at, to)) { r.Way = null; return to; }
+        if (r.Way is null || r.Age > 8 || Vector2.Distance(r.To, to) > 60 || (r.Way.Count > 0 && !Clear(at, r.Way[0])))
+        {
+            if (searches >= MostSearches) return r.Way is { Count: > 0 } old ? old[0] : null;
+            searches++;
+            (r.Way, r.To, r.Age) = (FindWay(at, to), to, 0);
+        }
         // Cut the corners that can be cut.
-        while (s.Path.Count > 1 && Clear(s.Position, s.Path[1])) s.Path.RemoveAt(0);
-        if (s.Path.Count == 1 && Vector2.Distance(s.Position, s.Path[0]) < 5) return s.Position; // as close as it gets
-        return s.Path.Count > 0 ? s.Path[0] : s.Position;
+        while (r.Way.Count > 1 && Clear(at, r.Way[1])) r.Way.RemoveAt(0);
+        if (r.Way.Count == 1 && Vector2.Distance(at, r.Way[0]) < 5) return at; // as close as it gets
+        return r.Way.Count > 0 ? r.Way[0] : at;
     }
 
     /// <summary>Is the straight way between two places free of houses?</summary>
@@ -236,7 +240,8 @@ public sealed partial class Skirmish
         if (best < 0) return false;
         (s.Block, s.Spot) = (best, spot);
         s.Position = s.Goal = Blocks[best].Spots[spot];
-        s.Path = null;
+        s.Route.Way = null;
+        foreach (var m in s.People) m.Post = null;
         return true;
     }
 
@@ -246,7 +251,7 @@ public sealed partial class Skirmish
         if (s.Block < 0) return;
         var b = Blocks[s.Block];
         s.Block = -1;
-        s.Path = null;
+        s.Route.Way = null;
         var edge = Enumerable.Range(0, b.Corners.Length).Select(i => (b.Corners[i] + b.Corners[(i + 1) % b.Corners.Length]) / 2).MinBy(m => Vector2.Distance(m, s.Position) + Vector2.Distance(m, s.Goal));
         s.Position = Middle(Free(OutOfWalls(edge)));
     }

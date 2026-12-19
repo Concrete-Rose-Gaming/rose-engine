@@ -225,6 +225,16 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 - The owner earns only from the zones it holds, and cannot build or recruit where it holds none. Zones an invader leaves empty go back after four days.
 - `tennessee.zones` lists them and is meant to be edited by hand: a name and where it lies from the county's center.
 
+**Everyone is somebody.** A squad is 20 people on foot or 4 trucks, and each of them is simulated.
+
+- The squad decides where to go and whom to fight. Each soldier and truck finds its own way there, keeps its distance from the
+  others, and steps aside for trucks. Trucks steer; they cannot move sideways. Nobody is left behind: a squad waits for the last.
+- In a block everyone takes a window or roof edge, on the side that faces the enemy first.
+- Only those who can see someone in range shoot. Whoever is being shot at most falls first, and lies there.
+- People running from place to place are harder to hit, most of all in an assault.
+
+`Skirmish.Soldiers.cs` has all of this. Where a squad is, whom it fights and how its morale holds are still decided per squad.
+
 **Using the ground.**
 
 - **Roads**: trucks drive nearly twice as fast on a road as beside it, and take one when it gets them there sooner.

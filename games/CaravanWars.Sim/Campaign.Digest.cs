@@ -43,7 +43,10 @@ public sealed partial class Campaign
             var s = b.Skirmish;
             Line("battle", b.Province, b.Zone.Name, b.Sides, b.StartDay, b.StartMen, s.Time, s.HasBegun, s.Plans, s.Resolves, s.AutoReserves);
             foreach (var q in s.Squads)
+            {
                 Line(" squad", q.Id, q.Side, q.Army.Id, q.Kind, q.Men, q.Morale, q.Position, q.Facing, q.Goal, q.IsReserve, q.IsRouting, q.IsGone, q.IsHidden, q.DugIn);
+                foreach (var m in q.Soldiers) Line("  soldier", m.Id, m.Position, m.Facing, m.IsDead);
+            }
         }
         foreach (var m in _log) Line("news", m.Day, m.Text);
         return lines.ToArray();

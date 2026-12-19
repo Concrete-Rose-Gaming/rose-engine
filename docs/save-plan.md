@@ -74,7 +74,8 @@ The field itself (woods, ruins, streets, houses, lanes) is not saved: `MakeField
 county, the zone, the direction of the attack and whether there is a fort. Building in the county is closed during a
 battle, so that cannot change halfway. The zone's number and `From` must be saved exactly for this.
 
-To save besides the squads: both sides and their armies in order, the start day and men, the town watch (an army that is not in
+Since squads became individuals, each soldier counts too: id, position, facing, post and whether it is dead. Ways and aims are
+worked out again. To save besides the squads: both sides and their armies in order, the start day and men, the town watch (an army that is not in
 the campaign's list), what each army was last known to have (`Known`), the plans, resolves, automatic reserves, the clock,
 who fell back, and the private `_nextId`, `_startPower`, `_startCount` and `_nextReserve`. A squad's `Target` is
 worked out every step, but keep it as the squad's id, because the plan of the others looks at it. Houses are kept by their number.

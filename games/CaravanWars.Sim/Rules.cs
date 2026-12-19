@@ -40,8 +40,9 @@ public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yie
 /// <param name="Range">Metres it can shoot in a battle.</param>
 /// <param name="Pace">Metres a second in a battle, on open ground.</param>
 /// <param name="MostSquads">An army fields at most this many squads of the kind; more men make them larger.</param>
+/// <param name="Crew">Men in each vehicle.</param>
 /// <param name="IsVehicle">Drives on roads, shoots on the move, cannot hide, dig in or go indoors.</param>
-public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false);
+public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false, int Crew = 1);
 public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect)
 {
     internal SiteRule(Goods cost, float days, Goods yield) : this(cost, days, yield, yield.Gain()) { }
@@ -52,7 +53,7 @@ public static class Rules
 {
     public static readonly Goods StartingGoods = new(120, 30, 120);
     public static readonly Goods CapitalYield = new(14, 2, 6);
-    public const int StartingMilitia = 500;
+    public const int StartingMilitia = 100;
     public const int BuildingSlots = 3, CapitalSlots = 5;
 
     /// <summary>Km a day across country, along a ruined interstate, and along a repaired one.</summary>
@@ -86,9 +87,9 @@ public static class Rules
 
     private static UnitRule Make(UnitKind kind) => kind switch
     {
-        UnitKind.Militia => new("Militia", 100, new(20, 0, 5), 2, 1.0f, 1.0f, new(2, 0, 0), "Cheap", Range: 130, Pace: 13, MostSquads: 8),
-        UnitKind.Rangers => new("Rangers", 100, new(30, 0, 20), 4, 1.7f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 4),
-        UnitKind.Trucks => new("Gun trucks", 50, new(20, 20, 45), 6, 4.0f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel", Range: 155, Pace: 30, MostSquads: 4, IsVehicle: true),
+        UnitKind.Militia => new("Militia", 20, new(20, 0, 5), 2, 5f, 1.0f, new(2, 0, 0), "Cheap", Range: 130, Pace: 13, MostSquads: 16),
+        UnitKind.Rangers => new("Rangers", 20, new(30, 0, 20), 4, 8.5f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 10),
+        UnitKind.Trucks => new("Gun trucks", 12, new(20, 20, 45), 6, 16.7f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel", Range: 155, Pace: 30, MostSquads: 8, IsVehicle: true, Crew: 3),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -199,7 +200,7 @@ public static class Rules
     /// <summary>Locals join an army only where its side is this well liked, and only while there is food to spare.</summary>
     public const float SignUpInfluence = 20, SignUpFood = 60, SignUpSpare = 2, SignUpScrap = 10;
     /// <summary>Soldiers who go home at a time.</summary>
-    public const int SentHome = 100;
+    public const int SentHome = 20;
 
     // Battles: what plans and formations do. The finer points of fighting are in Skirmish*.cs, beside the code.
 
@@ -207,6 +208,8 @@ public static class Rules
     public const int LineLength = 3;
     /// <summary>How many times harder to hit squads in a line are, and trucks with militia beside them.</summary>
     public const float LineCover = 1.2f, EscortCover = 1.25f;
+    /// <summary>How much harder people are to hit while they run from place to place, and in an assault.</summary>
+    public const float MovingCover = 1.3f, AssaultCover = 1.7f;
     public const float OverwatchPower = 1.15f, SpotterRange = 1.15f, AssaultPower = 1.35f;
     /// <summary>An army falls back by itself when it has less than this share of its strength left.</summary>
     public static float GivesUpAt(Resolve resolve) => resolve switch { Resolve.Careful => 0.65f, Resolve.Steady => 0.38f, _ => 0f };

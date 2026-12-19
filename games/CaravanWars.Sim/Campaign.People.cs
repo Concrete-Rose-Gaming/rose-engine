@@ -185,7 +185,7 @@ public sealed partial class Campaign
         // Those without work come first, then whoever is badly off. They join a side they believe in.
         var willing = 0f;
         for (var j = 0; j < WorkKinds; j++) willing += WillingIn(c, j);
-        return Math.Min(Math.Min(willing, 10f + army.Troops * 0.03f), 40f) * c.Influence[army.Faction.Index] / 100f;
+        return Math.Min(Math.Min(willing * 0.2f, 2f + army.Troops * 0.03f), 8f) * c.Influence[army.Faction.Index] / 100f;
     }
 
     private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > Rules.InNeed ? 0.01f * c.Unmet[j] : 0f);
@@ -200,7 +200,7 @@ public sealed partial class Campaign
         if (c.Owner is { } o && o != f && !AtWar(o, f)) return $"{o.Name} would not allow it";
         if (c.Influence[f.Index] < Rules.SignUpInfluence) return "They do not trust you";
         if (c.People < 1000) return "Too few people left";
-        if (VolunteersFor(army) < 1) return "Nobody wants to join";
+        if (VolunteersFor(army) < 0.2f) return "Nobody wants to join";
         if (StateOf(f).Stock.Food < Rules.SignUpFood || IncomeOf(f).Food < Rules.SignUpSpare) return "You need more food";
         return StateOf(f).Stock.Scrap < Rules.SignUpScrap ? "You need more scrap" : null;
     }
@@ -243,7 +243,7 @@ public sealed partial class Campaign
         }
         Settle(CountyOf(army.Province), Rules.SentHome - left, 0);
         army.SignsUp = false; // or they would be back tomorrow
-        if (army.Troops < 10) _armies.Remove(army);
+        if (army.Troops < 2) _armies.Remove(army);
         return true;
     }
 }

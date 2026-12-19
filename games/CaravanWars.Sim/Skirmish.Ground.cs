@@ -15,13 +15,13 @@ public sealed partial class Skirmish
     private static bool IsInfantry(Squad s) => !s.IsVehicle;
     public bool OnPaved(Vector2 p) => OnRoad(p) || Near(Lanes, p, LaneWidth / 2 + 4) || InCity(p);
 
-    private float SpeedHere(Squad s)
+    private float SpeedHere(Squad s, Vector2 at)
     {
         var speed = SpeedOf(s.Kind);
-        var paved = OnPaved(s.Position);
-        if (InRiver(s.Position)) return speed * 0.35f;
-        if (!IsInfantry(s)) return speed * (InCity(s.Position) ? 1.1f : paved ? 1.6f : In(PatchKind.Woods, s.Position) ? 0.35f : 0.85f);
-        return speed * (InCity(s.Position) ? 0.95f : paved ? 1.15f : In(PatchKind.Woods, s.Position) ? 0.75f : 1f);
+        var paved = OnPaved(at);
+        if (InRiver(at)) return speed * 0.35f;
+        if (!IsInfantry(s)) return speed * (InCity(at) ? 1.1f : paved ? 1.6f : In(PatchKind.Woods, at) ? 0.35f : 0.85f);
+        return speed * (InCity(at) ? 0.95f : paved ? 1.15f : In(PatchKind.Woods, at) ? 0.75f : 1f);
     }
 
     /// <summary>Where a truck should drive next: along a road, if that gets it there sooner.</summary>

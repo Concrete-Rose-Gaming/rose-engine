@@ -135,9 +135,8 @@ public sealed class MapView
     /// <summary>A battle on the map: its field, shrunk to fit the county, with more soldiers the closer you look.</summary>
     public Ground GroundOf(Battle b, float distance)
     {
-        // In the streets two men share a figure: the columns would be as long as the blocks.
-        var (men, figure) = distance < 42 ? (b.Skirmish.IsCity ? 2f : 1f, 0.21f) : distance < 70 ? (5f, 0.46f) : (14f, 0.82f);
-        return new Ground(b.Zone.Center, b.From, Battle.Scale, figure, men, p =>
+        var (every, figure) = distance < 42 ? (1, 0.21f) : distance < 70 ? (2, 0.46f) : (4, 0.82f);
+        return new Ground(b.Zone.Center, b.From, Battle.Scale, figure, every, p =>
         {
             // Road and water are laid on top of the land.
             var at = Battle.ToField(p, b.Zone.Center, b.From);

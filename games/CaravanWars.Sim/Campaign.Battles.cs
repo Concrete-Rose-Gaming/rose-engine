@@ -94,7 +94,7 @@ public sealed partial class Campaign
             var came = _armies.FirstOrDefault(a => a.Province == army.Province && a.Faction == presses)?.CameFrom;
             var from = came is null || came == army.Province ? new Vector2(0, 1) : Vector2.Normalize(came.Center - army.Province.Center);
             Army? watch = null;
-            if (holds == county.Owner && zone.Owner == holds && zone.Watch >= 20)
+            if (holds == county.Owner && zone.Owner == holds && zone.Watch >= 4)
             {
                 watch = new Army(1_000_000 + army.Province.Index * 10 + zone.Index, county.Owner!, $"{zone.Name} Watch", army.Province) { IsWatch = true };
                 watch.Men[(int)UnitKind.Militia] = zone.Watch;
@@ -199,7 +199,7 @@ public sealed partial class Campaign
         foreach (var a in b.SideArmies[1 - winner].Where(a => !a.IsWatch).ToArray())
         {
             if (!_armies.Contains(a)) continue;
-            if (a.Troops < 20) Destroy(a);
+            if (a.Troops < 4) Destroy(a);
             // Who gives up an attack leaves the county: staying to defend its part of it instead would cost nothing.
             else if ((!calledOff || a.Faction == county.Owner || WayBack(a) is null) && county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
             {
@@ -345,7 +345,7 @@ public sealed partial class Campaign
         else foreach (var z in CountyOf(place).Zones.Skip(1)) (z.Owner, z.Watch) = (attacker, 0); // straight to the middle of it
         var r = Between(attacker, rival);
         (r.Stance, r.Since, r.TruceUntil) = (Stance.War, (float)Days, 0);
-        foreach (var (f, men) in new[] { (attacker, new float[] { 500, 300, 100 }), (rival, new float[] { 600, 200, 50 }) })
+        foreach (var (f, men) in new[] { (attacker, new float[] { 100, 60, 24 }), (rival, new float[] { 120, 40, 12 }) })
         {
             var army = _armies.First(a => a.Faction == f);
             men.CopyTo(army.Men, 0);

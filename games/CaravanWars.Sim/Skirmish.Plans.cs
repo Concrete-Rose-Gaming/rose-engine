@@ -104,6 +104,7 @@ public sealed partial class Skirmish
         s.IsReserve = slot is null;
         s.Position = s.Goal = slot is { } at ? SlotAt(s.Side, at.Column, at.Row) : new Vector2(0, s.Side == 0 ? -Half.Y : Half.Y);
         s.Facing = s.Side == 0 ? 0 : MathF.PI;
+        FormUp(s);
     }
 
     /// <summary>A sound formation for a plan: militia in front, rangers behind them, trucks where the plan needs them.</summary>
@@ -206,7 +207,7 @@ public sealed partial class Skirmish
         }
         Hide();
         // Those who mean to hold have had time to dig, and to go indoors.
-        foreach (var s in _squads) if (Plans[s.Side] == BattlePlan.Hold && s.IsActive) { s.Still = 11; if (InCity(s.Position)) TakeCover(s); }
+        foreach (var s in _squads) if (Plans[s.Side] == BattlePlan.Hold && s.IsActive) { s.Still = 11; if (InCity(s.Position)) TakeCover(s); if (s.Block >= 0) { TakePosts(s); FormUp(s, keep: true); } }
     }
 
     /// <summary>Why no squad can be sent in, or null if one can.</summary>
@@ -223,6 +224,7 @@ public sealed partial class Skirmish
         s.Position = new Vector2(x, (side == 0 ? -1 : 1) * (Half.Y - 30));
         s.Goal = new Vector2(x, (side == 0 ? -1 : 1) * StartGap);
         s.Facing = side == 0 ? 0 : MathF.PI;
+        FormUp(s);
         _nextReserve[side] = Time + 3;
         return true;
     }
@@ -233,7 +235,7 @@ public sealed partial class Skirmish
     public void Concede(int side)
     {
         if (Winner is not null) return;
-        foreach (var s in _squads) if (s.Side == side && s.IsActive && s.SinceHit < 4) s.Men *= 0.92f;
+        foreach (var s in _squads) if (s.Side == side && s.IsActive && s.SinceHit < 4) { s.Men *= 0.92f; Count(s); }
         (FellBack, Winner) = (side, 1 - side);
     }
 
@@ -302,14 +304,15 @@ public sealed partial class Skirmish
         }
         var away = s.Position - prey.Position;
         var near = plan == BattlePlan.Assault ? 0.5f : 0.8f;
-        if (s.Block >= 0 && s.Target is not null) s.Goal = s.Position; // a good place to shoot from
+        if (s.Block >= 0 && s.Target is not null && s.Blind < 3) s.Goal = s.Position; // a good place to shoot from
         else if (!Sees(s, prey)) s.Goal = prey.Position; // round the corner after them
-        else if (Gap(s, prey) <= range * near) s.Goal = s.Position;
+        else if (Gap(s, prey) <= range * near && s.Blind < 3) s.Goal = s.Position;
         else s.Goal = Inside(prey.Position + Vector2.Normalize(away) * (range * near * 0.95f + away.Length() - Gap(s, prey)));
     }
 
     private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? Rules.SpotterRange : 1f) * (s.Block >= 0 ? 1.1f : 1f);
 
     private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? Rules.OverwatchPower : 1f) * (Plans[s.Side] == BattlePlan.Assault ? Rules.AssaultPower : 1f);
+    private float RunningCover(Squad s) => !s.IsMoving || s.IsRouting || s.IsVehicle ? 1f : Plans[s.Side] == BattlePlan.Assault ? Rules.AssaultCover : Rules.MovingCover;
     private static float PlanCover(Squad s) => s.Bonds.HasFlag(Bond.Line) ? Rules.LineCover : s.Bonds.HasFlag(Bond.Escort) ? Rules.EscortCover : 1f;
 }
