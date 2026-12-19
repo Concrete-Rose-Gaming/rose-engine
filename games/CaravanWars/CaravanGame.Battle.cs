@@ -11,10 +11,11 @@ public sealed partial class CaravanGame
     private BattleView _battles = null!;
     /// <summary>Battles between others, so that the fallen of one are not swept away by drawing the next.</summary>
     private BattleView _others = null!;
-    /// <summary>The squad picked up while planning.</summary>
+    /// <summary>The squad picked up while planning: one or none. A set, because that is what drawing a battle takes.</summary>
     private readonly HashSet<Squad> _squads = new();
     private Battle? _known;
-    private bool _boxing;
+    /// <summary>The pointer is dragging something across the field, not clicking.</summary>
+    private bool _dragging;
     private float _clock;
 
     /// <summary>The player's battle, if there is one: first of all one that waits for a plan.</summary>

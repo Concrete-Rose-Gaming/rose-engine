@@ -23,7 +23,6 @@ public sealed record Message(float Day, string Text, IReadOnlyList<Faction> Abou
 /// </summary>
 public sealed partial class Campaign
 {
-    public const float RoadSpeed = Rules.RoadSpeed;
     private const int StepsPerDay = 100;
 
     private readonly County[] _counties;

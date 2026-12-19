@@ -44,7 +44,7 @@ public class CaravanCampaignTests
         {
             var before = army.Position;
             c.Advance(0.05f);
-            Assert.True(Vector2.Distance(before, army.Position) <= Campaign.RoadSpeed * 0.05f + 0.01f, "no jumps");
+            Assert.True(Vector2.Distance(before, army.Position) <= Rules.RoadSpeed * 0.05f + 0.01f, "no jumps");
         }
         Assert.Same(target, army.Province);
         Assert.InRange((float)c.Days, promised - 0.01f, promised + 0.15f);

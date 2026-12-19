@@ -109,7 +109,7 @@ public sealed partial class Skirmish
         if (HasBegun) return;
         var mine = _squads.Where(s => s.Side == side).OrderByDescending(s => s.Men).ThenBy(s => s.Id).ToList();
         foreach (var s in mine) Stand(s, null);
-        int[] front = [4, 3, 5, 2, 6, 1, 7, 0, 8], back = [4, 3, 5, 2, 6, 1, 7, 0, 8];
+        int[] line = [4, 3, 5, 2, 6, 1, 7, 0, 8];
         int[] wings = Plans[side] switch { BattlePlan.FlankLeft => [1, 0, 7, 8], BattlePlan.FlankRight => [7, 8, 1, 0], _ => [1, 7, 0, 8] };
         UnitKind[] order = [UnitKind.Militia, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia];
         var placed = 0;
@@ -117,7 +117,7 @@ public sealed partial class Skirmish
             foreach (var kind in order)
             {
                 if (placed >= MostPlaced || mine.Find(s => s.Kind == kind && s.Slot is null) is not { } s) continue;
-                var (columns, row) = kind switch { UnitKind.Militia => (front, 0), UnitKind.Rangers => (back, 1), UnitKind.Trucks => (wings, 0), _ => throw new ArgumentOutOfRangeException(nameof(kind)) };
+                var (columns, row) = kind switch { UnitKind.Militia => (line, 0), UnitKind.Rangers => (line, 1), UnitKind.Trucks => (wings, 0), _ => throw new ArgumentOutOfRangeException(nameof(kind)) };
                 if (columns.Where(c => InSlot(side, c, row) is null).Cast<int?>().FirstOrDefault() is not { } column) continue;
                 Stand(s, (column, row));
                 placed++;

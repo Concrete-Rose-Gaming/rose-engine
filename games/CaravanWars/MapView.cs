@@ -65,8 +65,8 @@ public sealed class MapView
 
         _lines = new LandLines(map, _base);
         var all = campaign.Infrastructure.Lines;
-        _rivers = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, null, 0.14f);
-        _rails = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, null, 0.24f);
+        _rivers = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, 0.14f);
+        _rails = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, 0.24f);
         _roads = BuildRoads(all.Where(l => l.Kind == LineKind.Interstate));
         BuildZones();
         _buildings = Works.BuildBuildings(meshes);
@@ -102,14 +102,13 @@ public sealed class MapView
         return builders.Select(b => b is null ? (Handle<Mesh>?)null : _meshes.Create(b.Build(), "interstate")).ToArray();
     }
 
-    private Handle<Mesh> BuildLines(string name, IEnumerable<MapLine> lines, Func<MapLine, float> width, Vector4 color, Vector4? casing, float above)
+    private Handle<Mesh> BuildLines(string name, IEnumerable<MapLine> lines, Func<MapLine, float> width, Vector4 color, float above)
     {
         var b = new MeshBuilder();
         foreach (var line in lines)
         {
             var w = width(line);
             var path = _lines.Drape(line.Points, w);
-            if (casing is { } dark) LandLines.AddRibbon(b, path, w + 1.1f, above - 0.08f, dark);
             LandLines.AddRibbon(b, path, w, above, color);
         }
         return _meshes.Create(b.Build(), name);
@@ -359,7 +358,6 @@ public sealed class MapView
         if (_campaign.UsesSupply && mode is (MapMode.Troops or MapMode.Factions)) DrawSupply(markScale);
     }
 
-    /// <summary>The battle draws its own town, street by street, in place of the big sign for one.</summary>
     /// <summary>The borders between zones, and whose they are while a county is being fought over.</summary>
     private void DrawZones()
     {
@@ -415,6 +413,7 @@ public sealed class MapView
         }
     }
 
+    /// <summary>The battle draws its own town, street by street, in place of the big sign for one.</summary>
     private bool IsFoughtFor(Province p) => _campaign.Battles.Any(b => b.Province == p);
 
     private void DrawBuildings(Province p)
