@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using CaravanWars.Sim;
 using Rose;
 using Rose.Geometry;
@@ -556,19 +557,33 @@ public sealed class MapView
         }
     }
 
+    private sealed record MarchTrail(Province From, Province[] Route, List<Vector3> Points);
+    /// <summary>Laying a trail over the land is slow, so each army keeps its own until the route changes. Armies that are gone drop out by themselves.</summary>
+    private readonly ConditionalWeakTable<Army, MarchTrail> _marches = new();
+
+    /// <summary>From the middle of the province the army is leaving to where it is going.</summary>
+    private List<Vector3> TrailOf(Army army)
+    {
+        if (_marches.TryGetValue(army, out var known) && known.From == army.Province && known.Route.SequenceEqual(army.Route)) return known.Points;
+        var points = _lines.Drape(army.Route.Select(p => p.Center).Prepend(army.Province.Center).ToArray(), 1.6f);
+        _marches.AddOrUpdate(army, new MarchTrail(army.Province, army.Route.ToArray(), points));
+        return points;
+    }
+
     private void DrawArmy(Army army, float scale)
     {
         var color = ColorOf(army.Faction);
         if (!(army.IsFighting && _campaign.Style == BattleStyle.Map)) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
         if (!army.IsMarching) return;
 
-        // A dotted trail along what is left of the route, with an arrowhead at the end.
-        var stops = army.Route.Select(p => p.Center).Prepend(army.Position).ToArray();
-        var trail = _lines.Drape(stops, 1.6f);
-        var sinceDot = -3f;
-        for (var i = 1; i < trail.Count - 4; i++)
+        // A dotted trail along what is left of the route, with an arrowhead at the end. The dots are counted
+        // from the arrowhead, so they stay where they are while the army walks over them.
+        var trail = TrailOf(army);
+        var firstLeg = trail.FindIndex(v => v.X == army.Route[0].Center.X && v.Z == army.Route[0].Center.Y);
+        var sinceDot = 0f;
+        for (var i = trail.Count - 5; i > army.Progress * firstLeg + 3; i--)
         {
-            sinceDot += Vector3.Distance(trail[i], trail[i - 1]);
+            sinceDot += Vector3.Distance(trail[i], trail[i + 1]);
             if (sinceDot < 3.4f * scale) continue;
             sinceDot = 0;
             _meshes.Draw(_dot, Matrix4x4.CreateScale(scale) * Matrix4x4.CreateTranslation(trail[i] + new Vector3(0, 0.6f, 0)), color, unlit: 1f);
