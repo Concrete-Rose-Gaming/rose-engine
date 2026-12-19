@@ -96,7 +96,16 @@ public sealed partial class Campaign
             Say($"Battle in {army.Province.Name}: {home.Faction.Name} against {guest.Faction.Name}", home.Faction, guest.Faction);
         }
         Muster(b);
-        if (Style == BattleStyle.Field && b.Winner is null) Field = b;
+        if (Style != BattleStyle.Field) return;
+        var fight = b.Skirmish!;
+        for (var side = 0; side < 2; side++)
+        {
+            fight.ChoosePlan(side, army.Province.Fips + (int)Days);
+            // Rangers out ahead, or friends among the locals, tell where the enemy stands.
+            fight.Scouted[side] = b.SideArmies[side].Sum(a => a.Men[(int)UnitKind.Rangers]) >= 50 || CountyOf(army.Province).Influence[b.Sides[side].Index] >= 30;
+        }
+        if (Player is { } me && b.SideOf(me) is >= 0 and var mine) fight.AutoReserves[mine] = false;
+        Field = b;
     }
 
     /// <summary>Bring the battle in line with which armies are here and how many they are.</summary>
@@ -171,6 +180,7 @@ public sealed partial class Campaign
     {
         if (Field is not { Skirmish: { } s } b) return;
         s.SetAuto(s.Squads, true);
+        s.AutoReserves[0] = s.AutoReserves[1] = true;
         while (s.Winner is null) s.Step(0.1f, StrengthOf);
         Report(b);
     }
@@ -179,6 +189,14 @@ public sealed partial class Campaign
     public void EndField()
     {
         if (Field is { } b) End(b, b.Winner ?? (Player is { } me && b.SideOf(me) == 0 ? 1 : 0));
+    }
+
+    /// <summary>The player calls the army back from the field. It costs some of those under fire.</summary>
+    public void RetreatFromField()
+    {
+        if (Field is not { Skirmish: { } s } b || Player is not { } me) return;
+        s.Concede(b.SideOf(me));
+        Report(b);
     }
 
     /// <summary>The player breaks off a battle: the army falls back at once.</summary>
@@ -212,7 +230,7 @@ public sealed partial class Campaign
         if (CountyOf(p).Has(BuildingKind.Fort)) patches.Add(new Patch(PatchKind.Fort, new Vector2(150, -240), 70));
         Scatter(PatchKind.Hill, hills, 75, 115);
         Scatter(PatchKind.Woods, woods, 45, 85);
-        return new Skirmish(patches, river, small ? 200 : 260);
+        return small ? new Skirmish(patches, river, 200) : Skirmish.Planned(patches, river);
     }
 
     private int WidthOf(Province p) => p.Terrain switch
@@ -240,8 +258,11 @@ public sealed partial class Campaign
 
     // --- Supply lines, for battles on the map.
 
+    /// <summary>Armies cut off from their capital weaken.</summary>
+    public bool UsesSupply => Style is BattleStyle.Map or BattleStyle.Field;
+
     /// <summary>How well an army fights for what it carries.</summary>
-    private float StrengthOf(Army a) => (Style == BattleStyle.Map ? 0.45f + 0.55f * a.Supply / 100f : 1f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
+    private float StrengthOf(Army a) => (UsesSupply ? 0.45f + 0.55f * a.Supply / 100f : 1f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
 
     /// <summary>The way supplies travel from the capital to an army, or null if it is cut off.</summary>
     public List<Province>? SupplyLine(Army army)
@@ -283,7 +304,7 @@ public sealed partial class Campaign
     {
         foreach (var a in _armies)
         {
-            if (Style != BattleStyle.Map) { (a.Supply, a.IsCutOff) = (100, false); continue; }
+            if (!UsesSupply) { (a.Supply, a.IsCutOff) = (100, false); continue; }
             var was = a.IsCutOff;
             a.IsCutOff = SupplyLine(a) is null;
             a.Supply = Math.Clamp(a.Supply + (a.IsCutOff ? -14 : 25), 0, 100);

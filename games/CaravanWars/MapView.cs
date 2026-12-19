@@ -345,7 +345,7 @@ public sealed class MapView
         if (mode == MapMode.Population) foreach (var m in _campaign.Migrants) DrawMigrants(m, markScale);
         if (ShowsArmies(mode))
             foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
-        if (_campaign.Style == BattleStyle.Map && mode is (MapMode.Troops or MapMode.Factions)) DrawSupply(markScale);
+        if (_campaign.UsesSupply && mode is (MapMode.Troops or MapMode.Factions)) DrawSupply(markScale);
     }
 
     private void DrawBuildings(Province p)

@@ -72,14 +72,14 @@ public class CaravanBattleTests
     [Fact]
     public void OrdersTakeSquadsFromTheirOfficers()
     {
-        var (c, a, _) = Staged(BattleStyle.Field);
-        var fight = c.Field!.Skirmish!;
+        var (c, a, _) = Staged(BattleStyle.Map);
+        var fight = c.Battles[0].Skirmish!;
         var mine = fight.Squads.Where(s => s.Army.Faction == a).ToArray();
         Assert.All(mine, s => Assert.True(s.Auto));
         var one = mine[0];
         var to = new Vector2(-400, 300);
         fight.Order([one], to);
-        for (var i = 0; i < 600; i++) c.StepField(0.1f);
+        for (var i = 0; i < 600; i++) fight.Step(0.1f);
         Assert.False(one.Auto);
         Assert.True(Vector2.Distance(one.Position, to) < 40, $"{one.Position}");
         Assert.True(mine[1].Auto);
@@ -91,8 +91,8 @@ public class CaravanBattleTests
     {
         float Lost(bool behind)
         {
-            var (c, a, _) = Staged(BattleStyle.Field);
-            var fight = c.Field!.Skirmish!;
+            var (c, a, _) = Staged(BattleStyle.Map);
+            var fight = c.Battles[0].Skirmish!;
             fight.SetAuto(fight.Squads, false);
             var shooter = fight.Squads.First(s => s.Side == 1 && s.Kind == UnitKind.Militia);
             var target = fight.Squads.First(s => s.Side == 0 && s.Kind == UnitKind.Militia);
@@ -159,5 +159,163 @@ public class CaravanBattleTests
         Assert.Empty(c.Battles);
         Assert.Equal(men, c.TroopsOf(a));
         Assert.True(c.Armies.First(x => x.Faction == a).IsRetreating);
+    }
+
+    private static (Campaign Campaign, Skirmish Fight, int Me) Planning()
+    {
+        var (c, a, _) = Staged(BattleStyle.Field);
+        return (c, c.Field!.Skirmish!, c.Field.SideOf(a));
+    }
+
+    [Fact]
+    public void AFormationHasRoomForEightAndTheRestWait()
+    {
+        var (_, fight, me) = Planning();
+        var mine = fight.Squads.Where(s => s.Side == me).ToArray();
+        Assert.Equal(10, mine.Length);
+        Assert.Equal(Skirmish.MostPlaced, fight.PlacedCount(me));
+        Assert.Equal(2, fight.ReservesOf(me).Count());
+
+        // Full: an empty place takes nobody, but a squad on the field can be swapped.
+        var waiting = fight.ReservesOf(me).First();
+        Assert.False(fight.Put(waiting, 4, 2));
+        var front = fight.InSlot(me, 4, 0)!;
+        Assert.True(fight.Put(waiting, 4, 0));
+        Assert.True(front.IsReserve);
+        Assert.Equal(waiting, fight.InSlot(me, 4, 0));
+        Assert.Equal(Skirmish.MostPlaced, fight.PlacedCount(me));
+
+        // Two squads on the field change places.
+        var other = fight.InSlot(me, 3, 0)!;
+        Assert.True(fight.Put(other, 4, 0));
+        Assert.Equal((3, 0), waiting.Slot);
+
+        fight.Begin();
+        Assert.False(fight.Put(other, 0, 0));
+        Assert.False(fight.ToReserve(other));
+    }
+
+    [Fact]
+    public void NeighborsGiveEachOtherBonuses()
+    {
+        var (_, fight, me) = Planning();
+        foreach (var s in fight.Squads.Where(s => s.Side == me && s.Slot is not null).Skip(1).ToArray()) fight.ToReserve(s);
+        var keep = fight.Squads.Single(s => s.Side == me && s.Slot is not null);
+        var militia = fight.Squads.Where(s => s.Side == me && s.Kind == UnitKind.Militia).ToArray();
+        var ranger = fight.Squads.First(s => s.Side == me && s.Kind == UnitKind.Rangers);
+        var truck = fight.Squads.First(s => s.Side == me && s.Kind == UnitKind.Trucks);
+        Assert.True(fight.Put(militia[0], 3, 0) | fight.Put(militia[1], 4, 0));
+        if (keep != militia[0] && keep != militia[1]) fight.ToReserve(keep);
+        Assert.Equal(Bond.None, militia[0].Bonds);
+        fight.Put(militia[2], 5, 0);
+        Assert.All(militia.Take(3), m => Assert.Equal(Bond.Line, m.Bonds));
+        fight.Put(ranger, 5, 1);
+        Assert.Equal(Bond.Overwatch, ranger.Bonds);
+        fight.Put(truck, 6, 1);
+        Assert.Equal(Bond.Overwatch | Bond.Spotters, ranger.Bonds);
+        Assert.Equal(Bond.None, truck.Bonds);
+        fight.Put(truck, 6, 0);
+        Assert.Equal(Bond.Escort, truck.Bonds);
+        fight.Put(militia[1], 4, 2);
+        Assert.All(militia.Take(3), m => Assert.Equal(Bond.None, m.Bonds));
+    }
+
+    [Fact]
+    public void ReservesComeInOnlyWhenSent()
+    {
+        var (c, fight, me) = Planning();
+        Assert.Equal("Not in battle", fight.CannotReinforce(me));
+        fight.Plans![me] = BattlePlan.Advance;
+        fight.Begin();
+        for (var i = 0; i < 100; i++) c.StepField(0.1f);
+        Assert.Equal(2, fight.ReservesOf(me).Count());
+        Assert.True(fight.Reinforce(me, Lane.Left));
+        var sent = fight.Squads.Single(s => s.Side == me && s.IsActive && s.Slot is null);
+        // The player came from the top of the field, so their left is to the east.
+        Assert.Equal(me == 1 ? 300 : -300, sent.Position.X, 1f);
+        Assert.Equal("On their way", fight.CannotReinforce(me));
+        for (var i = 0; i < 40; i++) c.StepField(0.1f);
+        Assert.True(fight.Reinforce(me, Lane.Right));
+        Assert.Equal("No reserves left", fight.CannotReinforce(me));
+    }
+
+    [Fact]
+    public void RetreatingSavesMostOfTheArmyAndGivesUpTheGround()
+    {
+        var (c, fight, me) = Planning();
+        fight.Begin();
+        for (var i = 0; i < 600 && fight.Squads.All(s => s.SinceHit > 4 || s.Side != me); i++) c.StepField(0.1f);
+        for (var i = 0; i < 100; i++) c.StepField(0.1f);
+        var before = c.TroopsOf(c.Player!);
+        c.RetreatFromField();
+        Assert.Equal(me, fight.FellBack);
+        Assert.InRange(c.TroopsOf(c.Player!), (int)(before * 0.9f), before - 1);
+        c.EndField();
+        Assert.True(c.Armies.First(a => a.Faction == c.Player).IsRetreating);
+    }
+
+    [Fact]
+    public void ACarefulArmyFallsBackSooner()
+    {
+        float Left(Resolve resolve)
+        {
+            var (c, fight, me) = Planning();
+            fight.Plans![me] = BattlePlan.Assault;
+            fight.Plans[1 - me] = BattlePlan.Hold;
+            fight.Arrange(me);
+            fight.Resolves[me] = resolve;
+            c.SettleField();
+            return c.TroopsOf(c.Player!);
+        }
+        Assert.True(Left(Resolve.Careful) > Left(Resolve.Steady));
+    }
+
+    [Fact]
+    public void FlankersGoRoundTheirOwnSide()
+    {
+        foreach (var plan in new[] { BattlePlan.FlankLeft, BattlePlan.FlankRight })
+        {
+            var (c, fight, me) = Planning();
+            fight.Plans![me] = plan;
+            fight.Arrange(me);
+            fight.Begin();
+            var trucks = fight.Squads.Where(s => s.Side == me && s.Kind == UnitKind.Trucks && s.Slot is not null).ToArray();
+            for (var i = 0; i < 120; i++) c.StepField(0.1f);
+            var west = (plan == BattlePlan.FlankLeft) == (me == 0);
+            Assert.All(trucks, t => Assert.True(west ? t.Position.X < -150 : t.Position.X > 150, $"{plan}: {t.Position}"));
+        }
+    }
+
+    [Fact]
+    public void RangersScoutTheEnemyFormation()
+    {
+        var (c, fight, me) = Planning();
+        Assert.True(fight.Scouted[me]);
+        var blind = Campaign.StartTennessee();
+        blind.Style = BattleStyle.Field;
+        blind.Player = blind.Factions[1];
+        blind.StageBattle(blind.Player);
+        var army = blind.Armies.First(a => a.Faction == blind.Player);
+        (army.Men[0], army.Men[1]) = (800, 0);
+        blind.Advance(0.02);
+        Assert.False(blind.Field!.Skirmish!.Scouted[blind.Field.SideOf(blind.Player)]);
+    }
+
+    [Fact]
+    public void NoPlanAlwaysWins()
+    {
+        // The player attacks with each plan; whatever the enemy does, something beats it.
+        bool Wins(BattlePlan mine, BattlePlan theirs)
+        {
+            var (c, fight, me) = Planning();
+            (fight.Plans![me], fight.Plans[1 - me]) = (mine, theirs);
+            fight.Arrange(0);
+            fight.Arrange(1);
+            c.SettleField();
+            return fight.Winner == me;
+        }
+        var plans = Enum.GetValues<BattlePlan>();
+        foreach (var mine in plans) Assert.Contains(plans, theirs => !Wins(mine, theirs));
+        foreach (var theirs in plans) Assert.Contains(plans, mine => Wins(mine, theirs));
     }
 }

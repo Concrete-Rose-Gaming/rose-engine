@@ -86,7 +86,7 @@ public sealed partial class CaravanGame
             font.Draw(renderer, _font, AtStart(f), new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
             y += 42;
         }
-        DrawStylePick(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
+        DrawBattleIntro(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
     }
 
     private void DrawStores(Renderer renderer, int w)
@@ -197,7 +197,7 @@ public sealed partial class CaravanGame
         // The army goes last, so its rows do not push the others around when it comes or goes.
         if (ArmyIn(p) is { } army && army.Faction == me)
         {
-            Title(_campaign.Style != BattleStyle.Map ? army.Name : $"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
+            Title(!_campaign.UsesSupply ? army.Name : $"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army):0} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
                 $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per 100. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));

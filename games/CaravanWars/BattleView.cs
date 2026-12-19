@@ -155,7 +155,7 @@ public sealed class BattleView
         }
     }
 
-    public void Draw(Skirmish fight, Ground g, IReadOnlySet<Squad> selected, float time)
+    public void Draw(Skirmish fight, Ground g, IReadOnlySet<Squad> selected, float time, Func<Squad, bool>? seen = null)
     {
         if (_seen != fight)
         {
@@ -168,7 +168,7 @@ public sealed class BattleView
         DrawPatches(fight, g);
         foreach (var s in fight.Squads)
         {
-            if (s.IsGone) continue;
+            if (!s.IsOnField || seen?.Invoke(s) == false) continue;
             var tint = Cloth(s.Army.Faction);
             var full = Math.Max(1, (int)MathF.Ceiling(s.StartMen / (s.Kind == UnitKind.Trucks ? Math.Max(5f, g.MenPerFigure) : g.MenPerFigure)));
             var count = FiguresIn(s, g);
@@ -220,7 +220,7 @@ public sealed class BattleView
             var glow = new Vector4(1f, 0.95f, 0.75f, 1);
             _meshes.Draw(_ring, Matrix4x4.CreateScale(48f * g.Scale) * Matrix4x4.CreateTranslation(middle + new Vector3(0, 0.12f * g.Figure, 0)), glow, unlit: 1);
             var goal = s.Prey is { } prey ? Where(prey) : s.Goal;
-            if (Vector2.Distance(goal, Where(s)) < 12) continue;
+            if (fight.Plans is not null || Vector2.Distance(goal, Where(s)) < 12) continue;
             var steps = (int)(Vector2.Distance(goal, Where(s)) / 16f);
             for (var k = 1; k < steps; k++)
                 _meshes.Draw(_ring, Matrix4x4.CreateScale(2.6f * g.Scale) * Matrix4x4.CreateTranslation(g.At(Vector2.Lerp(Where(s), goal, k / (float)steps)) + new Vector3(0, 0.14f * g.Figure, 0)), s.Prey is null ? glow : new Vector4(0.95f, 0.30f, 0.20f, 1), unlit: 1);
@@ -229,6 +229,45 @@ public sealed class BattleView
         foreach (var (at, turn, tint, truck) in _fallen)
             if (truck) _meshes.Draw(_figures[2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(at)), new Vector4(0.25f, 0.21f, 0.20f, 1)); // burnt out
             else _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(at)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
+    }
+
+    /// <summary>The player's grid before a planned battle: places, who supports whom, and the way each squad means to go.</summary>
+    public void DrawPlan(Skirmish fight, Ground g, int side, (int Column, int Row)? hovered, float time)
+    {
+        var paper = new Vector4(1f, 0.95f, 0.78f, 1);
+        var gold = new Vector4(0.98f, 0.78f, 0.28f, 1);
+        void Dot(Vector2 at, float size, Vector4 color) => _meshes.Draw(_puff, Matrix4x4.CreateScale(size, size * 0.2f, size) * Matrix4x4.CreateTranslation(g.At(at) + new Vector3(0, 0.6f, 0)), color, unlit: 1);
+        for (var row = 0; row < Skirmish.Rows; row++)
+            for (var column = 0; column < Skirmish.Columns; column++)
+            {
+                var at = fight.SlotAt(side, column, row);
+                var here = fight.InSlot(side, column, row);
+                var hot = hovered == (column, row);
+                _meshes.Draw(_ring, Matrix4x4.CreateScale(hot ? 31 : 27) * Matrix4x4.CreateTranslation(g.At(at) + new Vector3(0, 1.4f, 0)), hot ? paper : here is null ? new Vector4(0.45f, 0.42f, 0.30f, 1) : new Vector4(0.80f, 0.74f, 0.55f, 1), unlit: 1);
+                if (here is null || here.Bonds == Bond.None) continue;
+                foreach (var (dc, dr) in new[] { (1, 0), (0, 1) })
+                    if (fight.InSlot(side, column + dc, row + dr) is { } next && next.Bonds != Bond.None && Linked(here, next))
+                        for (var k = 2; k <= 8; k++) Dot(Vector2.Lerp(at, fight.SlotAt(side, column + dc, row + dr), k / 10f), 2.2f, gold);
+            }
+        foreach (var s in fight.Squads)
+        {
+            if (s.Side != side || s.Slot is null) continue;
+            var path = fight.Intent(s);
+            var gone = 36f - time * 22f % 16f;
+            for (var i = 1; i < path.Count; i++)
+            {
+                var length = Vector2.Distance(path[i - 1], path[i]);
+                for (gone += 16; gone < length; gone += 16) Dot(Vector2.Lerp(path[i - 1], path[i], gone / length), 1.9f, paper);
+                gone -= length + 16;
+            }
+        }
+
+        static bool Linked(Squad a, Squad b) => (a.Kind, b.Kind) switch
+        {
+            (UnitKind.Militia, UnitKind.Militia) => a.Slot!.Value.Row == b.Slot!.Value.Row && a.Bonds.HasFlag(Bond.Line),
+            (UnitKind.Militia, UnitKind.Rangers) => a.Slot!.Value.Row < b.Slot!.Value.Row,
+            _ => a.Kind != b.Kind && (a.Kind == UnitKind.Trucks || b.Kind == UnitKind.Trucks),
+        };
     }
 
     /// <summary>For battles that are only numbers: a handful of figures from each side shooting at each other.</summary>

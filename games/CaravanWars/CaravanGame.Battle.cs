@@ -9,13 +9,6 @@ namespace CaravanWars;
 /// <summary>Everything about battles on screen: squads on the map, the separate battlefield, and the battle window.</summary>
 public sealed partial class CaravanGame
 {
-    private static readonly (BattleStyle Style, string Name, string About)[] Styles =
-    [
-        (BattleStyle.Map, "On the map", "Squads fight where the armies meet. You can command each one, and armies need supply lines"),
-        (BattleStyle.Field, "Battlefield", "The map waits while you command every soldier on a field of their own"),
-        (BattleStyle.Front, "Battle window", "Fronts, reserves, bonuses and dice. You pick the tactic, the numbers do the rest"),
-    ];
-
     private BattleView _battles = null!;
     private readonly StrategyCamera _fieldCamera = new() { MinDistance = 45, MaxDistance = 900, NearPitch = 0.26f, FarPitch = 0.80f };
     private readonly HashSet<Squad> _squads = new();
@@ -64,13 +57,13 @@ public sealed partial class CaravanGame
                 _fieldBegun = false;
                 _fieldCamera.Bounds = (-Skirmish.Half, Skirmish.Half);
                 var side = b.SideOf(_campaign.Player!);
-                _fieldCamera.Snap(new Vector2(0, side == 0 ? -170 : 170), 330, side == 0 ? 0 : MathF.PI);
+                _fieldCamera.Snap(new Vector2(0, side == 0 ? -120 : 120), 590, side == 0 ? 0 : MathF.PI);
                 _battles.PrepareLand(b.Skirmish!, MapView.ColorOf(b.Province.Terrain));
                 Log.Info($"Battlefield: {b.Province.Name}, {b.Skirmish!.Squads.Count} squads");
             }
             else _battles.Forget();
         }
-        _squads.RemoveWhere(s => !s.IsActive || MyBattle?.Skirmish is not { } fight || !fight.Squads.Contains(s));
+        _squads.RemoveWhere(s => (Field is null ? !s.IsActive : _fieldBegun) || MyBattle?.Skirmish is not { } fight || !fight.Squads.Contains(s));
     }
 
     private void StepBattles(float seconds)
@@ -92,6 +85,11 @@ public sealed partial class CaravanGame
     /// <summary>Left button released. True if it was about squads, so the map should not react.</summary>
     private bool PickSquads(Vector2 from, Vector2 to, int w, int h)
     {
+        if (Field is not null)
+        {
+            PickPlaces(from, to, w, h);
+            return true;
+        }
         if (MyBattle is not { Skirmish: { } fight } b) return false;
         if (Vector2.Distance(from, to) > ClickSlop)
         {
@@ -108,26 +106,26 @@ public sealed partial class CaravanGame
         var hit = SquadAt(to, IsMine, w, h);
         _squads.Clear();
         if (hit is not null) _squads.Add(hit);
-        return hit is not null || Field is not null;
+        return hit is not null;
     }
 
     /// <summary>Right-click with squads selected: go there, or attack that squad.</summary>
     private bool OrderSquads(Vector2 pointer, int w, int h)
     {
-        if (_squads.Count == 0 || MyBattle is not { Skirmish: { } fight } b) return Field is not null;
+        if (Field is not null) return true; // squads take no orders there
+        if (_squads.Count == 0 || MyBattle is not { Skirmish: { } fight } b) return false;
         var chosen = _squads.OrderBy(s => s.Id).ToArray();
-        if (SquadAt(pointer, s => s.Side != chosen[0].Side, w, h) is { } enemy && (Field is null || _fieldBegun))
+        if (SquadAt(pointer, s => s.Side != chosen[0].Side, w, h) is { } enemy)
         {
             fight.Attack(chosen, enemy);
             return true;
         }
         var ground = GroundOf(b);
         var ray = _renderer.Camera.ScreenToRay(pointer, w, h);
-        if (!ray.TryHitHeight(Field is null ? _view.Heights[b.Province.Index] : 0, out var far)) return true;
+        if (!ray.TryHitHeight(_view.Heights[b.Province.Index], out var far)) return true;
         var hit = ray.At(far);
         var to = ground.Back(new Vector2(hit.X, hit.Z));
-        if (Field is not null && !_fieldBegun) fight.Place(chosen, to);
-        else fight.Order(chosen, to);
+        fight.Order(chosen, to);
         return true;
     }
 
@@ -145,25 +143,6 @@ public sealed partial class CaravanGame
     private BattleView _others = null!;
 
     // --- Screen.
-
-    private void RenderField(Renderer renderer, int w, int h)
-    {
-        var b = Field!;
-        _battles.DrawLand();
-        _battles.Draw(b.Skirmish!, GroundOf(b), _squads, _clock);
-        if (w == 0) return;
-        ClearUi();
-        DrawSquadBars(renderer, b, w, h);
-        DrawSides(renderer, b, w);
-        DrawCards(renderer, b, w, h);
-        DrawBox(renderer);
-        if (b.Winner is { } winner)
-        {
-            var mine = b.SideOf(_campaign.Player!) == winner;
-            Ask(renderer, w, $"{(mine ? "Victory" : "Defeat")}. {b.Sides[0].Name} lost {Math.Max(0, b.StartMen[0] - b.MenOf(0)):N0}, {b.Sides[1].Name} lost {Math.Max(0, b.StartMen[1] - b.MenOf(1)):N0}", ("Back to the map", () => _campaign.EndField()));
-        }
-        else if (!_fieldBegun) Ask(renderer, w, "Place your squads: click or drag to select, right-click to move. Then begin", ("Begin", () => _fieldBegun = true), ("Auto-resolve", () => { _fieldBegun = true; _campaign.SettleField(); }));
-    }
 
     private void DrawBox(Renderer renderer)
     {
@@ -186,7 +165,7 @@ public sealed partial class CaravanGame
         var font = HudFont.Size17;
         foreach (var s in b.Skirmish!.Squads)
         {
-            if (s.IsGone) continue;
+            if (!s.IsOnField || !Seen(s)) continue;
             var top = ground.At((b == MyBattle ? _battles : _others).Where(s)) + new Vector3(0, ground.Figure * (ground.MenPerFigure > 2 ? 5.9f : 9.8f), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
@@ -224,6 +203,7 @@ public sealed partial class CaravanGame
         var share = a + e < 1 ? 0.5f : a / (a + e);
         HudFont.Panel(renderer, _font, corner + new Vector2(16, 54), new Vector2(wide - 32, 10), MapView.ColorOf(b.Sides[1 - me]), layer: 1);
         HudFont.Panel(renderer, _font, corner + new Vector2(16, 54), new Vector2((wide - 32) * share, 10), MapView.ColorOf(b.Sides[me]), layer: 2);
+        if (!_fieldBegun) return;
         var x = w - 20f;
         foreach (var (label, on, press) in new (string, bool, Action)[]
         {
@@ -244,11 +224,10 @@ public sealed partial class CaravanGame
         var mine = fight.Squads.Where(IsMine).ToArray();
         if (mine.Length == 0) return;
         var font = HudFont.Size17;
-        var left = Field is null ? _panelRight + 12 : 20f;
+        var left = _panelRight + 12;
         var room = w - left - 20;
         var wide = Math.Min(92, (room - 4 * mine.Length) / mine.Length);
-        var total = mine.Length * (wide + 4) - 4;
-        var x = Field is null ? left : MathF.Round((w - total) / 2);
+        var x = left;
         var y = h - 84f;
         var start = x;
         foreach (var s in mine)
@@ -276,13 +255,13 @@ public sealed partial class CaravanGame
             ("Hold here", false, () => fight.SetAuto(_squads.Count > 0 ? _squads : active, false)),
             ("Withdraw", false, () => _campaign.Withdraw(b, side)),
             ("Show battle", false, () => LookAt(b)),
-        }.Where(o => Field is null || o.Item1 != "Show battle"))
+        })
         {
             var size = new Vector2(font.Measure(label) + 22, 26);
             Button(renderer, new Vector2(x, y - 32), size, label, b.Winner is null ? press : null, on);
             x += size.X + 4;
         }
-        if (Field is null) font.Draw(renderer, _font, "Time runs slower while your army fights", new Vector2(x + 12, y - 28), Ink);
+        font.Draw(renderer, _font, "Time runs slower while your army fights", new Vector2(x + 12, y - 28), Ink);
     }
 
     // --- The battle window.
@@ -384,19 +363,12 @@ public sealed partial class CaravanGame
         foreach (var (px, py) in pips) HudFont.Panel(renderer, _font, at + new Vector2(6 + px * 9, 5 + py * 9), new Vector2(6), Ink, layer: 3);
     }
 
-    /// <summary>The styles to choose from, on the first screen.</summary>
-    private void DrawStylePick(Renderer renderer, Vector2 corner, float wide)
+    /// <summary>How battles work, and a way to see one at once, on the first screen.</summary>
+    private void DrawBattleIntro(Renderer renderer, Vector2 corner, float wide)
     {
         var font = HudFont.Size17;
-        font.Draw(renderer, _font, "Battles:", corner + new Vector2(0, 6), Faded);
-        var x = corner.X + 70;
-        foreach (var (style, name, _) in Styles)
-        {
-            var size = new Vector2(font.Measure(name) + 26, 30);
-            Button(renderer, new Vector2(x, corner.Y), size, name, () => _campaign.Style = style, on: _campaign.Style == style);
-            x += size.X + 6;
-        }
-        Button(renderer, new Vector2(corner.X + wide - 150, corner.Y), new Vector2(150, 30), "Try a battle now", TryBattle);
-        font.Draw(renderer, _font, Styles.First(s => s.Style == _campaign.Style).About, corner + new Vector2(70, 37), Faded);
+        font.Draw(renderer, _font, "Battles: place your squads and choose a plan, then your officers fight it out.", corner + new Vector2(0, 2), Faded);
+        font.Draw(renderer, _font, "You send in reserves and decide when to retreat.", corner + new Vector2(0, 24), Faded);
+        Button(renderer, new Vector2(corner.X + wide - 150, corner.Y + 6), new Vector2(150, 34), "Try a battle now", TryBattle);
     }
 }

@@ -38,7 +38,15 @@ public sealed class Squad
     public bool IsRouting { get; internal set; }
     /// <summary>Left the field.</summary>
     public bool IsGone { get; internal set; }
-    public bool IsActive => !IsGone && !IsRouting;
+    /// <summary>Waiting behind the field.</summary>
+    public bool IsReserve { get; internal set; }
+    public bool IsOnField => !IsGone && !IsReserve;
+    public bool IsActive => IsOnField && !IsRouting;
+    /// <summary>Its place in a planned battle's formation.</summary>
+    public (int Column, int Row)? Slot { get; internal set; }
+    public Bond Bonds { get; internal set; }
+    /// <summary>Has come round the enemy's side.</summary>
+    internal bool HasSwung;
     /// <summary>0 to 1: cover built up by staying put.</summary>
     public float DugIn { get; internal set; }
     /// <summary>Being shot at from the side or behind.</summary>
@@ -50,7 +58,7 @@ public sealed class Squad
 /// A fight between squads on a field 1200 by 800 metres. Used on the campaign map at a small scale and
 /// on the separate battlefield. No randomness: the same orders always give the same result.
 /// </summary>
-public sealed class Skirmish
+public sealed partial class Skirmish
 {
     public static readonly Vector2 Half = new(600, 400);
     public const float RiverWidth = 34, MostTime = 300;
@@ -131,6 +139,7 @@ public sealed class Skirmish
             s.Morale = 100;
         }
         _squads.AddRange(made);
+        if (Plans is not null) foreach (var s in made) Stand(s, null);
     }
 
     /// <summary>The army gained or lost people in some other way: recruits arriving, or deserters.</summary>
@@ -208,16 +217,21 @@ public sealed class Skirmish
     public void Step(float seconds, Func<Army, float>? strength = null)
     {
         if (Winner is not null) return;
+        if (Plans is not null) Begin();
         var thought = (int)Time;
         Time += seconds;
         if (_squads.Count > 0 && (int)Time != thought)
+        {
             foreach (var s in _squads) if (s.IsActive && (s.Id + (int)Time) % 2 == 0) Decide(s);
-        foreach (var s in _squads) if (!s.IsGone) Move(s, seconds);
+            if (Plans is not null) Command();
+            if (Winner is not null) return;
+        }
+        foreach (var s in _squads) if (s.IsOnField) Move(s, seconds);
         Separate();
         Shoot(seconds, strength);
-        foreach (var s in _squads) if (!s.IsGone) Steady(s, seconds);
+        foreach (var s in _squads) if (s.IsOnField) Steady(s, seconds);
 
-        var ready = new[] { _squads.Any(s => s.Side == 0 && s.IsActive), _squads.Any(s => s.Side == 1 && s.IsActive) };
+        var ready = new[] { _squads.Any(s => s.Side == 0 && (s.IsActive || s.IsReserve)), _squads.Any(s => s.Side == 1 && (s.IsActive || s.IsReserve)) };
         if (!ready[0] || !ready[1]) Winner = ready[0] ? 0 : ready[1] ? 1 : 0;
         else if (Time > MostTime) Winner = 0; // the attack has run out of steam
     }
@@ -232,6 +246,11 @@ public sealed class Skirmish
             return;
         }
         if (!s.Auto) return;
+        if (Plans is not null)
+        {
+            Follow(s, Plans[s.Side]);
+            return;
+        }
         var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive).ToArray();
         if (enemies.Length == 0) return;
         if (s.Morale < 38 && s.SinceHit < 3)
@@ -292,6 +311,7 @@ public sealed class Skirmish
         }
         (s.Still, s.DugIn) = (0, 0);
         var speed = SpeedOf(s.Kind) * (s.IsRouting ? 1.5f : 1f);
+        if (!s.IsRouting && Plans?[s.Side] == BattlePlan.Assault) speed *= 1.5f;
         if (InRiver(s.Position)) speed *= 0.35f;
         else if (In(PatchKind.Woods, s.Position)) speed *= s.Kind == UnitKind.Trucks ? 0.45f : 0.75f;
         s.Position += way / distance * Math.Min(distance, speed * seconds);
@@ -338,12 +358,12 @@ public sealed class Skirmish
         {
             s.Target = null;
             if (!s.IsActive) continue;
-            var range = RangeOf(s.Kind) * (In(PatchKind.Hill, s.Position) ? 1.25f : 1f);
+            var range = RangeFor(s);
             Squad? best = null;
             var bestScore = float.MaxValue;
             foreach (var e in _squads)
             {
-                if (e.Side == s.Side || e.IsGone) continue;
+                if (e.Side == s.Side || !e.IsOnField) continue;
                 var d = Vector2.Distance(e.Position, s.Position);
                 if (d > range) continue;
                 var score = d + (e == s.Prey ? -1000 : 0) + (e.IsRouting ? 400 : 0);
@@ -353,7 +373,8 @@ public sealed class Skirmish
             // On foot they stop to shoot; trucks shoot on the move.
             if (s.IsMoving && s.Kind != UnitKind.Trucks)
             {
-                if (s.Auto && s.Morale >= 38) s.Goal = s.Position;
+                var passing = Plans is not null && (Plans[s.Side] == BattlePlan.Assault || (Swings(s, Plans[s.Side]) is not null && !s.HasSwung));
+                if (s.Auto && s.Morale >= 38 && (!passing || bestScore < 75)) s.Goal = s.Position;
                 continue;
             }
             var to = best.Position - s.Position;
@@ -364,12 +385,12 @@ public sealed class Skirmish
 
             var from = MathF.Abs(MathF.IEEERemainder(MathF.Atan2(-to.X, -to.Y) - best.Facing, MathF.Tau));
             var flank = best.IsRouting ? 1.2f : from > 2.2f ? 2f : from > 1.15f ? 1.5f : 1f;
-            var cover = CoverAt(best.Position) * (flank == 1f ? 1f + 0.5f * best.DugIn : 1f);
-            var power = s.Men * Rules.Of(s.Kind).Power * 0.0105f * (strength?.Invoke(s.Army) ?? 1f) * (s.IsMoving ? 0.6f : 1f) * (0.55f + 0.45f * s.Morale / 100f);
+            var cover = CoverAt(best.Position) * (flank == 1f ? 1f + (Plans?[best.Side] == BattlePlan.Hold ? 1.1f : 0.5f) * best.DugIn : 1f) * PlanCover(best);
+            var power = s.Men * Rules.Of(s.Kind).Power * 0.0105f * (strength?.Invoke(s.Army) ?? 1f) * (s.IsMoving ? 0.6f : 1f) * (0.55f + 0.45f * s.Morale / 100f) * PlanPower(s);
             var i = _squads.IndexOf(best);
             var lost = power * flank / cover / Rules.Of(best.Kind).Power * seconds;
             hits[i] += lost;
-            shock[i] += lost / best.StartMen * 100f * (flank == 1f ? 1.25f : flank * 1.5f);
+            shock[i] += lost / best.StartMen * 100f * (flank == 1f ? 1.25f : flank * 1.5f) * (Plans?[best.Side] == BattlePlan.Assault ? 1.15f : 1f);
             if (flank > 1.3f) best.IsFlanked = true;
         }
         for (var i = 0; i < _squads.Count; i++)

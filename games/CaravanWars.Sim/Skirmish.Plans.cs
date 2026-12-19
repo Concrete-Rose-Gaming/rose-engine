@@ -1,0 +1,303 @@
+using System.Numerics;
+
+namespace CaravanWars.Sim;
+
+/// <summary>What an army sets out to do. Chosen before the battle; after that the officers carry it out.</summary>
+public enum BattlePlan { Hold, Advance, Assault, FlankLeft, FlankRight }
+
+/// <summary>How much an army will take before it falls back by itself.</summary>
+public enum Resolve { Careful, Steady, LastMan }
+
+/// <summary>What squads gain from who stands next to them at the start.</summary>
+[Flags]
+public enum Bond
+{
+    None = 0,
+    /// <summary>Three militia or more side by side.</summary>
+    Line = 1,
+    /// <summary>Rangers right behind militia.</summary>
+    Overwatch = 2,
+    /// <summary>Rangers next to trucks.</summary>
+    Spotters = 4,
+    /// <summary>Trucks next to militia.</summary>
+    Escort = 8,
+}
+
+/// <summary>Where reserves come in, seen by the army that sends them.</summary>
+public enum Lane { Left, Center, Right }
+
+/// <summary>
+/// Planned battles: each side sets squads on a grid, keeps the rest in reserve and picks a plan. Nobody
+/// orders squads about once it starts. All that is left is sending in reserves and calling a retreat.
+/// </summary>
+public sealed partial class Skirmish
+{
+    public const int Columns = 9, Rows = 3, MostPlaced = 8;
+
+    /// <summary>Null when squads take orders instead.</summary>
+    public BattlePlan[]? Plans { get; private init; }
+    public Resolve[] Resolves { get; } = [Resolve.Steady, Resolve.Steady];
+    /// <summary>Officers send reserves in when they see fit.</summary>
+    public bool[] AutoReserves { get; } = [true, true];
+    /// <summary>Whether a side has seen all of the other's formation, or only its front row.</summary>
+    public bool[] Scouted { get; } = [true, true];
+    public bool HasBegun { get; private set; }
+    /// <summary>The side that was told to retreat or had taken enough.</summary>
+    public int? FellBack { get; private set; }
+    private readonly float[] _startPower = new float[2], _nextReserve = new float[2];
+    private readonly int[] _startCount = new int[2];
+
+    public static Skirmish Planned(IEnumerable<Patch> patches, bool river) => new(patches, river, 215) { Plans = [BattlePlan.Hold, BattlePlan.Advance] };
+
+    public static string NameOf(BattlePlan plan) => plan switch
+    {
+        BattlePlan.Hold => "Hold the line", BattlePlan.Advance => "Steady advance", BattlePlan.Assault => "All-out assault", BattlePlan.FlankLeft => "Flank left", _ => "Flank right",
+    };
+
+    public static string About(BattlePlan plan) => plan switch
+    {
+        BattlePlan.Hold => "Dig in and let them come. Strong against an assault, weak when flanked",
+        BattlePlan.Advance => "Move up together and shoot from good range. No great strength, no great weakness",
+        BattlePlan.Assault => "Run in close. Deals 35% more and breaks enemies fast, but your own morale drops faster too",
+        BattlePlan.FlankLeft => "The center waits while the three left columns and all trucks swing round their side",
+        _ => "The center waits while the three right columns and all trucks swing round their side",
+    };
+
+    public static string NameOf(Bond bond) => bond switch { Bond.Line => "Militia line", Bond.Overwatch => "Overwatch", Bond.Spotters => "Spotters", _ => "Escort" };
+
+    public static string About(Bond bond) => bond switch
+    {
+        Bond.Line => "3 militia side by side: take 17% less", Bond.Overwatch => "Rangers behind militia: deal 15% more", Bond.Spotters => "Rangers beside trucks: shoot 15% farther", _ => "Trucks beside militia: take 20% less",
+    };
+
+    // --- Before the battle.
+
+    /// <summary>Column 0 is on the army's own left; row 0 is the front.</summary>
+    public Vector2 SlotAt(int side, int column, int row) => new((column - (Columns - 1) / 2) * 110f * (side == 0 ? 1 : -1), (side == 0 ? -1 : 1) * (StartGap + row * 68f));
+
+    public Squad? InSlot(int side, int column, int row) => _squads.Find(s => s.Side == side && s.Slot == (column, row));
+    public int PlacedCount(int side) => _squads.Count(s => s.Side == side && s.Slot is not null);
+    public IEnumerable<Squad> ReservesOf(int side) => _squads.Where(s => s.Side == side && s.IsReserve);
+
+    /// <summary>Put a squad in a place. Whoever stood there takes its old place, or goes to the reserve.</summary>
+    public bool Put(Squad squad, int column, int row)
+    {
+        if (HasBegun || column is < 0 or >= Columns || row is < 0 or >= Rows) return false;
+        var other = InSlot(squad.Side, column, row);
+        if (squad.Slot is null && other is null && PlacedCount(squad.Side) >= MostPlaced) return false;
+        if (other is not null) Stand(other, squad.Slot);
+        Stand(squad, (column, row));
+        FindBonds(squad.Side);
+        return true;
+    }
+
+    /// <summary>Keep a squad back.</summary>
+    public bool ToReserve(Squad squad)
+    {
+        if (HasBegun || squad.Slot is null || PlacedCount(squad.Side) <= 1) return false;
+        Stand(squad, null);
+        FindBonds(squad.Side);
+        return true;
+    }
+
+    private void Stand(Squad s, (int Column, int Row)? slot)
+    {
+        s.Slot = slot;
+        s.IsReserve = slot is null;
+        s.Position = s.Goal = slot is { } at ? SlotAt(s.Side, at.Column, at.Row) : new Vector2(0, s.Side == 0 ? -Half.Y : Half.Y);
+        s.Facing = s.Side == 0 ? 0 : MathF.PI;
+    }
+
+    /// <summary>A sound formation for a plan: militia in front, rangers behind them, trucks where the plan needs them.</summary>
+    public void Arrange(int side)
+    {
+        if (HasBegun || Plans is null) return;
+        var mine = _squads.Where(s => s.Side == side).OrderByDescending(s => s.Men).ThenBy(s => s.Id).ToList();
+        foreach (var s in mine) Stand(s, null);
+        int[] front = [4, 3, 5, 2, 6, 1, 7, 0, 8], back = [4, 3, 5, 2, 6, 1, 7, 0, 8];
+        int[] wings = Plans[side] switch { BattlePlan.FlankLeft => [1, 0, 7, 8], BattlePlan.FlankRight => [7, 8, 1, 0], _ => [1, 7, 0, 8] };
+        UnitKind[] order = [UnitKind.Militia, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia];
+        var placed = 0;
+        for (var round = 0; round < 3 && placed < MostPlaced; round++)
+            foreach (var kind in order)
+            {
+                if (placed >= MostPlaced || mine.Find(s => s.Kind == kind && s.Slot is null) is not { } s) continue;
+                var (columns, row) = kind switch { UnitKind.Militia => (front, 0), UnitKind.Rangers => (back, 1), _ => (wings, 0) };
+                if (columns.Where(c => InSlot(side, c, row) is null).Cast<int?>().FirstOrDefault() is not { } column) continue;
+                Stand(s, (column, row));
+                placed++;
+            }
+        FindBonds(side);
+    }
+
+    private void FindBonds(int side)
+    {
+        foreach (var s in _squads)
+        {
+            if (s.Side != side) continue;
+            s.Bonds = Bond.None;
+            if (s.Slot is not { } at) continue;
+            UnitKind? Kind(int dc, int dr) => InSlot(side, at.Column + dc, at.Row + dr)?.Kind;
+            bool Beside(UnitKind kind) => Kind(-1, 0) == kind || Kind(1, 0) == kind || Kind(0, -1) == kind || Kind(0, 1) == kind;
+            switch (s.Kind)
+            {
+                case UnitKind.Militia:
+                    var run = 1;
+                    for (var d = 1; Kind(d, 0) == UnitKind.Militia; d++) run++;
+                    for (var d = -1; Kind(d, 0) == UnitKind.Militia; d--) run++;
+                    if (run >= 3) s.Bonds |= Bond.Line;
+                    break;
+                case UnitKind.Rangers:
+                    if (Kind(0, -1) == UnitKind.Militia) s.Bonds |= Bond.Overwatch;
+                    if (Beside(UnitKind.Trucks)) s.Bonds |= Bond.Spotters;
+                    break;
+                default:
+                    if (Beside(UnitKind.Militia)) s.Bonds |= Bond.Escort;
+                    break;
+            }
+        }
+    }
+
+    /// <summary>What a computer commander goes for, from what it has and what it faces.</summary>
+    internal void ChoosePlan(int side, int seed)
+    {
+        var mine = _squads.Where(s => s.Side == side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
+        var theirs = _squads.Where(s => s.Side != side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
+        var trucks = _squads.Count(s => s.Side == side && s.Kind == UnitKind.Trucks);
+        var flank = seed % 2 == 0 ? BattlePlan.FlankLeft : BattlePlan.FlankRight;
+        Plans![side] = side == 0 && mine < theirs * 1.35f ? BattlePlan.Hold : mine > theirs * 1.6f ? BattlePlan.Assault : trucks > 0 && seed % 3 != 0 ? flank : BattlePlan.Advance;
+        Arrange(side);
+    }
+
+    /// <summary>The way a squad means to go, to draw on the ground. Empty if it stays.</summary>
+    public List<Vector2> Intent(Squad s)
+    {
+        var path = new List<Vector2>();
+        if (Plans is null || s.Slot is null) return path;
+        var ahead = s.Side == 0 ? 1 : -1;
+        var plan = Plans[s.Side];
+        if (plan == BattlePlan.Hold) return path;
+        path.Add(s.Position);
+        if (Swings(s, plan) is { } edge) path.AddRange([new Vector2(edge, s.Position.Y + ahead * 60), new Vector2(edge, ahead * 200), new Vector2(edge * 0.6f, ahead * 230)]);
+        else path.Add(s.Position with { Y = ahead * (plan == BattlePlan.Assault ? 130 : plan == BattlePlan.Advance ? 60 : -70) });
+        return path;
+    }
+
+    /// <summary>The edge of the field a squad goes round by, if its plan sends it there.</summary>
+    private static float? Swings(Squad s, BattlePlan plan)
+    {
+        if (plan is not (BattlePlan.FlankLeft or BattlePlan.FlankRight) || s.Slot is not { } slot) return null;
+        var left = plan == BattlePlan.FlankLeft;
+        if (s.Kind != UnitKind.Trucks && (left ? slot.Column > 2 : slot.Column < Columns - 3)) return null;
+        return (left ? -530f : 530f) * (s.Side == 0 ? 1 : -1);
+    }
+
+    // --- The battle.
+
+    public void Begin()
+    {
+        if (HasBegun || Plans is null) return;
+        HasBegun = true;
+        for (var side = 0; side < 2; side++)
+        {
+            if (PlacedCount(side) == 0) Arrange(side);
+            FindBonds(side);
+            _startPower[side] = _squads.Where(s => s.Side == side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
+            _startCount[side] = PlacedCount(side);
+        }
+        // Those who mean to hold have had time to dig.
+        foreach (var s in _squads) if (Plans[s.Side] == BattlePlan.Hold) s.Still = 11;
+    }
+
+    /// <summary>Why no squad can be sent in, or null if one can.</summary>
+    public string? CannotReinforce(int side) =>
+        !HasBegun || Winner is not null ? "Not in battle" : !ReservesOf(side).Any() ? "No reserves left" : Time < _nextReserve[side] ? "On their way" : null;
+
+    /// <summary>Send in the next squad, or the given one.</summary>
+    public bool Reinforce(int side, Lane lane, Squad? which = null)
+    {
+        if (CannotReinforce(side) is not null) return false;
+        var s = which is { IsReserve: true } w && w.Side == side ? w : ReservesOf(side).OrderByDescending(r => r.Men * Rules.Of(r.Kind).Power).ThenBy(r => r.Id).First();
+        var x = LaneX(side, lane);
+        s.IsReserve = false;
+        s.Position = new Vector2(x, (side == 0 ? -1 : 1) * (Half.Y - 30));
+        s.Goal = new Vector2(x, (side == 0 ? -1 : 1) * StartGap);
+        s.Facing = side == 0 ? 0 : MathF.PI;
+        _nextReserve[side] = Time + 3;
+        return true;
+    }
+
+    private static float LaneX(int side, Lane lane) => lane switch { Lane.Left => -300f, Lane.Right => 300f, _ => 0f } * (side == 0 ? 1 : -1);
+
+    /// <summary>Break off. Squads under fire pay for turning their backs.</summary>
+    public void Concede(int side)
+    {
+        if (Winner is not null) return;
+        foreach (var s in _squads) if (s.Side == side && s.IsActive && s.SinceHit < 4) s.Men *= 0.92f;
+        (FellBack, Winner) = (side, 1 - side);
+    }
+
+    /// <summary>Reserves that officers send, and armies that have had enough. Once a second.</summary>
+    private void Command()
+    {
+        for (var side = 0; side < 2 && Winner is null; side++)
+        {
+            var active = _squads.Where(s => s.Side == side && s.IsActive).ToArray();
+            if (active.Length == 0 || (AutoReserves[side] && active.Length < _startCount[side] * 0.75f))
+            {
+                // To wherever the enemy presses hardest.
+                var lane = Enum.GetValues<Lane>().MaxBy(l => _squads.Where(e => e.Side != side && e.IsActive && MathF.Abs(e.Position.X - LaneX(side, l)) < 200).Sum(e => e.Men * Rules.Of(e.Kind).Power));
+                if (active.Length == 0) _nextReserve[side] = 0;
+                Reinforce(side, lane);
+            }
+            var left = _squads.Where(s => s.Side == side && (s.IsActive || s.IsReserve)).Sum(s => s.Men * Rules.Of(s.Kind).Power);
+            var least = Resolves[side] switch { Resolve.Careful => 0.65f, Resolve.Steady => 0.38f, _ => 0f };
+            if (left < _startPower[side] * least) Concede(side);
+        }
+    }
+
+    /// <summary>How a squad carries out the plan.</summary>
+    private void Follow(Squad s, BattlePlan plan)
+    {
+        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive).ToArray();
+        if (enemies.Length == 0) return;
+        var ahead = s.Side == 0 ? 1 : -1;
+        if (s.Morale < 38 && s.SinceHit < 3 && plan != BattlePlan.Assault)
+        {
+            s.Goal = Inside(s.Position + new Vector2(0, -ahead * 110));
+            return;
+        }
+        var range = RangeFor(s);
+        if (plan == BattlePlan.Hold)
+        {
+            if (s.Kind != UnitKind.Trucks || enemies.Min(e => Vector2.Distance(e.Position, s.Position)) > 280) return;
+        }
+        else if (Swings(s, plan) is { } edge)
+        {
+            if (!s.HasSwung)
+            {
+                var line = enemies.Average(e => e.Position.Y);
+                s.Goal = Inside(new Vector2(edge, MathF.Abs(s.Position.X - edge) > 130 ? s.Position.Y + ahead * 50 : line));
+                s.HasSwung = MathF.Abs(s.Position.X - edge) < 60 && (s.Position.Y - line) * ahead > -60;
+                return;
+            }
+        }
+        else if (plan is BattlePlan.FlankLeft or BattlePlan.FlankRight && Time < 22) return; // give the wing time to get there
+        // Mostly whoever is straight ahead, so that the line stays a line.
+        var prey = enemies.OrderBy(e => new Vector2((e.Position.X - s.Position.X) * 1.5f, e.Position.Y - s.Position.Y).Length() + _squads.Count(f => f != s && f.Side == s.Side && f.Target == e) * 40f).ThenBy(e => e.Id).First();
+        if (s.Kind == UnitKind.Trucks && plan is (BattlePlan.Hold or BattlePlan.Advance))
+        {
+            var side = s.Position.X >= prey.Position.X ? 1 : -1;
+            s.Goal = Inside(prey.Position + new Vector2(side * range * 0.7f, -ahead * range * 0.35f));
+            return;
+        }
+        var away = s.Position - prey.Position;
+        var near = plan == BattlePlan.Assault ? 0.5f : 0.8f;
+        s.Goal = away.Length() <= range * near ? s.Position : Inside(prey.Position + Vector2.Normalize(away) * range * near * 0.95f);
+    }
+
+    private float RangeFor(Squad s) => RangeOf(s.Kind) * (In(PatchKind.Hill, s.Position) ? 1.25f : 1f) * (s.Bonds.HasFlag(Bond.Spotters) ? 1.15f : 1f);
+
+    private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? 1.15f : 1f) * (Plans?[s.Side] == BattlePlan.Assault ? 1.35f : 1f);
+    private static float PlanCover(Squad s) => s.Bonds.HasFlag(Bond.Line) ? 1.2f : s.Bonds.HasFlag(Bond.Escort) ? 1.25f : 1f;
+}
