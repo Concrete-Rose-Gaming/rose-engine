@@ -121,16 +121,19 @@ public sealed partial class Skirmish
     /// <summary>Put an army on the field in reserve, split into squads.</summary>
     internal void Deploy(int side, Army army)
     {
-        var made = new List<Squad>();
-        foreach (var kind in Enum.GetValues<UnitKind>())
+        foreach (var kind in Enum.GetValues<UnitKind>()) if (army.Men[(int)kind] >= 1) Add(side, army, kind, army.Men[(int)kind]);
+    }
+
+    private void Add(int side, Army army, UnitKind kind, float men)
+    {
+        var count = Math.Clamp((int)MathF.Round(men / Rules.Of(kind).Men), 1, kind == UnitKind.Militia ? 8 : 4);
+        for (var i = 0; i < count; i++)
         {
-            var men = army.Men[(int)kind];
-            if (men < 1) continue;
-            var count = Math.Clamp((int)MathF.Round(men / Rules.Of(kind).Men), 1, kind == UnitKind.Militia ? 8 : 4);
-            for (var i = 0; i < count; i++) made.Add(new Squad(_nextId++, side, army, kind, men / count));
+            var s = new Squad(_nextId++, side, army, kind, men / count);
+            _squads.Add(s);
+            Stand(s, null); // they wait until someone puts them in the line
         }
-        _squads.AddRange(made);
-        foreach (var s in made) Stand(s, null); // they wait until someone puts them in the line
+        if (HasBegun) _startPower[side] += men * Rules.Of(kind).Power; // a bigger army can take more before it has had enough
     }
 
     /// <summary>The army gained or lost people in some other way: recruits arriving, or deserters.</summary>
@@ -141,17 +144,16 @@ public sealed partial class Skirmish
             var change = army.Men[(int)kind] - known[(int)kind];
             if (MathF.Abs(change) < 0.01f) continue;
             var mine = _squads.Where(s => s.Army == army && s.Kind == kind).ToArray();
-            if (change > 0)
-            {
-                var fresh = new Squad(_nextId++, side, army, kind, change);
-                _squads.Add(fresh);
-                Stand(fresh, null);
-            }
+            if (change > 0) Add(side, army, kind, change);
             else foreach (var s in mine) s.Men *= army.Men[(int)kind] / Math.Max(0.01f, known[(int)kind]);
         }
     }
 
-    internal void Remove(Army army) => _squads.RemoveAll(s => s.Army == army);
+    internal void Remove(Army army)
+    {
+        if (HasBegun) foreach (var s in _squads) if (s.Army == army) _startPower[s.Side] -= s.Men * Rules.Of(s.Kind).Power;
+        _squads.RemoveAll(s => s.Army == army);
+    }
 
     internal float MenIn(Army army, UnitKind kind) => _squads.Where(s => s.Army == army && s.Kind == kind).Sum(s => s.Men);
 

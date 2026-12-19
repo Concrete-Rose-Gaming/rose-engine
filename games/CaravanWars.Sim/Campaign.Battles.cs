@@ -114,7 +114,7 @@ public sealed partial class Campaign
             foreach (var gone in b.SideArmies[side].Where(a => !a.IsWatch && (!_armies.Contains(a) || a.Province != b.Province || !a.IsPresent || !MayJoin(a, side))).ToArray())
             {
                 b.SideArmies[side].Remove(gone);
-                if (_armies.Contains(gone)) b.StartMen[side] -= gone.Troops; // it left, it did not die
+                if (_armies.Contains(gone)) b.StartMen[side] -= gone.Men.Sum(); // it left, it did not die
                 b.Known.Remove(gone);
                 b.Skirmish.Remove(gone);
                 gone.IsFighting = false;
@@ -125,6 +125,7 @@ public sealed partial class Campaign
             if (b.Known.TryGetValue(a, out var known))
             {
                 var at = b.SideArmies[0].Contains(a) ? 0 : 1;
+                b.StartMen[at] += a.Men.Sum() - known.Sum(); // recruits and deserters are no casualties
                 b.Skirmish.Match(at, a, known);
             }
             else
@@ -134,7 +135,7 @@ public sealed partial class Campaign
                 if (!MayJoin(a, side) || b.SideArmies[side].Any(x => AtWar(x.Faction, a.Faction))) continue;
                 if (IsResting(a) && b.SideArmies[side].Count > 0) continue; // others do the fighting while it regroups
                 b.SideArmies[side].Add(a);
-                b.StartMen[side] += a.Troops;
+                b.StartMen[side] += a.Men.Sum();
                 b.Skirmish.Deploy(side, a);
                 b.Strength[a] = StrengthOf(a);
                 a.IsFighting = true;
@@ -206,6 +207,7 @@ public sealed partial class Campaign
     public void Settle(Battle b)
     {
         if (!_battles.Contains(b)) return;
+        Muster(b); // someone may have joined since the last step
         var s = b.Skirmish;
         s.Begin();
         s.AutoReserves[0] = s.AutoReserves[1] = true;
@@ -218,6 +220,7 @@ public sealed partial class Campaign
     public void FallBack(Battle b, int side)
     {
         if (!_battles.Contains(b)) return;
+        Muster(b);
         if (b.Skirmish.HasBegun) b.Skirmish.Concede(side);
         Report(b);
         End(b, 1 - side);

@@ -595,6 +595,54 @@ public class CaravanBattleTests
         Assert.All(shelby.Zones, z => Assert.Equal(a, z.Owner));
     }
 
+    [Fact]
+    public void ReinforcementsAreCountedAndComeInAsSquads()
+    {
+        var (c, a, _) = Staged();
+        var b = c.Battles[0];
+        c.Advance(0.2);
+        var more = new Army(99, a, "Relief", a.Capital) { SignsUp = false };
+        more.Men[0] = 700;
+        ((List<Army>)c.Armies).Add(more);
+        Assert.True(c.March(more, b.Province));
+        for (var i = 0; i < 400 && c.Armies.Contains(more); i++) c.Advance(0.01);
+        c.Advance(0.02);
+        Assert.Contains(b, c.Battles);
+        Assert.Equal(1600, b.StartMen[1], 1f);
+        Assert.All(b.Skirmish.Squads, s => Assert.True(s.Men < 130));
+        c.Settle(b);
+        Assert.Contains($"Nashville {1600 - b.MenOf(1)}", b.Outcome!);
+    }
+
+    private static double Everyone(Campaign c) => c.Map.Provinces.Select(c.CountyOf).Sum(p => (double)p.People + p.Zones.Sum(z => z.Watch) + (p.Recruiting is { } k ? Rules.Of(k).Men : 0)) + c.Migrants.Sum(m => m.Count) + c.Armies.Sum(a => a.Men.Sum());
+
+    [Fact]
+    public void RecruitsWhoArriveAsTheArmyLeavesAreNotLost()
+    {
+        var (c, _, d) = Staged();
+        var b = c.Battles[0];
+        c.Advance(0.1);
+        var army = c.Armies.First(x => x.Faction == d);
+        army.Men[0] += 100; // trained since the last step
+        var men = army.Troops;
+        c.FallBack(b, 0);
+        Assert.InRange(army.Troops, men * 0.9f, men);
+        Assert.True(army.Troops > 850);
+    }
+
+    [Fact]
+    public void NobodyVanishesWhenACountyChangesHands()
+    {
+        var c = Campaign.StartTennessee();
+        var f = c.Factions[0];
+        foreach (var z in c.CountyOf(f.Capital).Zones) z.Watch = 100;
+        Assert.True(c.Recruit(f, f.Capital, UnitKind.Militia));
+        c.SetOwner(c.Map.Find("Pickett")!, f); // so the faction lives on
+        var before = Everyone(c);
+        c.SetOwner(f.Capital, c.Factions[1]);
+        Assert.Equal(before, Everyone(c), 1.0);
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]

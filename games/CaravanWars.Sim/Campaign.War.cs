@@ -108,6 +108,7 @@ public sealed partial class Campaign
     private void Take(County c, Faction? to)
     {
         var from = c.Owner;
+        if (c.Recruiting is { } unit) Settle(c, Rules.Of(unit).Men, 0); // they go home untrained
         (c.Owner, c.Capturer, c.CaptureProgress, c.Project, c.Recruiting) = (to, null, 0, null, null);
         c.Pressing = null;
         foreach (var z in c.Zones)
