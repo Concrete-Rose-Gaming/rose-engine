@@ -25,6 +25,7 @@ public sealed partial class CaravanGame
     private void TryBattle(bool inCity)
     {
         Lead(_campaign.Factions.First(f => f.Id == "nashville"));
+        _firstStepsSeen = true;
         _campaign.StageBattle(_campaign.Player!, inCity);
         _campaign.Advance(0.01);
         _selected = _campaign.Planning?.Province;

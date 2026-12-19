@@ -273,6 +273,7 @@ public sealed partial class CaravanGame : IGame
         DrawActions(renderer, w, h);
         DrawNews(renderer, w, h);
         DrawBattleNote(renderer, w);
+        DrawFirstSteps(renderer);
         DrawOffers(renderer, w, h);
     }
 
