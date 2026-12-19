@@ -78,16 +78,18 @@ public sealed partial class Campaign
         {
             var county = CountyOf(army.Province);
             var all = EnemiesAt(army.Province, army.Faction).Append(army).OrderBy(a => a.Faction == county.Owner ? 0 : county.Owner is { } o && AtWar(a.Faction, o) ? 2 : 1).ThenBy(a => a.ArrivedAt).ThenBy(a => a.Id).ToArray();
-            // Whoever won the last fight here presses on. At first that is whoever does not own the land, or came last.
             var first = all[0].Faction;
-            var other = all.FirstOrDefault(a => AtWar(a.Faction, first))?.Faction ?? county.Owner!;
-            var presses = county.Pressing is { } p && (p == first || p == other) ? p : other == county.Owner ? first : other;
+            var other = all.FirstOrDefault(a => AtWar(a.Faction, first))?.Faction ?? county.Owner!; // no army, so it is the town's watch
+            // Whoever does not own the land attacks, or came last. After that whoever won the last fight here
+            // presses on, but an owner only to win back ground: it never comes out to meet an attack.
+            var presses = other == county.Owner ? first : other;
+            if (county.Pressing == first && (first != county.Owner || county.Zones.Any(z => z.Owner == other))) presses = first;
             var holds = presses == first ? other : first;
-            var zone = county.Zones.Where(z => z.Owner == holds).Select(z => z).OrderBy(z => z == NextZone(county, presses) ? 0 : 1).ThenBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => z.Index).FirstOrDefault() ?? NextZone(county, presses) ?? county.Zones[0];
+            var zone = county.Zones.Where(z => z.Owner == holds).OrderBy(z => z == NextZone(county, presses) ? 0 : 1).ThenBy(z => z.Index == 0 ? 1 : 0).ThenBy(z => z.Index).FirstOrDefault() ?? NextZone(county, presses) ?? county.Zones[0];
             var came = _armies.FirstOrDefault(a => a.Province == army.Province && a.Faction == presses)?.CameFrom;
-            var from = came is null ? new Vector2(0, 1) : Vector2.Normalize(came.Center - army.Province.Center);
+            var from = came is null || came == army.Province ? new Vector2(0, 1) : Vector2.Normalize(came.Center - army.Province.Center);
             Army? watch = null;
-            if (zone.Owner == county.Owner && zone.Watch >= 20)
+            if (holds == county.Owner && zone.Owner == holds && zone.Watch >= 20)
             {
                 watch = new Army(1_000_000 + army.Province.Index * 10 + zone.Index, county.Owner!, $"{zone.Name} Watch", army.Province) { IsWatch = true };
                 watch.Men[(int)UnitKind.Militia] = zone.Watch;
@@ -108,18 +110,18 @@ public sealed partial class Campaign
     /// <summary>Bring the battle in line with which armies are here and how many they are.</summary>
     private void Muster(Battle b)
     {
-        foreach (var side in b.SideArmies)
-            foreach (var gone in side.Where(a => !a.IsWatch && !_armies.Contains(a) || !a.IsWatch && (a.Province != b.Province || !a.IsPresent)).ToArray())
+        for (var side = 0; side < 2; side++)
+            foreach (var gone in b.SideArmies[side].Where(a => !a.IsWatch && (!_armies.Contains(a) || a.Province != b.Province || !a.IsPresent || !MayJoin(a, side))).ToArray())
             {
-                side.Remove(gone);
-                if (_armies.Contains(gone)) b.StartMen[b.SideArmies[0] == side ? 0 : 1] -= gone.Troops; // it left, it did not die
+                b.SideArmies[side].Remove(gone);
+                if (_armies.Contains(gone)) b.StartMen[side] -= gone.Troops; // it left, it did not die
                 b.Known.Remove(gone);
                 b.Skirmish.Remove(gone);
                 gone.IsFighting = false;
             }
         foreach (var a in b.Watch is { } w ? _armies.Append(w) : _armies)
         {
-            if (a.Province != b.Province || !a.IsPresent || (IsResting(a) && b.Known.Count > 1 && !b.Known.ContainsKey(a))) continue;
+            if (a.Province != b.Province || !a.IsPresent) continue;
             if (b.Known.TryGetValue(a, out var known))
             {
                 var at = b.SideArmies[0].Contains(a) ? 0 : 1;
@@ -127,8 +129,10 @@ public sealed partial class Campaign
             }
             else
             {
-                var side = AtWar(a.Faction, b.Sides[0]) ? 1 : AtWar(a.Faction, b.Sides[1]) ? 0 : -1;
-                if (side < 0) continue;
+                // At war with both sides, or with somebody on the side it would join: wait until this is over.
+                var side = MayJoin(a, 1) ? 1 : 0;
+                if (!MayJoin(a, side) || b.SideArmies[side].Any(x => AtWar(x.Faction, a.Faction))) continue;
+                if (IsResting(a) && b.SideArmies[side].Count > 0) continue; // others do the fighting while it regroups
                 b.SideArmies[side].Add(a);
                 b.StartMen[side] += a.Troops;
                 b.Skirmish.Deploy(side, a);
@@ -137,6 +141,8 @@ public sealed partial class Campaign
             }
             b.Known[a] = (float[])a.Men.Clone();
         }
+
+        bool MayJoin(Army a, int side) => AtWar(a.Faction, b.Sides[1 - side]) && !AtWar(a.Faction, b.Sides[side]);
     }
 
     private void Report(Battle b)

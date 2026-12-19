@@ -466,6 +466,78 @@ public class CaravanBattleTests
         Assert.True(Assert.Single(c.Battles).MenOf(0) > 0);
     }
 
+    [Fact]
+    public void ASecondAttackIsStillAnAttack()
+    {
+        var (c, a, d) = Staged(begin: false);
+        var b = c.Planning!;
+        c.FallBack(b, 1);
+        var army = c.Armies.First(x => x.Faction == a);
+        while (army.IsRetreating) c.Advance(0.05);
+        Assert.True(c.March(army, b.Province));
+        for (var i = 0; i < 400 && c.Planning is null; i++) c.Advance(0.05);
+        Assert.Equal((d, a), (c.Planning!.Sides[0], c.Planning.Sides[1]));
+        Assert.Equal(b.Zone, c.Planning.Zone); // the edge first, not the middle
+    }
+
+    [Fact]
+    public void ATownDoesNotAttackWithItsWatchAlone()
+    {
+        var c = Campaign.StartTennessee();
+        var (a, d) = (c.Factions[1], c.Factions[2]);
+        Relate(c, a, d, Stance.War);
+        var rutherford = c.CountyOf(d.Capital);
+        foreach (var z in rutherford.Zones) (z.Owner, z.Watch) = (z.Index == 1 ? a : d, z.Index == 1 ? 0 : 100);
+        rutherford.Pressing = d;
+        c.Armies.First(x => x.Faction == d).Province = c.Map.Find("Shelby")!;
+        Post(c, a, "Rutherford", 120, "Davidson");
+        c.Advance(0.02);
+        var b = Assert.Single(c.Battles);
+        Assert.Equal(a, b.Sides[1]);
+        Assert.True(b.MenOf(0) > 0 && b.MenOf(1) > 0);
+    }
+
+    [Fact]
+    public void ARestingArmyDefendsItself()
+    {
+        var c = Campaign.StartTennessee();
+        var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
+        Relate(c, o, a, Stance.War);
+        Relate(c, o, d, Stance.War);
+        Relate(c, a, d, Stance.Alliance);
+        c.SetOwner(c.Map.Find("Crockett")!, o);
+        var big = Post(c, o, "Crockett", 3000);
+        big.RestUntil = 200;
+        Post(c, a, "Crockett", 100, "Madison");
+        Post(c, d, "Crockett", 100, "Madison");
+        c.Advance(0.05);
+        Assert.Contains(big, c.Battles.Single().Armies(0));
+        while (c.Battles.Count > 0) c.Advance(0.1);
+        Assert.Equal(o, c.OwnerOf(big.Province));
+    }
+
+    [Fact]
+    public void NobodyFightsBesideAnEnemy()
+    {
+        var c = Campaign.StartTennessee();
+        var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
+        foreach (var (x, y) in new[] { (o, a), (o, d), (a, d) }) Relate(c, x, y, Stance.War);
+        var madison = c.CountyOf(c.Map.Find("Madison")!);
+        c.SetOwner(madison.Province, o);
+        foreach (var z in madison.Zones) z.Watch = 60;
+        Post(c, a, "Madison", 400, "Henderson");
+        Post(c, d, "Madison", 400, "Crockett");
+        Post(c, o, "Shelby", 500);
+        c.Advance(0.02);
+        for (var i = 0; i < 400; i++)
+        {
+            foreach (var b in c.Battles)
+                for (var side = 0; side < 2; side++)
+                    Assert.DoesNotContain(b.Armies(side), x => b.Armies(side).Any(y => c.AtWar(x.Faction, y.Faction)));
+            c.Advance(0.1);
+        }
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]
