@@ -34,7 +34,7 @@ public class CaravanCampaignTests
     public void AnArmyMarchesToItsDestinationInTheTimePromised()
     {
         var c = New();
-        var army = c.Armies[0];
+        var army = c.ArmyOf("memphis");
         var target = c.Map.Find("Williamson")!;
         Assert.True(c.March(army, target));
         Assert.Same(target, army.Destination);
@@ -55,17 +55,17 @@ public class CaravanCampaignTests
     {
         var a = New();
         var b = New();
-        foreach (var c in new[] { a, b }) c.March(c.Armies[3], c.Map.Find("Fayette")!);
+        foreach (var c in new[] { a, b }) c.March(c.ArmyOf("knoxville"), c.Map.Find("Fayette")!);
         a.Advance(3);
         for (var i = 0; i < 300; i++) b.Advance(0.01);
-        Assert.True(Vector2.Distance(a.Armies[3].Position, b.Armies[3].Position) < 0.1f);
+        Assert.True(Vector2.Distance(a.ArmyOf("knoxville").Position, b.ArmyOf("knoxville").Position) < 0.1f);
     }
 
     [Fact]
     public void NewOrdersOnTheRoadDoNotTeleport()
     {
         var c = New();
-        var army = c.Armies[1];
+        var army = c.ArmyOf("nashville");
         c.March(army, c.Map.Find("Fayette")!);
         c.Advance(0.2f);
         var at = army.Position;
@@ -82,7 +82,7 @@ public class CaravanCampaignTests
     private static (Campaign C, Faction Nashville, Faction Murfreesboro) Pair()
     {
         var c = New();
-        return (c, c.Factions[1], c.Factions[2]);
+        return (c, c.Faction("nashville"), c.Faction("murfreesboro"));
     }
 
     private static Province At(Campaign c, string name) => c.Map.Find(name)!;
@@ -182,18 +182,18 @@ public class CaravanCampaignTests
     {
         var (c, f, _) = Pair();
         var p = At(c, "Cheatham");
-        var before = c.Opinion(c.Factions[0], f);
-        Assert.True(c.March(c.Armies[1], p));
+        var before = c.Opinion(c.Faction("memphis"), f);
+        Assert.True(c.March(c.ArmyOf("nashville"), p));
         for (var i = 0; i < 800 && c.OwnerOf(p) is null; i++) c.Advance(0.01);
         Assert.Same(f, c.OwnerOf(p));
-        Assert.True(c.Opinion(c.Factions[0], f) < before);
+        Assert.True(c.Opinion(c.Faction("memphis"), f) < before);
     }
 
     [Fact]
     public void PeaceClosesBordersAndWarOpensThem()
     {
         var (c, a, b) = Pair();
-        var army = c.Armies[1];
+        var army = c.ArmyOf("nashville");
         Assert.False(c.March(army, b.Capital));
         Assert.Contains("at peace", c.CannotMarch(army, b.Capital)!);
         Assert.Contains("Truce", c.CannotDeclareWar(a, b)!);
@@ -231,7 +231,7 @@ public class CaravanCampaignTests
     public void DiplomacyNeedsGoodwill()
     {
         var c = New();
-        var (a, b) = (c.Factions[0], c.Factions[3]);
+        var (a, b) = (c.Faction("memphis"), c.Faction("knoxville"));
         Assert.False(c.Propose(a, b, OfferKind.Trade));
         Assert.True(c.SendGift(a, b));
         var income = c.IncomeOf(a);
@@ -250,12 +250,12 @@ public class CaravanCampaignTests
     public void ComputerOffersWaitForThePlayer()
     {
         var c = New();
-        c.Player = c.Factions[0];
-        Assert.False(c.Propose(c.Factions[3], c.Player, OfferKind.Trade));
+        c.Player = c.Faction("memphis");
+        Assert.False(c.Propose(c.Faction("knoxville"), c.Player, OfferKind.Trade));
         var offer = c.Offers.Single();
         c.Answer(offer, accept: true);
         Assert.Empty(c.Offers);
-        Assert.True(c.Between(c.Factions[3], c.Player).Trade);
+        Assert.True(c.Between(c.Faction("knoxville"), c.Player).Trade);
     }
 
     [Fact]
@@ -278,16 +278,28 @@ public class CaravanCampaignTests
     [Fact]
     public void ComputerGamesAreRepeatableAndGoSomewhere()
     {
-        string Play()
+        string[] Play()
         {
             var c = New();
             c.ComputerPlays = true;
             c.Advance(150);
             foreach (var f in c.Factions) Assert.True(c.StateOf(f).Stock is { Food: >= 0, Fuel: >= 0, Scrap: >= 0 });
             Assert.True(c.Map.Provinces.Count(p => c.OwnerOf(p) is not null) > 40, "factions expand");
-            return string.Join("|", c.Map.Provinces.Select(p => c.OwnerOf(p)?.Id ?? "-")) + string.Join("|", c.Armies.Select(a => $"{a.Name}{a.Troops}{a.Province.Name}"));
+            return c.Digest();
         }
         Assert.Equal(Play(), Play());
+    }
+
+    [Fact]
+    public void TheDigestNoticesSmallDifferences()
+    {
+        var (a, b) = (New(), New());
+        Assert.Equal(a.Digest(), b.Digest());
+        b.SetLevy(b.Faction("memphis"), Levy.High);
+        a.Advance(1);
+        b.Advance(1);
+        Assert.NotEqual(a.Digest(), b.Digest());
+        Assert.Contains(a.Digest().Zip(b.Digest()), x => x.First.StartsWith(" people") && x.First != x.Second);
     }
 
     [Fact]
@@ -349,12 +361,12 @@ public class CaravanCampaignTests
         var high = New();
         foreach (var (c, levy) in new[] { (low, Levy.Low), (high, Levy.High) })
         {
-            var f = c.Factions[4];
+            var f = c.Faction("chattanooga");
             c.SetLevy(f, levy);
             Assert.True(c.IncomeOf(f).Scrap > 0);
             c.Advance(60);
         }
-        var (a, b) = (low.Factions[4], high.Factions[4]);
+        var (a, b) = (low.Faction("chattanooga"), high.Faction("chattanooga"));
         Assert.True(high.IncomeOf(b).Scrap > low.IncomeOf(a).Scrap * 1.5f);
         Assert.True(high.CensusOf(b).Life < low.CensusOf(a).Life - 2, $"{high.CensusOf(b).Life} against {low.CensusOf(a).Life}");
         Assert.True(high.CensusOf(b).WealthEach < low.CensusOf(a).WealthEach);
@@ -383,7 +395,7 @@ public class CaravanCampaignTests
         int Lost(Levy levy)
         {
             var c = New();
-            var f = c.Factions[1];
+            var f = c.Faction("nashville");
             foreach (var p in c.Map.Provinces) if (c.OwnerOf(p) is null) c.SetOwner(p, f);
             c.SetLevy(f, levy);
             var before = c.CountProvinces(f);

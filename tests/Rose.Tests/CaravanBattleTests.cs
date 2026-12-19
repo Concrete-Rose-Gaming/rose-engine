@@ -45,13 +45,13 @@ public class CaravanBattleTests
     [InlineData(BattleStyle.Map)]
     public void TheSameOrdersGiveTheSameBattle(BattleStyle style)
     {
-        string Play()
+        string[] Play()
         {
             var c = Campaign.StartTennessee();
             c.Style = style;
             c.ComputerPlays = true;
             c.Advance(110);
-            return string.Join("|", c.Armies.Select(a => $"{a.Name} {a.Troops} {a.Province.Name}")) + string.Join("|", c.Log.Select(m => m.Text));
+            return c.Digest();
         }
         Assert.Equal(Play(), Play());
     }

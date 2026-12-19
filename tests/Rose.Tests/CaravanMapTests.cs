@@ -79,10 +79,10 @@ public class CaravanMapTests
         foreach (var f in c.Factions) Assert.Same(f, c.OwnerOf(f.Capital));
         Assert.Equal(5, c.Map.Provinces.Count(p => c.OwnerOf(p) is not null));
         // The two Nashville factions begin face to face; nobody else does.
-        Assert.Contains(c.Factions[2].Capital.Index, c.Factions[1].Capital.Neighbors);
-        c.SetOwner(c.Factions[2].Capital, c.Factions[1]);
-        Assert.Equal(2, c.CountProvinces(c.Factions[1]));
-        Assert.Equal(0, c.CountProvinces(c.Factions[2]));
+        Assert.Contains(c.Faction("murfreesboro").Capital.Index, c.Faction("nashville").Capital.Neighbors);
+        c.SetOwner(c.Faction("murfreesboro").Capital, c.Faction("nashville"));
+        Assert.Equal(2, c.CountProvinces(c.Faction("nashville")));
+        Assert.Equal(0, c.CountProvinces(c.Faction("murfreesboro")));
     }
 
     [Theory]
