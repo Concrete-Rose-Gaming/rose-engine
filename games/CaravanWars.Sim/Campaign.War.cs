@@ -16,7 +16,6 @@ public sealed partial class Campaign
                 army.Path.Clear();
                 continue;
             }
-            army.IsFighting = false;
             army.Progress += days / MarchDays(army.Province, army.Path[0], army.Speed);
             if (army.Progress < 1) continue;
             army.CameFrom = army.Province;
@@ -25,8 +24,8 @@ public sealed partial class Campaign
             army.Path.RemoveAt(0);
             army.Progress = 0;
             if (army.Path.Count == 0) army.IsRetreating = false;
-            // Nobody walks past an enemy army.
-            if (!army.IsRetreating && EnemiesAt(army.Province, army.Faction).Any()) army.Path.Clear();
+            // Nobody walks past an enemy army, or a town that defends itself.
+            if (!army.IsRetreating && (EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)) army.Path.Clear();
             if (!army.IsMarching) Merge(army);
         }
     }

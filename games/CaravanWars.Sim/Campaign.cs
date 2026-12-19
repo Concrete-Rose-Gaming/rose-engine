@@ -163,6 +163,7 @@ public sealed partial class Campaign
     public string? CannotMarch(Army army, Province to)
     {
         if (army.IsRetreating) return "It is retreating";
+        if (army.IsFighting) return "It is in battle: call a retreat instead";
         if (!MayEnter(army.Faction, to)) return $"{OwnerOf(to)!.Name} is at peace with you: declare war or ally first";
         var start = army.IsMarching && army.Progress > 0 ? army.Path[0] : army.Province;
         return start != to && FindRoute(start, to, army.Faction).Count == 0 ? "No open way there" : null;

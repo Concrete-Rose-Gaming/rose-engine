@@ -437,6 +437,35 @@ public class CaravanBattleTests
         Assert.True(c.Days > day + 0.9);
     }
 
+    [Fact]
+    public void NobodyMarchesOutOfABattle()
+    {
+        var (c, a, d) = Staged();
+        var army = c.Armies.First(x => x.Faction == a);
+        Assert.Contains("in battle", c.CannotMarch(army, a.Capital)!);
+        Assert.False(c.March(army, d.Capital));
+        c.FallBack(c.Battles[0], 1);
+        Assert.True(army.IsRetreating);
+    }
+
+    [Fact]
+    public void AnArmyStopsWhereATownDefendsItself()
+    {
+        var c = Campaign.StartTennessee();
+        var (a, d) = (c.Factions[1], c.Factions[2]);
+        Relate(c, a, d, Stance.War);
+        foreach (var name in new[] { "Wilson", "Smith" }) c.SetOwner(c.Map.Find(name)!, d);
+        var wilson = c.CountyOf(c.Map.Find("Wilson")!);
+        foreach (var z in wilson.Zones) z.Watch = 60;
+        var army = Post(c, a, "Davidson", 500);
+        Assert.True(c.March(army, wilson.Province));
+        army.Path.Add(c.Map.Find("Smith")!);
+        while (army.Province != wilson.Province) c.Advance(0.01);
+        c.Advance(0.5);
+        Assert.False(army.IsMarching);
+        Assert.True(Assert.Single(c.Battles).MenOf(0) > 0);
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]
