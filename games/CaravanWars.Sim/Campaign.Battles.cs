@@ -2,16 +2,12 @@ using System.Numerics;
 
 namespace CaravanWars.Sim;
 
-/// <summary>How battles are fought. Quick is the plain sum from the first version.</summary>
+/// <summary>How battles are fought. Quick is a plain sum, for simulations that do not care how.</summary>
 public enum BattleStyle
 {
     Quick,
-    /// <summary>Squads fight on the campaign map while time goes on, and need supply lines.</summary>
+    /// <summary>Squads fight on the map. The world waits while the player plans, and armies need supply lines.</summary>
     Map,
-    /// <summary>The player's battles happen on a field of their own while the map waits.</summary>
-    Field,
-    /// <summary>A front, reserves, bonuses and dice.</summary>
-    Front,
 }
 
 /// <summary>One battle under way in a county.</summary>
@@ -26,11 +22,22 @@ public sealed class Battle
     public IReadOnlyList<Army> Armies(int side) => SideArmies[side];
     public Faction[] Sides { get; } = new Faction[2];
     public float[] StartMen { get; } = new float[2];
-    public Skirmish? Skirmish { get; init; }
-    public FrontBattle? Front { get; init; }
+    public required Skirmish Skirmish { get; init; }
     /// <summary>The way side 1 came from, as a direction on the map.</summary>
     public Vector2 From { get; init; }
-    public int? Winner => Skirmish?.Winner ?? Front?.Winner;
+    public int? Winner => Skirmish.Winner;
+    /// <summary>How it ended, in a sentence.</summary>
+    public string? Outcome { get; internal set; }
+
+    /// <summary>Kilometres on the map for each metre of the field: battles are drawn large enough to see.</summary>
+    public const float Scale = 0.047f;
+
+    public Vector2 ToMap(Vector2 field) => Province.Center + (new Vector2(From.Y, -From.X) * field.X + From * field.Y) * Scale;
+    public static Vector2 ToField(Vector2 map, Vector2 center, Vector2 from)
+    {
+        var d = (map - center) / Scale;
+        return new Vector2(d.X * from.Y - d.Y * from.X, Vector2.Dot(d, from));
+    }
     public int MenOf(int side) => SideArmies[side].Sum(a => a.Troops);
     public int SideOf(Faction f) => Sides[0] == f || SideArmies[0].Any(a => a.Faction == f) ? 0 : Sides[1] == f || SideArmies[1].Any(a => a.Faction == f) ? 1 : -1;
 }
@@ -43,29 +50,26 @@ public sealed partial class Campaign
     private readonly List<Battle> _battles = new();
     public IReadOnlyList<Battle> Battles => _battles;
     public BattleStyle Style { get; set; }
-    /// <summary>The player's battle on its own field. The campaign stands still until <see cref="EndField"/>.</summary>
-    public Battle? Field { get; private set; }
+    /// <summary>A battle waiting for the player to set up. The world stands still until it begins.</summary>
+    public Battle? Planning => _battles.Find(b => !b.Skirmish.HasBegun);
 
     private void Fight(float days)
     {
         if (Style == BattleStyle.Quick)
         {
-            QuickFight(days, _ => true);
+            QuickFight(days);
             return;
         }
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
-            if (!EnemiesAt(army.Province, army.Faction).Any()) { army.IsFighting = false; continue; }
-            if (army.IsFighting) continue;
-            Join(army);
-            if (Field is not null) return;
+            if (!EnemiesAt(army.Province, army.Faction).Any()) army.IsFighting = false;
+            else if (!army.IsFighting) Join(army);
         }
-        if (Style == BattleStyle.Field) QuickFight(days, a => Player is null || !_armies.Any(x => x.Faction == Player && x.Province == a.Province));
+        if (Planning is not null) return;
         foreach (var b in _battles.ToArray())
         {
             Muster(b);
-            b.Skirmish?.Step(days * FightSeconds, StrengthOf);
-            b.Front?.Step(days);
+            b.Skirmish.Step(days * FightSeconds, StrengthOf);
             Report(b);
             if (b.Winner is { } winner) End(b, winner);
         }
@@ -74,8 +78,8 @@ public sealed partial class Campaign
     /// <summary>An army meets an enemy: join the battle there, or start one.</summary>
     private void Join(Army army)
     {
-        if (Style == BattleStyle.Field && !(army.Faction == Player || EnemiesAt(army.Province, army.Faction).Any(e => e.Faction == Player))) return;
         var b = _battles.Find(x => x.Province == army.Province);
+        var isNew = b is null;
         if (b is null)
         {
             var enemies = EnemiesAt(army.Province, army.Faction).ToArray();
@@ -85,27 +89,17 @@ public sealed partial class Campaign
             var home = all[0];
             var guest = all.First(a => AtWar(a.Faction, home.Faction));
             var from = guest.CameFrom is { } p ? Vector2.Normalize(p.Center - army.Province.Center) : new Vector2(0, 1);
-            b = new Battle
-            {
-                Province = army.Province, StartDay = (float)Days, From = from,
-                Skirmish = Style == BattleStyle.Front ? null : MakeField(army.Province, Style == BattleStyle.Map),
-                Front = Style == BattleStyle.Front ? new FrontBattle(WidthOf(army.Province), army.Province.Fips * 31 + _steps) : null,
-            };
+            b = new Battle { Province = army.Province, StartDay = (float)Days, From = from, Skirmish = MakeField(army.Province, from) };
             (b.Sides[0], b.Sides[1]) = (home.Faction, guest.Faction);
             _battles.Add(b);
             Say($"Battle in {army.Province.Name}: {home.Faction.Name} against {guest.Faction.Name}", home.Faction, guest.Faction);
         }
         Muster(b);
-        if (Style != BattleStyle.Field) return;
-        var fight = b.Skirmish!;
-        for (var side = 0; side < 2; side++)
-        {
-            fight.ChoosePlan(side, army.Province.Fips + (int)Days);
-            // Rangers out ahead, or friends among the locals, tell where the enemy stands.
-            fight.Scouted[side] = b.SideArmies[side].Sum(a => a.Men[(int)UnitKind.Rangers]) >= 50 || CountyOf(army.Province).Influence[b.Sides[side].Index] >= 30;
-        }
-        if (Player is { } me && b.SideOf(me) is >= 0 and var mine) fight.AutoReserves[mine] = false;
-        Field = b;
+        var mine = Player is { } me ? b.SideOf(me) : -1;
+        if (mine >= 0) b.Skirmish.AutoReserves[mine] = false;
+        if (!isNew) return; // newcomers wait in reserve
+        for (var side = 0; side < 2; side++) b.Skirmish.ChoosePlan(side, army.Province.Fips + (int)Days);
+        if (mine < 0) b.Skirmish.Begin();
     }
 
     /// <summary>Bring the battle in line with which armies are here and how many they are.</summary>
@@ -116,8 +110,7 @@ public sealed partial class Campaign
             {
                 side.Remove(gone);
                 b.Known.Remove(gone);
-                b.Skirmish?.Remove(gone);
-                b.Front?.Remove(gone);
+                b.Skirmish.Remove(gone);
                 gone.IsFighting = false;
             }
         foreach (var a in _armies)
@@ -126,8 +119,7 @@ public sealed partial class Campaign
             if (b.Known.TryGetValue(a, out var known))
             {
                 var at = b.SideArmies[0].Contains(a) ? 0 : 1;
-                b.Skirmish?.Match(at, a, known);
-                b.Front?.Match(at, a, known);
+                b.Skirmish.Match(at, a, known);
             }
             else
             {
@@ -135,13 +127,11 @@ public sealed partial class Campaign
                 if (side < 0) continue;
                 b.SideArmies[side].Add(a);
                 b.StartMen[side] += a.Troops;
-                b.Skirmish?.Deploy(side, a);
-                b.Front?.Add(side, a);
+                b.Skirmish.Deploy(side, a);
                 (a.IsFighting, a.PowerAtStart) = (true, a.Power);
             }
             b.Known[a] = (float[])a.Men.Clone();
         }
-        if (b.Front is { } front) for (var side = 0; side < 2; side++) SetBonuses(b, front, side);
     }
 
     private void Report(Battle b)
@@ -149,7 +139,7 @@ public sealed partial class Campaign
         foreach (var side in b.SideArmies)
             foreach (var a in side)
             {
-                foreach (var kind in Enum.GetValues<UnitKind>()) a.Men[(int)kind] = b.Skirmish?.MenIn(a, kind) ?? b.Front!.MenIn(a, kind);
+                foreach (var kind in Enum.GetValues<UnitKind>()) a.Men[(int)kind] = b.Skirmish.MenIn(a, kind);
                 b.Known[a] = (float[])a.Men.Clone();
             }
     }
@@ -157,8 +147,9 @@ public sealed partial class Campaign
     private void End(Battle b, int winner)
     {
         _battles.Remove(b);
-        if (Field == b) Field = null;
-        Say($"{b.Sides[winner].Name} wins the battle in {b.Province.Name}: {b.Sides[0].Name} lost {Math.Max(0, b.StartMen[0] - b.MenOf(0)):0}, {b.Sides[1].Name} {Math.Max(0, b.StartMen[1] - b.MenOf(1)):0}", b.Sides[0], b.Sides[1]);
+        var how = b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Province.Name}" : $"{b.Sides[winner].Name} wins the battle in {b.Province.Name}";
+        b.Outcome = $"{how}. Lost: {b.Sides[0].Name} {Math.Max(0, b.StartMen[0] - b.MenOf(0)):0}, {b.Sides[1].Name} {Math.Max(0, b.StartMen[1] - b.MenOf(1)):0}";
+        Say(b.Outcome, b.Sides[0], b.Sides[1]);
         foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
         foreach (var a in b.SideArmies[1 - winner].ToArray())
             if (!_armies.Contains(a)) continue;
@@ -166,100 +157,73 @@ public sealed partial class Campaign
             else Retreat(a);
     }
 
-    // --- The field the player fights on.
+    // --- What the player decides.
 
-    public void StepField(float seconds)
-    {
-        if (Field is not { Skirmish: { } s } b) return;
-        s.Step(seconds, StrengthOf);
-        Report(b);
-    }
+    /// <summary>The plan is set: let time run again.</summary>
+    public void Begin(Battle b) => b.Skirmish.Begin();
 
-    /// <summary>Let the officers fight it out to the end.</summary>
-    public void SettleField()
+    /// <summary>Skip to the end, with officers sending the reserves.</summary>
+    public void Settle(Battle b)
     {
-        if (Field is not { Skirmish: { } s } b) return;
-        s.SetAuto(s.Squads, true);
+        var s = b.Skirmish;
+        s.Begin();
         s.AutoReserves[0] = s.AutoReserves[1] = true;
         while (s.Winner is null) s.Step(0.1f, StrengthOf);
         Report(b);
+        End(b, s.Winner.Value);
     }
 
-    /// <summary>Leave the field: it was won or lost, or the player gives it up.</summary>
-    public void EndField()
+    /// <summary>Call the army back. Before the fight it is free; after that it costs some of those under fire.</summary>
+    public void FallBack(Battle b, int side)
     {
-        if (Field is { } b) End(b, b.Winner ?? (Player is { } me && b.SideOf(me) == 0 ? 1 : 0));
-    }
-
-    /// <summary>The player calls the army back from the field. It costs some of those under fire.</summary>
-    public void RetreatFromField()
-    {
-        if (Field is not { Skirmish: { } s } b || Player is not { } me) return;
-        s.Concede(b.SideOf(me));
+        if (b.Skirmish.HasBegun) b.Skirmish.Concede(side);
         Report(b);
+        End(b, 1 - side);
     }
 
-    /// <summary>The player breaks off a battle: the army falls back at once.</summary>
-    public void Withdraw(Battle b, int side) => End(b, 1 - side);
-
-    /// <summary>The land as a battlefield. Always the same for the same county.</summary>
-    private Skirmish MakeField(Province p, bool small)
+    /// <summary>The land as a battlefield: the rivers and roads that are there, and woods and ruins that are always the same for a county.</summary>
+    private Skirmish MakeField(Province p, Vector2 from)
     {
+        IEnumerable<Vector2[]> Across(LineKind kind)
+        {
+            foreach (var line in Infrastructure.Lines)
+            {
+                if (line.Kind != kind) continue;
+                var piece = new List<Vector2>();
+                foreach (var q in Infrastructure.Walk(line.Points, 2f))
+                {
+                    var at = Battle.ToField(q, p.Center, from);
+                    if (MathF.Abs(at.X) < Skirmish.Half.X + 80 && MathF.Abs(at.Y) < Skirmish.Half.Y + 80) piece.Add(at);
+                    else if (piece.Count > 1) { yield return piece.ToArray(); piece = new(); }
+                    else piece.Clear();
+                }
+                if (piece.Count > 1) yield return piece.ToArray();
+            }
+        }
         var noise = new Random(p.Fips * 7 + 1); // seeded, so every game and machine gets the same field
         var patches = new List<Patch>();
-        var river = !small && Infrastructure.Lines.Any(l => l.Kind == LineKind.River && Infrastructure.Walk(l.Points, 4f).Any(q => p.Contains(q)));
-        var (woods, hills) = p.Terrain switch
-        {
-            Terrain.Mountain => (6, 4), Terrain.Plateau => (6, 3), Terrain.Ridge => (4, 3), Terrain.Rim => (4, 2), Terrain.Bottomland => (4, 0), Terrain.RiverValley => (4, 1), _ => (3, 1),
-        };
-        if (small) (woods, hills) = (Math.Min(woods, 4), 0);
+        if (Factions.Any(f => StateOf(f).Capital == p)) patches.Add(new Patch(PatchKind.City, Vector2.Zero, 140));
+        if (CountyOf(p).Has(BuildingKind.Fort)) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
         void Scatter(PatchKind kind, int count, float least, float most)
         {
             for (var tries = 0; count > 0 && tries < 80; tries++)
             {
-                var r = least + noise.NextSingle() * (most - least);
-                var at = new Vector2((noise.NextSingle() * 2 - 1) * 480, (noise.NextSingle() * 2 - 1) * 230);
-                if (river && MathF.Abs(at.Y - Skirmish.RiverAt(at.X)) < r + 25) continue;
-                if (patches.Any(q => Vector2.Distance(q.Center, at) < q.Radius + r + 15)) continue;
-                patches.Add(new Patch(kind, at, r));
+                var radius = least + noise.NextSingle() * (most - least);
+                var at = new Vector2((noise.NextSingle() * 2 - 1) * 480, (noise.NextSingle() * 2 - 1) * 260);
+                if (patches.Any(q => Vector2.Distance(q.Center, at) < q.Radius + radius + 15)) continue;
+                patches.Add(new Patch(kind, at, radius));
                 count--;
             }
         }
-        if (Factions.Any(f => StateOf(f).Capital == p)) patches.Add(new Patch(PatchKind.Ruins, new Vector2(0, -170), 105));
-        else Scatter(PatchKind.Ruins, 1, 45, 60);
-        if (CountyOf(p).Has(BuildingKind.Fort)) patches.Add(new Patch(PatchKind.Fort, new Vector2(150, -240), 70));
-        Scatter(PatchKind.Hill, hills, 75, 115);
-        Scatter(PatchKind.Woods, woods, 45, 85);
-        return small ? new Skirmish(patches, river, 200) : Skirmish.Planned(patches, river);
-    }
-
-    private int WidthOf(Province p) => p.Terrain switch
-    {
-        Terrain.Mountain => 4, Terrain.Plateau => 5, Terrain.Ridge or Terrain.Rim => 6, Terrain.Bottomland or Terrain.RiverValley => 7, _ => 8,
-    };
-
-    private void SetBonuses(Battle b, FrontBattle front, int side)
-    {
-        var list = front.Bonuses[side];
-        list.Clear();
-        var c = CountyOf(b.Province);
-        var f = b.Sides[side];
-        if (side == 0)
-        {
-            if (Rules.Cover(b.Province.Terrain) - 1f is > 0 and var cover) list.Add(("Knows the ground", cover));
-            if (c.Has(BuildingKind.Fort) && c.Owner == f) list.Add(("Fort", 0.5f));
-            if (IsCapital(c)) list.Add(("Defends the capital", 0.15f));
-        }
-        else if (front.Width <= 5) list.Add(("Attacks uphill", -0.1f));
-        if (c.Influence[f.Index] >= 50) list.Add(("Locals help", 0.1f));
-        if (StateOf(f).Starving) list.Add(("Out of supplies", -0.3f));
-        if (b.SideArmies[side].Sum(a => a.Power) > b.SideArmies[1 - side].Sum(a => a.Power) * 1.5f) list.Add(("Outflanks them", 0.15f));
+        Scatter(PatchKind.Ruins, 1, 45, 60);
+        Scatter(PatchKind.Woods, p.Terrain switch { Terrain.Mountain or Terrain.Plateau => 6, Terrain.Plain or Terrain.Basin => 3, _ => 4 }, 45, 80);
+        return new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), 1 + (Rules.Cover(p.Terrain) - 1) * 0.4f);
     }
 
     // --- Supply lines, for battles on the map.
 
     /// <summary>Armies cut off from their capital weaken.</summary>
-    public bool UsesSupply => Style is BattleStyle.Map or BattleStyle.Field;
+    public bool UsesSupply => Style == BattleStyle.Map;
 
     /// <summary>How well an army fights for what it carries.</summary>
     private float StrengthOf(Army a) => (UsesSupply ? 0.45f + 0.55f * a.Supply / 100f : 1f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);

@@ -195,17 +195,21 @@ Pick one of five factions; the computer runs the rest. Select a county to see wh
 - **Levy**: your stores are a share of what people make. A high one fills them faster and makes people poorer. Counties that
   live badly drift from you and in the end throw you out; good ones win over their neighbours.
 
-#### Battle styles (prototypes)
+#### Battles
 
-Three ways to fight, to compare before settling on one. Choose on the first screen, where **Try a battle now** starts one at
-once, or with flags: `scripts/run-caravan.sh --battles Map --try battle`.
+Battles happen on the map itself: zoom in and the soldiers are there, among the county's real rivers and interstates.
 
-- `Map`: squads fight on the campaign map in slowed time. Armies need a supply line to their capital; cut off, they weaken.
-- `Field`: the player's battles get a field of their own while the map waits. Place squads, then begin.
-- `Front`: companies in a front and reserves, bonuses, dice and a choice of tactic, in a window.
+- When one of your armies meets an enemy, the world stops. You put up to eight squads on a grid on your side, keep the rest in
+  reserve, and pick a plan: hold, advance, assault, or flank left or right. The enemy sets up too, and neither sees the other.
+- Squads help their neighbors: militia side by side, rangers behind militia, rangers beside trucks, trucks beside militia.
+- Press **Play** and the officers carry it out while the world goes on, slower. You give no orders to squads. You can send in
+  reserves on the left, center or right, and call a retreat. An army also falls back by itself at the point you chose.
+- Woods, ruins, forts and cities give cover, rivers are slow and exposed, roads are fast and cross them. Armies cut off from
+  their capital fight worse.
 
-In the first two, click or drag to select squads, right-click to move or attack. Flanks, cover, digging in, hills and morale
-count. `Skirmish.cs` holds those rules, `FrontBattle.cs` the third style's, `Campaign.Battles.cs` ties them to the campaign.
+**Try a battle now** on the first screen, or `scripts/run-caravan.sh --try battle`, starts one at once. `Skirmish.cs` and
+`Skirmish.Plans.cs` hold the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
+`combat-prototypes` and `planned-separate-field`.
 
 All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a
 day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent and

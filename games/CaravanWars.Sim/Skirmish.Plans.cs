@@ -34,20 +34,15 @@ public sealed partial class Skirmish
 {
     public const int Columns = 9, Rows = 3, MostPlaced = 8;
 
-    /// <summary>Null when squads take orders instead.</summary>
-    public BattlePlan[]? Plans { get; private init; }
+    public BattlePlan[] Plans { get; } = [BattlePlan.Hold, BattlePlan.Advance];
     public Resolve[] Resolves { get; } = [Resolve.Steady, Resolve.Steady];
     /// <summary>Officers send reserves in when they see fit.</summary>
     public bool[] AutoReserves { get; } = [true, true];
-    /// <summary>Whether a side has seen all of the other's formation, or only its front row.</summary>
-    public bool[] Scouted { get; } = [true, true];
     public bool HasBegun { get; private set; }
     /// <summary>The side that was told to retreat or had taken enough.</summary>
     public int? FellBack { get; private set; }
     private readonly float[] _startPower = new float[2], _nextReserve = new float[2];
     private readonly int[] _startCount = new int[2];
-
-    public static Skirmish Planned(IEnumerable<Patch> patches, bool river) => new(patches, river, 215) { Plans = [BattlePlan.Hold, BattlePlan.Advance] };
 
     public static string NameOf(BattlePlan plan) => plan switch
     {
@@ -111,7 +106,7 @@ public sealed partial class Skirmish
     /// <summary>A sound formation for a plan: militia in front, rangers behind them, trucks where the plan needs them.</summary>
     public void Arrange(int side)
     {
-        if (HasBegun || Plans is null) return;
+        if (HasBegun) return;
         var mine = _squads.Where(s => s.Side == side).OrderByDescending(s => s.Men).ThenBy(s => s.Id).ToList();
         foreach (var s in mine) Stand(s, null);
         int[] front = [4, 3, 5, 2, 6, 1, 7, 0, 8], back = [4, 3, 5, 2, 6, 1, 7, 0, 8];
@@ -165,7 +160,7 @@ public sealed partial class Skirmish
         var theirs = _squads.Where(s => s.Side != side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
         var trucks = _squads.Count(s => s.Side == side && s.Kind == UnitKind.Trucks);
         var flank = seed % 2 == 0 ? BattlePlan.FlankLeft : BattlePlan.FlankRight;
-        Plans![side] = side == 0 && mine < theirs * 1.35f ? BattlePlan.Hold : mine > theirs * 1.6f ? BattlePlan.Assault : trucks > 0 && seed % 3 != 0 ? flank : BattlePlan.Advance;
+        Plans[side] = side == 0 && mine < theirs * 1.35f ? BattlePlan.Hold : mine > theirs * 1.6f ? BattlePlan.Assault : trucks > 0 && seed % 3 != 0 ? flank : BattlePlan.Advance;
         Arrange(side);
     }
 
@@ -173,7 +168,7 @@ public sealed partial class Skirmish
     public List<Vector2> Intent(Squad s)
     {
         var path = new List<Vector2>();
-        if (Plans is null || s.Slot is null) return path;
+        if (s.Slot is null) return path;
         var ahead = s.Side == 0 ? 1 : -1;
         var plan = Plans[s.Side];
         if (plan == BattlePlan.Hold) return path;
@@ -196,7 +191,7 @@ public sealed partial class Skirmish
 
     public void Begin()
     {
-        if (HasBegun || Plans is null) return;
+        if (HasBegun) return;
         HasBegun = true;
         for (var side = 0; side < 2; side++)
         {
@@ -257,7 +252,7 @@ public sealed partial class Skirmish
     }
 
     /// <summary>How a squad carries out the plan.</summary>
-    private void Follow(Squad s, BattlePlan plan)
+    private void CarryOut(Squad s, BattlePlan plan)
     {
         var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive).ToArray();
         if (enemies.Length == 0) return;
@@ -296,8 +291,8 @@ public sealed partial class Skirmish
         s.Goal = away.Length() <= range * near ? s.Position : Inside(prey.Position + Vector2.Normalize(away) * range * near * 0.95f);
     }
 
-    private float RangeFor(Squad s) => RangeOf(s.Kind) * (In(PatchKind.Hill, s.Position) ? 1.25f : 1f) * (s.Bonds.HasFlag(Bond.Spotters) ? 1.15f : 1f);
+    private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? 1.15f : 1f);
 
-    private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? 1.15f : 1f) * (Plans?[s.Side] == BattlePlan.Assault ? 1.35f : 1f);
+    private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? 1.15f : 1f) * (Plans[s.Side] == BattlePlan.Assault ? 1.35f : 1f);
     private static float PlanCover(Squad s) => s.Bonds.HasFlag(Bond.Line) ? 1.2f : s.Bonds.HasFlag(Bond.Escort) ? 1.25f : 1f;
 }

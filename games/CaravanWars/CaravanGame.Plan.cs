@@ -5,28 +5,26 @@ using Rose.Render;
 
 namespace CaravanWars;
 
-/// <summary>Planned battles: set the formation and the plan, then watch, send reserves and call a retreat.</summary>
+/// <summary>Planning a battle: set the formation and the plan, then watch, send reserves and call a retreat.</summary>
 public sealed partial class CaravanGame
 {
     private (int Column, int Row)? _hoveredPlace;
 
     /// <summary>The squad picked up, to be put somewhere.</summary>
-    private Squad? Held => Field is not null && !_fieldBegun && _squads.Count == 1 ? _squads.First() : null;
-
-    /// <summary>Without scouts only the enemy's front row shows until the fight starts.</summary>
-    private bool Seen(Squad s) => Field is not { Skirmish: { } fight } b || _fieldBegun || b.SideOf(_campaign.Player!) is var me && (s.Side == me || fight.Scouted[me] || s.Slot?.Row == 0);
+    private Squad? Held => _campaign.Planning is not null && _squads.Count == 1 ? _squads.First() : null;
 
     private (int Column, int Row)? PlaceAt(Vector2 pointer, int w, int h)
     {
-        if (Field is not { Skirmish: { } fight } b) return null;
+        if (_campaign.Planning is not { } b) return null;
         var ray = _renderer.Camera.ScreenToRay(pointer, w, h);
-        if (!ray.TryHitHeight(0, out var far)) return null;
+        if (!ray.TryHitHeight(_view.Heights[b.Province.Index], out var far)) return null;
         var hit = ray.At(far);
+        var at = GroundOf(b).Back(new Vector2(hit.X, hit.Z));
         var side = b.SideOf(_campaign.Player!);
         for (var row = 0; row < Skirmish.Rows; row++)
             for (var column = 0; column < Skirmish.Columns; column++)
             {
-                var off = fight.SlotAt(side, column, row) - new Vector2(hit.X, hit.Z);
+                var off = b.Skirmish.SlotAt(side, column, row) - at;
                 if (MathF.Abs(off.X) < 52 && MathF.Abs(off.Y) < 33) return (column, row);
             }
         return null;
@@ -35,7 +33,7 @@ public sealed partial class CaravanGame
     /// <summary>Drag a squad from place to place, or click it and then a place.</summary>
     private void PickPlaces(Vector2 from, Vector2 to, int w, int h)
     {
-        if (_fieldBegun || Field is not { Skirmish: { } fight } b) return;
+        if (_campaign.Planning is not { Skirmish: var fight } b) return;
         var side = b.SideOf(_campaign.Player!);
         var dragged = Vector2.Distance(from, to) > ClickSlop;
         var start = PlaceAt(from, w, h) is { } p ? fight.InSlot(side, p.Column, p.Row) : null;
@@ -50,24 +48,17 @@ public sealed partial class CaravanGame
         else if (PlaceAt(to, w, h) is { } place && squad.Slot != place) fight.Put(squad, place.Column, place.Row);
     }
 
-    private void RenderField(Renderer renderer, int w, int h)
+    /// <summary>Everything on screen while the player is at a battle.</summary>
+    private void RenderBattle(Renderer renderer, Battle b, int w, int h)
     {
-        var b = Field!;
-        var fight = b.Skirmish!;
         var me = b.SideOf(_campaign.Player!);
-        _battles.DrawLand();
-        _battles.Draw(fight, GroundOf(b), _squads, _clock, Seen);
-        if (!_fieldBegun) _battles.DrawPlan(fight, GroundOf(b), me, _hoveredPlace, _clock);
-        if (w == 0) return;
-        _hoveredPlace = !_fieldBegun && _input.HasPointer && !OverPanel(_input.Pointer) ? PlaceAt(_input.Pointer, w, h) : null;
-        ClearUi();
+        var planning = b == _campaign.Planning;
+        _hoveredPlace = planning && _input.HasPointer && !OverPanel(_input.Pointer) ? PlaceAt(_input.Pointer, w, h) : null;
         DrawSquadBars(renderer, b, w, h);
         DrawSides(renderer, b, w);
-        if (_fieldBegun) DrawFight(renderer, b, fight, me, w, h);
-        else DrawPlanning(renderer, b, fight, me, w, h);
-        if (b.Winner is not { } winner) return;
-        var how = fight.FellBack == me ? "Your army falls back" : fight.FellBack is not null ? "They fall back. Victory" : winner == me ? "Victory" : "Defeat";
-        Ask(renderer, w, $"{how}. {b.Sides[0].Name} lost {Math.Max(0, b.StartMen[0] - b.MenOf(0)):N0}, {b.Sides[1].Name} lost {Math.Max(0, b.StartMen[1] - b.MenOf(1)):N0}", ("Back to the map", () => _campaign.EndField()));
+        DrawStores(renderer, w);
+        if (planning) DrawPlanning(renderer, b, b.Skirmish, me, w, h);
+        else DrawFight(renderer, b, b.Skirmish, me, w, h);
     }
 
     private static string Kind(Squad s) => s.Kind == UnitKind.Trucks ? "Gun trucks" : s.Kind.ToString();
@@ -80,7 +71,7 @@ public sealed partial class CaravanGame
         const float wide = 290, pad = 14;
 
         // Left: the plan.
-        var about = Wrap(font, Skirmish.About(fight.Plans![me]), wide - pad * 2);
+        var about = Wrap(font, Skirmish.About(fight.Plans[me]), wide - pad * 2);
         var size = new Vector2(wide, 44 + 5 * 34 + 8 + 3 * line + 8 + line + 34 + 2 * line + 10);
         var corner = new Vector2(20, 110);
         Block(renderer, corner, size);
@@ -115,8 +106,7 @@ public sealed partial class CaravanGame
             foreach (var t in Wrap(font, Skirmish.About(bond), wide - pad * 2 - 12)) notes.Add(("  " + t, count > 0 ? Paper : Dim));
         }
         notes.Add(("", Paper));
-        var unseen = fight.Squads.Count(s => s.Side != me && !Seen(s));
-        foreach (var t in Wrap(font, unseen == 0 ? "Your scouts see their whole formation" : $"{unseen} of their squads are out of sight. Rangers in your army would scout them", wide - pad * 2)) notes.Add((t, unseen == 0 ? Gain : Bad));
+        foreach (var t in Wrap(font, $"{b.Sides[1 - me].Name} is setting up too. You will not see how until you press Play", wide - pad * 2)) notes.Add((t, Bad));
         if (_hoveredPlace is { } hot)
         {
             notes.Add(("", Paper));
@@ -126,7 +116,7 @@ public sealed partial class CaravanGame
             notes.Add((GroundAt(fight, at), Faded));
         }
         var tall = 46 + notes.Count * line + 8;
-        corner = new Vector2(w - 20 - wide, 110);
+        corner = new Vector2(w - 20 - wide, 150);
         Block(renderer, corner, new Vector2(wide, tall));
         big.Draw(renderer, _font, "Formation", corner + new Vector2(pad, 4), Paper);
         for (var i = 0; i < notes.Count; i++) font.Draw(renderer, _font, notes[i].Text, corner + new Vector2(pad, 46 + i * line), notes[i].Color);
@@ -149,26 +139,25 @@ public sealed partial class CaravanGame
             x += 100;
         }
         var right = corner.X + size.X + 8;
-        Button(renderer, new Vector2(right, corner.Y), new Vector2(190, 50), "Begin the battle", () => Begin(fight), on: true);
-        Button(renderer, new Vector2(right, corner.Y + 56), new Vector2(93, 26), "Auto-resolve", () => { Begin(fight); _campaign.SettleField(); });
-        Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.EndField());
+        Button(renderer, new Vector2(right, corner.Y), new Vector2(190, 50), "Play", () => Run(_speed), on: true);
+        Button(renderer, new Vector2(right, corner.Y + 56), new Vector2(93, 26), "Auto-resolve", () => _campaign.Settle(b));
+        Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.FallBack(b, me));
         Button(renderer, new Vector2(right, corner.Y + 86), new Vector2(190, 26), "Arrange for this plan", () => { _squads.Clear(); fight.Arrange(me); });
     }
 
     private static string GroundAt(Skirmish fight, Vector2 at)
     {
         foreach (var p in fight.Patches)
-            if (p.Holds(at)) return p.Kind switch { PatchKind.Hill => "On a hill: shoots 25% farther", PatchKind.Woods => "In woods: harder to hit, slower", PatchKind.Ruins => "In ruins: much harder to hit", _ => "In the fort: very hard to hit" };
-        return "Open ground";
+            if (p.Holds(at)) return p.Kind switch { PatchKind.Woods => "In woods: harder to hit, slower", PatchKind.Ruins => "In ruins: much harder to hit", PatchKind.City => "In the city: much harder to hit", _ => "In the fort: very hard to hit" };
+        return fight.OnRoad(at) ? "On the interstate: moves faster" : fight.InRiver(at) ? "In the river: slow and exposed" : "Open ground";
     }
 
-    private void Begin(Skirmish fight)
+    private void Begin(Battle b)
     {
         _squads.Clear();
         _hoveredPlace = null;
-        _fieldBegun = true;
-        _fieldCamera.MoveTo(_fieldCamera.Focus * 0.5f, 430);
-        fight.Begin();
+        _campaign.Begin(b);
+        LookAt(b, 27, 2);
     }
 
     private void DrawCard(Renderer renderer, Squad s, Vector2 box, Action? press, bool on)
@@ -199,12 +188,11 @@ public sealed partial class CaravanGame
             DrawCard(renderer, s, new Vector2(x, h - 72), null, false);
             x += each;
         }
-        if (b.Winner is not null) return;
         var why = fight.CannotReinforce(me);
         var waiting = fight.ReservesOf(me).ToArray();
         var label = waiting.Length == 0 ? "No reserves left" : why ?? $"Send in reserves ({waiting.Length} left):";
         var labelWidth = Math.Max(210, font.Measure(label));
-        var plan = $"Plan: {Skirmish.NameOf(fight.Plans![me]).ToLowerInvariant()}";
+        var plan = $"Plan: {Skirmish.NameOf(fight.Plans[me]).ToLowerInvariant()}";
         var size = new Vector2(font.Measure(plan) + labelWidth + 3 * 84 + 130 + 60, 46);
         var corner = new Vector2(MathF.Round((w - size.X) / 2), h - 132);
         Block(renderer, corner, size);
@@ -217,6 +205,6 @@ public sealed partial class CaravanGame
             Button(renderer, new Vector2(x, corner.Y + 8), new Vector2(80, 30), name, why is null ? () => fight.Reinforce(me, lane) : null);
             x += 84;
         }
-        Button(renderer, new Vector2(x + 14, corner.Y + 8), new Vector2(104, 30), "Retreat", _campaign.RetreatFromField);
+        Button(renderer, new Vector2(x + 14, corner.Y + 8), new Vector2(104, 30), "Retreat", () => _campaign.FallBack(b, me));
     }
 }

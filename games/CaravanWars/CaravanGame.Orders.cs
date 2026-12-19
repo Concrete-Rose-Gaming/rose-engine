@@ -102,8 +102,8 @@ public sealed partial class CaravanGame
         const float gap = 9;
         var width = parts.Sum(p => font.Measure(p.Text) + gap) + 18;
         // Beside the mode buttons if there is room, otherwise under them.
-        var right = _buttons.Max(b => b.Box.Corner.X + b.Box.Size.X);
-        var y = w - 20 - width > right + 10 ? 20f : 62f;
+        var right = _blocks.Where(b => b.Corner.Y < 60).Select(b => b.Corner.X + b.Size.X).DefaultIfEmpty(0).Max();
+        var y = w - 20 - width > right + 10 ? 16f : 62f;
         Block(renderer, new Vector2(w - 20 - width, y), new Vector2(width, font.Height + 14));
         var x = w - 20 - width + 12;
         foreach (var (text, color) in parts)
@@ -116,7 +116,7 @@ public sealed partial class CaravanGame
         x = w - 20;
         foreach (var (label, on, press) in new (string, bool, Action)[]
         {
-            ("4x", !_paused && _speed == 4, () => Run(4)), ("2x", !_paused && _speed == 2, () => Run(2)), ("1x", !_paused && _speed == 1, () => Run(1)), ("Pause", _paused, () => _paused = !_paused),
+            ("4x", !_paused && _campaign.Planning is null && _speed == 4, () => Run(4)), ("2x", !_paused && _campaign.Planning is null && _speed == 2, () => Run(2)), ("1x", !_paused && _campaign.Planning is null && _speed == 1, () => Run(1)), ("Pause", _paused || _campaign.Planning is not null, TogglePause),
         })
         {
             var size = new Vector2(font.Measure(label) + 22, font.Height + 10);
@@ -132,7 +132,17 @@ public sealed partial class CaravanGame
 
     private float _actionsTop;
 
-    private void Run(int speed) => (_paused, _speed) = (false, speed);
+    private void Run(int speed)
+    {
+        (_paused, _speed) = (false, speed);
+        if (_campaign.Planning is { } b) Begin(b);
+    }
+
+    private void TogglePause()
+    {
+        if (_campaign.Planning is null) _paused = !_paused;
+        else Run(_speed);
+    }
 
     /// <summary>What the player can do with the selected county, with prices, or the reason it cannot be done.</summary>
     private void DrawActions(Renderer renderer, int w, int h)
@@ -242,7 +252,7 @@ public sealed partial class CaravanGame
         var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || m.About.Contains(me))).TakeLast(5).Select(m => (m.Text, Color: m.About.Contains(me) ? Paper : Faded)).ToList();
         if (_toast is not null && _campaign.Days < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
-        var y = h - (_campaign.Style == BattleStyle.Map && MyBattle is not null ? 128f : 64f) - news.Count * (font.Height + 4);
+        var y = h - 64f - news.Count * (font.Height + 4);
         foreach (var (text, color) in news)
         {
             var width = font.Measure(text);

@@ -52,12 +52,12 @@ public sealed partial class Campaign
         return Rules.Cover(army.Province.Terrain) * (c.Has(BuildingKind.Fort) ? 1.5f : 1f);
     }
 
-    private void QuickFight(float days, Func<Army, bool> who)
+    private void QuickFight(float days)
     {
         var losses = new Dictionary<Army, float>();
         foreach (var army in _armies)
         {
-            if (!army.IsPresent || !who(army)) continue;
+            if (!army.IsPresent) continue;
             var enemies = EnemiesAt(army.Province, army.Faction).ToArray();
             if (enemies.Length == 0)
             {

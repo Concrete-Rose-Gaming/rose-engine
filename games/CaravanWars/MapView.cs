@@ -128,11 +128,17 @@ public sealed class MapView
         return OnLand(p);
     }
 
-    /// <summary>A battle on the map: its field, shrunk to fit the county.</summary>
-    public Ground GroundOf(Battle b)
+    /// <summary>A battle on the map: its field, shrunk to fit the county, with more soldiers the closer you look.</summary>
+    public Ground GroundOf(Battle b, float distance)
     {
         var top = _tops[b.Province.Index];
-        return new Ground(b.Province.Center, b.From, b.Front is null ? 0.047f : 0.05f, b.Front is null ? 0.82f : 2.6f, 14f, p => Math.Max(top, HeightAt(p)) + 0.15f);
+        var (men, figure) = distance < 42 ? (1f, 0.21f) : distance < 70 ? (5f, 0.46f) : (14f, 0.82f);
+        return new Ground(b.Province.Center, b.From, Battle.Scale, figure, men, p =>
+        {
+            // Road and water are laid on top of the land.
+            var at = Battle.ToField(p, b.Province.Center, b.From);
+            return Math.Max(top, HeightAt(p)) + (b.Skirmish.OnRoad(at, 8) ? 0.34f : b.Skirmish.InRiver(at) ? 0.1f : 0.05f);
+        });
     }
 
     private float HeightAt(Vector2 p) => _lines.HeightAt(p);
@@ -313,7 +319,7 @@ public sealed class MapView
     }
 
     /// <param name="markScale">Size of armies and their trails; larger when zoomed out, so they stay readable.</param>
-    public void Draw(MapMode mode, Province? selected, Province? hovered, float markScale)
+    public void Draw(MapMode mode, Province? selected, Province? hovered, float markScale, bool withRoads = false)
     {
         _meshes.Draw(_scenery, Vector3.Zero, unlit: 1f);
         foreach (var p in _map.Provinces)
@@ -336,7 +342,7 @@ public sealed class MapView
 
         if (mode != MapMode.Factions) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
         if (mode is MapMode.Infrastructure) _meshes.Draw(_rails, Vector3.Zero, unlit: 1f);
-        if (mode is MapMode.Infrastructure or MapMode.Troops)
+        if (withRoads || mode is MapMode.Infrastructure or MapMode.Troops)
             for (var i = 0; i < _roads.Length; i++)
                 if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, PaintRoad(i), unlit: 1f);
         if (mode == MapMode.Infrastructure)
@@ -491,7 +497,7 @@ public sealed class MapView
     private void DrawArmy(Army army, float scale)
     {
         var color = ColorOf(army.Faction);
-        if (!(army.IsFighting && _campaign.Style is (BattleStyle.Map or BattleStyle.Front))) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
+        if (!(army.IsFighting && _campaign.Style == BattleStyle.Map)) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
         if (!army.IsMarching) return;
 
         // A dotted trail along what is left of the route, with an arrowhead at the end.

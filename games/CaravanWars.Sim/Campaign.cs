@@ -198,9 +198,9 @@ public sealed partial class Campaign
         _owed += days * StepsPerDay;
         while (_owed >= 1 - 1e-4)
         {
-            if (Field is not null)
+            if (Planning is not null)
             {
-                _owed = 0; // the map waits while the player fights
+                _owed = 0; // the world waits while the player sets up
                 return;
             }
             _owed -= 1;

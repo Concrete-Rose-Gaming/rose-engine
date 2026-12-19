@@ -87,10 +87,14 @@ public sealed partial class Campaign
         _armies.RemoveAll(a => a.Troops < 10);
     }
 
+    /// <summary>Nobody builds while there is fighting around them.</summary>
+    private bool IsBattlefield(County c) => _battles.Any(b => b.Province == c.Province);
+
     private string? CannotWork(Faction f, Province p, Goods cost)
     {
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
+        if (IsBattlefield(c)) return "There is a battle here";
         if (c.Project is { } busy) return $"Busy: {busy.Name}";
         return StateOf(f).Stock.Covers(cost) ? null : "Cannot afford it";
     }
@@ -180,7 +184,7 @@ public sealed partial class Campaign
                 Raise(f, c.Province, unit, Rules.Of(unit).Men);
                 if (f == Player) Say($"{Rules.Of(unit).Men} {Rules.Of(unit).Name.ToLowerInvariant()} ready in {c.Province.Name}", f);
             }
-            if (c.Project is not { } job || (job.DaysLeft -= days) > 0) continue;
+            if (c.Project is not { } job || IsBattlefield(c) || (job.DaysLeft -= days) > 0) continue;
             c.Project = null;
             if (job.Kind == ProjectKind.Building) c.BuildingList.Add(job.Building);
             else if (job.Kind == ProjectKind.Site) c.RestoredSites.Add(job.Site!);

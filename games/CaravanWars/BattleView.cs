@@ -20,11 +20,10 @@ public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, 
         var flat = Flat(p);
         return new Vector3(flat.X, Height(flat), flat.Y);
     }
-    public Vector2 Back(Vector2 world)
-    {
-        var d = (world - Center) / Scale;
-        return new Vector2(d.X * From.Y - d.Y * From.X, Vector2.Dot(d, From));
-    }
+    public Vector2 Back(Vector2 world) => Battle.ToField(world, Center, From);
+    /// <summary>Close up every soldier is drawn; further away a few larger figures stand for a squad.</summary>
+    public bool IsNear => MenPerFigure < 2;
+    public float FlagSize => Figure * (IsNear ? 1.7f : MenPerFigure < 8 ? 1.25f : 1f);
 }
 
 /// <summary>Draws soldiers, trucks, gunfire and the ground they fight over.</summary>
@@ -33,8 +32,8 @@ public sealed class BattleView
     private readonly MeshBatch _meshes;
     private readonly Handle<Mesh>[] _figures;
     private readonly Handle<Mesh> _tree, _ruin, _wall, _cube, _puff, _ring, _flag, _fallenMesh;
-    private Handle<Mesh>? _land;
-    private Skirmish? _landOf, _seen;
+    private Skirmish? _seen;
+    private float _detail;
     private readonly Dictionary<Squad, int> _counts = new();
     private readonly List<(Vector2 At, float Turn, Vector4 Tint, bool Truck)> _fallen = new();
 
@@ -157,6 +156,11 @@ public sealed class BattleView
 
     public void Draw(Skirmish fight, Ground g, IReadOnlySet<Squad> selected, float time, Func<Squad, bool>? seen = null)
     {
+        if (_detail != g.MenPerFigure)
+        {
+            _detail = g.MenPerFigure;
+            _counts.Clear(); // fewer figures after zooming out are not losses
+        }
         if (_seen != fight)
         {
             _seen = fight;
@@ -214,17 +218,10 @@ public sealed class BattleView
                 _meshes.Draw(_figures[(int)s.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Face(s) + g.Yaw) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), Face(s) + g.Yaw) * g.Figure), tint);
             }
             var middle = g.At(Where(s));
-            var size = g.Figure * (g.MenPerFigure > 2 ? 1.0f : 1.7f);
-            _meshes.Draw(_flag, Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(middle), s.IsRouting ? Vector4.One : tint, unlit: 0.4f);
+            _meshes.Draw(_flag, Matrix4x4.CreateScale(g.FlagSize) * Matrix4x4.CreateTranslation(middle), s.IsRouting ? Vector4.One : tint, unlit: 0.4f);
             if (!selected.Contains(s)) continue;
             var glow = new Vector4(1f, 0.95f, 0.75f, 1);
             _meshes.Draw(_ring, Matrix4x4.CreateScale(48f * g.Scale) * Matrix4x4.CreateTranslation(middle + new Vector3(0, 0.12f * g.Figure, 0)), glow, unlit: 1);
-            var goal = s.Prey is { } prey ? Where(prey) : s.Goal;
-            if (fight.Plans is not null || Vector2.Distance(goal, Where(s)) < 12) continue;
-            var steps = (int)(Vector2.Distance(goal, Where(s)) / 16f);
-            for (var k = 1; k < steps; k++)
-                _meshes.Draw(_ring, Matrix4x4.CreateScale(2.6f * g.Scale) * Matrix4x4.CreateTranslation(g.At(Vector2.Lerp(Where(s), goal, k / (float)steps)) + new Vector3(0, 0.14f * g.Figure, 0)), s.Prey is null ? glow : new Vector4(0.95f, 0.30f, 0.20f, 1), unlit: 1);
-            _meshes.Draw(_ring, Matrix4x4.CreateScale((s.Prey is null ? 14f : 40f) * g.Scale) * Matrix4x4.CreateTranslation(g.At(goal) + new Vector3(0, 0.14f * g.Figure, 0)), s.Prey is null ? glow : new Vector4(0.95f, 0.30f, 0.20f, 1), unlit: 1);
         }
         foreach (var (at, turn, tint, truck) in _fallen)
             if (truck) _meshes.Draw(_figures[2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(at)), new Vector4(0.25f, 0.21f, 0.20f, 1)); // burnt out
@@ -236,14 +233,14 @@ public sealed class BattleView
     {
         var paper = new Vector4(1f, 0.95f, 0.78f, 1);
         var gold = new Vector4(0.98f, 0.78f, 0.28f, 1);
-        void Dot(Vector2 at, float size, Vector4 color) => _meshes.Draw(_puff, Matrix4x4.CreateScale(size, size * 0.2f, size) * Matrix4x4.CreateTranslation(g.At(at) + new Vector3(0, 0.6f, 0)), color, unlit: 1);
+        void Dot(Vector2 at, float size, Vector4 color) => _meshes.Draw(_puff, Matrix4x4.CreateScale(new Vector3(size, size * 0.2f, size) * g.Scale) * Matrix4x4.CreateTranslation(g.At(at) + new Vector3(0, 0.08f, 0)), color, unlit: 1);
         for (var row = 0; row < Skirmish.Rows; row++)
             for (var column = 0; column < Skirmish.Columns; column++)
             {
                 var at = fight.SlotAt(side, column, row);
                 var here = fight.InSlot(side, column, row);
                 var hot = hovered == (column, row);
-                _meshes.Draw(_ring, Matrix4x4.CreateScale(hot ? 31 : 27) * Matrix4x4.CreateTranslation(g.At(at) + new Vector3(0, 1.4f, 0)), hot ? paper : here is null ? new Vector4(0.45f, 0.42f, 0.30f, 1) : new Vector4(0.80f, 0.74f, 0.55f, 1), unlit: 1);
+                _meshes.Draw(_ring, Matrix4x4.CreateScale((hot ? 34 : 30) * g.Scale) * Matrix4x4.CreateTranslation(g.At(at) + new Vector3(0, 0.06f, 0)), hot ? paper : here is null ? new Vector4(0.42f, 0.34f, 0.28f, 1) : new Vector4(0.80f, 0.74f, 0.55f, 1), unlit: 1);
                 if (here is null || here.Bonds == Bond.None) continue;
                 foreach (var (dc, dr) in new[] { (1, 0), (0, 1) })
                     if (fight.InSlot(side, column + dc, row + dr) is { } next && next.Bonds != Bond.None && Linked(here, next))
@@ -270,32 +267,6 @@ public sealed class BattleView
         };
     }
 
-    /// <summary>For battles that are only numbers: a handful of figures from each side shooting at each other.</summary>
-    public void DrawPair(Ground g, Faction home, Faction guest, float time, float ordersHome, float ordersGuest)
-    {
-        for (var side = 0; side < 2; side++)
-        {
-            var tint = Cloth(side == 0 ? home : guest);
-            var face = side == 0 ? 0 : MathF.PI;
-            var standing = 2 + (int)MathF.Round(4 * (side == 0 ? ordersHome : ordersGuest) / 100f);
-            for (var i = 0; i < standing; i++)
-            {
-                var at = new Vector2((i - 2.5f) * 62f, (side == 0 ? -1 : 1) * (95 + i % 2 * 45));
-                var where = g.At(at);
-                _meshes.Draw(_figures[i == 5 ? 2 : i % 2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face + g.Yaw) * Matrix4x4.CreateTranslation(where), tint);
-                var beat = time * 0.8f + Hash(side, i);
-                var phase = beat - MathF.Floor(beat);
-                var muzzle = where + Turned(new Vector3(0.2f, 1.28f, 1.35f), face + g.Yaw) * g.Figure;
-                if (phase < 0.12f) _meshes.Draw(_puff, Matrix4x4.CreateScale(0.4f * g.Figure) * Matrix4x4.CreateTranslation(muzzle), new Vector4(1, 0.82f, 0.35f, 1), unlit: 1);
-                if (phase < 0.25f)
-                {
-                    var hit = g.At(at with { Y = -at.Y }) + new Vector3(0, g.Figure, 0);
-                    Streak(Vector3.Lerp(muzzle, hit, phase / 0.25f), hit - muzzle, g.Figure);
-                }
-            }
-        }
-    }
-
     private static Vector3 Turned(Vector3 v, float yaw)
     {
         var (s, c) = MathF.SinCos(yaw);
@@ -313,7 +284,7 @@ public sealed class BattleView
         for (var n = 0; n < fight.Patches.Count; n++)
         {
             var p = fight.Patches[n];
-            var small = g.MenPerFigure > 2;
+            var small = !g.IsNear;
             switch (p.Kind)
             {
                 case PatchKind.Woods:
@@ -322,7 +293,7 @@ public sealed class BattleView
                     {
                         var far = MathF.Sqrt(Hash(n * 50 + 7, i)) * p.Radius;
                         var turn = Hash(n * 50 + 8, i) * MathF.Tau;
-                        var size = (small ? 0.42f * g.Figure : 1.15f) * (0.75f + 0.5f * Hash(n, i));
+                        var size = (small ? 0.34f : 1.9f * g.Scale) * (0.75f + 0.5f * Hash(n, i));
                         _meshes.Draw(_tree, Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * far)));
                     }
                     break;
@@ -332,7 +303,7 @@ public sealed class BattleView
                     {
                         var turn = i * 2.4f + n;
                         var far = MathF.Sqrt((i + 0.5f) / homes) * p.Radius * 0.9f;
-                        _meshes.Draw(_ruin, Matrix4x4.CreateScale((small ? 0.30f * g.Figure : 1.0f) * (0.8f + 0.6f * Hash(n + 90, i))) * Matrix4x4.CreateRotationY(MathF.Floor(Hash(n + 91, i) * 4) * MathF.PI / 2 + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * far)));
+                        _meshes.Draw(_ruin, Matrix4x4.CreateScale((small ? 0.25f : 1.5f * g.Scale) * (0.8f + 0.6f * Hash(n + 90, i))) * Matrix4x4.CreateRotationY(MathF.Floor(Hash(n + 91, i) * 4) * MathF.PI / 2 + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * far)));
                     }
                     break;
                 case PatchKind.Fort:
@@ -340,78 +311,10 @@ public sealed class BattleView
                     {
                         if (i % 7 == 3) continue; // the gates
                         var turn = i * MathF.Tau / 14;
-                        _meshes.Draw(_wall, Matrix4x4.CreateScale(p.Radius / 24f * g.Scale, small ? 0.4f * g.Figure : 1.6f, small ? g.Scale * 2 : 1.4f) * Matrix4x4.CreateRotationY(turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * p.Radius)));
+                        _meshes.Draw(_wall, Matrix4x4.CreateScale(p.Radius / 24f * g.Scale, small ? 0.33f : 0.13f, 0.1f) * Matrix4x4.CreateRotationY(turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * p.Radius)));
                     }
                     break;
             }
         }
-    }
-
-    // --- The separate battlefield.
-
-    /// <summary>Free the last field's ground. Call from Update.</summary>
-    public void Forget()
-    {
-        if (_land is { } old) _meshes.Destroy(old);
-        (_land, _landOf) = (null, null);
-    }
-
-    public void PrepareLand(Skirmish fight, Vector4 color)
-    {
-        if (_landOf == fight) return;
-        Forget();
-        _landOf = fight;
-        _land = _meshes.Create(BuildLand(fight, color), "battlefield");
-    }
-
-    public void DrawLand()
-    {
-        if (_land is { } land) _meshes.Draw(land, Vector3.Zero);
-    }
-
-    private static MeshData BuildLand(Skirmish fight, Vector4 color)
-    {
-        var b = new MeshBuilder();
-        const float cell = 25;
-        const int wide = 56, deep = 44; // well past the edges, into the haze
-        static float Wave(float x, float z) => 1.6f * MathF.Sin(x / 70f + 1) * MathF.Cos(z / 55f);
-        Vector3 Point(int i, int k)
-        {
-            var p = new Vector2((i - wide / 2) * cell, (k - deep / 2) * cell);
-            var outside = Math.Max(0, Math.Max(MathF.Abs(p.X) - Skirmish.Half.X, MathF.Abs(p.Y) - Skirmish.Half.Y));
-            return new Vector3(p.X, fight.HeightAt(p) + outside * 0.06f + (outside > 0 ? Wave(p.X, p.Y) * 3 : 0), p.Y);
-        }
-        for (var i = 0; i < wide; i++)
-            for (var k = 0; k < deep; k++)
-            {
-                var (p, q, r, s) = (Point(i, k), Point(i, k + 1), Point(i + 1, k + 1), Point(i + 1, k));
-                var inside = MathF.Abs(p.X + cell / 2) < Skirmish.Half.X && MathF.Abs(p.Z + cell / 2) < Skirmish.Half.Y;
-                b.AddQuad(p, q, r, s, Tone(p), Tone(q), Tone(r), Tone(s));
-                Vector4 Tone(Vector3 v)
-                {
-                    // Broad, soft patches of greener and drier ground.
-                    var n = 0.5f + 0.25f * MathF.Sin(v.X / 83f + 2 * MathF.Sin(v.Z / 120f)) + 0.25f * MathF.Sin(v.Z / 61f + 1.5f * MathF.Sin(v.X / 97f));
-                    var c = Vector4.Lerp(color * 1.03f, color * new Vector4(0.80f, 0.88f, 0.74f, 1), n) * (inside ? 1f : 0.86f);
-                    return c with { W = 1 };
-                }
-            }
-        if (fight.HasRiver)
-        {
-            for (var x = -700f; x < 700; x += 10)
-            {
-                Vector3 Bank(float at, float side, float lift) => new(at, fight.HeightAt(new Vector2(at, Skirmish.RiverAt(at))) * 0 + lift, Skirmish.RiverAt(at) + side);
-                var half = Skirmish.RiverWidth / 2;
-                var mud = new Vector4(0.50f, 0.42f, 0.33f, 1);
-                b.AddQuad(Bank(x, -half - 5, 0.15f), Bank(x, half + 5, 0.15f), Bank(x + 10, half + 5, 0.15f), Bank(x + 10, -half - 5, 0.15f), mud, mud, mud, mud);
-                b.AddQuad(Bank(x, -half, 0.35f), Bank(x, half, 0.35f), Bank(x + 10, half, 0.35f), Bank(x + 10, -half, 0.35f), MapView.RiverColor, MapView.RiverColor, MapView.RiverColor, MapView.RiverColor);
-            }
-            foreach (var x in Skirmish.Bridges)
-            {
-                var z = Skirmish.RiverAt(x);
-                Works.Box(b, x, z, 13, 27, 0.2f, 1.0f, new(0.58f, 0.52f, 0.46f, 1));
-                foreach (var side in new[] { -13f, 13f }) Works.Box(b, x + side, z, 0.7f, 27, 1.0f, 2.6f, new(0.66f, 0.36f, 0.24f, 1));
-            }
-        }
-        return b.Build();
     }
 }
