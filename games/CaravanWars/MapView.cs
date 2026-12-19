@@ -249,12 +249,30 @@ public sealed class MapView
         return mode switch
         {
             MapMode.Terrain => own,
-            MapMode.Infrastructure => Vector4.Lerp(own, quiet, 0.78f),
+            MapMode.Infrastructure => Vector4.Lerp(own, ConditionColor(_campaign.ConditionOf(p)), 0.88f),
             MapMode.Influence => PaintInfluence(p, quiet),
             MapMode.Diplomacy => owner is null ? Vector4.Lerp(own, quiet, 0.8f) : Vector4.Lerp(own, StanceColor(_campaign, owner), 0.85f),
             MapMode.Troops => Vector4.Lerp(Vector4.Lerp(own, quiet, 0.6f), owner is null ? quiet : ColorOf(owner), owner is null ? 0f : 0.5f),
             _ => owner is null ? own : Vector4.Lerp(own, ColorOf(owner), 0.8f),
         };
+    }
+
+    public static readonly Vector4 RuinedColor = new(0.60f, 0.54f, 0.50f, 1), WorkingColor = new(0.36f, 0.64f, 0.45f, 1);
+
+    /// <summary>Ash where nothing works, through straw, to green where everything does.</summary>
+    public static Vector4 ConditionColor((int Working, int Possible) c)
+    {
+        var straw = new Vector4(0.80f, 0.74f, 0.48f, 1);
+        var t = c.Possible == 0 ? 0 : c.Working / (float)c.Possible;
+        return t < 0.5f ? Vector4.Lerp(RuinedColor, straw, t * 2) : Vector4.Lerp(straw, WorkingColor, t * 2 - 1);
+    }
+
+    /// <summary>An interstate brightens while it is being repaired.</summary>
+    private Vector4 PaintRoad(int province)
+    {
+        if (province >= _map.Provinces.Count) return BrokenRoadColor;
+        var c = _campaign.CountyOf(_map.Provinces[province]);
+        return c.RoadRepaired ? RoadColor : c.Project is { Kind: ProjectKind.Road } job ? Vector4.Lerp(BrokenRoadColor, RoadColor, job.Done * 0.7f) : BrokenRoadColor;
     }
 
     private Vector4 PaintInfluence(Province p, Vector4 quiet)
@@ -298,9 +316,9 @@ public sealed class MapView
 
         if (mode != MapMode.Factions) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
         if (mode is MapMode.Infrastructure) _meshes.Draw(_rails, Vector3.Zero, unlit: 1f);
-        if (mode is MapMode.Infrastructure or MapMode.Troops) 
+        if (mode is MapMode.Infrastructure or MapMode.Troops)
             for (var i = 0; i < _roads.Length; i++)
-                if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, i < _map.Provinces.Count && _campaign.CountyOf(_map.Provinces[i]).RoadRepaired ? RoadColor : BrokenRoadColor, unlit: 1f);
+                if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, PaintRoad(i), unlit: 1f);
         if (mode == MapMode.Infrastructure)
             foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0), _campaign.CountyOf(site.Province).IsRestored(site) ? null : new Vector4(0.52f, 0.47f, 0.45f, 1));
         if (mode is not (MapMode.Terrain or MapMode.Infrastructure))

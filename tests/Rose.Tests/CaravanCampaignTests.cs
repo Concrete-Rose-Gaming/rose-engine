@@ -142,6 +142,20 @@ public class CaravanCampaignTests
     }
 
     [Fact]
+    public void ConditionCountsOnlyFinishedWork()
+    {
+        var (c, f, _) = Pair();
+        // Four building places, two dams and an interstate; the barracks and the road work from the start.
+        Assert.Equal((2, 7), c.ConditionOf(f.Capital));
+        Assert.True(c.Restore(f, c.Infrastructure.SitesIn(f.Capital).First()));
+        c.Advance(5);
+        Assert.Equal((2, 7), c.ConditionOf(f.Capital));
+        c.Advance(5.1);
+        Assert.Equal((3, 7), c.ConditionOf(f.Capital));
+        Assert.Equal((0, 2), c.ConditionOf(At(c, "Lawrence")));
+    }
+
+    [Fact]
     public void InfluenceSpreadsAndWinsACountyWithoutAFight()
     {
         var (c, f, _) = Pair();

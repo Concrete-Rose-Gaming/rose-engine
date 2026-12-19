@@ -5,6 +5,19 @@ public sealed partial class Campaign
 {
     public int SlotsIn(Province p) => Factions.Any(f => StateOf(f).Capital == p) ? Rules.CapitalSlots : Rules.BuildingSlots;
 
+    /// <summary>
+    /// How much of what a county could have is working: building places filled, sites restored, and its
+    /// stretch of interstate repaired. Work in progress does not count until it is finished.
+    /// </summary>
+    public (int Working, int Possible) ConditionOf(Province p)
+    {
+        var c = CountyOf(p);
+        var road = Infrastructure.InterstatesIn(p).Count > 0 ? 1 : 0;
+        // A fallen capital can hold more buildings than an ordinary county has places for.
+        var places = Math.Max(SlotsIn(p), c.BuildingList.Count);
+        return (c.BuildingList.Count + c.RestoredSites.Count + (c.RoadRepaired ? road : 0), places + Infrastructure.SitesIn(p).Count() + road);
+    }
+
     private bool HasResearch(Faction f) => _counties.Any(c => c.Owner == f && c.RestoredSites.Any(s => s.Kind == SiteKind.Research));
 
     public Goods YieldOf(Province p)

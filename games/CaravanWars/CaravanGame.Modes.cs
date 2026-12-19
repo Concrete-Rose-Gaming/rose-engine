@@ -65,7 +65,8 @@ public sealed partial class CaravanGame
             MapMode.Terrain => Enum.GetValues<Terrain>().Select(t => (MapView.ColorOf(t), Capital(Describe(t)), "")).ToArray(),
             MapMode.Infrastructure =>
             [
-                (MapView.RoadColor, "Interstate, repaired", ""), (MapView.BrokenRoadColor, "Interstate, ruined", ""), (MapView.RailColor * new Vector4(1.9f, 1.9f, 1.9f, 1), "Railroad", ""), (MapView.RiverColor, "River", ""),
+                (MapView.RuinedColor, "County: nothing works", ""), (MapView.ConditionColor((1, 2)), "County: half works", ""), (MapView.WorkingColor, "County: all works", ""),
+                (MapView.RoadColor, "Interstate, repaired", ""), (MapView.BrokenRoadColor, "Interstate, ruined", ""), (MapView.RailColor * new Vector4(1.9f, 1.9f, 1.9f, 1), "Railroad, abandoned", ""), (MapView.RiverColor, "River", ""),
             ],
             MapMode.Diplomacy =>
             [
@@ -116,13 +117,46 @@ public sealed partial class CaravanGame
         font.Draw(renderer, _font, text, corner + new Vector2(6, 1), ink, layer: -1);
     }
 
+    /// <summary>Close up, what stands in each county and what is being worked on, under its name.</summary>
+    private void DrawWorks(Renderer renderer, int w, int h)
+    {
+        if (_camera.Distance > 300) return;
+        var font = HudFont.Size17;
+        var right = Vector3.Transform(Vector3.UnitX, renderer.Camera.Rotation);
+        foreach (var p in _map.Provinces)
+        {
+            var county = _campaign.CountyOf(p);
+            var lines = county.Buildings.Select(b => (Text: Rules.Of(b).Name, Color: Ink)).ToList();
+            if (county.Project is { } job && job.Kind != ProjectKind.Site) lines.Add(($"{job.Name} {job.Done * 100:0}%", new Vector4(0.50f, 0.13f, 0.04f, 1)));
+            var center = new Vector3(p.Center.X, _view.Heights[p.Index] + 0.2f, p.Center.Y);
+            if (lines.Count == 0 || !renderer.Camera.IsInFront(center)) continue;
+            var at = renderer.Camera.WorldToScreen(center, w, h);
+            var room = Vector2.Distance(at, renderer.Camera.WorldToScreen(center + right * MathF.Sqrt(p.Area), w, h));
+            var y = at.Y + (IsCapital(p) ? 46 : 11);
+            foreach (var (text, color) in lines)
+            {
+                var size = new Vector2(font.Measure(text), font.Height);
+                var corner = new Vector2(at.X - size.X / 2, y);
+                y += font.Height - 2;
+                if (size.X > room * 1.1f || Covered(corner, size with { Y = size.Y - 3 })) continue;
+                _tags.Add((corner, size with { Y = size.Y - 3 }));
+                font.Draw(renderer, _font, text, corner + Vector2.One, Paper with { W = 0.6f }, layer: -2);
+                font.Draw(renderer, _font, text, corner, color, layer: -1);
+            }
+        }
+    }
+
     private void DrawSites(Renderer renderer, int w, int h)
     {
         foreach (var site in _campaign.Infrastructure.Sites.OrderBy(s => s.Kind == SiteKind.Dam))
         {
             // From far away only the rarer works get a name; the dams come in as you lean closer.
             if (site.Kind == SiteKind.Dam && _camera.Distance > 330 && site.Province != _selected) continue;
-            DrawTag(renderer, _view.OnLand(site.Position) + new Vector3(0, 9f, 0), site.Name, Paper, Ink, w, h);
+            var county = _campaign.CountyOf(site.Province);
+            var (text, color, ink) = county.IsRestored(site) ? (site.Name, MapView.WorkingColor * new Vector4(0.72f, 0.72f, 0.72f, 1), Vector4.One)
+                : county.Project is { Kind: ProjectKind.Site } job && job.Site == site ? ($"{site.Name} {job.Done * 100:0}%", Rust, Vector4.One)
+                : ($"{site.Name}, ruined", MapView.RuinedColor * new Vector4(0.62f, 0.62f, 0.62f, 1), Paper);
+            DrawTag(renderer, _view.OnLand(site.Position) + new Vector3(0, 9f, 0), text, color, ink, w, h);
         }
     }
 
@@ -155,15 +189,35 @@ public sealed partial class CaravanGame
         if (ArmyIn(p) is { } army)
             lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k)} {Rules.Of(k).Name.ToLowerInvariant()}")));
 
-        var works = _campaign.Infrastructure;
+        if (_mode == MapMode.Infrastructure) return Condition(p, lines[0]);
         var note = _mode switch
         {
-            MapMode.Infrastructure => string.Join(", ", works.InterstatesIn(p).Select(r => r + (county.RoadRepaired ? " (repaired)" : " (ruined)"))
-                .Concat(works.HasRailroad(p) ? ["railroad"] : []).Concat(works.SitesIn(p).Select(s => s.Name + (county.IsRestored(s) ? " (working)" : " (ruined)"))).DefaultIfEmpty("No roads or works here")),
             MapMode.Terrain => "Borders " + string.Join(", ", p.Neighbors.Select(i => _map.Provinces[i].Name).Order()),
             _ => "Influence: " + string.Join(", ", _campaign.Factions.Where(f => county.InfluenceOf(f) >= 1).OrderByDescending(county.InfluenceOf).Select(f => $"{f.Name} {county.InfluenceOf(f):0}").DefaultIfEmpty("nobody")),
         };
         return (lines.ToArray(), note);
+    }
+
+    /// <summary>Everything in a county and what state it is in, for Infrastructure mode.</summary>
+    private (string[] Lines, string Note) Condition(Province p, string holder)
+    {
+        var county = _campaign.CountyOf(p);
+        var works = _campaign.Infrastructure;
+        var (working, possible) = _campaign.ConditionOf(p);
+        var lines = new List<string> { holder, $"{working} of {possible} working" };
+        string State(bool done, bool busy) => done ? "working" : busy ? $"{county.Project!.Done * 100:0}% repaired" : "ruined";
+
+        foreach (var site in works.SitesIn(p)) lines.Add($"{site.Name}: {State(county.IsRestored(site), county.Project?.Site == site)}");
+        if (works.InterstatesIn(p) is { Count: > 0 } roads)
+            foreach (var line in Wrap(HudFont.Size17, $"{string.Join(", ", roads)}: {State(county.RoadRepaired, county.Project is { Kind: ProjectKind.Road }).Replace("working", "repaired")}", 300)) lines.Add(line);
+        foreach (var b in county.Buildings) lines.Add($"{Rules.Of(b).Name}: working");
+        if (county.Project is { Kind: ProjectKind.Building } job) lines.Add($"{job.Name}: {job.Done * 100:0}% built");
+
+        var free = _campaign.SlotsIn(p) - county.Buildings.Count - (county.Project is { Kind: ProjectKind.Building } ? 1 : 0);
+        var notes = new List<string>();
+        if (free > 0) notes.Add(free == 1 ? "Room for 1 more building" : $"Room for {free} more buildings");
+        if (works.HasRailroad(p)) notes.Add("Abandoned railroad");
+        return (lines.ToArray(), string.Join(". ", notes));
     }
 
     private static string Daily(Goods g)

@@ -185,7 +185,7 @@ Pick one of five factions; the computer runs the rest. Select a county to see wh
 
 All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a
 day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent.
-Map modes are on keys 1 to 6. `--play nashville --days 60` jumps into a game under way.
+Map modes are on keys 1 to 6. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
 
 ## Milestones
 

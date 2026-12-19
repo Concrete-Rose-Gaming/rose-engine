@@ -226,6 +226,7 @@ public sealed partial class CaravanGame : IGame
         if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
         if (_mode is not (MapMode.Terrain or MapMode.Infrastructure)) DrawArmies(renderer, w, h);
         DrawNames(renderer, w, h); // last, so they can keep clear of the tags
+        if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
         DrawLegend(renderer);
         DrawModeBar(renderer, w);
         if (_campaign.Player is null)
@@ -239,6 +240,9 @@ public sealed partial class CaravanGame : IGame
         DrawNews(renderer, w, h);
         DrawOffers(renderer, w, h);
     }
+
+    /// <summary>"3/7": how much of what this county could have is working.</summary>
+    private string Score(Province p) => _campaign.ConditionOf(p) is var (working, possible) ? $"{working}/{possible}" : "";
 
     /// <summary>County names, once a county is wide enough on screen to hold its own.</summary>
     private void DrawNames(Renderer renderer, int w, int h)
@@ -254,11 +258,14 @@ public sealed partial class CaravanGame : IGame
             if (at.X < -80 || at.X > w + 80 || at.Y < -20 || at.Y > h + 20) continue;
             var label = p.Name;
             if (_mode == MapMode.Influence && _campaign.Player is { } me && _campaign.CountyOf(p).InfluenceOf(me) is >= 1 and var pull) label += $" {pull:0}";
+            if (_mode == MapMode.Infrastructure) label += " " + Score(p);
             var width = font.Measure(label);
             var across = Vector2.Distance(at, camera.WorldToScreen(center + right * MathF.Sqrt(p.Area), w, h));
+            if (_mode == MapMode.Infrastructure && across < width * 1.02f) width = font.Measure(label = Score(p)); // the score matters more than the name here
             if (p != _selected && across < width * 1.02f) continue;
             var corner = at - new Vector2(width, font.Height) * 0.5f;
             if (Covered(corner, new Vector2(width, font.Height))) continue;
+            if (_mode == MapMode.Infrastructure) _tags.Add((corner, new Vector2(width, font.Height - 3)));
             var dark = p.Terrain == Terrain.Mountain;
             font.Draw(renderer, _font, label, corner + Vector2.One, dark ? Ink : Paper with { W = 0.55f }, layer: -2);
             font.Draw(renderer, _font, label, corner, dark ? Paper : Ink, layer: -1);
@@ -273,6 +280,7 @@ public sealed partial class CaravanGame : IGame
         {
             if (_campaign.StateOf(f).Capital is not { } seat) continue;
             var name = seat == f.Capital ? f.City : $"{f.Name} ({seat.Name})";
+            if (_mode == MapMode.Infrastructure) name += " " + Score(seat);
             var foot = new Vector3(seat.Center.X, _view.Heights[seat.Index], seat.Center.Y);
             if (!renderer.Camera.IsInFront(foot)) continue;
             var size = new Vector2(font.Measure(name) + 14, font.Height + 4);
