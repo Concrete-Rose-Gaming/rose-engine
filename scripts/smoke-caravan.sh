@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${1:-artifacts/caravan.png}"
 mkdir -p "$(dirname "$out")"
-run=(scripts/run-caravan.sh --frames 40 --fixed-delta 0.0333 --size 1280x720 --capture "$out" --select Shelby --distance 240)
+run=(scripts/run-caravan.sh --frames 40 --fixed-delta 0.0333 --size 1280x720 --capture "$out" --play memphis --select Shelby --distance 240)
 if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
   xvfb-run -a -s "-screen 0 1280x720x24" "${run[@]}"
 else
@@ -47,9 +47,9 @@ for name, ok in checks.items(): print(('PASS ' if ok else 'FAIL ') + name)
 sys.exit(0 if all(checks.values()) else 1)
 PY
 
-# Troops mode: Nashville's army is on its way to Memphis, so its tag, banner and trail are out in the open west of the city.
+# Troops mode: the Nashville army marches west.
 troops="${out%.png}-troops.png"
-run=(scripts/run-caravan.sh --frames 40 --fixed-delta 0.0333 --size 1280x720 --capture "$troops" --mode Troops --march Davidson:Shelby --days 1.5)
+run=(scripts/run-caravan.sh --frames 40 --fixed-delta 0.0333 --size 1280x720 --capture "$troops" --play nashville --mode Troops --march Davidson:Cheatham --days 1.5)
 if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
   xvfb-run -a -s "-screen 0 1280x720x24" "${run[@]}"
 else

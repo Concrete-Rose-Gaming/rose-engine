@@ -1,0 +1,121 @@
+namespace CaravanWars.Sim;
+
+/// <summary>
+/// A plain computer opponent. Once a day each faction looks at its land and gives the same orders a
+/// player could, paying the same prices. It is meant to be readable and beatable, not clever.
+/// </summary>
+public sealed partial class Campaign
+{
+    private void Think(Faction f)
+    {
+        var mine = _counties.Where(c => c.Owner == f).ToArray();
+        if (mine.Length == 0) return;
+        Talk(f);
+        Expand(f, mine);
+        Develop(f, mine);
+        Arm(f, mine);
+        Command(f);
+    }
+
+    private void Talk(Faction f)
+    {
+        // Not everyone on the same day.
+        if (((int)Days + f.Index * 2) % 5 != 0) return;
+        foreach (var o in Factions)
+        {
+            if (o == f || StateOf(o).IsOut) continue;
+            var r = Between(f, o);
+            var opinion = Opinion(f, o);
+            var strength = PowerOf(f) / Math.Max(1f, PowerOf(o));
+            if (r.Stance == Stance.War)
+            {
+                if (strength < 0.8f || Days - r.Since > 30) Propose(f, o, OfferKind.Peace);
+                continue;
+            }
+            if (!r.Trade && opinion >= Rules.TradeOpinion) Propose(f, o, OfferKind.Trade);
+            else if (r.Stance == Stance.Peace && opinion >= Rules.AllianceOpinion) Propose(f, o, OfferKind.Alliance);
+            // War with a disliked, weaker neighbour, one war at a time.
+            else if ((opinion < -12 && strength > 1.15f || opinion < -30 && strength > 0.9f) && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
+            // Buy a little goodwill from a dangerous neighbour.
+            else if (opinion > -40 && strength < 0.7f && SharedBorder(f, o) > 0 && StateOf(f).Stock.Covers(Rules.GiftCost * 3)) SendGift(f, o);
+        }
+    }
+
+    private void Expand(Faction f, County[] mine)
+    {
+        var edge = mine.SelectMany(c => c.Province.Neighbors).Distinct().Select(n => _counties[n]).Where(c => c.Owner is null).OrderBy(c => c.Province.Index).ToArray();
+        foreach (var c in edge) Annex(f, c.Province);
+        // Envoys go where they are closest to paying off, counting a site as worth a detour.
+        var best = edge.Where(c => c.Owner is null && CannotSendEnvoy(f, c.Province) is null)
+            .OrderByDescending(c => c.Influence[f.Index] + (Infrastructure.SitesIn(c.Province).Any() ? 12 : 0) - Factions.Where(o => o != f).Max(o => c.Influence[o.Index])).ThenBy(c => c.Province.Index).FirstOrDefault();
+        if (best is not null && StateOf(f).Stock.Covers(EnvoyCostFor(f) + new Goods(15, 0, 10))) SendEnvoy(f, best.Province);
+    }
+
+    private void Develop(Faction f, County[] mine)
+    {
+        var income = IncomeOf(f);
+        var wanted = income.Food < 4 ? BuildingKind.Farm : income.Fuel < 2 ? BuildingKind.Still : income.Scrap < income.Food ? BuildingKind.Scrapyard : BuildingKind.Farm;
+        foreach (var c in mine)
+        {
+            if (c.Project is not null) continue;
+            var p = c.Province;
+            var scrap = StateOf(f).Stock.Scrap;
+            if (scrap < 45) return;
+            if (income.Food >= 2 && Infrastructure.SitesIn(p).FirstOrDefault(s => !c.IsRestored(s)) is { } site)
+            {
+                if (Restore(f, site) || Rules.Of(site.Kind).Cost.Scrap > scrap) { if (c.Project is not null) continue; }
+            }
+            if (c.BuildingList.Count < SlotsIn(p))
+            {
+                var border = p.Neighbors.Any(n => _counties[n].Owner is { } o && o != f);
+                var kind = c.BuildingList.Count == 0 || income.Food < 2 ? wanted
+                    : border && Factions.Any(o => AtWar(f, o)) ? BuildingKind.Fort
+                    : p.Neighbors.Count(n => _counties[n].Owner is null) >= 2 ? BuildingKind.RadioTower
+                    : mine.Count(x => x.Has(BuildingKind.Barracks)) * 8 < mine.Length ? BuildingKind.Barracks : wanted;
+                if (c.Has(kind)) kind = kind == BuildingKind.Farm ? BuildingKind.Scrapyard : BuildingKind.Farm;
+                if (Build(f, p, kind)) continue;
+            }
+            RepairRoad(f, p);
+        }
+    }
+
+    private void Arm(Faction f, County[] mine)
+    {
+        var income = IncomeOf(f);
+        var war = Factions.Any(o => AtWar(f, o));
+        if (income.Food < (war ? 0f : 6f) && !(war && StateOf(f).Stock.Food > 120)) return;
+        if (PowerOf(f) >= 500 + mine.Length * (war ? 220 : 120)) return;
+        foreach (var c in mine.Where(c => c.Has(BuildingKind.Barracks)))
+        {
+            if (income.Fuel > 1.5f && Recruit(f, c.Province, UnitKind.Trucks)) continue;
+            if (income.Scrap > 8 && Recruit(f, c.Province, UnitKind.Rangers)) continue;
+            Recruit(f, c.Province, UnitKind.Militia);
+        }
+    }
+
+    private void Command(Faction f)
+    {
+        var home = StateOf(f).Capital!;
+        foreach (var a in _armies.Where(a => a.Faction == f).ToArray())
+        {
+            if (a.IsMarching || a.IsFighting || !_armies.Contains(a)) continue;
+            var here = CountyOf(a.Province);
+            if (here.Capturer == f) continue; // finish the job
+
+            float Enemies(Province p) => _armies.Where(x => x.Province == p && AtWar(f, x.Faction)).Sum(x => x.Power * DefenceOf(x));
+            var threat = _counties.Where(c => c.Owner == f && (c.Capturer is { } x && AtWar(x, f) || Enemies(c.Province) > 0))
+                .Where(c => Enemies(c.Province) < a.Power * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).FirstOrDefault();
+            if (threat is not null && March(a, threat.Province)) continue;
+
+            // Enemy land within reach that this army can expect to win.
+            var goal = _counties.Where(c => c.Owner is { } o && AtWar(f, o) && c.Province.Neighbors.Any(n => _counties[n].Owner == f || _counties[n].Province == a.Province))
+                .Where(c => Enemies(c.Province) < a.Power * 0.75f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).FirstOrDefault();
+            if (goal is not null && March(a, goal.Province)) continue;
+
+            // In peace the spare armies gather at the capital.
+            if (a.Province != home) March(a, home);
+        }
+    }
+
+    private static float MarchDaysRough(Province a, Province b) => System.Numerics.Vector2.Distance(a.Center, b.Center);
+}

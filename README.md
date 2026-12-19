@@ -173,8 +173,19 @@ capital, colour and starting counties, and `tennessee.sites` places the bridges,
 are meant to be edited by hand. `tennessee.lines` (interstates, railroads, rivers) is cut from Natural Earth, which is
 public domain, by `tools/map/build_lines.py`.
 
-Map modes are on keys 1 to 4: Factions, Terrain, Infrastructure, Troops. In Troops, select a county with an army and
-right-click another to march there; armies take the quickest way and are twice as fast along interstates. P pauses.
+### How it plays
+
+Pick one of five factions; the computer runs the rest. Select a county to see what you can do there.
+
+- **Build** farms, scrapyards, stills, barracks, radio towers and forts. **Restore** dams, plants, bridges and interstates.
+- **Recruit** militia, rangers and gun trucks where you have a barracks. Right-click sends the selected army marching.
+- **Influence** seeps into neighbouring counties and envoys speed it up. At 50 with a clear lead, annex a county peacefully.
+- **Capture** land by standing an army on it. Influence makes that quicker; taking free land by force costs goodwill.
+- **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace.
+
+All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a
+day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent.
+Map modes are on keys 1 to 6. `--play nashville --days 60` jumps into a game under way.
 
 ## Milestones
 

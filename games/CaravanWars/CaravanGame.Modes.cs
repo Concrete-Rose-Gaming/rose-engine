@@ -13,7 +13,6 @@ public sealed partial class CaravanGame
 
     private MapMode _mode;
     private readonly InputButton[] _modeKeys = new InputButton[Modes.Length];
-    private readonly (Vector2 Corner, Vector2 Size)[] _modeButtons = new (Vector2, Vector2)[Modes.Length];
     private readonly List<(Vector2 Corner, Vector2 Size)> _tags = new();
 
     private void SetMode(MapMode mode)
@@ -23,22 +22,24 @@ public sealed partial class CaravanGame
         Log.Info($"Map mode: {mode}");
     }
 
-    private bool ClickMode(Vector2 p)
-    {
-        var i = Array.FindIndex(_modeButtons, b => Inside(b, p));
-        if (i < 0) return false;
-        SetMode(Modes[i]);
-        return true;
-    }
+    private bool IsCapital(Province p) => _campaign.Factions.Any(f => _campaign.StateOf(f).Capital == p);
 
-    private Army? ArmyIn(Province? p) => p is null ? null : _campaign.Armies.FirstOrDefault(a => a.Province == p);
+    /// <summary>The player's own army here if there is one, otherwise anybody's.</summary>
+    private Army? ArmyIn(Province? p) => p is null ? null
+        : _campaign.Armies.Where(a => a.Province == p).OrderBy(a => a.Faction == _campaign.Player ? 0 : 1).FirstOrDefault();
 
-    /// <summary>Right-click in Troops mode: the army in the selected county marches there.</summary>
+    /// <summary>Right-click: the player's army in the selected county marches there.</summary>
     private void OrderMarch(Province? to)
     {
-        if (_mode != MapMode.Troops || to is null || ArmyIn(_selected) is not { } army) return;
+        if (to is null || ArmyIn(_selected) is not { } army || (_campaign.Player is { } me && army.Faction != me)) return;
+        if (_campaign.CannotMarch(army, to) is { } why)
+        {
+            Toast(why);
+            return;
+        }
         _ordered = army;
         _followed = army.Province;
+        _selected = army.Province;
         if (_campaign.March(army, to) && army.IsMarching)
             Log.Info($"{army.Name} marches to {to.Name}, {_campaign.DaysLeft(army):0.0} days");
     }
@@ -47,15 +48,12 @@ public sealed partial class CaravanGame
     {
         var font = HudFont.Size17;
         var widths = Modes.Select((m, i) => font.Measure($"{i + 1}  {m}") + 28).ToArray();
-        var x = MathF.Round(Math.Max(260f, (w - widths.Sum() - 4 * (Modes.Length - 1)) / 2));
+        var x = MathF.Round(Math.Max(256f, (w - widths.Sum() - 4 * (Modes.Length - 1)) / 2));
         for (var i = 0; i < Modes.Length; i++)
         {
             var box = (Corner: new Vector2(x, 20), Size: new Vector2(widths[i], font.Height + 14));
-            _modeButtons[i] = box;
-            var on = Modes[i] == _mode;
-            var hot = _input.HasPointer && Inside(box, _input.Pointer);
-            HudFont.Panel(renderer, _font, box.Corner, box.Size, on ? Rust : hot ? PanelColor with { X = 0.26f, Y = 0.19f, Z = 0.15f } : PanelColor);
-            font.Draw(renderer, _font, $"{i + 1}  {Modes[i]}", box.Corner + new Vector2(14, 7), on || hot ? Paper : Faded);
+            var mode = Modes[i];
+            Button(renderer, box.Corner, box.Size, $"{i + 1}  {mode}", () => SetMode(mode), on: mode == _mode);
             x += widths[i] + 4;
         }
     }
@@ -67,20 +65,21 @@ public sealed partial class CaravanGame
             MapMode.Terrain => Enum.GetValues<Terrain>().Select(t => (MapView.ColorOf(t), Capital(Describe(t)), "")).ToArray(),
             MapMode.Infrastructure =>
             [
-                (MapView.RoadColor, "Interstate", ""), (MapView.RailColor * new Vector4(1.9f, 1.9f, 1.9f, 1), "Railroad", ""), (MapView.RiverColor, "River", ""),
+                (MapView.RoadColor, "Interstate, repaired", ""), (MapView.BrokenRoadColor, "Interstate, ruined", ""), (MapView.RailColor * new Vector4(1.9f, 1.9f, 1.9f, 1), "Railroad", ""), (MapView.RiverColor, "River", ""),
             ],
-            MapMode.Troops => _campaign.Factions.Select(f => (MapView.ColorOf(f), f.Name, _campaign.Armies.Where(a => a.Faction == f).Sum(a => a.Troops).ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
+            MapMode.Diplomacy =>
+            [
+                (MapView.OwnColor, "You", ""), (MapView.AllyColor, "Ally", ""), (MapView.TradeColor, "Trading", ""), (MapView.PeaceColor, "Peace", ""), (MapView.WarColor, "War", ""),
+            ],
+            MapMode.Troops => _campaign.Factions.Select(f => (MapView.ColorOf(f), f.Name, _campaign.TroopsOf(f).ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
             _ => _campaign.Factions.Select(f => (MapView.ColorOf(f), f.Name, _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture))).ToArray(),
         };
         var font = HudFont.Size17;
         var row = font.Height + 6;
         var size = new Vector2(220, (rows.Length + 1) * row + 18);
-        _legend = (new Vector2(20, 20), size);
-        HudFont.Panel(renderer, _font, _legend.Corner, size, PanelColor);
-        var day = $"Day {(int)_campaign.Days + 1}" + (_paused ? "  (paused)" : "");
-        var title = _mode switch { MapMode.Factions => "Counties held", MapMode.Troops => "Troops", _ => _mode.ToString() };
+        Block(renderer, new Vector2(20, 20), size);
+        var title = _mode switch { MapMode.Factions => "Counties held", MapMode.Influence => "Counties held", MapMode.Troops => "Troops", _ => _mode.ToString() };
         font.Draw(renderer, _font, title, new Vector2(34, 30), Faded);
-        if (_mode == MapMode.Troops) font.Draw(renderer, _font, day, new Vector2(226 - font.Measure(day), 30), Paper);
         var y = 30f + row;
         foreach (var (color, name, value) in rows)
         {
@@ -104,7 +103,13 @@ public sealed partial class CaravanGame
         var size = new Vector2(font.Measure(text) + 12, font.Height + 2);
         var foot = renderer.Camera.WorldToScreen(at, w, h);
         var corner = new Vector2(MathF.Round(foot.X - size.X / 2), MathF.Round(foot.Y - size.Y));
-        if (!always && Covered(corner - new Vector2(4, 2), size + new Vector2(8, 4))) return;
+        // A tag that must show climbs above the ones in its way; the others give up.
+        for (var tries = 0; Covered(corner - new Vector2(2, 1), size + new Vector2(4, 2)); tries++)
+        {
+            if (!always) return;
+            if (tries == 5) break;
+            corner.Y -= size.Y + 3;
+        }
         _tags.Add((corner, size));
         HudFont.Panel(renderer, _font, corner - Vector2.One, size + new Vector2(2), Ink, layer: -2);
         HudFont.Panel(renderer, _font, corner, size, color, layer: -1);
@@ -126,29 +131,45 @@ public sealed partial class CaravanGame
         foreach (var army in _campaign.Armies)
         {
             var text = army.Troops.ToString("N0", CultureInfo.InvariantCulture);
-            if (army.IsMarching) text += $"  to {army.Destination!.Name}, {Math.Max(0.1f, _campaign.DaysLeft(army)).ToString("0.0", CultureInfo.InvariantCulture)} d";
+            var county = _campaign.CountyOf(army.Province);
+            if (army.IsFighting) text = "Battle!  " + text;
+            else if (army.IsRetreating) text += "  retreating";
+            else if (!army.IsMarching && county.Capturer == army.Faction) text += $"  taking {county.CaptureProgress * 100:0}%";
+            // Other factions' plans are not yours to read.
+            else if (army.IsMarching && army.Faction == _campaign.Player) text += $"  {Math.Max(0.1f, _campaign.DaysLeft(army)).ToString("0.0", CultureInfo.InvariantCulture)} days";
             DrawTag(renderer, _view.Stand(army) + new Vector3(0, 11.5f * MarkScale, 0), text, MapView.ColorOf(army.Faction) * new Vector4(0.82f, 0.82f, 0.82f, 1), Vector4.One, w, h, always: true);
         }
     }
 
-    /// <summary>What the county panel says in each mode: bright lines, then a fainter note.</summary>
+    /// <summary>What the county panel says: bright lines, then a fainter note that depends on the mode.</summary>
     private (string[] Lines, string Note) About(Province p)
     {
-        var holder = _campaign.OwnerOf(p) is { } owner ? $"Held by {owner.Name}" : "Unclaimed";
-        var place = $"{p.Region} Tennessee, {Describe(p.Terrain)}";
-        switch (_mode)
+        var county = _campaign.CountyOf(p);
+        var lines = new List<string>
         {
-            case MapMode.Infrastructure:
-                var works = _campaign.Infrastructure;
-                var ways = works.InterstatesIn(p).Concat(works.HasRailroad(p) ? ["railroad"] : []).ToArray();
-                var sites = works.SitesIn(p).Select(s => s.Name).ToArray();
-                return ([holder, ways.Length == 0 ? "No interstate or railroad" : Capital(string.Join(", ", ways))], sites.Length == 0 ? "Nothing else of note" : string.Join(", ", sites));
-            case MapMode.Troops:
-                var army = ArmyIn(p);
-                if (army is null) return ([holder, "No troops here"], "Select a county with troops to give orders");
-                return ([$"{army.Name}, {army.Troops} troops", army.IsMarching ? $"Marching to {army.Destination!.Name}" : "Standing guard"], "Right-click a county to march there");
-            default:
-                return ([holder, place, $"{p.Area.ToString("N0", CultureInfo.InvariantCulture)} sq km"], "Borders " + string.Join(", ", p.Neighbors.Select(i => _map.Provinces[i].Name).Order()));
-        }
+            county.Owner is { } owner ? (_campaign.StateOf(owner).Capital == p ? $"Capital of {owner.Name}" : $"Held by {owner.Name}") : "Unclaimed",
+            $"{p.Region} Tennessee, {Describe(p.Terrain)}",
+        };
+        if (county.Owner is not null) lines.Add($"Gives {Daily(_campaign.YieldOf(p))} a day");
+        if (county.Buildings.Count > 0) lines.Add(string.Join(", ", county.Buildings.Select(b => Rules.Of(b).Name)));
+        if (ArmyIn(p) is { } army)
+            lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k)} {Rules.Of(k).Name.ToLowerInvariant()}")));
+
+        var works = _campaign.Infrastructure;
+        var note = _mode switch
+        {
+            MapMode.Infrastructure => string.Join(", ", works.InterstatesIn(p).Select(r => r + (county.RoadRepaired ? " (repaired)" : " (ruined)"))
+                .Concat(works.HasRailroad(p) ? ["railroad"] : []).Concat(works.SitesIn(p).Select(s => s.Name + (county.IsRestored(s) ? " (working)" : " (ruined)"))).DefaultIfEmpty("No roads or works here")),
+            MapMode.Terrain => "Borders " + string.Join(", ", p.Neighbors.Select(i => _map.Provinces[i].Name).Order()),
+            _ => "Influence: " + string.Join(", ", _campaign.Factions.Where(f => county.InfluenceOf(f) >= 1).OrderByDescending(county.InfluenceOf).Select(f => $"{f.Name} {county.InfluenceOf(f):0}").DefaultIfEmpty("nobody")),
+        };
+        return (lines.ToArray(), note);
+    }
+
+    private static string Daily(Goods g)
+    {
+        var parts = new[] { (g.Food, "food"), (g.Fuel, "fuel"), (g.Scrap, "scrap") }.Where(x => MathF.Abs(x.Item1) > 0.04f)
+            .Select(x => x.Item1.ToString("0.#", CultureInfo.InvariantCulture) + " " + x.Item2).ToArray();
+        return parts.Length == 0 ? "nothing" : string.Join(", ", parts);
     }
 }

@@ -6,20 +6,25 @@ namespace CaravanWars.Sim;
 public sealed class Army
 {
     internal readonly List<Province> Path = new();
+    internal readonly float[] Men = new float[Enum.GetValues<UnitKind>().Length];
 
-    internal Army(int id, Faction faction, string name, int troops, Province at)
+    internal Army(int id, Faction faction, string name, Province at)
     {
         Id = id;
         Faction = faction;
         Name = name;
-        Troops = troops;
         Province = at;
     }
 
     public int Id { get; }
     public Faction Faction { get; }
     public string Name { get; }
-    public int Troops { get; internal set; }
+    public int Troops => (int)MathF.Round(Men.Sum());
+    public int Count(UnitKind kind) => (int)MathF.Round(Men[(int)kind]);
+    /// <summary>Fighting strength on open ground: one militiaman is 1.</summary>
+    public float Power => Enum.GetValues<UnitKind>().Sum(k => Men[(int)k] * Rules.Of(k).Power);
+    /// <summary>It moves as fast as its slowest unit.</summary>
+    public float Speed => Enum.GetValues<UnitKind>().Where(k => Men[(int)k] > 0.5f).Select(k => Rules.Of(k).Speed).DefaultIfEmpty(1f).Min();
     /// <summary>Where it stands, or the province it is marching out of.</summary>
     public Province Province { get; internal set; }
     /// <summary>Provinces still ahead, next first. Empty when it is not marching.</summary>
@@ -27,6 +32,13 @@ public sealed class Army
     /// <summary>0..1 of the way from <see cref="Province"/> to the next one.</summary>
     public float Progress { get; internal set; }
     public bool IsMarching => Path.Count > 0;
+    public bool IsFighting { get; internal set; }
+    /// <summary>Beaten and falling back: it neither fights nor takes orders until it gets there.</summary>
+    public bool IsRetreating { get; internal set; }
+    /// <summary>Power when the battle it is in began.</summary>
+    internal float PowerAtStart { get; set; }
+    /// <summary>In its province, and not out on the road.</summary>
+    internal bool IsPresent => Progress == 0 && !IsRetreating;
     public Province? Destination => Path.Count > 0 ? Path[^1] : null;
     public Vector2 Position => Path.Count == 0 ? Province.Center : Vector2.Lerp(Province.Center, Path[0].Center, Progress);
 }

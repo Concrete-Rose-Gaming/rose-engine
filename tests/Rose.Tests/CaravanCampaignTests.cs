@@ -35,11 +35,11 @@ public class CaravanCampaignTests
     {
         var c = New();
         var army = c.Armies[0];
-        var target = c.Map.Find("Davidson")!;
+        var target = c.Map.Find("Williamson")!;
         Assert.True(c.March(army, target));
         Assert.Same(target, army.Destination);
         var promised = c.DaysLeft(army);
-        Assert.InRange(promised, 4f, 12f); // about 320 km, mostly interstate
+        Assert.InRange(promised, 5f, 12f); // about 310 km, mostly ruined interstate
         for (var i = 0; i < 400 && army.IsMarching; i++)
         {
             var before = army.Position;
@@ -47,7 +47,7 @@ public class CaravanCampaignTests
             Assert.True(Vector2.Distance(before, army.Position) <= Campaign.RoadSpeed * 0.05f + 0.01f, "no jumps");
         }
         Assert.Same(target, army.Province);
-        Assert.InRange((float)c.Days, promised - 0.01f, promised + 0.06f);
+        Assert.InRange((float)c.Days, promised - 0.01f, promised + 0.15f);
     }
 
     [Fact]
@@ -55,9 +55,9 @@ public class CaravanCampaignTests
     {
         var a = New();
         var b = New();
-        foreach (var c in new[] { a, b }) c.March(c.Armies[3], c.Map.Find("Shelby")!);
-        a.Advance(3f);
-        for (var i = 0; i < 300; i++) b.Advance(0.01f);
+        foreach (var c in new[] { a, b }) c.March(c.Armies[3], c.Map.Find("Fayette")!);
+        a.Advance(3);
+        for (var i = 0; i < 300; i++) b.Advance(0.01);
         Assert.True(Vector2.Distance(a.Armies[3].Position, b.Armies[3].Position) < 0.1f);
     }
 
@@ -66,7 +66,7 @@ public class CaravanCampaignTests
     {
         var c = New();
         var army = c.Armies[1];
-        c.March(army, c.Map.Find("Shelby")!);
+        c.March(army, c.Map.Find("Fayette")!);
         c.Advance(0.2f);
         var at = army.Position;
         var next = army.Route[0];
@@ -77,5 +77,201 @@ public class CaravanCampaignTests
         Assert.Equal("Davidson", army.Province.Name);
         Assert.True(c.March(army, army.Province));
         Assert.False(army.IsMarching);
+    }
+
+    private static (Campaign C, Faction Nashville, Faction Murfreesboro) Pair()
+    {
+        var c = New();
+        return (c, c.Factions[1], c.Factions[2]);
+    }
+
+    private static Province At(Campaign c, string name) => c.Map.Find(name)!;
+
+    [Fact]
+    public void RecruitingCostsGoodsTakesTimeAndJoinsTheGarrison()
+    {
+        var (c, f, _) = Pair();
+        var home = f.Capital;
+        var before = c.StateOf(f).Stock;
+        Assert.True(c.Recruit(f, home, UnitKind.Militia));
+        Assert.Equal(before - Rules.Of(UnitKind.Militia).Cost, c.StateOf(f).Stock);
+        Assert.False(c.Recruit(f, home, UnitKind.Militia)); // one unit at a time
+        Assert.Equal(500, c.TroopsOf(f));
+        c.Advance(2.1);
+        Assert.Equal(600, c.TroopsOf(f));
+        Assert.Single(c.Armies, a => a.Faction == f);
+        Assert.Equal("Not your county", c.CannotRecruit(f, At(c, "Wilson"), UnitKind.Militia));
+    }
+
+    [Fact]
+    public void BuildingsFillSlotsAndPay()
+    {
+        var (c, f, _) = Pair();
+        var income = c.IncomeOf(f);
+        Assert.True(c.Build(f, f.Capital, BuildingKind.Farm));
+        Assert.Equal("Busy: Farm", c.CannotBuild(f, f.Capital, BuildingKind.Still));
+        c.Advance(4.1);
+        Assert.Equal(income.Food + 3, c.IncomeOf(f).Food, 3);
+        Assert.Equal("Already built", c.CannotBuild(f, f.Capital, BuildingKind.Farm));
+        c.SetOwner(At(c, "Wilson"), f);
+        c.Advance(30);
+        foreach (var k in new[] { BuildingKind.Farm, BuildingKind.Scrapyard })
+        {
+            Assert.True(c.Build(f, At(c, "Wilson"), k));
+            c.Advance(6);
+        }
+        Assert.Equal("No room left", c.CannotBuild(f, At(c, "Wilson"), BuildingKind.Fort));
+    }
+
+    [Fact]
+    public void RestoringRoadsAndSitesPaysOff()
+    {
+        var (c, f, _) = Pair();
+        var wilson = At(c, "Wilson");
+        c.SetOwner(wilson, f);
+        var before = c.MarchDays(f.Capital, wilson);
+        Assert.True(c.RepairRoad(f, wilson));
+        c.Advance(4.1);
+        Assert.True(c.MarchDays(f.Capital, wilson) < before * 0.7f);
+        var dam = c.Infrastructure.SitesIn(f.Capital).First();
+        Assert.False(c.CountyOf(f.Capital).IsRestored(dam));
+        Assert.True(c.Restore(f, dam));
+        c.Advance(10.1);
+        Assert.True(c.CountyOf(f.Capital).IsRestored(dam));
+        Assert.Equal("No interstate here", c.CannotRepairRoad(f, At(c, "Lawrence")));
+    }
+
+    [Fact]
+    public void InfluenceSpreadsAndWinsACountyWithoutAFight()
+    {
+        var (c, f, _) = Pair();
+        var p = At(c, "Cheatham");
+        Assert.NotNull(c.CannotAnnex(f, p));
+        c.Advance(5);
+        Assert.True(c.CountyOf(p).InfluenceOf(f) > 3);
+        Assert.Equal(0f, c.CountyOf(At(c, "Wayne")).InfluenceOf(f));
+        for (var i = 0; i < 6 && c.CannotAnnex(f, p) is not null; i++)
+        {
+            Assert.True(c.SendEnvoy(f, p));
+            Assert.False(c.SendEnvoy(f, p)); // they need time to come back
+            c.Advance(3.1);
+        }
+        Assert.True(c.Annex(f, p));
+        Assert.Same(f, c.OwnerOf(p));
+        foreach (var county in c.Map.Provinces.Select(c.CountyOf))
+            Assert.True(c.Factions.Sum(county.InfluenceOf) <= 100.01f, "influence adds up to 100 at most");
+    }
+
+    [Fact]
+    public void AnArmyTakesUnclaimedLandAndTheOthersDislikeIt()
+    {
+        var (c, f, _) = Pair();
+        var p = At(c, "Cheatham");
+        var before = c.Opinion(c.Factions[0], f);
+        Assert.True(c.March(c.Armies[1], p));
+        for (var i = 0; i < 800 && c.OwnerOf(p) is null; i++) c.Advance(0.01);
+        Assert.Same(f, c.OwnerOf(p));
+        Assert.True(c.Opinion(c.Factions[0], f) < before);
+    }
+
+    [Fact]
+    public void PeaceClosesBordersAndWarOpensThem()
+    {
+        var (c, a, b) = Pair();
+        var army = c.Armies[1];
+        Assert.False(c.March(army, b.Capital));
+        Assert.Contains("at peace", c.CannotMarch(army, b.Capital)!);
+        Assert.Contains("Truce", c.CannotDeclareWar(a, b)!);
+        c.Advance(41);
+        Assert.True(c.DeclareWar(a, b));
+        Assert.True(c.AtWar(b, a));
+        Assert.True(c.March(army, b.Capital));
+        Assert.True(c.Opinion(b, a) < -40);
+    }
+
+    [Fact]
+    public void TheStrongerArmyWinsTakesTheCapitalAndEndsTheFaction()
+    {
+        var (c, a, b) = Pair();
+        for (var i = 0; i < 20; i++)
+        {
+            c.Grant(a, new Goods(60, 0, 20));
+            c.Recruit(a, a.Capital, UnitKind.Militia);
+            c.Advance(2.2);
+        }
+        Assert.True(c.TroopsOf(a) > c.TroopsOf(b) * 1.8f);
+        Assert.True(c.DeclareWar(a, b));
+        Assert.True(c.March(c.Armies.First(x => x.Faction == a), b.Capital));
+        c.Advance(30);
+        Assert.Same(a, c.OwnerOf(b.Capital));
+        Assert.True(c.TroopsOf(a) > 300);
+        // The beaten army may have run off and settled somewhere; take that too and they are finished.
+        foreach (var p in c.Map.Provinces.Where(p => c.OwnerOf(p) == b)) c.SetOwner(p, a);
+        Assert.True(c.StateOf(b).IsOut);
+        Assert.Equal(0, c.TroopsOf(b));
+        Assert.Contains(c.Log, m => m.Text == "Murfreesboro has fallen");
+    }
+
+    [Fact]
+    public void DiplomacyNeedsGoodwill()
+    {
+        var c = New();
+        var (a, b) = (c.Factions[0], c.Factions[3]);
+        Assert.False(c.Propose(a, b, OfferKind.Trade));
+        Assert.True(c.SendGift(a, b));
+        var income = c.IncomeOf(a);
+        Assert.True(c.Propose(a, b, OfferKind.Trade));
+        Assert.Equal(income.Scrap + 3, c.IncomeOf(a).Scrap, 3);
+        Assert.Contains("too low", c.WhyRefuse(a, b, OfferKind.Alliance)!);
+        c.DeclareWar(a, b);
+        Assert.False(c.Between(a, b).Trade);
+        Assert.NotNull(c.WhyRefuse(a, b, OfferKind.Peace)); // too soon
+        c.Advance(20);
+        Assert.True(c.Propose(a, b, OfferKind.Peace));
+        Assert.NotNull(c.CannotDeclareWar(a, b)); // truce
+    }
+
+    [Fact]
+    public void ComputerOffersWaitForThePlayer()
+    {
+        var c = New();
+        c.Player = c.Factions[0];
+        Assert.False(c.Propose(c.Factions[3], c.Player, OfferKind.Trade));
+        var offer = c.Offers.Single();
+        c.Answer(offer, accept: true);
+        Assert.Empty(c.Offers);
+        Assert.True(c.Between(c.Factions[3], c.Player).Trade);
+    }
+
+    [Fact]
+    public void StarvingTroopsDesert()
+    {
+        var (c, f, _) = Pair();
+        // Militia until the food runs out: the army outgrows what one county can feed.
+        var most = 0;
+        for (var day = 0; day < 120; day++)
+        {
+            c.Recruit(f, f.Capital, UnitKind.Militia);
+            most = Math.Max(most, c.TroopsOf(f));
+            c.Advance(1);
+        }
+        c.Advance(120);
+        Assert.Contains(c.Log, m => m.Text.Contains("out of food"));
+        Assert.True(c.IncomeOf(f).Food > -2f, "desertion brings the army back to what the land can feed");
+    }
+
+    [Fact]
+    public void ComputerGamesAreRepeatableAndGoSomewhere()
+    {
+        string Play()
+        {
+            var c = New();
+            c.ComputerPlays = true;
+            c.Advance(150);
+            foreach (var f in c.Factions) Assert.True(c.StateOf(f).Stock is { Food: >= 0, Fuel: >= 0, Scrap: >= 0 });
+            Assert.True(c.Map.Provinces.Count(p => c.OwnerOf(p) is not null) > 40, "factions expand");
+            return string.Join("|", c.Map.Provinces.Select(p => c.OwnerOf(p)?.Id ?? "-")) + string.Join("|", c.Armies.Select(a => $"{a.Name}{a.Troops}{a.Province.Name}"));
+        }
+        Assert.Equal(Play(), Play());
     }
 }

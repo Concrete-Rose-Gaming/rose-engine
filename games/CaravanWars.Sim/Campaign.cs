@@ -11,29 +11,60 @@ public sealed record Faction(int Index, string Id, string Name, string City, uin
     public Province Capital => Start[0];
 }
 
-/// <summary>The state of one game: who the factions are, who holds each province and where the armies are.</summary>
-public sealed class Campaign
-{
-    /// <summary>Army speed in km a day: on foot across country, and along an interstate.</summary>
-    public const float MarchSpeed = 30f, RoadSpeed = 60f;
-    private const int StartingTroops = 500;
+/// <summary>A line in the campaign's log.</summary>
+/// <param name="Major">News everyone hears, not only those it is about.</param>
+public sealed record Message(float Day, string Text, IReadOnlyList<Faction> About, bool Major);
 
-    private readonly Faction?[] _owners;
+/// <summary>
+/// The state of one game and the orders that change it. Time moves in fixed steps, with no randomness,
+/// so the same orders always give the same game. Each order has a question beside it that says why it
+/// is not possible (null when it is), which is what the interface shows.
+/// </summary>
+public sealed partial class Campaign
+{
+    public const float RoadSpeed = Rules.RoadSpeed;
+    private const int StepsPerDay = 100;
+
+    private readonly County[] _counties;
+    private readonly Treasury[] _treasuries;
     private readonly List<Army> _armies = new();
+    private readonly List<Message> _log = new();
+    private int _nextArmy, _steps;
+    private double _owed;
 
     public Campaign(ProvinceMap map, IReadOnlyList<Faction> factions, Infrastructure? infrastructure = null)
     {
         Map = map;
         Infrastructure = infrastructure ?? new Infrastructure(map, [], []);
         Factions = factions;
-        _owners = new Faction?[map.Provinces.Count];
+        _counties = map.Provinces.Select(p => new County(p, factions.Count)).ToArray();
+        _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods, Capital = f.Capital }).ToArray();
+        _relations = new Relation[factions.Count, factions.Count];
+        _opinions = new float[factions.Count, factions.Count];
+        foreach (var a in factions)
+            foreach (var b in factions)
+                if (a.Index < b.Index) _relations[a.Index, b.Index] = new Relation();
         foreach (var f in factions)
+        {
             foreach (var p in f.Start)
             {
-                if (_owners[p.Index] is { } other) throw new InvalidDataException($"Both {other.Name} and {f.Name} start in {p.Name}");
-                _owners[p.Index] = f;
+                if (OwnerOf(p) is { } other) throw new InvalidDataException($"Both {other.Name} and {f.Name} start in {p.Name}");
+                _counties[p.Index].Owner = f;
+                _counties[p.Index].Influence[f.Index] = 100;
             }
-        foreach (var f in factions) _armies.Add(new Army(_armies.Count, f, $"{f.City} Guard", StartingTroops, f.Capital));
+            _counties[f.Capital.Index].BuildingList.Add(BuildingKind.Barracks);
+            _counties[f.Capital.Index].RoadRepaired = Infrastructure.InterstatesIn(f.Capital).Count > 0;
+            Raise(f, f.Capital, UnitKind.Militia, Rules.StartingMilitia);
+        }
+        // Factions that begin as neighbours start wary of each other, but with time to settle in.
+        foreach (var a in factions)
+            foreach (var b in factions)
+                if (a.Index < b.Index && a.Capital.Neighbors.Contains(b.Capital.Index))
+                {
+                    Between(a, b).TruceUntil = 40;
+                    Feel(a, b, -20);
+                    Feel(b, a, -20);
+                }
     }
 
     public ProvinceMap Map { get; }
@@ -41,21 +72,56 @@ public sealed class Campaign
     public Infrastructure Infrastructure { get; }
     public IReadOnlyList<Army> Armies => _armies;
     /// <summary>Days since the start.</summary>
-    public double Days { get; private set; }
+    public double Days => _steps / (double)StepsPerDay;
+    /// <summary>The faction a person is playing, if any.</summary>
+    public Faction? Player { get; set; }
+    /// <summary>Let the computer run every faction but the player's.</summary>
+    public bool ComputerPlays { get; set; }
+    /// <summary>What has happened, oldest first. Only the latest hundred are kept.</summary>
+    public IReadOnlyList<Message> Log => _log;
 
+    public County CountyOf(Province p) => _counties[p.Index];
+    public Treasury StateOf(Faction f) => _treasuries[f.Index];
     /// <summary>Null while nobody holds it.</summary>
-    public Faction? OwnerOf(Province p) => _owners[p.Index];
+    public Faction? OwnerOf(Province p) => _counties[p.Index].Owner;
+    public int CountProvinces(Faction f) => _counties.Count(c => c.Owner == f);
+    public float PowerOf(Faction f) => _armies.Where(a => a.Faction == f).Sum(a => a.Power);
+    public int TroopsOf(Faction f) => _armies.Where(a => a.Faction == f).Sum(a => a.Troops);
 
-    public void SetOwner(Province p, Faction? owner) => _owners[p.Index] = owner;
+    private void Say(string text, params Faction[] about) => Note(text, about, false);
+    private void Announce(string text, params Faction[] about) => Note(text, about, true);
 
-    public int CountProvinces(Faction f) => _owners.Count(o => o == f);
+    private void Note(string text, Faction[] about, bool major)
+    {
+        _log.Add(new Message((float)Days, text, about, major));
+        if (_log.Count > 100) _log.RemoveAt(0);
+    }
+
+    /// <summary>Hand a faction goods out of nowhere: for scenarios and tests.</summary>
+    public void Grant(Faction f, Goods goods) => StateOf(f).Stock += goods;
+
+    private bool Pay(Faction f, Goods cost)
+    {
+        if (!StateOf(f).Stock.Covers(cost)) return false;
+        StateOf(f).Stock -= cost;
+        return true;
+    }
+
+    /// <summary>May this faction's armies go into that province?</summary>
+    public bool MayEnter(Faction f, Province p) =>
+        OwnerOf(p) is not { } owner || owner == f || Between(f, owner).Stance != Stance.Peace;
 
     /// <summary>Days an army needs from the middle of one province to the middle of the next.</summary>
-    public float MarchDays(Province from, Province to) =>
-        Vector2.Distance(from.Center, to.Center) / (Infrastructure.RoadBetween(from, to) ? RoadSpeed : MarchSpeed);
+    public float MarchDays(Province from, Province to, float speed = 1f)
+    {
+        var road = !Infrastructure.RoadBetween(from, to) ? Rules.MarchSpeed
+            : CountyOf(from).RoadRepaired && CountyOf(to).RoadRepaired ? Rules.RoadSpeed : Rules.BrokenRoadSpeed;
+        return Vector2.Distance(from.Center, to.Center) / (road * speed);
+    }
 
-    /// <summary>The quickest way between two provinces, without the starting one. Empty if they are the same or not connected.</summary>
-    public List<Province> FindRoute(Province from, Province to)
+    /// <summary>The quickest way between two provinces, without the starting one. Empty if they are the same or there is no way.</summary>
+    /// <param name="f">Keep out of land this faction may not enter. Null goes anywhere.</param>
+    public List<Province> FindRoute(Province from, Province to, Faction? f = null)
     {
         var days = new float[Map.Provinces.Count];
         Array.Fill(days, float.MaxValue);
@@ -70,6 +136,8 @@ public sealed class Campaign
             if (priority.Item1 > days[i]) continue;
             foreach (var n in Map.Provinces[i].Neighbors)
             {
+                // An army caught inside closed land may still walk out of it.
+                if (f is not null && !MayEnter(f, Map.Provinces[n]) && MayEnter(f, Map.Provinces[i])) continue;
                 var d = days[i] + MarchDays(Map.Provinces[i], Map.Provinces[n]);
                 if (d >= days[n]) continue;
                 days[n] = d;
@@ -87,14 +155,22 @@ public sealed class Campaign
         return route;
     }
 
+    /// <summary>Why the army cannot go there, or null if it can.</summary>
+    public string? CannotMarch(Army army, Province to)
+    {
+        if (army.IsRetreating) return "It is retreating";
+        if (!MayEnter(army.Faction, to)) return $"{OwnerOf(to)!.Name} is at peace with you: declare war or ally first";
+        var start = army.IsMarching && army.Progress > 0 ? army.Path[0] : army.Province;
+        return start != to && FindRoute(start, to, army.Faction).Count == 0 ? "No open way there" : null;
+    }
+
     /// <summary>Send an army somewhere. One already on the road first reaches the province it is heading into.</summary>
-    /// <returns>False if there is no way there.</returns>
+    /// <returns>False if it cannot go.</returns>
     public bool March(Army army, Province to)
     {
+        if (CannotMarch(army, to) is not null) return false;
         var committed = army.IsMarching && army.Progress > 0 ? army.Path[0] : null;
-        var start = committed ?? army.Province;
-        var route = FindRoute(start, to);
-        if (route.Count == 0 && start != to) return false;
+        var route = FindRoute(committed ?? army.Province, to, army.Faction);
         army.Path.Clear();
         if (committed is not null) army.Path.Add(committed);
         army.Path.AddRange(route);
@@ -108,34 +184,37 @@ public sealed class Campaign
         var from = army.Province;
         foreach (var next in army.Path)
         {
-            days += MarchDays(from, next) * (from == army.Province ? 1f - army.Progress : 1f);
+            days += MarchDays(from, next, army.Speed) * (from == army.Province ? 1f - army.Progress : 1f);
             from = next;
         }
         return days;
     }
 
-    /// <summary>Let time pass. Armies march; nothing fights or takes land yet.</summary>
-    public void Advance(float days)
+    /// <summary>Let time pass.</summary>
+    public void Advance(double days)
     {
-        Days += days;
-        foreach (var army in _armies)
+        _owed += days * StepsPerDay;
+        while (_owed >= 1 - 1e-4)
         {
-            var left = days;
-            while (left > 0 && army.IsMarching)
-            {
-                var leg = MarchDays(army.Province, army.Path[0]);
-                var needed = leg * (1f - army.Progress);
-                if (left < needed)
-                {
-                    army.Progress += left / leg;
-                    break;
-                }
-                left -= needed;
-                army.Province = army.Path[0];
-                army.Path.RemoveAt(0);
-                army.Progress = 0;
-            }
+            _owed -= 1;
+            Step(1f / StepsPerDay);
         }
+    }
+
+    private void Step(float days)
+    {
+        _steps++;
+        MoveArmies(days);
+        Fight(days);
+        Capture(days);
+        Work(days);
+        if (_steps % StepsPerDay != 0) return;
+        Collect();
+        SpreadInfluence();
+        DriftOpinions();
+        if (ComputerPlays)
+            foreach (var f in Factions)
+                if (f != Player && !StateOf(f).IsOut) Think(f);
     }
 
     public static Campaign StartTennessee()

@@ -15,8 +15,11 @@ public sealed class MapView
     private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
     private readonly Vector4[] _colors;
-    private readonly Handle<Mesh> _city, _rivers, _roads, _rails, _dot, _arrow, _banner;
+    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner;
     private readonly Dictionary<SiteKind, Handle<Mesh>> _works;
+    private readonly Dictionary<BuildingKind, Handle<Mesh>> _buildings;
+    /// <summary>Interstates cut at the county lines, because each county repairs its own stretch. The last entry is out of state.</summary>
+    private readonly Handle<Mesh>?[] _roads;
     private readonly LandLines _lines;
     private readonly MeshBatch _meshes;
     private readonly Handle<Mesh>[] _land;
@@ -63,12 +66,36 @@ public sealed class MapView
         var all = campaign.Infrastructure.Lines;
         _rivers = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, null, 0.14f);
         _rails = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, null, 0.24f);
-        _roads = BuildLines("interstates", all.Where(l => l.Kind == LineKind.Interstate), _ => 1.5f, RoadColor, new(0.25f, 0.17f, 0.12f, 1), 0.34f);
+        _roads = BuildRoads(all.Where(l => l.Kind == LineKind.Interstate));
+        _buildings = Works.BuildBuildings(meshes);
         _works = Works.BuildAll(meshes);
         (_dot, _arrow, _banner) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes));
     }
 
     public static readonly Vector4 RoadColor = new(0.96f, 0.71f, 0.22f, 1), RailColor = new(0.27f, 0.21f, 0.19f, 1), RiverColor = new(0.30f, 0.53f, 0.66f, 1);
+
+    public static readonly Vector4 BrokenRoadColor = new(0.55f, 0.46f, 0.38f, 1);
+
+    private Handle<Mesh>?[] BuildRoads(IEnumerable<MapLine> lines)
+    {
+        var builders = new MeshBuilder[_map.Provinces.Count + 1];
+        foreach (var line in lines)
+        {
+            var path = _lines.Drape(line.Points, 1.5f);
+            var owner = path.Select(v => _map.At(new Vector2(v.X, v.Z))?.Index ?? _map.Provinces.Count).ToArray();
+            for (var start = 0; start < path.Count - 1;)
+            {
+                var end = start + 1;
+                while (end < path.Count - 1 && owner[end] == owner[start]) end++;
+                var b = builders[owner[start]] ??= new MeshBuilder();
+                var run = path.GetRange(start, end - start + 1);
+                LandLines.AddRibbon(b, run, 2.6f, 0.26f, new(0.25f, 0.2f, 0.2f, 1));
+                LandLines.AddRibbon(b, run, 1.5f, 0.34f, Vector4.One);
+                start = end;
+            }
+        }
+        return builders.Select(b => b is null ? (Handle<Mesh>?)null : _meshes.Create(b.Build(), "interstate")).ToArray();
+    }
 
     private Handle<Mesh> BuildLines(string name, IEnumerable<MapLine> lines, Func<MapLine, float> width, Vector4 color, Vector4? casing, float above)
     {
@@ -92,7 +119,7 @@ public sealed class MapView
     public Vector3 Stand(Army army)
     {
         var p = army.Position;
-        if (!army.IsMarching && _campaign.Factions.Any(f => f.Capital == army.Province)) p += new Vector2(10, 1);
+        if (!army.IsMarching && _campaign.Factions.Any(f => _campaign.StateOf(f).Capital == army.Province)) p += new Vector2(10, 1);
         return OnLand(p);
     }
 
@@ -223,9 +250,29 @@ public sealed class MapView
         {
             MapMode.Terrain => own,
             MapMode.Infrastructure => Vector4.Lerp(own, quiet, 0.78f),
+            MapMode.Influence => PaintInfluence(p, quiet),
+            MapMode.Diplomacy => owner is null ? Vector4.Lerp(own, quiet, 0.8f) : Vector4.Lerp(own, StanceColor(_campaign, owner), 0.85f),
             MapMode.Troops => Vector4.Lerp(Vector4.Lerp(own, quiet, 0.6f), owner is null ? quiet : ColorOf(owner), owner is null ? 0f : 0.5f),
             _ => owner is null ? own : Vector4.Lerp(own, ColorOf(owner), 0.8f),
         };
+    }
+
+    private Vector4 PaintInfluence(Province p, Vector4 quiet)
+    {
+        var c = _campaign.CountyOf(p);
+        var top = _campaign.Factions.MaxBy(c.InfluenceOf)!;
+        return Vector4.Lerp(Vector4.Lerp(_colors[p.Index], quiet, 0.85f), ColorOf(top), c.InfluenceOf(top) / 100f * 0.9f);
+    }
+
+    public static readonly Vector4 OwnColor = new(0.97f, 0.88f, 0.62f, 1), AllyColor = new(0.30f, 0.62f, 0.36f, 1), TradeColor = new(0.33f, 0.60f, 0.66f, 1),
+        PeaceColor = new(0.62f, 0.55f, 0.50f, 1), WarColor = new(0.76f, 0.20f, 0.16f, 1);
+
+    public static Vector4 StanceColor(Campaign c, Faction about)
+    {
+        if (c.Player is not { } me) return ColorOf(about);
+        if (me == about) return OwnColor;
+        var r = c.Between(me, about);
+        return r.Stance switch { Stance.War => WarColor, Stance.Alliance => AllyColor, _ => r.Trade ? TradeColor : PeaceColor };
     }
 
     /// <param name="markScale">Size of armies and their trails; larger when zoomed out, so they stay readable.</param>
@@ -244,17 +291,39 @@ public sealed class MapView
             else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
         }
         foreach (var f in _campaign.Factions)
-            _meshes.Draw(_city, new Vector3(f.Capital.Center.X, _tops[f.Capital.Index], f.Capital.Center.Y));
+            if (_campaign.StateOf(f).Capital is { } seat) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
+        foreach (var p in _map.Provinces) DrawBuildings(p);
         foreach (var (province, local, tint) in _peaks)
             _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
 
         if (mode != MapMode.Factions) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
         if (mode is MapMode.Infrastructure) _meshes.Draw(_rails, Vector3.Zero, unlit: 1f);
-        if (mode is MapMode.Infrastructure or MapMode.Troops) _meshes.Draw(_roads, Vector3.Zero, mode == MapMode.Troops ? new Vector4(0.80f, 0.80f, 0.85f, 1) : null, unlit: 1f);
+        if (mode is MapMode.Infrastructure or MapMode.Troops) 
+            for (var i = 0; i < _roads.Length; i++)
+                if (_roads[i] is { } road) _meshes.Draw(road, Vector3.Zero, i < _map.Provinces.Count && _campaign.CountyOf(_map.Provinces[i]).RoadRepaired ? RoadColor : BrokenRoadColor, unlit: 1f);
         if (mode == MapMode.Infrastructure)
-            foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0));
-        if (mode == MapMode.Troops)
+            foreach (var site in _campaign.Infrastructure.Sites) _meshes.Draw(_works[site.Kind], OnLand(site.Position) + new Vector3(0, 0.3f, 0), _campaign.CountyOf(site.Province).IsRestored(site) ? null : new Vector4(0.52f, 0.47f, 0.45f, 1));
+        if (mode is not (MapMode.Terrain or MapMode.Infrastructure))
             foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
+    }
+
+    private void DrawBuildings(Province p)
+    {
+        var county = _campaign.CountyOf(p);
+        if (county.Buildings.Count == 0 && county.Project is null) return;
+        var capital = _campaign.Factions.Any(f => _campaign.StateOf(f).Capital == p);
+        foreach (var kind in county.Buildings) At(kind, 1f);
+        // A building rises out of the ground as the work goes on.
+        if (county.Project is { Kind: ProjectKind.Building } job) At(job.Building, Math.Max(0.12f, job.Done));
+
+        void At(BuildingKind kind, float grown)
+        {
+            var (s, c) = MathF.SinCos(0.5f + (int)kind * MathF.Tau / 6);
+            var offset = new Vector2(c, s) * (capital ? 11f : 7f);
+            var spot = p.Center + offset;
+            if (!p.Contains(spot)) spot = p.Center + offset * 0.5f;
+            _meshes.Draw(_buildings[kind], Matrix4x4.CreateScale(1.15f, 1.15f * grown, 1.15f) * Matrix4x4.CreateTranslation(spot.X, _tops[p.Index] + 0.1f, spot.Y));
+        }
     }
 
     private void DrawArmy(Army army, float scale)

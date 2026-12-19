@@ -1,0 +1,240 @@
+namespace CaravanWars.Sim;
+
+/// <summary>The economy: income, building, repairs, recruiting and influence.</summary>
+public sealed partial class Campaign
+{
+    public int SlotsIn(Province p) => Factions.Any(f => StateOf(f).Capital == p) ? Rules.CapitalSlots : Rules.BuildingSlots;
+
+    private bool HasResearch(Faction f) => _counties.Any(c => c.Owner == f && c.RestoredSites.Any(s => s.Kind == SiteKind.Research));
+
+    public Goods YieldOf(Province p)
+    {
+        var c = CountyOf(p);
+        var total = Rules.Yield(p.Terrain);
+        if (c.Owner is { } o && StateOf(o).Capital == p) total += Rules.CapitalYield;
+        foreach (var b in c.Buildings) total += Rules.Of(b).Yield;
+        foreach (var s in c.RestoredSites) total += Rules.Of(s.Kind).Yield;
+        if (c.RoadRepaired) total += Rules.RoadYield;
+        return total;
+    }
+
+    public Goods UpkeepOf(Army army)
+    {
+        var total = default(Goods);
+        foreach (var k in Enum.GetValues<UnitKind>()) total += Rules.Of(k).Upkeep * (army.Men[(int)k] / Rules.Of(k).Men);
+        return total;
+    }
+
+    /// <summary>What a faction gains or loses each day.</summary>
+    public Goods IncomeOf(Faction f)
+    {
+        var total = default(Goods);
+        foreach (var c in _counties) if (c.Owner == f) total += YieldOf(c.Province);
+        foreach (var o in Factions) if (o != f && !StateOf(o).IsOut && Between(f, o).Trade) total += Rules.TradeYield;
+        foreach (var a in _armies) if (a.Faction == f) total -= UpkeepOf(a);
+        return total;
+    }
+
+    private void Collect()
+    {
+        foreach (var f in Factions)
+        {
+            var t = StateOf(f);
+            if (t.IsOut) continue;
+            var next = t.Stock + IncomeOf(f);
+            var short_ = next.Food < 0 || next.Fuel < 0;
+            if (short_)
+            {
+                if (!t.Starving) Say($"{f.Name} is out of {(next.Food < 0 ? "food" : "fuel")}: troops are deserting", f);
+                foreach (var a in _armies.Where(a => a.Faction == f))
+                    for (var k = 0; k < a.Men.Length; k++)
+                        if (next.Food < 0 || k == (int)UnitKind.Trucks) a.Men[k] *= 0.95f;
+            }
+            t.Starving = short_;
+            var most = Rules.Storage(CountProvinces(f));
+            t.Stock = new Goods(Math.Clamp(next.Food, 0, most), Math.Clamp(next.Fuel, 0, most), Math.Clamp(next.Scrap, 0, most));
+        }
+        _armies.RemoveAll(a => a.Troops < 10);
+    }
+
+    private string? CannotWork(Faction f, Province p, Goods cost)
+    {
+        var c = CountyOf(p);
+        if (c.Owner != f) return "Not your county";
+        if (c.Project is { } busy) return $"Busy: {busy.Name}";
+        return StateOf(f).Stock.Covers(cost) ? null : "Cannot afford it";
+    }
+
+    public string? CannotBuild(Faction f, Province p, BuildingKind kind)
+    {
+        var c = CountyOf(p);
+        if (c.Has(kind)) return "Already built";
+        if (c.BuildingList.Count >= SlotsIn(p)) return "No room left";
+        return CannotWork(f, p, Rules.Of(kind).Cost);
+    }
+
+    public bool Build(Faction f, Province p, BuildingKind kind)
+    {
+        var rule = Rules.Of(kind);
+        return CannotBuild(f, p, kind) is null && Begin(f, p, rule.Cost, new Project { Kind = ProjectKind.Building, Building = kind, Name = rule.Name, TotalDays = WorkDays(f, rule.Days) });
+    }
+
+    public string? CannotRestore(Faction f, Site site) =>
+        CountyOf(site.Province).IsRestored(site) ? "Already working" : CannotWork(f, site.Province, Rules.Of(site.Kind).Cost);
+
+    public bool Restore(Faction f, Site site)
+    {
+        var rule = Rules.Of(site.Kind);
+        return CannotRestore(f, site) is null && Begin(f, site.Province, rule.Cost, new Project { Kind = ProjectKind.Site, Site = site, Name = site.Name, TotalDays = WorkDays(f, rule.Days) });
+    }
+
+    public string? CannotRepairRoad(Faction f, Province p) =>
+        Infrastructure.InterstatesIn(p).Count == 0 ? "No interstate here" : CountyOf(p).RoadRepaired ? "Already repaired" : CannotWork(f, p, Rules.RoadCost);
+
+    public bool RepairRoad(Faction f, Province p) =>
+        CannotRepairRoad(f, p) is null && Begin(f, p, Rules.RoadCost, new Project { Kind = ProjectKind.Road, Name = "Interstate", TotalDays = WorkDays(f, Rules.RoadDays) });
+
+    private float WorkDays(Faction f, float days) => HasResearch(f) ? days * 0.75f : days;
+
+    private bool Begin(Faction f, Province p, Goods cost, Project project)
+    {
+        if (!Pay(f, cost)) return false;
+        project.DaysLeft = project.TotalDays;
+        CountyOf(p).Project = project;
+        return true;
+    }
+
+    public string? CannotRecruit(Faction f, Province p, UnitKind kind)
+    {
+        var c = CountyOf(p);
+        if (c.Owner != f) return "Not your county";
+        if (!c.Has(BuildingKind.Barracks)) return "Needs a barracks";
+        if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
+        return StateOf(f).Stock.Covers(Rules.Of(kind).Cost) ? null : "Cannot afford it";
+    }
+
+    public bool Recruit(Faction f, Province p, UnitKind kind)
+    {
+        if (CannotRecruit(f, p, kind) is not null || !Pay(f, Rules.Of(kind).Cost)) return false;
+        (CountyOf(p).Recruiting, CountyOf(p).RecruitDaysLeft) = (kind, Rules.Of(kind).Days);
+        return true;
+    }
+
+    /// <summary>New troops join the army standing here, or form one.</summary>
+    private void Raise(Faction f, Province p, UnitKind kind, float men)
+    {
+        var army = _armies.FirstOrDefault(a => a.Faction == f && a.Province == p && a.IsPresent && !a.IsMarching);
+        if (army is null)
+        {
+            var count = _armies.Count(a => a.Faction == f) + 1;
+            while (_armies.Any(a => a.Faction == f && a.Name == NameOf(count))) count++;
+            _armies.Add(army = new Army(_nextArmy++, f, NameOf(count), p));
+        }
+        army.Men[(int)kind] += men;
+
+        string NameOf(int n) => n == 1 ? $"{f.City} Guard" : $"{Ordinal(n)} {f.City}";
+    }
+
+    private static string Ordinal(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
+    private void Work(float days)
+    {
+        foreach (var c in _counties)
+        {
+            if (c.Owner is not { } f) continue;
+            if (c.Recruiting is { } unit && (c.RecruitDaysLeft -= days) <= 0)
+            {
+                c.Recruiting = null;
+                Raise(f, c.Province, unit, Rules.Of(unit).Men);
+                if (f == Player) Say($"{Rules.Of(unit).Men} {Rules.Of(unit).Name.ToLowerInvariant()} ready in {c.Province.Name}", f);
+            }
+            if (c.Project is not { } job || (job.DaysLeft -= days) > 0) continue;
+            c.Project = null;
+            if (job.Kind == ProjectKind.Building) c.BuildingList.Add(job.Building);
+            else if (job.Kind == ProjectKind.Site) c.RestoredSites.Add(job.Site!);
+            else c.RoadRepaired = true;
+            if (f == Player || job.Kind == ProjectKind.Site) Say(job.Kind switch
+            {
+                ProjectKind.Building => $"{job.Name} finished in {c.Province.Name}",
+                ProjectKind.Site => $"{f.Name} restores {job.Name}",
+                _ => $"Interstate repaired in {c.Province.Name}",
+            }, f);
+        }
+    }
+
+    /// <summary>Influence seeps into a county from its neighbours: along roads, and further with a radio tower.</summary>
+    public float InfluenceGain(Faction f, Province p)
+    {
+        var c = CountyOf(p);
+        if (c.Owner == f) return 4f;
+        var gain = 0f;
+        foreach (var n in p.Neighbors)
+        {
+            var from = _counties[n];
+            if (from.Owner != f) continue;
+            gain += 0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f);
+        }
+        if (gain == 0) return -0.5f;
+        if (HasResearch(f)) gain *= 1.5f;
+        return c.Owner is null ? gain : gain * 0.4f;
+    }
+
+    private void SpreadInfluence()
+    {
+        foreach (var c in _counties)
+            foreach (var f in Factions)
+                AddInfluence(c, f, StateOf(f).IsOut ? -5f : InfluenceGain(f, c.Province));
+    }
+
+    /// <summary>A county's loyalty adds up to 100 at most: past that, one side's gain is the others' loss.</summary>
+    private static void AddInfluence(County c, Faction f, float change)
+    {
+        c.Influence[f.Index] = Math.Clamp(c.Influence[f.Index] + change, 0, 100);
+        var over = c.Influence.Sum() - 100f;
+        if (over <= 0) return;
+        var others = c.Influence.Sum() - c.Influence[f.Index];
+        for (var i = 0; i < c.Influence.Length; i++)
+            if (i != f.Index) c.Influence[i] *= 1f - Math.Min(1f, over / others);
+    }
+
+    public Goods EnvoyCostFor(Faction f) => Rules.EnvoyCost(CountProvinces(f));
+
+    public string? CannotSendEnvoy(Faction f, Province p)
+    {
+        var c = CountyOf(p);
+        if (c.Owner is not null) return "Already held";
+        if (!p.Neighbors.Any(n => _counties[n].Owner == f)) return "Not next to your land";
+        var wait = c.EnvoyDay[f.Index] + Rules.EnvoyWait - (float)Days;
+        if (wait > 0) return $"Envoys return in {MathF.Ceiling(wait):0} days";
+        return StateOf(f).Stock.Covers(EnvoyCostFor(f)) ? null : "Cannot afford it";
+    }
+
+    public bool SendEnvoy(Faction f, Province p)
+    {
+        if (CannotSendEnvoy(f, p) is not null || !Pay(f, EnvoyCostFor(f))) return false;
+        CountyOf(p).EnvoyDay[f.Index] = (float)Days;
+        AddInfluence(CountyOf(p), f, Rules.EnvoyInfluence);
+        return true;
+    }
+
+    public string? CannotAnnex(Faction f, Province p)
+    {
+        var c = CountyOf(p);
+        if (c.Owner is not null) return "Already held";
+        if (!p.Neighbors.Any(n => _counties[n].Owner == f)) return "Not next to your land";
+        var mine = c.Influence[f.Index];
+        if (mine < Rules.AnnexInfluence) return $"Needs {Rules.AnnexInfluence:0} influence (you have {mine:0})";
+        var rival = Factions.Where(o => o != f).Select(o => c.Influence[o.Index]).DefaultIfEmpty(0).Max();
+        if (mine < rival + Rules.AnnexLead) return "A rival has too much influence";
+        return _armies.Any(a => a.Faction != f && a.IsPresent && a.Province == p) ? "Foreign troops stand here" : null;
+    }
+
+    /// <summary>The county joins of its own will. Nobody minds, unlike taking it by force.</summary>
+    public bool Annex(Faction f, Province p)
+    {
+        if (CannotAnnex(f, p) is not null) return false;
+        Take(CountyOf(p), f);
+        Say($"{p.Name} County joins {f.Name}", f);
+        return true;
+    }
+}

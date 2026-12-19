@@ -53,6 +53,49 @@ internal static class Works
         return b.Build();
     }
 
+    public static Dictionary<BuildingKind, Handle<Mesh>> BuildBuildings(MeshBatch meshes) =>
+        Enum.GetValues<BuildingKind>().ToDictionary(k => k, k => meshes.Create(Build(k), k.ToString()));
+
+    private static MeshData Build(BuildingKind kind)
+    {
+        var b = new MeshBuilder();
+        var crop = new Vector4(0.45f, 0.62f, 0.25f, 1);
+        var soil = new Vector4(0.50f, 0.36f, 0.24f, 1);
+        var canvas = new Vector4(0.48f, 0.50f, 0.36f, 1);
+        switch (kind)
+        {
+            case BuildingKind.Farm:
+                for (var i = 0; i < 5; i++) Box(b, -0.6f, -2f + i, 2.2f, 0.36f, 0, 0.35f, i % 2 == 0 ? crop : soil);
+                Box(b, 2.4f, 0.8f, 0.7f, 1.0f, 0, 1.6f, Rust);
+                break;
+            case BuildingKind.Scrapyard:
+                b.AddCone(new Vector3(-1f, 0, 0), 1.6f, 1.6f, 7, Steel, Rust);
+                b.AddCone(new Vector3(1.3f, 0, 0.8f), 1.2f, 1.2f, 6, Rust, Steel, 0.4f);
+                Box(b, 1.2f, -1.5f, 0.9f, 0.5f, 0, 0.8f, Steel);
+                break;
+            case BuildingKind.Still:
+                Round(b, -0.8f, 0, 1.0f, 0, 2.4f, Wood);
+                Round(b, 1.4f, 0, 0.7f, 0, 1.6f, Rust);
+                Box(b, 0.4f, 0, 0.9f, 0.14f, 1.2f, 1.5f, Steel);
+                break;
+            case BuildingKind.Barracks:
+                Box(b, 0, -1.0f, 2.4f, 0.7f, 0, 1.4f, canvas);
+                Box(b, 0, 1.0f, 2.4f, 0.7f, 0, 1.4f, canvas);
+                break;
+            case BuildingKind.RadioTower:
+                Box(b, 0, 0, 1.0f, 1.0f, 0, 0.8f, Concrete);
+                Box(b, 0, 0, 0.22f, 0.22f, 0.8f, 8f, Steel);
+                Box(b, 0, 0, 0.9f, 0.12f, 6.2f, 6.5f, Steel);
+                Box(b, 0, 0, 0.35f, 0.35f, 8f, 8.6f, Hot);
+                break;
+            case BuildingKind.Fort:
+                foreach (var (x, z, hx, hz) in new[] { (0f, 2f, 2.3f, 0.3f), (0f, -2f, 2.3f, 0.3f), (2f, 0f, 0.3f, 2f), (-2f, 0f, 0.3f, 2f) }) Box(b, x, z, hx, hz, 0, 1.5f, Concrete);
+                foreach (var x in new[] { -2f, 2f }) foreach (var z in new[] { -2f, 2f }) Box(b, x, z, 0.6f, 0.6f, 0, 2.4f, Concrete);
+                break;
+        }
+        return b.Build();
+    }
+
     private static Vector4 RiverBlue => MapView.RiverColor;
 
     private static void Box(MeshBuilder b, float x, float z, float halfX, float halfZ, float bottom, float top, Vector4 color) =>
