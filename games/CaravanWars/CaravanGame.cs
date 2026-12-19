@@ -169,13 +169,13 @@ public sealed partial class CaravanGame : IGame
         _hovered = Viewing is null && _input.HasPointer && !busy && !OverPanel(_input.Pointer) ? Pick(_input.Pointer, w, h) : null;
 
         // A click selects when it ends, if the pointer stayed put.
-        if (_wasSelecting && !_select.IsDown && (Vector2.Distance(_select.PressedAt, _input.Pointer) <= ClickSlop || _boxing))
+        if (_wasSelecting && !_select.IsDown && (Vector2.Distance(_select.PressedAt, _input.Pointer) <= ClickSlop || _dragging))
             Select(_input.Pointer, w, h);
         else if (!_wasSelecting && !_select.IsDown && _select.TakePress())
             Select(_select.PressedAt, w, h); // pressed and released within one frame
         _wasSelecting = _select.IsDown;
         if (_wasSelecting) _select.TakePress();
-        _boxing = _wasSelecting && _campaign.Planning is not null && !OverPanel(_select.PressedAt) && Vector2.Distance(_select.PressedAt, _input.Pointer) > ClickSlop;
+        _dragging = _wasSelecting && _campaign.Planning is not null && !OverPanel(_select.PressedAt) && Vector2.Distance(_select.PressedAt, _input.Pointer) > ClickSlop;
 
         _view.Update(Viewing is null ? _selected : null, _mode == MapMode.Factions, time.Delta);
     }
@@ -194,15 +194,15 @@ public sealed partial class CaravanGame : IGame
 
     private void Select(Vector2 at, int w, int h)
     {
-        if (!_boxing && _buttons.FindLast(b => Inside(b.Box, _input.Pointer)) is { Press: { } press })
+        if (!_dragging && _buttons.FindLast(b => Inside(b.Box, _input.Pointer)) is { Press: { } press })
         {
             press();
             return;
         }
-        if ((!_boxing && OverPanel(at)) || _campaign.Player is null) return;
+        if ((!_dragging && OverPanel(at)) || _campaign.Player is null) return;
         if (Viewing is not null)
         {
-            PickPlaces(_boxing ? _select.PressedAt : at, at, w, h);
+            PickPlaces(_dragging ? _select.PressedAt : at, at, w, h);
             return;
         }
         var p = Pick(at, w, h);

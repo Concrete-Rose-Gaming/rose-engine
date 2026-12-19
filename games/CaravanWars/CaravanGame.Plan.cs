@@ -61,7 +61,7 @@ public sealed partial class CaravanGame
         else DrawFight(renderer, b, b.Skirmish, me, w, h);
     }
 
-    private static string Kind(Squad s) => s.Kind == UnitKind.Trucks ? "Gun trucks" : s.Kind.ToString();
+    private static string Kind(Squad s) => Rules.Of(s.Kind).Name;
 
     private void DrawPlanning(Renderer renderer, Battle b, Skirmish fight, int me, int w, int h)
     {
@@ -94,7 +94,7 @@ public sealed partial class CaravanGame
             x += 89;
         }
         y += 34;
-        var lost = Wrap(font, fight.Resolves[me] switch { Resolve.Careful => "After losing a third of your strength", Resolve.Steady => "After losing most of your strength", _ => "They fight until nobody is left standing" }, wide - pad * 2);
+        var lost = Wrap(font, fight.Resolves[me] is Resolve.LastMan ? "They fight until nobody is left standing" : $"After losing {Rules.Percent(1 - Rules.GivesUpAt(fight.Resolves[me]))} of your strength", wide - pad * 2);
         for (var i = 0; i < lost.Count; i++) font.Draw(renderer, _font, lost[i], new Vector2(corner.X + pad, y + i * line), Faded);
 
         // Right: what the formation gives, and what is known.

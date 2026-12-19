@@ -49,6 +49,7 @@ internal static class Works
                 Round(b, 1.5f, 0.2f, 1.3f, 0, 2.8f, Wood);
                 b.AddCone(new Vector3(0.1f, 2.0f, 1.2f), 1.2f, 3f, 8, Rust, Rust);
                 break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No model for it");
         }
         return b.Build();
     }
@@ -104,6 +105,7 @@ internal static class Works
                     Box(b, x, 0, 0.85f, 1.1f, 1.5f, 1.8f, cloth);
                 }
                 break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No model for it");
         }
         return b.Build();
     }

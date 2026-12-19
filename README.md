@@ -238,10 +238,12 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
 `combat-prototypes` and `planned-separate-field`.
 
-All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a
+All the rules are in `games/CaravanWars.Sim` and the balance numbers are in `Rules.cs` (the finer ones of a battle are in `Skirmish*.cs`); text on screen is made from them. The simulation steps 100 times a
 day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent and
 `Campaign.Economy.cs` the people and their trade.
 Map modes are on keys 1 to 9. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
+
+`docs/save-plan.md` is the plan for saving games, which is not built yet.
 
 ## Milestones
 

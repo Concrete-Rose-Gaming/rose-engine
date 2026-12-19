@@ -9,13 +9,23 @@ namespace CaravanWars.Sim;
 /// </summary>
 public sealed class ProvinceMap
 {
-    private readonly Dictionary<string, Province> _byName;
+    /// <summary>Postal codes by the number a county's FIPS code starts with. A dash is a number nobody uses.</summary>
+    private static readonly string[] States =
+        "- AL AK - AZ AR CA - CO CT DE DC FL GA - HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA - RI SC SD TN TX UT VT VA - WA WV WI WY".Split(' ');
+
+    private readonly Dictionary<string, Province> _byName = new(StringComparer.OrdinalIgnoreCase);
 
     private ProvinceMap(List<Province> provinces, List<IReadOnlyList<Vector2[]>> scenery)
     {
         Provinces = provinces;
         Scenery = scenery;
-        _byName = provinces.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        // Many states have a Jackson or a Washington, so the bare name is for counties that share it with no other.
+        foreach (var same in provinces.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)) if (same.Count() == 1) _byName[same.Key] = same.First();
+        foreach (var p in provinces)
+        {
+            _byName[p.Fips.ToString("00000", CultureInfo.InvariantCulture)] = p;
+            if (States.ElementAtOrDefault(p.Fips / 1000) is { } state) _byName[$"{p.Name}, {state}"] = p;
+        }
         Min = provinces.Aggregate(new Vector2(float.MaxValue), (m, p) => Vector2.Min(m, p.Min));
         Max = provinces.Aggregate(new Vector2(float.MinValue), (m, p) => Vector2.Max(m, p.Max));
     }
@@ -26,7 +36,20 @@ public sealed class ProvinceMap
     public Vector2 Min { get; }
     public Vector2 Max { get; }
 
+    /// <summary>A county by name, "Knox, TN" or FIPS code. The bare name finds nothing if several states have one.</summary>
     public Province? Find(string name) => _byName.GetValueOrDefault(name);
+
+    /// <summary>The counties in a list like "Shelby, Knox, TN, 47037".</summary>
+    internal IEnumerable<Province> FindAll(string list, string who)
+    {
+        var parts = list.Split(',', StringSplitOptions.TrimEntries);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var name = parts[i];
+            if (i + 1 < parts.Length && parts[i + 1].Length == 2 && States.Contains(parts[i + 1])) name += ", " + parts[++i];
+            yield return Find(name) ?? throw new InvalidDataException($"{who} '{name}', which is not a county on the map. If several states have one, write it like 'Knox, TN' or as a FIPS code");
+        }
+    }
 
     public Province? At(Vector2 point) => Provinces.FirstOrDefault(p => p.Contains(point));
 

@@ -188,7 +188,7 @@ public sealed partial class Campaign
         return Math.Min(Math.Min(willing, 10f + army.Troops * 0.03f), 40f) * c.Influence[army.Faction.Index] / 100f;
     }
 
-    private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > 0.25f ? 0.01f * c.Unmet[j] : 0f);
+    private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > Rules.InNeed ? 0.01f * c.Unmet[j] : 0f);
 
     /// <summary>Why nobody is joining this army where it is, or null if they are.</summary>
     public string? CannotSignUp(Army army)
@@ -230,18 +230,18 @@ public sealed partial class Campaign
     public string? CannotSendHome(Army army) =>
         army.IsFighting ? "In battle" : !army.IsPresent || army.IsMarching ? "On the march" : CountyOf(army.Province).Owner != army.Faction ? "Only on your own land" : null;
 
-    /// <summary>Up to a hundred soldiers go back to being ordinary people of the county they are in, cheapest first.</summary>
+    /// <summary>Some soldiers go back to being ordinary people of the county they are in, cheapest first.</summary>
     public bool SendHome(Army army)
     {
         if (CannotSendHome(army) is not null) return false;
-        var left = 100f;
+        float left = Rules.SentHome;
         foreach (var k in Enum.GetValues<UnitKind>())
         {
             var go = Math.Min(left, army.Men[(int)k]);
             army.Men[(int)k] -= go;
             left -= go;
         }
-        Settle(CountyOf(army.Province), 100f - left, 0);
+        Settle(CountyOf(army.Province), Rules.SentHome - left, 0);
         army.SignsUp = false; // or they would be back tomorrow
         if (army.Troops < 10) _armies.Remove(army);
         return true;

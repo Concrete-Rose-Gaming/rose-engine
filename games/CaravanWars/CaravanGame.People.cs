@@ -88,17 +88,17 @@ public sealed partial class CaravanGame
             font.Draw(renderer, _font, value, new Vector2(left + width - pad - font.Measure(value), y), Paper);
             y += row;
         }
-        font.Draw(renderer, _font, $"Your levy: {Rules.ShareOf(_campaign.StateOf(me).Levy) * 100:0}% of goods", new Vector2(left + pad, y), Faded);
+        font.Draw(renderer, _font, $"Your levy: {Rules.Percent(Rules.ShareOf(_campaign.StateOf(me).Levy))} of goods", new Vector2(left + pad, y), Faded);
         y += row;
         var at = left + pad;
         foreach (var levy in Enum.GetValues<Levy>())
         {
             if (Button(renderer, new Vector2(at, y), new Vector2(63, 26), levy.ToString(), () => _campaign.SetLevy(me, levy), on: _campaign.StateOf(me).Levy == levy))
-                (_hint, _hintInLegend) = (levy switch
+                (_hint, _hintInLegend) = ($"Takes {Rules.Percent(Rules.ShareOf(levy))}" + levy switch
                 {
-                    Levy.Low => "Takes 15%. Less for your stores; people save, live better and grow faster",
-                    Levy.High => "Takes 40%. More for your stores; people grow poorer, and counties that live badly break away",
-                    _ => "Takes 25%",
+                    Levy.Low => ". Less for your stores; people save, live better and grow faster",
+                    Levy.High => ". More for your stores; people grow poorer, and counties that live badly break away",
+                    _ => "",
                 }, true);
             at += 67;
         }
@@ -115,7 +115,7 @@ public sealed partial class CaravanGame
         {
             lines.Add($"{Count(c.People)} people, living standard {c.Life:0}");
             foreach (var work in Enum.GetValues<Livelihood>())
-                lines.Add($"{Plural(work)}: {Count(c.PeopleIn(work))}" + (work == Livelihood.Jobless ? "" : $" in {Count(c.JobsFor(work))} jobs") + (c.PeopleIn(work) >= 1 && c.UnmetOf(work) > 0.25f ? $", need {Short(c.LackOf(work))}" : ""));
+                lines.Add($"{Plural(work)}: {Count(c.PeopleIn(work))}" + (work == Livelihood.Jobless ? "" : $" in {Count(c.JobsFor(work))} jobs") + (c.PeopleIn(work) >= 1 && c.UnmetOf(work) > Rules.InNeed ? $", need {Short(c.LackOf(work))}" : ""));
             var moves = new List<string>();
             if (c.Left >= 1) moves.Add($"{Count(c.Left)} a day leave {Campaign.Why(c.LeftFor)}");
             if (c.Arrived >= 1) moves.Add($"{Count(c.Arrived)} a day arrive");

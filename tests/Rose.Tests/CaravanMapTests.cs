@@ -79,10 +79,26 @@ public class CaravanMapTests
         foreach (var f in c.Factions) Assert.Same(f, c.OwnerOf(f.Capital));
         Assert.Equal(5, c.Map.Provinces.Count(p => c.OwnerOf(p) is not null));
         // The two Nashville factions begin face to face; nobody else does.
-        Assert.Contains(c.Factions[2].Capital.Index, c.Factions[1].Capital.Neighbors);
-        c.SetOwner(c.Factions[2].Capital, c.Factions[1]);
-        Assert.Equal(2, c.CountProvinces(c.Factions[1]));
-        Assert.Equal(0, c.CountProvinces(c.Factions[2]));
+        Assert.Contains(c.Faction("murfreesboro").Capital.Index, c.Faction("nashville").Capital.Neighbors);
+        c.SetOwner(c.Faction("murfreesboro").Capital, c.Faction("nashville"));
+        Assert.Equal(2, c.CountProvinces(c.Faction("nashville")));
+        Assert.Equal(0, c.CountProvinces(c.Faction("murfreesboro")));
+    }
+
+    [Fact]
+    public void CountiesThatShareANameAreToldApartByState()
+    {
+        var two = ProvinceMap.Parse("province 47093 Knox\n0,0 100,0 100,100\nprovince 21121 Knox\n100,0 200,0 200,100\nprovince 47001 Anderson\n200,0 300,0 300,100",
+            "47093 | Knox | East | Ridge\n21121 | Knox | East | Ridge\n47001 | Anderson | East | Ridge");
+        Assert.Null(two.Find("Knox"));
+        Assert.Equal(47093, two.Find("Knox, TN")!.Fips);
+        Assert.Equal(21121, two.Find("knox, ky")!.Fips);
+        Assert.Equal(21121, two.Find("21121")!.Fips);
+        Assert.Equal(47001, two.Find("Anderson")!.Fips);
+        var f = Campaign.ParseFactions(two, "a | A | A | 112233 | Knox, KY, Anderson, 47093 | Between the hills").Single();
+        Assert.Equal([21121, 47001, 47093], f.Start.Select(p => p.Fips).ToArray());
+        Assert.Equal("Between the hills", f.Situation);
+        Assert.Contains("'Knox, TN'", Assert.Throws<InvalidDataException>(() => Campaign.ParseFactions(two, "a | A | A | 112233 | Knox")).Message);
     }
 
     [Theory]

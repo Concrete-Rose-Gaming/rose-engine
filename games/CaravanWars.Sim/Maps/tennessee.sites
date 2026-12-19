@@ -1,4 +1,4 @@
-# Works worth holding: kind | name | latitude longitude | county it counts for
+# Works worth holding: kind | name | latitude longitude | county it counts for (a name, 'Knox, TN' or a FIPS code)
 # Kinds: Bridge, Dam, Nuclear, Refinery, Research, Distillery. Real places, positions approximate.
 Bridge     | Memphis Bridge         | 35.153 -90.060 | Shelby
 Bridge     | I-155 Bridge           | 36.115 -89.600 | Dyer

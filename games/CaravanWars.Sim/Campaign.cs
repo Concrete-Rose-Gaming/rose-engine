@@ -6,7 +6,8 @@ namespace CaravanWars.Sim;
 /// <summary>One side in the game, as it begins.</summary>
 /// <param name="Color">0xRRGGBB.</param>
 /// <param name="Start">Provinces held at the start; the first holds the capital.</param>
-public sealed record Faction(int Index, string Id, string Name, string City, uint Color, IReadOnlyList<Province> Start)
+/// <param name="Situation">What it is like to begin there, for the first screen.</param>
+public sealed record Faction(int Index, string Id, string Name, string City, uint Color, IReadOnlyList<Province> Start, string Situation = "")
 {
     public Province Capital => Start[0];
 }
@@ -22,7 +23,6 @@ public sealed record Message(float Day, string Text, IReadOnlyList<Faction> Abou
 /// </summary>
 public sealed partial class Campaign
 {
-    public const float RoadSpeed = Rules.RoadSpeed;
     private const int StepsPerDay = 100;
 
     private readonly County[] _counties;
@@ -245,13 +245,11 @@ public sealed partial class Campaign
         foreach (var line in ProvinceMap.Lines(text))
         {
             var f = line.Split('|', StringSplitOptions.TrimEntries);
-            if (f.Length != 5 || f.Any(x => x.Length == 0)) throw new InvalidDataException($"Bad faction line '{line}'");
+            if (f.Length is not (5 or 6) || f.Any(x => x.Length == 0)) throw new InvalidDataException($"Bad faction line '{line}'");
             if (factions.Any(x => x.Id == f[0])) throw new InvalidDataException($"Faction '{f[0]}' is listed twice");
             if (f[3].Length != 6 || !uint.TryParse(f[3], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color))
                 throw new InvalidDataException($"{f[1]} has a bad colour '{f[3]}'; write it as RRGGBB");
-            var start = f[4].Split(',', StringSplitOptions.TrimEntries)
-                .Select(n => map.Find(n) ?? throw new InvalidDataException($"{f[1]} starts in '{n}', which is not a county on the map")).ToArray();
-            factions.Add(new Faction(factions.Count, f[0], f[1], f[2], color, start));
+            factions.Add(new Faction(factions.Count, f[0], f[1], f[2], color, map.FindAll(f[4], f[1] + " starts in").ToArray(), f.Length > 5 ? f[5] : ""));
         }
         return factions;
     }

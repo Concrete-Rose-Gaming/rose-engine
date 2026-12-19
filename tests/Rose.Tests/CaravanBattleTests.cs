@@ -46,12 +46,12 @@ public class CaravanBattleTests
     [Fact]
     public void TheSameOrdersGiveTheSameBattle()
     {
-        string Play()
+        string[] Play()
         {
             var c = Campaign.StartTennessee();
             c.ComputerPlays = true;
             c.Advance(110);
-            return string.Join("|", c.Armies.Select(a => $"{a.Name} {a.Troops} {a.Province.Name}")) + string.Join("|", c.Log.Select(m => m.Text));
+            return c.Digest();
         }
         Assert.Equal(Play(), Play());
     }
@@ -1002,5 +1002,24 @@ public class CaravanBattleTests
         }
         var (on, off) = (Driven(true), Driven(false));
         Assert.True(off > 5 && on > off * 1.6f, $"{on} on the road, {off} beside it");
+    }
+
+    [Fact]
+    public void EveryKindOfUnitCanFight()
+    {
+        var c = Campaign.StartTennessee();
+        foreach (var kind in Enum.GetValues<UnitKind>())
+        {
+            var fight = new Skirmish();
+            for (var side = 0; side < 2; side++)
+            {
+                var army = new Army(side, c.Factions[side], "Test", c.Map.Provinces[0]);
+                army.Men[(int)kind] = 1000;
+                fight.Deploy(side, army);
+                fight.Arrange(side);
+                Assert.Equal(Rules.Of(kind).MostSquads, fight.Squads.Count(s => s.Side == side));
+                Assert.True(fight.PlacedCount(side) >= Math.Min(Skirmish.MostPlaced, Rules.Of(kind).MostSquads), $"{kind}: {fight.PlacedCount(side)} in the line");
+            }
+        }
     }
 }

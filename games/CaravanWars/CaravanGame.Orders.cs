@@ -59,16 +59,6 @@ public sealed partial class CaravanGame
         return hot;
     }
 
-    private static string AtStart(Faction f) => f.Id switch
-    {
-        "memphis" => "Far from everyone: safe room to grow, the refinery and two great bridges",
-        "nashville" => "The middle of the map, two dams at home, and a rival next door",
-        "murfreesboro" => "On the road between Nashville and Chattanooga, with good farmland",
-        "knoxville" => "Behind the mountains, close to Oak Ridge and the eastern dams",
-        "chattanooga" => "Guards the south, with a nuclear plant and a dam at home",
-        _ => "",
-    };
-
     private void DrawFactionPick(Renderer renderer, int w, int h)
     {
         var big = HudFont.Size32;
@@ -83,7 +73,7 @@ public sealed partial class CaravanGame
             Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => Lead(f), right: "");
             HudFont.Panel(renderer, _font, new Vector2(corner.X + 24, y), new Vector2(8, 36), MapView.ColorOf(f), layer: 2);
             font.Draw(renderer, _font, f.Name, new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
-            font.Draw(renderer, _font, AtStart(f), new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
+            font.Draw(renderer, _font, f.Situation, new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
             y += 42;
         }
         DrawBattleIntro(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
@@ -179,7 +169,7 @@ public sealed partial class CaravanGame
             if (ruins.Length > 0 || road) Title("Restore");
             foreach (var site in ruins)
                 Order(site.Name, _campaign.CannotRestore(me, site), Rules.Of(site.Kind).Cost.ToString(), $"{Rules.Of(site.Kind).Effect}. {Rules.Of(site.Kind).Days:0} days", () => _campaign.Restore(me, site));
-            if (road) Order(string.Join(", ", _campaign.Infrastructure.InterstatesIn(p).Take(3)), _campaign.CannotRepairRoad(me, p), Rules.RoadCost.ToString(), $"Faster marching between repaired counties, +1 scrap a day. {Rules.RoadDays:0} days", () => _campaign.RepairRoad(me, p));
+            if (road) Order(string.Join(", ", _campaign.Infrastructure.InterstatesIn(p).Take(3)), _campaign.CannotRepairRoad(me, p), Rules.RoadCost.ToString(), $"Faster marching between repaired counties, {Rules.RoadYield.Gain()}. {Rules.RoadDays:0} days", () => _campaign.RepairRoad(me, p));
         }
         else if (county.Owner is { } them)
         {
@@ -187,7 +177,7 @@ public sealed partial class CaravanGame
             var truce = r.Stance == Stance.Peace && r.TruceUntil > _campaign.Days;
             Title($"{them.Name}: {(r.Stance == Stance.War ? "at war with you" : r.Stance == Stance.Alliance ? "your ally" : truce ? "truce" : "at peace")}{(r.Trade ? ", trading" : "")}");
             Title($"Their opinion of you: {_campaign.Opinion(them, me):0}");
-            if (r.Stance == Stance.War) Order("Offer peace", _campaign.WhyRefuse(me, them, OfferKind.Peace), "They will accept", "Ends the war with a truce of 15 days", () => _campaign.Propose(me, them, OfferKind.Peace));
+            if (r.Stance == Stance.War) Order("Offer peace", _campaign.WhyRefuse(me, them, OfferKind.Peace), "They will accept", $"Ends the war with a truce of {Rules.TruceDays:0} days", () => _campaign.Propose(me, them, OfferKind.Peace));
             else
             {
                 if (!r.Trade) Order("Offer trade", _campaign.WhyRefuse(me, them, OfferKind.Trade), "They will accept", "Both sides get " + Daily(Rules.TradeYield) + " a day, and your people may trade across the border", () => _campaign.Propose(me, them, OfferKind.Trade));
@@ -210,8 +200,8 @@ public sealed partial class CaravanGame
             Title($"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army):0} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
-                $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per 100. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
-            Order("Send 100 home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
+                $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per {Rules.Of(UnitKind.Militia).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
+            Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
         }
 
         var font = HudFont.Size17;
