@@ -341,7 +341,7 @@ public sealed class MapView
             if (p == selected) _meshes.Draw(_outlines[p.Index], at, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
             else if ((mode is MapMode.Population or MapMode.Wealth or MapMode.Trade) && _campaign.OwnerOf(p) is { } holder) _meshes.Draw(_outlines[p.Index], at, ColorOf(holder), unlit: 1f); // the land shows figures, so the edge shows whose it is
             else if (p == hovered) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.28f, 0.19f, 0.14f, 1), unlit: 1f);
-            else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
+            else if (selected is not null && selected.Neighbors.Contains(p.Index) && _campaign.Armies.Any(a => a.Province == selected && a.Faction == _campaign.Player)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f); // where your army can march
         }
         foreach (var f in _campaign.Factions)
             if (_campaign.StateOf(f).Capital is { } seat && !inBattle && !IsFoughtFor(seat)) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
