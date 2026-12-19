@@ -94,7 +94,7 @@ public sealed partial class Campaign
                 watch = new Army(1_000_000 + army.Province.Index * 10 + zone.Index, county.Owner!, $"{zone.Name} Watch", army.Province) { IsWatch = true };
                 watch.Men[(int)UnitKind.Militia] = zone.Watch;
             }
-            b = new Battle { Province = army.Province, Zone = zone, Watch = watch, StartDay = (float)Days, From = from, Skirmish = MakeField(army.Province, zone, from) };
+            b = new Battle { Province = army.Province, Zone = zone, Watch = watch, StartDay = (float)Days, From = from, Skirmish = MakeField(army.Province, zone, from, HasFort(county, holds)) };
             (b.Sides[0], b.Sides[1]) = (holds, presses);
             _battles.Add(b);
             Say($"Battle for {zone.Name}: {presses.Name} against {holds.Name}", holds, presses);
@@ -227,7 +227,7 @@ public sealed partial class Campaign
     }
 
     /// <summary>The land as a battlefield: the rivers and roads that are there, and woods and ruins that are always the same for a county.</summary>
-    private Skirmish MakeField(Province p, Zone zone, Vector2 from)
+    private Skirmish MakeField(Province p, Zone zone, Vector2 from, bool fort)
     {
         IEnumerable<Vector2[]> Across(LineKind kind)
         {
@@ -249,7 +249,7 @@ public sealed partial class Campaign
         var patches = new List<Patch>();
         var city = zone.Size != TownSize.Open;
         var (min, max) = Skirmish.BoundsOf(zone.Size);
-        if (CountyOf(p).Has(BuildingKind.Fort)) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
+        if (fort) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
         void Scatter(PatchKind kind, int count, float least, float most)
         {
             for (var tries = 0; count > 0 && tries < 80; tries++)
@@ -264,7 +264,7 @@ public sealed partial class Campaign
         }
         Scatter(PatchKind.Ruins, 1, 45, 60);
         Scatter(PatchKind.Woods, p.Terrain switch { Terrain.Mountain or Terrain.Plateau => 8, Terrain.Plain or Terrain.Basin => 4, _ => 6 }, 55, 110);
-        var field = new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), 1 + (Rules.Cover(p.Terrain) - 1) * 0.4f);
+        var field = new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), Rules.HomeCover(p.Terrain) * (fort ? Rules.FortDefence : 1));
         return field.WithTown(zone.Size, p.Fips + zone.Index).WithLanes(p.Fips * 3 + zone.Index);
     }
 

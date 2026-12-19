@@ -110,7 +110,7 @@ public sealed partial class Campaign
             var here = CountyOf(a.Province);
             if (here.Capturer == f || (here.Owner != f && here.Zones.Any(z => z.Owner == f))) continue; // finish the job
 
-            float Enemies(Province p) => _armies.Where(x => x.Province == p && AtWar(f, x.Faction)).Sum(x => x.Power * DefenceOf(x))
+            float Enemies(Province p) => _armies.Where(x => x.Province == p && AtWar(f, x.Faction)).Sum(x => x.Power * Rules.HomeCover(p.Terrain) * (HasFort(CountyOf(p), x.Faction) ? Rules.FortDefence : 1))
                 + (CountyOf(p).Owner is { } o && AtWar(f, o) ? CountyOf(p).Zones.Select(z => z.Watch).DefaultIfEmpty(0).Max() * 1.3f : 0);
             var threat = _counties.Where(c => c.Owner == f && (c.Capturer is { } x && AtWar(x, f) || Enemies(c.Province) > 0))
                 .Where(c => Enemies(c.Province) < a.Power * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).FirstOrDefault();

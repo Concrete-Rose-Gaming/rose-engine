@@ -148,7 +148,7 @@ public sealed partial class CaravanGame
     private static string GroundAt(Skirmish fight, Vector2 at)
     {
         foreach (var p in fight.Patches)
-            if (p.Holds(at)) return p.Kind switch { PatchKind.Woods => "In woods: infantry hides here and ambushes, vehicles crawl", PatchKind.Ruins => "In ruins: much harder to hit", _ => "In the fort: very hard to hit" };
+            if (p.Holds(at)) return p.Kind switch { PatchKind.Woods => "In woods: infantry hides here and ambushes, vehicles crawl", PatchKind.Ruins => "In ruins: much harder to hit", _ => "At the fort: it helps every squad of its owner" };
         if (fight.InCity(at)) return "In town: infantry goes into the buildings, roads for vehicles";
         return fight.OnRoad(at) ? "On the interstate: moves faster" : fight.InRiver(at) ? "In the river: slow and exposed" : "Open ground";
     }

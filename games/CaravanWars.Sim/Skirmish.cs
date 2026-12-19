@@ -112,7 +112,7 @@ public sealed partial class Skirmish
     }
 
     /// <summary>How many times harder to hit someone here is.</summary>
-    public float CoverAt(Vector2 p) => In(PatchKind.Fort, p) ? 2f : In(PatchKind.Ruins, p) ? 1.7f : InCity(p) ? 1.25f : In(PatchKind.Woods, p) ? 1.35f : InRiver(p) ? 0.75f : 1f;
+    public float CoverAt(Vector2 p) => In(PatchKind.Ruins, p) ? 1.7f : InCity(p) ? 1.25f : In(PatchKind.Woods, p) ? 1.35f : InRiver(p) ? 0.75f : 1f;
 
     public float PowerOf(int side) => _squads.Where(s => s.Side == side && s.IsActive).Sum(s => s.Men * Rules.Of(s.Kind).Power);
 

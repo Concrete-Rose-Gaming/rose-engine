@@ -746,13 +746,14 @@ public class CaravanBattleTests
         Assert.All(home.Zones, z => Assert.True(z.Watch > Zone.WatchWanted(z.Size) * 0.8f, $"{z.Name} {z.Watch}"));
     }
 
-    private static (Skirmish Fight, Squad Attacker, Squad Defender) Duel(bool city, Func<Skirmish, Vector2> place, float apart, Func<Skirmish, bool>? field = null)
+    private static (Skirmish Fight, Squad Attacker, Squad Defender) Duel(bool city, Func<Skirmish, Vector2> place, float apart, Func<Skirmish, bool>? field = null, bool fort = false)
     {
         for (var f = 0; f < 5; f++)
         {
             var c = Campaign.StartTennessee();
             c.Player = c.Factions[f];
             c.StageBattle(c.Player, city);
+            if (fort) c.CountyOf(c.Armies.First(a => a.Faction == c.Player).Province).BuildingList.Add(BuildingKind.Fort);
             c.Advance(0.02);
             var fight = c.Planning!.Skirmish;
             if (field is not null && !field(fight)) continue;
@@ -816,6 +817,27 @@ public class CaravanBattleTests
         }
         var (inside, outside) = (Lost(true), Lost(false));
         Assert.True(outside > 1 && inside < outside * 0.75f, $"{inside} lost indoors, {outside} outside");
+    }
+
+    [Fact]
+    public void AFortHelpsDefendersAsMuchAsItSays()
+    {
+        float Lost(bool fort)
+        {
+            var (fight, attacker, defender) = Duel(false, Open, 90, fort: fort);
+            var before = 0f;
+            for (var i = 0; i < 12; i++)
+            {
+                (defender.Facing, attacker.Facing) = (0, MathF.PI);
+                before = defender.Men;
+                fight.Step(Campaign.FightStep);
+            }
+            Assert.Equal(1f, fight.CoverAt(defender.Position));
+            return before - defender.Men; // in the last step, when both are shooting
+        }
+        static Vector2 Open(Skirmish f) => Enumerable.Range(0, 400).Select(i => new Vector2(-500 + i % 20 * 20, -300 + i / 20 * 20)).First(p => f.Patches.All(w => Vector2.Distance(w.Center, p + new Vector2(0, 45)) > w.Radius + 130) && !f.InRiver(p));
+        Assert.Equal(Rules.FortDefence, Lost(false) / Lost(true), 0.1f);
+        Assert.Contains($"{(Rules.FortDefence - 1) * 100:0}%", Rules.Of(BuildingKind.Fort).Effect);
     }
 
     [Fact]

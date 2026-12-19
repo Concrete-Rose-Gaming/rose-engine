@@ -46,7 +46,7 @@ public static class Rules
         BuildingKind.Still => new("Fuel still", new(0, 0, 40), 5, new(0, 2, 0), "+2 fuel a day"),
         BuildingKind.Barracks => new("Barracks", new(0, 0, 50), 6, default, "Recruit units here"),
         BuildingKind.RadioTower => new("Radio tower", new(0, 5, 40), 5, default, "Spreads influence faster to the counties around"),
-        BuildingKind.Fort => new("Fort", new(0, 0, 60), 7, default, "Defenders fight 50% better, capture takes twice as long"),
+        BuildingKind.Fort => new("Fort", new(0, 0, 60), 7, default, $"Defenders fight {(FortDefence - 1) * 100:0}% better, capture takes twice as long"),
         BuildingKind.Workshop => new("Workshop", new(0, 0, 45), 5, default, "Turns scrap into wares, which people want once they are fed. Many jobs"),
         BuildingKind.TradingPost => new("Trading post", new(0, 0, 40), 4, default, "Much more trade with the counties around"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -88,6 +88,11 @@ public static class Rules
         Terrain.Ridge or Terrain.Rim => 1.2f,
         _ => 1.1f,
     };
+
+    /// <summary>In a battle the land counts for less than that: most cover is where a squad stands.</summary>
+    public static float HomeCover(Terrain terrain) => 1 + (Cover(terrain) - 1) * 0.4f;
+    /// <summary>How much better an owner fights in a county with a fort.</summary>
+    public const float FortDefence = 1.5f;
 
     // Influence, 0 to 100 for each faction in each county.
     public const float AnnexInfluence = 50f, AnnexLead = 15f, EnvoyInfluence = 20f, EnvoyWait = 3f;

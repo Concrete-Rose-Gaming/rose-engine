@@ -42,13 +42,8 @@ public sealed partial class Campaign
         _armies.Remove(from);
     }
 
-    /// <summary>How much the ground and any fort help this army where it stands.</summary>
-    public float DefenceOf(Army army)
-    {
-        var c = CountyOf(army.Province);
-        if (c.Owner is not { } owner || (owner != army.Faction && Between(owner, army.Faction).Stance != Stance.Alliance)) return 1f;
-        return Rules.Cover(army.Province.Terrain) * (c.Has(BuildingKind.Fort) ? 1.5f : 1f);
-    }
+    /// <summary>Does a fort here work for this faction? Only for the owner and its allies.</summary>
+    private bool HasFort(County c, Faction f) => c.Has(BuildingKind.Fort) && c.Owner is { } o && (o == f || Between(o, f).Stance == Stance.Alliance);
 
     private void Destroy(Army army)
     {
