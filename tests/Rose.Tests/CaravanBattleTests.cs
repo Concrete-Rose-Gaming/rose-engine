@@ -307,4 +307,48 @@ public class CaravanBattleTests
         c.FallBack(c.Battles[0], 1);
         Assert.Null(c.CannotBuild(d, place, BuildingKind.Farm));
     }
+
+    [Fact]
+    public void InACitySquadsKeepToTheStreetsAndDoNotShootThroughHouses()
+    {
+        for (var f = 0; f < 5; f++)
+            foreach (var plan in Enum.GetValues<BattlePlan>())
+            {
+                var c = Campaign.StartTennessee();
+                c.Style = BattleStyle.Map;
+                c.Player = c.Factions[f];
+                c.StageBattle(c.Player, inCity: true);
+                c.Advance(0.02);
+                var fight = c.Planning!.Skirmish;
+                Assert.True(fight.IsCity && fight.Buildings.Count > 10);
+                fight.Plans[1] = plan;
+                fight.Arrange(1);
+                fight.AutoReserves[0] = fight.AutoReserves[1] = true;
+                fight.Begin();
+                var met = false;
+                while (fight.Winner is null)
+                {
+                    fight.Step(0.24f);
+                    foreach (var s in fight.Squads.Where(s => s.IsActive))
+                    {
+                        Assert.DoesNotContain(fight.Buildings, b => s.Position.X > b.Min.X && s.Position.X < b.Max.X && s.Position.Y > b.Min.Y && s.Position.Y < b.Max.Y);
+                        // Both sides have moved a little since the shot was aimed.
+                        if (s.Target is { } t) Assert.DoesNotContain(fight.Buildings, b => new Building(b.Min + new Vector2(12), b.Max - new Vector2(12)) is var core && core.Blocks(s.Position, t.Position));
+                        met |= s.Target is not null;
+                    }
+                }
+                if (plan != BattlePlan.Hold) Assert.True(met, $"{c.Player.Name} with {plan} never found the enemy");
+            }
+    }
+
+    [Fact]
+    public void BuildingsStopTheLineOfSight()
+    {
+        var b = new Building(new(-10, -10), new(10, 10));
+        Assert.True(b.Blocks(new(-50, 0), new(50, 0)));
+        Assert.True(b.Blocks(new(-20, -15), new(20, 15)));
+        Assert.False(b.Blocks(new(-50, 20), new(50, 20)));
+        Assert.False(b.Blocks(new(-50, 0), new(-20, 0)));
+        Assert.False(b.Blocks(new(15, -50), new(15, 50)));
+    }
 }

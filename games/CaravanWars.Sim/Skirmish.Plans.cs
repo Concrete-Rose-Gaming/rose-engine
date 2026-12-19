@@ -288,7 +288,8 @@ public sealed partial class Skirmish
         }
         var away = s.Position - prey.Position;
         var near = plan == BattlePlan.Assault ? 0.5f : 0.8f;
-        s.Goal = away.Length() <= range * near ? s.Position : Inside(prey.Position + Vector2.Normalize(away) * range * near * 0.95f);
+        if (!Sees(s.Position, prey.Position)) s.Goal = prey.Position; // round the corner after them
+        else s.Goal = away.Length() <= range * near ? s.Position : Inside(prey.Position + Vector2.Normalize(away) * range * near * 0.95f);
     }
 
     private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? 1.15f : 1f);

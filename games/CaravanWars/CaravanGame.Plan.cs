@@ -148,7 +148,8 @@ public sealed partial class CaravanGame
     private static string GroundAt(Skirmish fight, Vector2 at)
     {
         foreach (var p in fight.Patches)
-            if (p.Holds(at)) return p.Kind switch { PatchKind.Woods => "In woods: harder to hit, slower", PatchKind.Ruins => "In ruins: much harder to hit", PatchKind.City => "In the city: much harder to hit", _ => "In the fort: very hard to hit" };
+            if (p.Holds(at)) return p.Kind switch { PatchKind.Woods => "In woods: harder to hit, slower", PatchKind.Ruins => "In ruins: much harder to hit", _ => "In the fort: very hard to hit" };
+        if (fight.InCity(at)) return "In the streets: hard to hit, and buildings stop bullets";
         return fight.OnRoad(at) ? "On the interstate: moves faster" : fight.InRiver(at) ? "In the river: slow and exposed" : "Open ground";
     }
 
@@ -157,7 +158,7 @@ public sealed partial class CaravanGame
         _squads.Clear();
         _hoveredPlace = null;
         _campaign.Begin(b);
-        LookAt(b, 27, 2);
+        Watch(b);
     }
 
     private void DrawCard(Renderer renderer, Squad s, Vector2 box, Action? press, bool on)

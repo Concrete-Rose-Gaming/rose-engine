@@ -202,7 +202,7 @@ public sealed partial class Campaign
         }
         var noise = new Random(p.Fips * 7 + 1); // seeded, so every game and machine gets the same field
         var patches = new List<Patch>();
-        if (Factions.Any(f => StateOf(f).Capital == p)) patches.Add(new Patch(PatchKind.City, Vector2.Zero, 140));
+        var city = Factions.Any(f => StateOf(f).Capital == p);
         if (CountyOf(p).Has(BuildingKind.Fort)) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
         void Scatter(PatchKind kind, int count, float least, float most)
         {
@@ -210,6 +210,8 @@ public sealed partial class Campaign
             {
                 var radius = least + noise.NextSingle() * (most - least);
                 var at = new Vector2((noise.NextSingle() * 2 - 1) * 480, (noise.NextSingle() * 2 - 1) * 260);
+                var (min, max) = Skirmish.CityBounds;
+                if (city && at.X > min.X - radius - 25 && at.X < max.X + radius + 25 && at.Y > min.Y - radius && at.Y < max.Y + radius) continue;
                 if (patches.Any(q => Vector2.Distance(q.Center, at) < q.Radius + radius + 15)) continue;
                 patches.Add(new Patch(kind, at, radius));
                 count--;
@@ -217,7 +219,8 @@ public sealed partial class Campaign
         }
         Scatter(PatchKind.Ruins, 1, 45, 60);
         Scatter(PatchKind.Woods, p.Terrain switch { Terrain.Mountain or Terrain.Plateau => 6, Terrain.Plain or Terrain.Basin => 3, _ => 4 }, 45, 80);
-        return new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), 1 + (Rules.Cover(p.Terrain) - 1) * 0.4f);
+        var field = new Skirmish(patches, Across(LineKind.River), Across(LineKind.Interstate), 1 + (Rules.Cover(p.Terrain) - 1) * 0.4f);
+        return city ? field.WithCity() : field;
     }
 
     // --- Supply lines, for battles on the map.
@@ -277,13 +280,13 @@ public sealed partial class Campaign
         }
     }
 
-    /// <summary>Set up a battle at once, for trying the styles out: this faction attacks its nearest rival in the county between them.</summary>
-    public void StageBattle(Faction attacker)
+    /// <summary>Set up a battle at once, for trying the styles out: this faction attacks its nearest rival in the county between them, or in its city.</summary>
+    public void StageBattle(Faction attacker, bool inCity = false)
     {
         var rival = Factions.Where(f => f != attacker && !StateOf(f).IsOut).OrderBy(f => Vector2.Distance(f.Capital.Center, attacker.Capital.Center)).First();
-        var place = attacker.Capital.Neighbors.Select(n => Map.Provinces[n]).Where(p => OwnerOf(p) is null)
+        var place = inCity ? rival.Capital : attacker.Capital.Neighbors.Select(n => Map.Provinces[n]).Where(p => OwnerOf(p) is null)
             .OrderBy(p => p.Neighbors.Contains(rival.Capital.Index) ? 0 : 1).ThenBy(p => Vector2.Distance(p.Center, rival.Capital.Center)).First();
-        Take(CountyOf(place), rival);
+        if (!inCity) Take(CountyOf(place), rival);
         var r = Between(attacker, rival);
         (r.Stance, r.Since, r.TruceUntil) = (Stance.War, (float)Days, 0);
         foreach (var (f, men) in new[] { (attacker, new float[] { 500, 300, 100 }), (rival, new float[] { 600, 200, 50 }) })

@@ -133,7 +133,7 @@ public sealed class MapView
     {
         var top = _tops[b.Province.Index];
         var (men, figure) = distance < 42 ? (1f, 0.21f) : distance < 70 ? (5f, 0.46f) : (14f, 0.82f);
-        return new Ground(b.Province.Center, b.From, Battle.Scale, figure, men, p =>
+        return new Ground(b.Province.Center, b.From, Battle.Scale, figure, men, top, p =>
         {
             // Road and water are laid on top of the land.
             var at = Battle.ToField(p, b.Province.Center, b.From);
@@ -335,7 +335,7 @@ public sealed class MapView
             else if (selected is not null && selected.Neighbors.Contains(p.Index)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f);
         }
         foreach (var f in _campaign.Factions)
-            if (_campaign.StateOf(f).Capital is { } seat) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
+            if (_campaign.StateOf(f).Capital is { } seat && !IsFoughtFor(seat)) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
         foreach (var p in _map.Provinces) DrawBuildings(p);
         foreach (var (province, local, tint) in _peaks)
             _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
@@ -354,10 +354,13 @@ public sealed class MapView
         if (_campaign.UsesSupply && mode is (MapMode.Troops or MapMode.Factions)) DrawSupply(markScale);
     }
 
+    /// <summary>The battle draws its own town, street by street, in place of the big sign for one.</summary>
+    private bool IsFoughtFor(Province p) => _campaign.Battles.Any(b => b.Province == p);
+
     private void DrawBuildings(Province p)
     {
         var county = _campaign.CountyOf(p);
-        if (county.Buildings.Count == 0 && county.Project is null) return;
+        if (IsFoughtFor(p) || (county.Buildings.Count == 0 && county.Project is null)) return;
         var capital = _campaign.Factions.Any(f => _campaign.StateOf(f).Capital == p);
         foreach (var kind in county.Buildings) At(kind, 1f);
         // A building rises out of the ground as the work goes on.

@@ -207,8 +207,11 @@ Battles happen on the map itself: zoom in and the soldiers are there, among the 
 - Woods, ruins, forts and cities give cover, rivers are slow and exposed, roads are fast and cross them. Armies cut off from
   their capital fight worse.
 
-**Try a battle now** on the first screen, or `scripts/run-caravan.sh --try battle`, starts one at once. `Skirmish.cs` and
-`Skirmish.Plans.cs` hold the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
+- A fight for a faction's city is fought in its streets: squads move in columns along them, buildings stop bullets, and the
+  defender starts among the houses. Interstates and rivers cut through the blocks where they do on the map.
+
+**Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
+the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
 `combat-prototypes` and `planned-separate-field`.
 
 All the rules are in `games/CaravanWars.Sim` and every balance number is in `Rules.cs`. The simulation steps 100 times a

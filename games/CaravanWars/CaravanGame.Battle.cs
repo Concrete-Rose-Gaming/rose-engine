@@ -23,10 +23,10 @@ public sealed partial class CaravanGame
     /// <summary>The player's battle when the camera is close to it, or while it is being planned. Then the screen is about nothing else.</summary>
     private Battle? Viewing => MyBattle is { } b && (b == _campaign.Planning || (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, b.Province.Center) < 32)) ? b : null;
 
-    private void TryBattle()
+    private void TryBattle(bool inCity)
     {
         Lead(_campaign.Factions.First(f => f.Id == "nashville"));
-        _campaign.StageBattle(_campaign.Player!);
+        _campaign.StageBattle(_campaign.Player!, inCity);
         _campaign.Advance(0.01);
         _selected = _campaign.Planning?.Province;
     }
@@ -38,6 +38,13 @@ public sealed partial class CaravanGame
     {
         var ahead = b.SideOf(_campaign.Player!) == 1 ? -b.From : b.From;
         _camera.MoveTo(b.Province.Center - ahead * back, distance, MathF.Atan2(ahead.X, ahead.Y));
+    }
+
+    /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
+    private void Watch(Battle b)
+    {
+        if (b.Skirmish.IsCity) LookAt(b, 23, -3.5f);
+        else LookAt(b, 27, 2);
     }
 
     private void UpdateBattles(float seconds)
@@ -82,7 +89,7 @@ public sealed partial class CaravanGame
         var corner = new Vector2(MathF.Round((w - size.X) / 2), 66);
         Block(renderer, corner, size);
         font.Draw(renderer, _font, text, corner + new Vector2(14, 10), Paper);
-        Button(renderer, corner + new Vector2(size.X - 118, 6), new Vector2(110, 28), "Show battle", () => LookAt(b, 27, 2), on: true);
+        Button(renderer, corner + new Vector2(size.X - 118, 6), new Vector2(110, 28), "Show battle", () => Watch(b), on: true);
     }
 
     private static Vector4 MoraleColor(float m) => m > 60 ? new(0.50f, 0.76f, 0.36f, 1) : m > 35 ? new(0.95f, 0.76f, 0.30f, 1) : new(0.92f, 0.34f, 0.24f, 1);
@@ -142,8 +149,10 @@ public sealed partial class CaravanGame
     private void DrawBattleIntro(Renderer renderer, Vector2 corner, float wide)
     {
         var font = HudFont.Size17;
-        font.Draw(renderer, _font, "Battles: the world waits while you place your squads and choose a plan.", corner + new Vector2(0, 2), Faded);
+        font.Draw(renderer, _font, "Battles: the world waits while you place squads and pick a plan.", corner + new Vector2(0, 2), Faded);
         font.Draw(renderer, _font, "Then press Play, and your officers fight it out on the map.", corner + new Vector2(0, 24), Faded);
-        Button(renderer, new Vector2(corner.X + wide - 150, corner.Y + 6), new Vector2(150, 34), "Try a battle now", TryBattle);
+        font.Draw(renderer, _font, "Try one now:", new Vector2(corner.X + wide - 214, corner.Y + 2), Faded);
+        Button(renderer, new Vector2(corner.X + wide - 214, corner.Y + 24), new Vector2(104, 28), "In the open", () => TryBattle(false));
+        Button(renderer, new Vector2(corner.X + wide - 106, corner.Y + 24), new Vector2(106, 28), "In a city", () => TryBattle(true));
     }
 }

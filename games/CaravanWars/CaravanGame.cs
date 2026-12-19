@@ -97,7 +97,7 @@ public sealed partial class CaravanGame : IGame
     {
         for (var i = 0; i + 1 < args.Count; i++)
         {
-            if (args[i] == "--try" && args[i + 1] == "battle") TryBattle();
+            if (args[i] == "--try" && args[i + 1] is "battle" or "city") TryBattle(args[i + 1] == "city");
             if (args[i] == "--play") Lead(_campaign.Factions.FirstOrDefault(f => f.Id == args[i + 1]) ?? throw new ArgumentException($"--play is one of {string.Join(", ", _campaign.Factions.Select(f => f.Id))}, got '{args[i + 1]}'"));
             if (args[i] == "--select")
             {

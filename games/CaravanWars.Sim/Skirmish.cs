@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace CaravanWars.Sim;
 
-public enum PatchKind { Woods, Ruins, Fort, City }
+public enum PatchKind { Woods, Ruins, Fort }
 
 /// <summary>A round piece of ground that changes how a fight goes.</summary>
 public readonly record struct Patch(PatchKind Kind, Vector2 Center, float Radius)
@@ -106,7 +106,7 @@ public sealed partial class Skirmish
     }
 
     /// <summary>How many times harder to hit someone here is.</summary>
-    public float CoverAt(Vector2 p) => In(PatchKind.Fort, p) ? 2f : In(PatchKind.Ruins, p) ? 1.7f : In(PatchKind.City, p) ? 1.6f : In(PatchKind.Woods, p) ? 1.35f : InRiver(p) ? 0.75f : 1f;
+    public float CoverAt(Vector2 p) => In(PatchKind.Fort, p) ? 2f : In(PatchKind.Ruins, p) ? 1.7f : InCity(p) ? 1.5f : In(PatchKind.Woods, p) ? 1.35f : InRiver(p) ? 0.75f : 1f;
 
     public float PowerOf(int side) => _squads.Where(s => s.Side == side && s.IsActive).Sum(s => s.Men * Rules.Of(s.Kind).Power);
 
@@ -183,6 +183,7 @@ public sealed partial class Skirmish
             if (MathF.Abs(s.Position.Y) >= Half.Y) { s.IsGone = true; return; }
         }
         var goal = s.Goal;
+        goal = ByStreet(s.Position, goal);
         var way = goal - s.Position;
         var distance = way.Length();
         s.IsMoving = distance > 4f;
@@ -195,6 +196,7 @@ public sealed partial class Skirmish
         (s.Still, s.DugIn) = (0, 0);
         var speed = SpeedOf(s.Kind) * (s.IsRouting ? 1.5f : 1f);
         if (!s.IsRouting && Plans[s.Side] == BattlePlan.Assault) speed *= 1.5f;
+        if (InCity(s.Position)) speed *= s.Kind == UnitKind.Trucks ? 0.5f : 0.9f;
         if (InRiver(s.Position)) speed *= 0.35f;
         else if (OnRoad(s.Position)) speed *= 1.25f;
         else if (In(PatchKind.Woods, s.Position)) speed *= s.Kind == UnitKind.Trucks ? 0.45f : 0.75f;
@@ -221,8 +223,8 @@ public sealed partial class Skirmish
                 var d = apart.Length();
                 if (d >= room) continue;
                 var push = (d < 0.01f ? new Vector2(1, 0) : apart / d) * (room - d) * 0.08f;
-                a.Position = Inside(a.Position + push);
-                b.Position = Inside(b.Position - push);
+                a.Position = OutOfWalls(Inside(a.Position + push));
+                b.Position = OutOfWalls(Inside(b.Position - push));
                 // Squads that stand still settle where they were pushed instead of shoving back.
                 if (!a.IsMoving) a.Goal = a.Position;
                 if (!b.IsMoving) b.Goal = b.Position;
@@ -249,7 +251,7 @@ public sealed partial class Skirmish
             {
                 if (e.Side == s.Side || !e.IsOnField) continue;
                 var d = Vector2.Distance(e.Position, s.Position);
-                if (d > range) continue;
+                if (d > range || !Sees(s.Position, e.Position)) continue;
                 var score = d + (e.IsRouting ? 400 : 0);
                 if (score < bestScore) (best, bestScore) = (e, score);
             }
