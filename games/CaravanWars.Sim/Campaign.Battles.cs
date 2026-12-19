@@ -56,15 +56,12 @@ public sealed partial class Campaign
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
             if (IsResting(army)) continue;
-            if (EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)
-            {
-                if (!army.IsFighting) Join(army);
-            }
-            else if (!_battles.Any(b => b.Province == army.Province)) army.IsFighting = false;
+            if (!army.IsFighting && (IsBattlefield(CountyOf(army.Province)) || EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)) Join(army);
         }
         if (Planning is not null) return;
         foreach (var b in _battles.ToArray())
         {
+            if (!_battles.Contains(b)) continue; // the last one ended a faction, and this with it
             Muster(b);
             b.Skirmish.Step(FightStep, a => b.Strength[a]);
             Report(b);
@@ -150,6 +147,19 @@ public sealed partial class Campaign
                 foreach (var kind in Enum.GetValues<UnitKind>()) a.Men[(int)kind] = b.Skirmish.MenIn(a, kind);
                 b.Known[a] = (float[])a.Men.Clone();
             }
+        if (b.Watch is { } watch) b.Zone.Watch = watch.Men.Sum();
+    }
+
+    /// <summary>Peace, a faction's fall or a county that changes hands in some other way leaves nothing to fight for. Everyone stands down where they are.</summary>
+    private void CallOffBattles()
+    {
+        foreach (var b in _battles.Where(b => !AtWar(b.Sides[0], b.Sides[1]) || (b.Watch is { } w && b.Zone.Owner != w.Faction)).ToArray())
+        {
+            _battles.Remove(b);
+            foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
+            b.Outcome = $"The battle for {b.Zone.Name} is called off";
+            Say(b.Outcome, b.Sides[0], b.Sides[1]);
+        }
     }
 
     private void End(Battle b, int winner)
@@ -162,12 +172,6 @@ public sealed partial class Campaign
         foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
         var county = CountyOf(b.Province);
         county.Pressing = won;
-        if (b.Watch is { } watch)
-        {
-            // The watch goes back to its town, or melts into it.
-            b.Zone.Watch = winner == 0 ? watch.Troops : 0;
-            if (winner != 0) Settle(county, watch.Troops, 0);
-        }
         var winners = b.SideArmies[winner].Where(a => !a.IsWatch).ToArray();
         if (winner == 1 && b.Zone.Owner != won) TakeZone(county, b.Zone, won);
         var strength = b.SideArmies[winner].Sum(a => a.Power);
@@ -194,6 +198,7 @@ public sealed partial class Campaign
     /// <summary>Skip to the end, with officers sending the reserves.</summary>
     public void Settle(Battle b)
     {
+        if (!_battles.Contains(b)) return;
         var s = b.Skirmish;
         s.Begin();
         s.AutoReserves[0] = s.AutoReserves[1] = true;
@@ -205,6 +210,7 @@ public sealed partial class Campaign
     /// <summary>Call the army back. Before the fight it is free; after that it costs some of those under fire.</summary>
     public void FallBack(Battle b, int side)
     {
+        if (!_battles.Contains(b)) return;
         if (b.Skirmish.HasBegun) b.Skirmish.Concede(side);
         Report(b);
         End(b, 1 - side);

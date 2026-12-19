@@ -38,6 +38,7 @@ public sealed partial class Campaign
 
     private void TakeZone(County c, Zone z, Faction f)
     {
+        Settle(c, z.Watch, 0); // what is left of the watch melts into the town
         (z.Owner, z.Watch, z.DaysAlone) = (f, 0, 0);
         if (c.Zones.Any(x => x.Owner != f))
         {

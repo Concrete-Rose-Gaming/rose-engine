@@ -93,7 +93,7 @@ public sealed partial class Campaign
                 if (c.CaptureProgress > 0 && (c.CaptureProgress -= days / 3f) <= 0) (c.Capturer, c.CaptureProgress) = (null, 0);
                 continue;
             }
-            if (EnemiesAt(c.Province, taker).Any() || WatchAgainst(c, taker) is not null) continue; // the battle comes first
+            if (IsBattlefield(c) || EnemiesAt(c.Province, taker).Any() || WatchAgainst(c, taker) is not null) continue; // the battle comes first
             if (c.Capturer != taker) (c.Capturer, c.CaptureProgress) = (taker, 0);
             // A big county takes longer, but not as much longer as it has zones.
             c.CaptureProgress += days / DaysToTake(taker, c.Province) * c.Zones.Count;
@@ -111,7 +111,12 @@ public sealed partial class Campaign
         var from = c.Owner;
         (c.Owner, c.Capturer, c.CaptureProgress, c.Project, c.Recruiting) = (to, null, 0, null, null);
         c.Pressing = null;
-        foreach (var z in c.Zones) (z.Owner, z.Watch) = (to, 0);
+        foreach (var z in c.Zones)
+        {
+            Settle(c, z.Watch, 0); // the watch melts into the town
+            (z.Owner, z.Watch) = (to, 0);
+        }
+        CallOffBattles();
         if (to is not null) AddInfluence(c, to, Math.Max(0, 40 - c.Influence[to.Index]));
         if (from is null || from == to) return;
         c.BuildingList.Remove(BuildingKind.Fort); // it did not hold
@@ -127,6 +132,7 @@ public sealed partial class Campaign
         }
         _armies.RemoveAll(a => a.Faction == from);
         _offers.RemoveAll(o => o.From == from);
+        CallOffBattles();
         Announce($"{from.Name} has fallen", from);
     }
 }

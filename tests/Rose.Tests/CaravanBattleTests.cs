@@ -383,6 +383,60 @@ public class CaravanBattleTests
         Assert.False(b.Blocks(new(15, -50), new(15, 50)));
     }
 
+    // --- How battles begin and end in the campaign.
+
+    private static void Relate(Campaign c, Faction a, Faction b, Stance stance)
+    {
+        var r = c.Between(a, b);
+        (r.Stance, r.Since, r.TruceUntil) = (stance, (float)c.Days, 0);
+    }
+
+    /// <summary>Put this faction's first army somewhere, with so many militia.</summary>
+    private static Army Post(Campaign c, Faction f, string county, float men, string? from = null)
+    {
+        var army = c.Armies.First(a => a.Faction == f);
+        (army.Province, army.CameFrom, army.SignsUp) = (c.Map.Find(county)!, from is null ? null : c.Map.Find(from), false);
+        new[] { men, 0, 0 }.CopyTo(army.Men, 0);
+        return army;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PeaceEndsTheBattleAndNobodyTakesAnything(bool begun)
+    {
+        var (c, a, d) = Staged(begin: begun);
+        if (begun) c.Advance(0.3);
+        var b = c.Battles.Single();
+        var men = (c.TroopsOf(a), c.TroopsOf(d));
+        c.Between(a, d).Since = -100; // they are tired of it
+        Assert.True(c.Propose(a, d, OfferKind.Peace));
+        Assert.Empty(c.Battles);
+        Assert.Null(c.Planning);
+        Assert.Contains("called off", b.Outcome!);
+        Assert.DoesNotContain(c.Armies, x => x.IsFighting);
+        c.Settle(b); // too late
+        c.Advance(3);
+        Assert.Equal(men, (c.TroopsOf(a), c.TroopsOf(d)));
+        Assert.All(c.CountyOf(b.Province).Zones, z => Assert.Equal(d, z.Owner));
+    }
+
+    [Fact]
+    public void APlayerWhoFallsWhilePlanningDoesNotStopTheWorld()
+    {
+        var (c, a, d) = Staged(begin: false);
+        c.Player = d;
+        var b = c.Planning!;
+        foreach (var p in c.Map.Provinces.Where(p => c.OwnerOf(p) == d)) c.SetOwner(p, a);
+        Assert.True(c.StateOf(d).IsOut);
+        Assert.Null(c.Planning);
+        c.Settle(b);
+        Assert.Equal(0, c.CountProvinces(d));
+        var day = c.Days;
+        c.Advance(1);
+        Assert.True(c.Days > day + 0.9);
+    }
+
     // --- Zones of control, and using the ground.
 
     [Fact]

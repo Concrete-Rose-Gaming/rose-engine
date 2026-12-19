@@ -128,6 +128,7 @@ public sealed partial class Campaign
                 (r.Stance, r.TruceUntil, r.Since) = (Stance.Peace, (float)Days + Rules.TruceDays, (float)Days);
                 foreach (var c in _counties)
                     if (c.Owner is { } o && c.Capturer is { } x && ((o == a && x == b) || (o == b && x == a))) (c.Capturer, c.CaptureProgress) = (null, 0);
+                CallOffBattles();
                 Feel(a, b, 15);
                 Feel(b, a, 15);
                 break;
