@@ -355,7 +355,7 @@ public sealed class MapView
         if (mode == MapMode.Population) foreach (var m in _campaign.Migrants) DrawMigrants(m, markScale);
         if (ShowsArmies(mode))
             foreach (var army in _campaign.Armies) DrawArmy(army, markScale);
-        if (_campaign.UsesSupply && mode is (MapMode.Troops or MapMode.Factions)) DrawSupply(markScale);
+        if (mode is MapMode.Troops or MapMode.Factions) DrawSupply(markScale);
     }
 
     /// <summary>The battle draws its own town, street by street, in place of the big sign for one.</summary>
@@ -559,7 +559,7 @@ public sealed class MapView
     private void DrawArmy(Army army, float scale)
     {
         var color = ColorOf(army.Faction);
-        if (!(army.IsFighting && _campaign.Style == BattleStyle.Map)) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
+        if (!army.IsFighting) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
         if (!army.IsMarching) return;
 
         // A dotted trail along what is left of the route, with an arrowhead at the end.

@@ -53,7 +53,6 @@ public sealed partial class CaravanGame : IGame
         _map = _campaign.Map;
         _view = new MapView(_campaign, _renderer.Meshes);
         (_battles, _others) = (new BattleView(_renderer.Meshes), new BattleView(_renderer.Meshes));
-        _campaign.Style = BattleStyle.Map;
         _font = context.Assets.LoadTexture(Assets.Ui.Font);
         Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders, {_campaign.Factions.Count} factions");
 

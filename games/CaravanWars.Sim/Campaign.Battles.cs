@@ -2,14 +2,6 @@ using System.Numerics;
 
 namespace CaravanWars.Sim;
 
-/// <summary>How battles are fought. Quick is a plain sum, for simulations that do not care how.</summary>
-public enum BattleStyle
-{
-    Quick,
-    /// <summary>Squads fight on the map. The world waits while the player plans, and armies need supply lines.</summary>
-    Map,
-}
-
 /// <summary>One battle under way in a county.</summary>
 public sealed class Battle
 {
@@ -52,17 +44,11 @@ public sealed partial class Campaign
 
     private readonly List<Battle> _battles = new();
     public IReadOnlyList<Battle> Battles => _battles;
-    public BattleStyle Style { get; set; }
     /// <summary>A battle waiting for the player to set up. The world stands still until it begins.</summary>
     public Battle? Planning => _battles.Find(b => !b.Skirmish.HasBegun);
 
     private void Fight(float days)
     {
-        if (Style == BattleStyle.Quick)
-        {
-            QuickFight(days);
-            return;
-        }
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
             if (IsResting(army)) continue;
@@ -145,7 +131,7 @@ public sealed partial class Campaign
                 b.SideArmies[side].Add(a);
                 b.StartMen[side] += a.Troops;
                 b.Skirmish.Deploy(side, a);
-                (a.IsFighting, a.PowerAtStart) = (true, a.Power);
+                a.IsFighting = true;
             }
             b.Known[a] = (float[])a.Men.Clone();
         }
@@ -261,13 +247,10 @@ public sealed partial class Campaign
         return field.WithTown(zone.Size, p.Fips + zone.Index).WithLanes(p.Fips * 3 + zone.Index);
     }
 
-    // --- Supply lines, for battles on the map.
-
-    /// <summary>Armies cut off from their capital weaken.</summary>
-    public bool UsesSupply => Style == BattleStyle.Map;
+    // --- Supply lines: armies cut off from their capital weaken.
 
     /// <summary>How well an army fights for what it carries.</summary>
-    private float StrengthOf(Army a) => (UsesSupply ? 0.45f + 0.55f * a.Supply / 100f : 1f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
+    private float StrengthOf(Army a) => (0.45f + 0.55f * a.Supply / 100f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
 
     /// <summary>The way supplies travel from the capital to an army, or null if it is cut off.</summary>
     public List<Province>? SupplyLine(Army army)
@@ -309,7 +292,6 @@ public sealed partial class Campaign
     {
         foreach (var a in _armies)
         {
-            if (!UsesSupply) { (a.Supply, a.IsCutOff) = (100, false); continue; }
             var was = a.IsCutOff;
             a.IsCutOff = SupplyLine(a) is null;
             a.Supply = Math.Clamp(a.Supply + (a.IsCutOff ? -14 : 25), 0, 100);
@@ -318,7 +300,7 @@ public sealed partial class Campaign
         }
     }
 
-    /// <summary>Set up a battle at once, for trying the styles out: this faction attacks its nearest rival in the county between them, or in its city.</summary>
+    /// <summary>Set up a battle at once, for trying it out: this faction attacks its nearest rival in the county between them, or in its city.</summary>
     public void StageBattle(Faction attacker, bool inCity = false)
     {
         var rival = Factions.Where(f => f != attacker && !StateOf(f).IsOut).OrderBy(f => Vector2.Distance(f.Capital.Center, attacker.Capital.Center)).First();

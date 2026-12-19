@@ -6,10 +6,9 @@ namespace Rose.Tests;
 
 public class CaravanBattleTests
 {
-    private static (Campaign Campaign, Faction Attacker, Faction Defender) Staged(BattleStyle style, bool player = true, bool begin = true)
+    private static (Campaign Campaign, Faction Attacker, Faction Defender) Staged(bool player = true, bool begin = true)
     {
         var c = Campaign.StartTennessee();
-        c.Style = style;
         if (player) c.Player = c.Factions[1];
         c.StageBattle(c.Factions[1]);
         c.Advance(0.02);
@@ -19,16 +18,14 @@ public class CaravanBattleTests
 
     private static (Campaign Campaign, Skirmish Fight, int Me) Planning()
     {
-        var (c, a, _) = Staged(BattleStyle.Map, begin: false);
+        var (c, a, _) = Staged(begin: false);
         return (c, c.Planning!.Skirmish, c.Planning.SideOf(a));
     }
 
-    [Theory]
-    [InlineData(BattleStyle.Quick)]
-    [InlineData(BattleStyle.Map)]
-    public void EveryStyleEndsWithTheLoserGone(BattleStyle style)
+    [Fact]
+    public void ABattleEndsWithTheLoserGone()
     {
-        var (c, a, d) = Staged(style);
+        var (c, a, d) = Staged();
         var place = c.Armies.First(x => x.Faction == a).Province;
         Assert.Contains(c.Armies, x => x.IsFighting);
         for (var i = 0; i < 200 && c.Armies.Any(x => x.IsFighting); i++) c.Advance(0.1);
@@ -41,14 +38,12 @@ public class CaravanBattleTests
         Assert.True(c.TroopsOf(a) < 900 && c.TroopsOf(d) < 850, "both sides lose men");
     }
 
-    [Theory]
-    [InlineData(BattleStyle.Map)]
-    public void TheSameOrdersGiveTheSameBattle(BattleStyle style)
+    [Fact]
+    public void TheSameOrdersGiveTheSameBattle()
     {
         string Play()
         {
             var c = Campaign.StartTennessee();
-            c.Style = style;
             c.ComputerPlays = true;
             c.Advance(110);
             return string.Join("|", c.Armies.Select(a => $"{a.Name} {a.Troops} {a.Province.Name}")) + string.Join("|", c.Log.Select(m => m.Text));
@@ -60,7 +55,6 @@ public class CaravanBattleTests
     public void AnArmyWithTheRoadCutRunsOutOfSupplies()
     {
         var c = Campaign.StartTennessee();
-        c.Style = BattleStyle.Map;
         var f = c.Factions[0];
         var army = c.Armies.First(a => a.Faction == f);
         c.SetSignUp(army, false);
@@ -195,7 +189,7 @@ public class CaravanBattleTests
     [Fact]
     public void BattlesBetweenComputersStartByThemselves()
     {
-        var (c, _, _) = Staged(BattleStyle.Map, player: false);
+        var (c, _, _) = Staged(player: false);
         Assert.Null(c.Planning);
         Assert.True(Assert.Single(c.Battles).Skirmish.HasBegun);
     }
@@ -279,7 +273,6 @@ public class CaravanBattleTests
         bool Wins(int faction, BattlePlan mine, BattlePlan theirs)
         {
             var c = Campaign.StartTennessee();
-            c.Style = BattleStyle.Map;
             c.Player = c.Factions[faction];
             c.StageBattle(c.Player);
             foreach (var a in c.Armies.Where(a => a.Troops > 800)) new float[] { 600, 300, 100 }.CopyTo(a.Men, 0);
@@ -304,7 +297,7 @@ public class CaravanBattleTests
     [Fact]
     public void NobodyBuildsOnABattlefield()
     {
-        var (c, _, d) = Staged(BattleStyle.Map);
+        var (c, _, d) = Staged();
         var place = c.Battles[0].Province;
         c.Grant(d, new Goods(200, 200, 200));
         Assert.Equal("There is a battle here", c.CannotBuild(d, place, BuildingKind.Farm));
@@ -319,7 +312,6 @@ public class CaravanBattleTests
             foreach (var plan in Enum.GetValues<BattlePlan>())
             {
                 var c = Campaign.StartTennessee();
-                c.Style = BattleStyle.Map;
                 c.Player = c.Factions[f];
                 c.StageBattle(c.Player, inCity: true);
                 c.Advance(0.02);
@@ -381,7 +373,6 @@ public class CaravanBattleTests
     public void ACityTakesMoreThanOneFight()
     {
         var c = Campaign.StartTennessee();
-        c.Style = BattleStyle.Map;
         var (a, d) = (c.Factions[1], c.Factions[2]);
         c.StageBattle(a, inCity: true);
         var place = d.Capital;
@@ -407,7 +398,7 @@ public class CaravanBattleTests
     [Fact]
     public void ABeatenDefenderFallsBackToTheNextZone()
     {
-        var (c, a, d) = Staged(BattleStyle.Map);
+        var (c, a, d) = Staged();
         var b = c.Battles[0];
         var defender = c.Armies.First(x => x.Faction == d);
         c.FallBack(b, 0);
@@ -428,7 +419,6 @@ public class CaravanBattleTests
     public void ZonesNobodyStaysToHoldGoBack()
     {
         var c = Campaign.StartTennessee();
-        c.Style = BattleStyle.Map;
         var (a, d) = (c.Factions[1], c.Factions[2]);
         c.StageBattle(a, inCity: true);
         var place = c.CountyOf(d.Capital);
@@ -442,7 +432,6 @@ public class CaravanBattleTests
     public void TownsRaiseAWatchFromTheirPeople()
     {
         var c = Campaign.StartTennessee();
-        c.Style = BattleStyle.Map;
         var home = c.CountyOf(c.Factions[0].Capital);
         foreach (var z in home.Zones) z.Watch = 0;
         c.Advance(30);
@@ -454,7 +443,6 @@ public class CaravanBattleTests
         for (var f = 0; f < 5; f++)
         {
             var c = Campaign.StartTennessee();
-            c.Style = BattleStyle.Map;
             c.Player = c.Factions[f];
             c.StageBattle(c.Player, city);
             c.Advance(0.02);
@@ -526,7 +514,6 @@ public class CaravanBattleTests
     public void OnlyInfantryGoesIndoors()
     {
         var c = Campaign.StartTennessee();
-        c.Style = BattleStyle.Map;
         c.Player = c.Factions[0];
         c.StageBattle(c.Player, inCity: true);
         c.Advance(0.02);

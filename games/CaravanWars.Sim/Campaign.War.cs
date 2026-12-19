@@ -40,7 +40,6 @@ public sealed partial class Campaign
         var (into, from) = !other.IsFighting && army.Id < other.Id ? (army, other) : (other, army);
         for (var k = 0; k < into.Men.Length; k++) into.Men[k] += from.Men[k];
         into.SignsUp |= from.SignsUp;
-        into.PowerAtStart += from.PowerAtStart > 0 ? from.PowerAtStart : from.Power;
         _armies.Remove(from);
     }
 
@@ -50,38 +49,6 @@ public sealed partial class Campaign
         var c = CountyOf(army.Province);
         if (c.Owner is not { } owner || (owner != army.Faction && Between(owner, army.Faction).Stance != Stance.Alliance)) return 1f;
         return Rules.Cover(army.Province.Terrain) * (c.Has(BuildingKind.Fort) ? 1.5f : 1f);
-    }
-
-    private void QuickFight(float days)
-    {
-        var losses = new Dictionary<Army, float>();
-        foreach (var army in _armies)
-        {
-            if (!army.IsPresent) continue;
-            var enemies = EnemiesAt(army.Province, army.Faction).ToArray();
-            if (enemies.Length == 0)
-            {
-                army.IsFighting = false;
-                continue;
-            }
-            if (!army.IsFighting)
-            {
-                army.IsFighting = true;
-                army.PowerAtStart = army.Power;
-                if (!enemies.Any(e => e.IsFighting)) Say($"Battle in {army.Province.Name}: {army.Faction.Name} against {enemies[0].Faction.Name}", army.Faction, enemies[0].Faction);
-            }
-            // Everyone strikes at once: a fifth of their power a day, spread over the enemies by size.
-            var facing = enemies.Sum(e => e.Power);
-            foreach (var e in enemies) losses[e] = losses.GetValueOrDefault(e) + army.Power * 0.2f * days * (e.Power / Math.Max(1f, facing)) / DefenceOf(e);
-        }
-        // In army order, not dictionary order, so every machine agrees.
-        foreach (var army in _armies.Where(losses.ContainsKey).ToArray())
-        {
-            var left = 1f - Math.Min(1f, losses[army] / Math.Max(1f, army.Power));
-            for (var k = 0; k < army.Men.Length; k++) army.Men[k] *= left;
-            if (army.Troops < 20) Destroy(army);
-            else if (army.Power < army.PowerAtStart * 0.4f) Retreat(army);
-        }
     }
 
     private void Destroy(Army army)

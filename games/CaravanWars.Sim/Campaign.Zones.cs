@@ -34,7 +34,7 @@ public sealed partial class Campaign
 
     /// <summary>The local watch that stands in the way of this faction here, if there is one.</summary>
     private Zone? WatchAgainst(County c, Faction f) =>
-        Style == BattleStyle.Map && c.Owner is { } o && AtWar(o, f) && NextZone(c, f) is { Watch: >= 20 } z && z.Owner == o ? z : null;
+        c.Owner is { } o && AtWar(o, f) && NextZone(c, f) is { Watch: >= 20 } z && z.Owner == o ? z : null;
 
     private void TakeZone(County c, Zone z, Faction f)
     {
@@ -63,7 +63,7 @@ public sealed partial class Campaign
                 {
                     z.DaysAlone = 0;
                     var wanted = Zone.WatchWanted(z.Size);
-                    if (Style != BattleStyle.Map || fought || c.Owner is not { } o || c.Zones.Any(x => x.Owner != o) || z.Watch >= wanted || c.Influence[o.Index] < 40 || c.Life < Rules.UnrestLife || c.People < 1500) continue;
+                    if (fought || c.Owner is not { } o || c.Zones.Any(x => x.Owner != o) || z.Watch >= wanted || c.Influence[o.Index] < 40 || c.Life < Rules.UnrestLife || c.People < 1500) continue;
                     var join = Math.Min(wanted * 0.05f, wanted - z.Watch);
                     Leave(c, join);
                     z.Watch += join;
