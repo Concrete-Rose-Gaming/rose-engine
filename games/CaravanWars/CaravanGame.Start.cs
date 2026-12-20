@@ -62,16 +62,16 @@ public sealed partial class CaravanGame
         Vector3 At(float x, float y) => camera.Position + camera.Forward * away + Vector3.Transform(new Vector3((x - w / 2f) * unit, (h / 2f - y) * unit, 0), camera.Rotation);
 
         var room = w - StageList(w);
-        var tall = Math.Min(h * 0.33f, room * 0.25f);
+        var tall = Math.Min(h * 0.30f, room * 0.23f);
         var small = _smallFlags[f.Index].Size;
         var size = new Vector2(tall * small.X / small.Y, tall) * unit;
         var x = StageList(w) + room * 0.08f;
-        var top = h * 0.10f;
+        var top = h * 0.11f;
         // Turned a little, so the waves show.
         var turn = Matrix4x4.CreateFromYawPitchRoll(0.30f, 0, 0) * Matrix4x4.CreateFromQuaternion(camera.Rotation);
         renderer.Flags.Draw(_flags[f.Index], turn * Matrix4x4.CreateTranslation(At(x, top)), size, _seconds);
         var thick = 4f * unit;
-        renderer.Meshes.Draw(_pole, Matrix4x4.CreateScale(thick, h * 0.49f * unit, thick) * turn * Matrix4x4.CreateTranslation(At(x - 4, top - 8)), new Vector4(0.78f, 0.72f, 0.66f, 1), unlit: 0.6f);
+        renderer.Meshes.Draw(_pole, Matrix4x4.CreateScale(thick, h * 0.40f * unit, thick) * turn * Matrix4x4.CreateTranslation(At(x - 4, top - 8)), new Vector4(0.78f, 0.72f, 0.66f, 1), unlit: 0.6f);
     }
 
     /// <summary>Each scene has its own air: dark around the stage, haze over the map.</summary>
@@ -97,10 +97,10 @@ public sealed partial class CaravanGame
         _stageTurn += 0.12f * seconds;
         var home = _candidate.Capital;
         var reach = home.Polygons.Max(p => p[0].Max(v => Vector2.Distance(v, home.Center))); // no corner may swing out of sight
-        _stage.Snap(home.Center, reach * 3.5f * Math.Max(1f, 16f / 9f * h / w), _stageTurn);
+        _stage.Snap(home.Center, reach * 3.9f * Math.Max(1f, 16f / 9f * h / w), _stageTurn);
         _stage.Apply(_renderer.Camera);
         // Put the county on the right of the free space beside the list, above the text. The flag flies on its left.
-        var spot = new Vector2(float.Lerp(StageList(w), w, 0.74f), h * 0.40f);
+        var spot = new Vector2(float.Lerp(StageList(w), w, 0.74f), h * 0.33f);
         if (StrategyCamera.Ground(_renderer.Camera, spot, w, h) is { } ground)
         {
             _stage.Snap(home.Center * 2 - ground, _stage.Distance, _stageTurn);
@@ -114,6 +114,11 @@ public sealed partial class CaravanGame
         _wasSelecting = _select.IsDown;
         if (_wasSelecting) _select.TakePress();
     }
+
+    private static readonly Vector4 Gold = new(0.98f, 0.78f, 0.28f, 1);
+
+    /// <summary>Where the text about a faction begins. It stands on the button at the bottom and grows upwards.</summary>
+    private static float StoryTop(int h, int lines) => h - 72 - 20 - lines * (HudFont.Size17.Height + 2) - 70;
 
     private void RenderStart(Renderer renderer, int w, int h)
     {
@@ -156,20 +161,23 @@ public sealed partial class CaravanGame
         var room = w - at - 48;
         var people = _campaign.StateOf(f).Culture;
         var county = _campaign.CountyOf(f.Capital);
-        (string Head, List<string> Text)[] facts =
+        var wideRoom = room - 2 * 32;
+        (float Wide, string Head, List<(string Text, Vector4 Color)> Lines)[] facts =
         [
-            ("The land", Wrap(font, $"{f.Situation}.", (room - 40) / 2)),
-            ("The people", Wrap(font, $"{people.Name}: {people.About}. They want {Campaign.Wants(people.Taste)}.", (room - 40) / 2)),
+            (wideRoom * 0.30f, "Home", [.. Lines($"{f.Situation}.", 0.30f, Paper), .. Lines($"Its people, the {people.Name}, want {Campaign.Wants(people.Taste)}.", 0.30f, Faded)]),
+            (wideRoom * 0.36f, "Troops", f.Doctrine.Roster.SelectMany(k => Lines($"{Rules.Of(k).Name}: {char.ToLowerInvariant(Rules.Of(k).Effect[0])}{Rules.Of(k).Effect[1..]}", 0.36f, Rules.Of(k).Flies ? Gold : Paper)).ToList()),
+            (wideRoom * 0.34f, "Strengths and weaknesses", [.. f.Doctrine.Strong.SelectMany(t => Lines("+ " + t, 0.34f, Gain)), .. f.Doctrine.Weak.SelectMany(t => Lines("- " + t, 0.34f, Bad))]),
         ];
-        var tall = facts.Max(x => x.Text.Count) * (font.Height + 3);
-        var top = h - 28 - 44 - 24 - tall - 28 - 74;
+        IEnumerable<(string, Vector4)> Lines(string text, float share, Vector4 color) => Wrap(font, text, wideRoom * share).Select(t => (t, color));
+        var top = StoryTop(h, facts.Max(x => x.Lines.Count));
         big.Draw(renderer, _font, f.FullName, new Vector2(at, top), Paper);
-        font.Draw(renderer, _font, $"{f.City}, {county.People.ToString("N0", CultureInfo.InvariantCulture)} people", new Vector2(at, top + 40), Faded);
-        for (var i = 0; i < facts.Length; i++)
+        font.Draw(renderer, _font, $"{f.City}, {county.People.ToString("N0", CultureInfo.InvariantCulture)} people", new Vector2(at + HudFont.Size32.Measure(f.FullName) + 16, top + 14), Faded);
+        var x0 = (float)at;
+        foreach (var (wideHere, head, lines) in facts)
         {
-            var x = at + i * ((room - 40) / 2 + 40);
-            font.Draw(renderer, _font, facts[i].Head, new Vector2(x, top + 74), Rust);
-            for (var k = 0; k < facts[i].Text.Count; k++) font.Draw(renderer, _font, facts[i].Text[k], new Vector2(x, top + 100 + k * (font.Height + 3)), Paper);
+            font.Draw(renderer, _font, head, new Vector2(x0, top + 46), Rust);
+            for (var k = 0; k < lines.Count; k++) font.Draw(renderer, _font, lines[k].Text, new Vector2(x0, top + 70 + k * (font.Height + 2)), lines[k].Color);
+            x0 += wideHere + 32;
         }
         Button(renderer, new Vector2(at, h - 72), new Vector2(Math.Min(300, room), 44), $"Lead {f.Name}", () => Lead(f), on: true);
     }

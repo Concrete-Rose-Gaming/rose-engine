@@ -16,7 +16,7 @@ public sealed partial class Campaign
                 army.Path.Clear();
                 continue;
             }
-            army.Progress += days / MarchDays(army.Province, army.Path[0], army.Speed);
+            army.Progress += days / LegDays(army, army.Province, army.Path[0]);
             if (army.Progress < 1) continue;
             army.CameFrom = army.Province;
             army.ArrivedAt = _steps;
@@ -88,7 +88,7 @@ public sealed partial class Campaign
     {
         foreach (var c in _counties)
         {
-            var here = _armies.Where(a => a.Province == c.Province && a.IsPresent && !a.IsMarching).ToArray();
+            var here = _armies.Where(a => a.Province == c.Province && a.IsPresent && !a.IsMarching && a.HasGroundTroops).ToArray();
             var taker = here.FirstOrDefault(a => a.Faction != c.Owner && (c.Owner is null || AtWar(a.Faction, c.Owner)) && NextZone(c, a.Faction) is not null)?.Faction;
             if (taker is null)
             {
@@ -114,6 +114,7 @@ public sealed partial class Campaign
         if (c.Recruiting is { } unit) Settle(c, Rules.Of(unit).Men, 0); // they go home untrained
         (c.Owner, c.Capturer, c.CaptureProgress, c.Project, c.Recruiting) = (to, null, 0, null, null);
         (c.Pressing, c.SelfRule, c.Anger) = (null, false, 0);
+        if (from != to) c.Ruled = 0;
         if (from is { IsRebel: true } && to is not null) CalmDown(c);
         foreach (var z in c.Zones)
         {

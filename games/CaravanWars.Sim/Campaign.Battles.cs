@@ -199,7 +199,8 @@ public sealed partial class Campaign
         county.Pressing = won;
         var winners = b.SideArmies[winner].Where(a => !a.IsWatch).ToArray();
         // Only from the loser: two guests may fight on land that belongs to neither.
-        if (winner == 1 && (b.Zone.Owner is null || b.Zone.Owner == lost)) TakeZone(county, b.Zone, won);
+        // And only with somebody on the ground to hold it.
+        if (winner == 1 && winners.Any(a => a.HasGroundTroops) && (b.Zone.Owner is null || b.Zone.Owner == lost)) TakeZone(county, b.Zone, won);
         var strength = b.SideArmies[winner].Sum(a => a.Power);
         if (b.Skirmish.HasBegun) foreach (var a in winners) a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
         foreach (var a in b.SideArmies[1 - winner].Where(a => !a.IsWatch).ToArray())
@@ -292,7 +293,7 @@ public sealed partial class Campaign
     // --- Supply lines: armies cut off from their capital weaken.
 
     /// <summary>How well an army fights for what it carries.</summary>
-    private float StrengthOf(Army a) => (0.45f + 0.55f * a.Supply / 100f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
+    private float StrengthOf(Army a) => (OwnerOf(a.Province) == a.Faction ? a.Faction.Doctrine.AtHome : 1) * (Rules.IsHigh(a.Province.Terrain) ? a.Faction.Doctrine.InHills : 1) * (0.45f + 0.55f * a.Supply / 100f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
 
     /// <summary>The way supplies travel from the capital to an army, or null if it is cut off.</summary>
     public List<Province>? SupplyLine(Army army)
@@ -352,10 +353,17 @@ public sealed partial class Campaign
         else foreach (var z in CountyOf(place).Zones.Skip(1)) (z.Owner, z.Watch) = (attacker, 0); // straight to the middle of it
         var r = Between(attacker, rival);
         (r.Stance, r.Since, r.TruceUntil) = (Stance.War, (float)Days, 0);
-        foreach (var (f, men) in new[] { (attacker, new float[] { 100, 60, 24 }), (rival, new float[] { 120, 40, 12 }) })
+        // As strong as so many militia, rangers, trucks and helicopters, in what each has of its own.
+        foreach (var (f, parts) in new[] { (attacker, new float[] { 100, 60, 24, 8 }), (rival, new float[] { 120, 40, 12, 4 }) })
         {
             var army = _armies.First(a => a.Faction == f);
-            men.CopyTo(army.Men, 0);
+            Array.Clear(army.Men);
+            for (var i = 0; i < f.Doctrine.Roster.Length; i++)
+            {
+                if (f.Doctrine == Doctrine.Plain && i == 3) continue;
+                var rule = Rules.Of(f.Doctrine.Roster[i]);
+                army.Men[(int)f.Doctrine.Roster[i]] = MathF.Max(rule.Crew, MathF.Round(parts[i] * Rules.Of(Doctrine.Plain.Roster[i]).Power / rule.Power / rule.Crew) * rule.Crew);
+            }
             army.SignsUp = false;
             army.Path.Clear();
             (army.Progress, army.CameFrom, army.Province) = (0, f.Capital, f == rival ? place : army.Province);

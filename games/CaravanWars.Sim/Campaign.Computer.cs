@@ -13,17 +13,34 @@ public sealed partial class Campaign
         Talk(f);
         var life = LifeIn(f);
         var mood = mine.Average(c => c.Happiness);
-        SetLevy(f, life < 36 || mood < 40 ? Levy.Low : Factions.Any(o => AtWar(f, o)) && life > 45 && mood > 50 ? Levy.High : Levy.Normal);
+        // Hard times for the people only when a real enemy is at the gates and the stores are empty.
+        var (stock, half) = (StateOf(f).Stock, Rules.Storage(mine.Length) * 0.4f);
+        var angry = mine.Count(c => c.Anger >= Rules.WarnAnger);
+        SetLevy(f, life < 36 || mood < 40 || (angry * 12 > mine.Length && stock.Food > half) ? Levy.Low
+            : angry == 0 && Math.Min(stock.Food, stock.Scrap) < half && life > 45 && mood > 50 && Factions.Any(o => !o.IsRebel && AtWar(f, o)) ? Levy.High : Levy.Normal);
         // Their own come first only while there are few others to anger.
         SetCreed(f, mine.Average(c => KinIn(c, f)) > 0.6f ? Creed.OwnFirst : Creed.Equal);
         if (StateOf(f).Stock.Covers(Rules.ReliefCost * 3) && IncomeOf(f).Food > 1 && mine.MinBy(c => c.Happiness) is { Happiness: < Rules.RestlessHappiness + 3 } worst) SendRelief(f, worst.Province);
         // Half of the taxes is better than a rising while the soldiers are busy elsewhere. Proud rulers wait too long.
         if (Factions.Any(o => !o.IsRebel && AtWar(f, o))) foreach (var c in mine) if (c.Anger > 85 && !IsKeptDown(c) && c.Relief < 0.3f && KinIn(c, f) < 0.5f) GrantSelfRule(f, c.Province);
+        // Too few soldiers for so much land: save up for them before anything else, or the expensive ones never come.
+        if (IsThin(f, mine))
+        {
+            Arm(f, mine);
+            if (mine.Any(c => c.Has(BuildingKind.Barracks) && c.Recruiting is null))
+            {
+                foreach (var c in _counties) if (c.Owner is null) Annex(f, c.Province);
+                Command(f);
+                return;
+            }
+        }
         Expand(f, mine);
         Develop(f, mine);
         Arm(f, mine);
         Command(f);
     }
+
+    private bool IsThin(Faction f, County[] mine) => PowerOf(f) < 350 + mine.Length * 60 && IncomeOf(f).Food > 2;
 
     private void Talk(Faction f)
     {
@@ -38,7 +55,7 @@ public sealed partial class Campaign
             if (r.Stance == Stance.War)
             {
                 if (WantsItAll(f, o)) continue;
-                if ((strength < 0.8f && Days - r.Since > 6) || Days - r.Since > 30) Propose(f, o, OfferKind.Peace);
+                if ((strength < 0.8f && Days - r.Since > 12) || Days - r.Since > 60) Propose(f, o, OfferKind.Peace);
                 continue;
             }
             if (WantsItAll(f, o))
@@ -50,6 +67,8 @@ public sealed partial class Campaign
             else if (r.Stance == Stance.Peace && opinion >= Rules.AllianceOpinion) Propose(f, o, OfferKind.Alliance);
             // War with a disliked, weaker neighbour, one war at a time.
             else if (!WantsPeace(f) && (opinion < -12 && strength > 1.15f || opinion < -30 && strength > 0.9f) && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
+            // A free state is land that got away: the stronger ones want it back.
+            else if (o.IsRebel && !f.IsRebel && r.Stance == Stance.Peace && strength > 1.4f && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
             // Buy a little goodwill from a dangerous neighbour.
             else if (opinion > -40 && strength < 0.7f && SharedBorder(f, o) > 0 && StateOf(f).Stock.Covers(Rules.GiftCost * 3)) SendGift(f, o);
         }
@@ -95,7 +114,8 @@ public sealed partial class Campaign
                 var kind = c.BuildingList.Count == 0 || income.Food < 2 ? wanted
                     : border && Factions.Any(o => AtWar(f, o)) ? BuildingKind.Fort
                     : p.Neighbors.Count(n => _counties[n].Owner is null) >= 2 ? BuildingKind.RadioTower
-                    : mine.Count(x => x.Has(BuildingKind.Barracks)) * 8 < mine.Length ? BuildingKind.Barracks : wanted;
+                    : mine.Count(x => x.Has(BuildingKind.Barracks)) * f.Doctrine.Barracks < mine.Length ? BuildingKind.Barracks : wanted;
+                if (mine.Length >= 5 && income.Fuel > 3 && c.BuildingList.Count >= 1 && f.Doctrine.Roster.Any(k => Rules.Of(k).Flies) && !mine.Any(x => x.Has(BuildingKind.Airfield) || x.Project is { Kind: ProjectKind.Building, Building: BuildingKind.Airfield })) kind = BuildingKind.Airfield;
                 if (!mine.Any(x => x.Has(BuildingKind.Barracks))) kind = BuildingKind.Barracks; // nobody to defend us otherwise
                 // People without work in a county with something built already: give them a workshop, then a market.
                 if (c.BuildingList.Count >= 1 && kind != BuildingKind.Fort && income.Food >= 2)
@@ -119,11 +139,16 @@ public sealed partial class Campaign
         foreach (var a in _armies) if (a.Faction == f) a.SignsUp = !enough;
         if (income.Food < (war ? 0f : 6f) && !(war && StateOf(f).Stock.Food > 120)) return;
         if (enough) return;
+        UnitKind? Of(Role role) => f.Doctrine.Roster.Where(k => Rules.Of(k).Role == role).Cast<UnitKind?>().FirstOrDefault();
+        // A quarter of its strength in the air is plenty: somebody has to take the land.
+        var flying = _armies.Where(a => a.Faction == f).Sum(a => a.Men.Select((m, k) => Rules.Of((UnitKind)k).Flies ? m * Rules.Of((UnitKind)k).Power : 0).Sum());
+        if (Of(Role.Air) is { } air && income.Fuel > Rules.Of(air).Upkeep.Fuel && flying < PowerOf(f) * 0.25f)
+            foreach (var c in mine.Where(c => c.Has(BuildingKind.Airfield))) if (Recruit(f, c.Province, air)) break;
         foreach (var c in mine.Where(c => c.Has(BuildingKind.Barracks)))
         {
-            if (income.Fuel > 1.5f && Recruit(f, c.Province, UnitKind.Trucks)) continue;
-            if (income.Scrap > 8 && Recruit(f, c.Province, UnitKind.Rangers)) continue;
-            Recruit(f, c.Province, UnitKind.Militia);
+            if (income.Fuel > 1.5f && Of(Role.Vehicles) is { } trucks && Recruit(f, c.Province, trucks)) continue;
+            if (income.Scrap > 8 && Of(Role.Rifles) is { } rifles && Recruit(f, c.Province, rifles)) continue;
+            if (Of(Role.Line) is { } line) Recruit(f, c.Province, line);
         }
     }
 

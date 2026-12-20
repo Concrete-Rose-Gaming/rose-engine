@@ -182,7 +182,13 @@ estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Ru
 The game opens on a start scene of its own: look at the five factions, one home at a time, and pick one; their flags are the pictures in `games/CaravanWars/Content/Flags`, big for the pole and `_small` for the list; the computer runs the rest. The map then starts paused, with a short list of what to do first. Select a county to see what you can do there.
 
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
-- **Recruit** militia, rangers and gun trucks where you have a barracks. Right-click sends the selected army marching.
+- **Factions** differ in what they recruit and how they rule; the start screen lists it. New Egypt has cheap crowds that are
+  stubborn at home, the Board of Security few and costly professionals, the Communist Party masses of Red Guards, the
+  Neo-Confederacy mountaineers and unhappy subjects, the Revolutionary Church former police and preachers. All of it is in
+  `games/CaravanWars.Sim/Doctrine.cs`, and every number of every unit in `Rules.cs`.
+- **Recruit** troops of the line, specialists and vehicles where you have a barracks, and aircraft where you have an airfield.
+  Aircraft cross anything, see over houses and beat vehicles and crowds, but long rifles bring them down and they cannot hold land.
+  Right-click sends the selected army marching.
 - **Influence** seeps into neighbouring counties and envoys speed it up. At 50 with a clear lead, annex a county peacefully.
 - **Capture** land by standing an army on it. Influence makes that quicker; taking free land by force costs goodwill.
 - **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace.
@@ -202,7 +208,7 @@ The game opens on a start scene of its own: look at the five factions, one home 
   `games/CaravanWars.Sim/Maps/tennessee.cultures`, which is plain text to edit.
 - **Happiness**: each culture in each county has its own, from 0 to 100, and Happiness mode says what adds to it and what takes
   away. Living standards, the levy, strangers as rulers, a far-off capital, conquest, the war dead and a fight on the doorstep
-  all count. Happy people work harder and win over their neighbours; below 35 they grow restless.
+  all count. Over the months they get used to whoever rules them. Happy people work harder and win over their neighbours; below 35 they grow restless.
   You can lower the levy, send relief, or put your own culture first and pay for it with the others.
 
 - **Rebellions**: restless counties organize for a few weeks, and you hear of it. Enough soldiers on the spot keep people down,
@@ -215,7 +221,7 @@ Battles happen on the map itself: zoom in and the soldiers are there, among the 
 
 - When one of your armies meets an enemy, the world stops. You put up to eight squads on a grid on your side, keep the rest in
   reserve, and pick a plan: hold, advance, assault, or flank left or right. The enemy sets up too, and neither sees the other.
-- Squads help their neighbors: militia side by side, rangers behind militia, rangers beside trucks, trucks beside militia.
+- Squads help their neighbors: the line side by side, specialists behind it or beside vehicles, vehicles beside the line.
 - Press **Play** and the officers carry it out while the world goes on, slower. You give no orders to squads. You can send in
   reserves on the left, center or right, and call a retreat. An army also falls back by itself at the point you chose.
 - Giving up an attack, before or during the fight, means leaving the county, and an enemy who did not have to fight need not

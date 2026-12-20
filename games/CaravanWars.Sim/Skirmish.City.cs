@@ -161,7 +161,7 @@ public sealed partial class Skirmish
     }
 
     /// <summary>The same for squads, who look out from the edge of the block they hold.</summary>
-    public bool Sees(Squad a, Squad b) => Sees(a.Position, b.Position, a.Block, b.Block);
+    public bool Sees(Squad a, Squad b) => a.Flies || b.Flies || Sees(a.Position, b.Position, a.Block, b.Block);
 
     /// <summary>How far apart two squads are when they shoot. A squad in a block spreads along its edge.</summary>
     public float Gap(Squad a, Squad b) =>

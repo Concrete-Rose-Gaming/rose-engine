@@ -27,6 +27,9 @@ public sealed class Army
     public int Count(UnitKind kind) => (int)MathF.Round(Men[(int)kind]);
     /// <summary>Fighting strength on open ground: one militiaman is 1.</summary>
     public float Power => Enum.GetValues<UnitKind>().Sum(k => Men[(int)k] * Rules.Of(k).Power);
+    /// <summary>Somebody to take and hold land. Aircraft alone cannot.</summary>
+    public bool HasGroundTroops => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies);
+    public bool HasAircraft => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && Rules.Of(k).Flies);
     /// <summary>It moves as fast as its slowest unit.</summary>
     public float Speed => Enum.GetValues<UnitKind>().Where(k => Men[(int)k] > 0.5f).Select(k => Rules.Of(k).Speed).DefaultIfEmpty(1f).Min();
     /// <summary>Where it stands, or the province it is marching out of.</summary>

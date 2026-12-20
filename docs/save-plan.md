@@ -21,7 +21,7 @@ The land, the roads and the zones' names and places are never saved: they come f
 | Factions | those that rose since the start, with all of their record, in place, `_risings`; stock, levy, creed, grief, `Aim`, `Held`, capital, starving; opinions; each relation; offers on the table |
 | Counties | owner, influence, envoy days, buildings, restored sites, road, project, recruiting, capture, `Pressing` |
 | People | `Folk`, `Savings`, `Lives`, `Life`, `Unmet`, `Lacks`, `Left`, `Arrived`, `LeftFor` |
-| Cultures | `Mix` and `Moods` by culture id, `Happiness`, `Grudge`, `Relief`, `Drafted`, `Anger`, `QuietUntil`, `Risings`, `SelfRule`; the mix of each group of migrants |
+| Cultures | `Mix` and `Moods` by culture id, `Happiness`, `Grudge`, `Relief`, `Drafted`, `Anger`, `QuietUntil`, `Risings`, `Ruled`, `SelfRule`; the mix of each group of migrants |
 | Markets | `Price`, `Store`, `In`, `Out` (they decide tomorrow's traders), `Made`, `Wanted`, `Got` and `Jobs` (shown on screen) |
 | Trade routes | `Flow` (tomorrow's grows from today's), `Capacity`, `Blocked` |
 | Zones | owner, watch, `DaysAlone` |

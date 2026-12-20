@@ -220,7 +220,7 @@ public sealed partial class CaravanGame
         }
         if (county.Buildings.Count > 0) lines.Add(string.Join(", ", county.Buildings.Select(b => Rules.Of(b).Name)));
         if (ArmyIn(p) is { } army)
-            lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k)} {Rules.Of(k).Name.ToLowerInvariant()}")));
+            lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k) / (Rules.Of(k).Flies ? Rules.Of(k).Crew : 1)} {Plain(Rules.Of(k).Name)}")));
 
         if (_mode == MapMode.Infrastructure) return Condition(p, lines[0]);
         if (MapView.ShowsPeople(_mode)) return AboutPeople(county, lines[0]);

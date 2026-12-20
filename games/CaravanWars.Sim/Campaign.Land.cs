@@ -144,7 +144,8 @@ public sealed partial class Campaign
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
         if (HeldShare(c) == 0) return "Enemies hold all of it";
-        if (!c.Has(BuildingKind.Barracks)) return "Needs a barracks";
+        if (!f.Doctrine.Roster.Contains(kind)) return "Not one of your units";
+        if (Rules.Of(kind).Flies ? !c.Has(BuildingKind.Airfield) : !c.Has(BuildingKind.Barracks)) return Rules.Of(kind).Flies ? "Needs an airfield" : "Needs a barracks";
         if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
         if (c.People < Rules.Of(kind).Men * 40) return "Too few people left";
         return StateOf(f).Stock.Covers(Rules.Of(kind).Cost) ? null : "Cannot afford it";
@@ -221,7 +222,7 @@ public sealed partial class Campaign
             gain += (0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f)) * (0.45f + from.Happiness / 100f);
         }
         if (gain == 0) return -0.5f;
-        gain *= 0.75f + 0.5f * KinIn(c, f); // they listen to their own kind first
+        gain *= f.Doctrine.Influence * (0.75f + 0.5f * KinIn(c, f)); // they listen to their own kind first
         if (HasResearch(f)) gain *= Rules.ResearchInfluence;
         return c.Owner is null ? gain : gain * 0.4f;
     }
@@ -244,7 +245,7 @@ public sealed partial class Campaign
             if (i != f.Index) c.Influence[i] *= 1f - Math.Min(1f, over / others);
     }
 
-    public Goods EnvoyCostFor(Faction f) => Rules.EnvoyCost(CountProvinces(f));
+    public Goods EnvoyCostFor(Faction f) => Rules.EnvoyCost(CountProvinces(f)) * f.Doctrine.EnvoyCost;
 
     public string? CannotSendEnvoy(Faction f, Province p)
     {

@@ -105,6 +105,14 @@ internal static class Works
                     Box(b, x, 0, 0.85f, 1.1f, 1.5f, 1.8f, cloth);
                 }
                 break;
+            case BuildingKind.Airfield:
+                Box(b, -0.4f, 0, 0.75f, 3.0f, 0, 0.12f, new(0.36f, 0.34f, 0.34f, 1));
+                for (var i = 0; i < 5; i++) Box(b, -0.4f, -2.4f + i * 1.2f, 0.07f, 0.3f, 0.12f, 0.15f, Vector4.One);
+                Box(b, 1.6f, -1.2f, 0.95f, 1.1f, 0, 1.3f, Steel);
+                Box(b, 1.6f, -1.2f, 0.65f, 1.14f, 1.3f, 1.7f, Steel);
+                Box(b, 1.5f, 1.3f, 0.35f, 0.35f, 0, 2.2f, Concrete);
+                Box(b, 1.5f, 1.3f, 0.55f, 0.55f, 2.2f, 2.8f, Glass);
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No model for it");
         }
         return b.Build();

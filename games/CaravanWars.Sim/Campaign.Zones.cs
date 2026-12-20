@@ -68,7 +68,7 @@ public sealed partial class Campaign
                 if (z.Owner == c.Owner)
                 {
                     z.DaysAlone = 0;
-                    var wanted = Zone.WatchWanted(z.Size);
+                    var wanted = Zone.WatchWanted(z.Size) * (c.Owner?.Doctrine.Watch ?? 1);
                     if (fought || c.Owner is not { } o || c.Zones.Any(x => x.Owner != o) || z.Watch >= wanted || c.Influence[o.Index] < 40 || IsRestless(c) || c.People < 1500) continue;
                     var join = Math.Min(wanted * 0.05f, wanted - z.Watch);
                     Leave(c, join);

@@ -191,7 +191,7 @@ public sealed partial class Campaign
         // Those without work come first, then whoever is badly off. They join a side they believe in.
         var willing = 0f;
         for (var j = 0; j < WorkKinds; j++) willing += WillingIn(c, j);
-        return Math.Min(Math.Min(willing * 0.2f, 2f + army.Troops * 0.03f), 8f) * c.Influence[army.Faction.Index] / 100f * Math.Clamp(0.25f + c.Happiness / 66f, 0.3f, 1.4f);
+        return Math.Min(Math.Min(willing * 0.2f, 2f + army.Troops * 0.03f), 8f) * c.Influence[army.Faction.Index] / 100f * Math.Clamp(0.25f + c.Happiness / 66f, 0.3f, 1.4f) * army.Faction.Doctrine.Volunteers;
     }
 
     private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > Rules.InNeed ? 0.01f * c.Unmet[j] : 0f);
@@ -213,7 +213,7 @@ public sealed partial class Campaign
 
     public void SetSignUp(Army army, bool on) => army.SignsUp = on;
 
-    /// <summary>Armies that stand somewhere take on locals as militia, at the usual price a head.</summary>
+    /// <summary>Armies that stand somewhere take on locals as militia, or what the faction has in its place, at the usual price a head.</summary>
     private void SignUp()
     {
         foreach (var army in _armies)
@@ -222,14 +222,15 @@ public sealed partial class Campaign
             if (!army.SignsUp || CannotSignUp(army) is not null) continue;
             var c = CountyOf(army.Province);
             var men = VolunteersFor(army);
-            var rule = Rules.Of(UnitKind.Militia);
+            var kind = army.Faction.Doctrine.Volunteer;
+            var rule = Rules.Of(kind);
             if (!Pay(army.Faction, rule.Cost * (men / rule.Men))) continue;
             var willing = 0f;
             for (var j = 0; j < WorkKinds; j++) willing += WillingIn(c, j);
             Draft(c, men * 0.4f); // they chose it themselves
             var share = men / willing;
             for (var j = 0; j < WorkKinds; j++) c.Folk[j] -= WillingIn(c, j) * share; // their savings stay with the family
-            army.Men[(int)UnitKind.Militia] += men;
+            army.Men[(int)kind] += men;
             army.Joined = men;
         }
     }

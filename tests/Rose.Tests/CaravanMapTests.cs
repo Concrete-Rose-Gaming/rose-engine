@@ -74,7 +74,7 @@ public class CaravanMapTests
     [Fact]
     public void FiveFactionsStartWhereTheyShould()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         Assert.Equal(["Shelby", "Davidson", "Rutherford", "Knox", "Hamilton"], c.Factions.Select(f => f.Capital.Name).ToArray());
         foreach (var f in c.Factions) Assert.Same(f, c.OwnerOf(f.Capital));
         Assert.Equal(5, c.Map.Provinces.Count(p => c.OwnerOf(p) is not null));

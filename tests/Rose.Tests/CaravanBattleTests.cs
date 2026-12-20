@@ -8,7 +8,7 @@ public class CaravanBattleTests
 {
     private static (Campaign Campaign, Faction Attacker, Faction Defender) Staged(bool player = true, bool begin = true, bool city = false)
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         if (player) c.Player = c.Factions[1];
         c.StageBattle(c.Factions[1], city);
         c.Advance(0.02);
@@ -48,7 +48,7 @@ public class CaravanBattleTests
     {
         string[] Play()
         {
-            var c = Campaign.StartTennessee();
+            var c = Campaign.StartTennessee(plain: true);
             c.ComputerPlays = true;
             c.Advance(110);
             return c.Digest();
@@ -59,7 +59,7 @@ public class CaravanBattleTests
     [Fact]
     public void AnArmyWithTheRoadCutRunsOutOfSupplies()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var f = c.Factions[0];
         var army = c.Armies.First(a => a.Faction == f);
         c.SetSignUp(army, false);
@@ -278,7 +278,7 @@ public class CaravanBattleTests
         // good there, but nothing is right everywhere, and every defence can be beaten somewhere.
         bool Wins(int faction, BattlePlan mine, BattlePlan theirs)
         {
-            var c = Campaign.StartTennessee();
+            var c = Campaign.StartTennessee(plain: true);
             c.Player = c.Factions[faction];
             c.StageBattle(c.Player);
             foreach (var a in c.Armies.Where(a => a.Troops > 160)) new float[] { 120, 60, 24 }.CopyTo(a.Men, 0);
@@ -305,7 +305,7 @@ public class CaravanBattleTests
     {
         (int?, string?) Play(int faction, bool city, BattlePlan plan, bool watch)
         {
-            var c = Campaign.StartTennessee();
+            var c = Campaign.StartTennessee(plain: true);
             c.Player = c.Factions[faction];
             c.StageBattle(c.Player, city);
             c.Advance(0.02);
@@ -347,7 +347,7 @@ public class CaravanBattleTests
         for (var f = 0; f < 5; f++)
             foreach (var plan in Enum.GetValues<BattlePlan>())
             {
-                var c = Campaign.StartTennessee();
+                var c = Campaign.StartTennessee(plain: true);
                 c.Player = c.Factions[f];
                 c.StageBattle(c.Player, inCity: true);
                 c.Advance(0.02);
@@ -453,7 +453,7 @@ public class CaravanBattleTests
     [Fact]
     public void AnArmyStopsWhereATownDefendsItself()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, d) = (c.Factions[1], c.Factions[2]);
         Relate(c, a, d, Stance.War);
         foreach (var name in new[] { "Wilson", "Smith" }) c.SetOwner(c.Map.Find(name)!, d);
@@ -485,7 +485,7 @@ public class CaravanBattleTests
     [Fact]
     public void ATownDoesNotAttackWithItsWatchAlone()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, d) = (c.Factions[1], c.Factions[2]);
         Relate(c, a, d, Stance.War);
         var rutherford = c.CountyOf(d.Capital);
@@ -502,7 +502,7 @@ public class CaravanBattleTests
     [Fact]
     public void ARestingArmyDefendsItself()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
         Relate(c, o, a, Stance.War);
         Relate(c, o, d, Stance.War);
@@ -521,7 +521,7 @@ public class CaravanBattleTests
     [Fact]
     public void NobodyFightsBesideAnEnemy()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
         foreach (var (x, y) in new[] { (o, a), (o, d), (a, d) }) Relate(c, x, y, Stance.War);
         var madison = c.CountyOf(c.Map.Find("Madison")!);
@@ -543,7 +543,7 @@ public class CaravanBattleTests
     [Fact]
     public void GuestsWhoFightOnAnAllysLandDoNotTakeIt()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
         Relate(c, a, d, Stance.War);
         Relate(c, o, a, Stance.Alliance);
@@ -578,7 +578,7 @@ public class CaravanBattleTests
     [InlineData(Stance.War)]
     public void ACountyTwoInvadersShareGoesToWhoHoldsTheMiddle(Stance between)
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (o, a, d) = (c.Factions[0], c.Factions[1], c.Factions[2]);
         Relate(c, o, a, Stance.War);
         Relate(c, o, d, Stance.War);
@@ -635,7 +635,7 @@ public class CaravanBattleTests
     [Fact]
     public void NobodyVanishesWhenACountyChangesHands()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var f = c.Factions[0];
         foreach (var z in c.CountyOf(f.Capital).Zones) z.Watch = 20;
         Assert.True(c.Recruit(f, f.Capital, UnitKind.Militia));
@@ -651,7 +651,7 @@ public class CaravanBattleTests
     [Fact]
     public void AnOwnerWhoHoldsNoPartOfACountyOrdersNothingThere()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (o, a) = (c.Factions[0], c.Factions[1]);
         Assert.Null(c.CannotRecruit(o, o.Capital, UnitKind.Militia));
         foreach (var z in c.CountyOf(o.Capital).Zones) z.Owner = a;
@@ -695,7 +695,7 @@ public class CaravanBattleTests
     /// <summary>Nashville, played by the computer or not, with this many militia in a zone of Rutherford, and as many as it likes against it.</summary>
     private static (Campaign Campaign, Army Attacker) InRutherford(float attackers, float defenders, bool computer)
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, d) = (c.Factions[1], c.Factions[2]);
         c.ComputerPlays = true;
         if (!computer) c.Player = a;
@@ -741,7 +741,7 @@ public class CaravanBattleTests
     [InlineData("Rutherford", 2.5f, true)]
     public void TheComputerBringsMoreToACity(string county, float odds, bool goes)
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, d) = (c.Factions[1], c.Factions[2]);
         c.ComputerPlays = true;
         foreach (var x in c.Factions)
@@ -763,7 +763,7 @@ public class CaravanBattleTests
     [Fact]
     public void BigCountiesAreSplitIntoZones()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         Zone[] Of(string county) => c.CountyOf(c.Map.Find(county)!).Zones.ToArray();
         Assert.Equal(5, Of("Shelby").Length);
         Assert.Equal(5, Of("Davidson").Length);
@@ -782,7 +782,7 @@ public class CaravanBattleTests
     [Fact]
     public void ACityTakesMoreThanOneFight()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, d) = (c.Factions[1], c.Factions[2]);
         c.StageBattle(a, inCity: true);
         var place = d.Capital;
@@ -828,7 +828,7 @@ public class CaravanBattleTests
     [Fact]
     public void ZonesNobodyStaysToHoldGoBack()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, d) = (c.Factions[1], c.Factions[2]);
         c.StageBattle(a, inCity: true);
         var place = c.CountyOf(d.Capital);
@@ -841,7 +841,7 @@ public class CaravanBattleTests
     [Fact]
     public void TownsRaiseAWatchFromTheirPeople()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var home = c.CountyOf(c.Factions[0].Capital);
         foreach (var z in home.Zones) z.Watch = 0;
         c.Advance(30);
@@ -852,7 +852,7 @@ public class CaravanBattleTests
     {
         for (var f = 0; f < 5; f++)
         {
-            var c = Campaign.StartTennessee();
+            var c = Campaign.StartTennessee(plain: true);
             c.Player = c.Factions[f];
             c.StageBattle(c.Player, city);
             if (fort) c.CountyOf(c.Armies.First(a => a.Faction == c.Player).Province).BuildingList.Add(BuildingKind.Fort);
@@ -969,7 +969,7 @@ public class CaravanBattleTests
     [Fact]
     public void OnlyInfantryGoesIndoors()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         c.Player = c.Factions[0];
         c.StageBattle(c.Player, inCity: true);
         c.Advance(0.02);
@@ -1016,7 +1016,7 @@ public class CaravanBattleTests
     [Fact]
     public void EveryKindOfUnitCanFight()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         foreach (var kind in Enum.GetValues<UnitKind>())
         {
             var fight = new Skirmish();
@@ -1027,7 +1027,7 @@ public class CaravanBattleTests
                 fight.Deploy(side, army);
                 fight.Arrange(side);
                 Assert.Equal(Rules.Of(kind).MostSquads, fight.Squads.Count(s => s.Side == side));
-                Assert.True(fight.PlacedCount(side) >= Math.Min(kind == UnitKind.Trucks ? 4 : fight.MostPlaced, Rules.Of(kind).MostSquads), $"{kind}: {fight.PlacedCount(side)} in the line");
+                Assert.True(fight.PlacedCount(side) >= Math.Min(Rules.Of(kind).Role == Role.Vehicles ? 4 : fight.MostPlaced, Rules.Of(kind).MostSquads), $"{kind}: {fight.PlacedCount(side)} in the line");
             }
         }
     }
@@ -1062,7 +1062,7 @@ public class CaravanBattleTests
     [Fact]
     public void EveryTownCanBeFoughtOver()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var towns = c.Map.Provinces.Where(p => p.TownPlans.Count > 0).SelectMany(p => c.CountyOf(p).Zones.Select((z, i) => (Zone: z, p.Fips, Plan: i))).ToArray();
         Assert.Equal(62, towns.Length);
         var n = 0;
@@ -1089,7 +1089,7 @@ public class CaravanBattleTests
     {
         Skirmish Attack(float times)
         {
-            var c = Campaign.StartTennessee();
+            var c = Campaign.StartTennessee(plain: true);
             c.Player = c.Factions[1];
             c.StageBattle(c.Player, inCity: true);
             var army = c.Armies.First(x => x.Faction == c.Player);
@@ -1115,7 +1115,7 @@ public class CaravanBattleTests
     [Fact]
     public void ACounterAttackFromTheSameCountyStillHasADirection()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         c.Player = c.Factions[1];
         c.StageBattle(c.Player, inCity: true);
         for (var i = 0; i < 400; i++)
@@ -1130,7 +1130,7 @@ public class CaravanBattleTests
 
     private static Skirmish InACity(int faction, BattlePlan plan)
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         c.Player = c.Factions[faction];
         c.StageBattle(c.Player, inCity: true);
         c.Advance(0.02);

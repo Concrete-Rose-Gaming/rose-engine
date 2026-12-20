@@ -5,7 +5,7 @@ namespace Rose.Tests;
 
 public class CaravanCampaignTests
 {
-    private static Campaign New() => Campaign.StartTennessee();
+    private static Campaign New() => Campaign.StartTennessee(plain: true);
 
     [Fact]
     public void InterstatesRunThroughTheRightCounties()
@@ -207,7 +207,7 @@ public class CaravanCampaignTests
     [Fact]
     public void WhoeverHoldsHalfTheMapGoesForTheRest()
     {
-        var c = Campaign.StartTennessee();
+        var c = Campaign.StartTennessee(plain: true);
         var (a, b) = (c.Factions[1], c.Factions[2]);
         foreach (var p in c.Map.Provinces.Where(p => p != b.Capital)) c.SetOwner(p, a);
         (c.Between(a, b).Stance, c.Between(a, b).TruceUntil) = (Stance.Alliance, 0);
@@ -257,7 +257,7 @@ public class CaravanCampaignTests
         c.DeclareWar(a, b);
         Assert.False(c.Between(a, b).Trade);
         Assert.NotNull(c.WhyRefuse(a, b, OfferKind.Peace)); // too soon
-        c.Advance(20);
+        c.Advance(40);
         Assert.True(c.Propose(a, b, OfferKind.Peace));
         Assert.NotNull(c.CannotDeclareWar(a, b)); // truce
     }
@@ -404,8 +404,8 @@ public class CaravanCampaignTests
         Assert.Equal("+3 food a day", Rules.Of(BuildingKind.Farm).Effect);
         Assert.Equal("+6 fuel, +8 scrap a day", Rules.Of(SiteKind.Nuclear).Effect);
         Assert.Equal("Influence spreads 50% faster, building takes 25% less time", Rules.Of(SiteKind.Research).Effect);
-        Assert.Equal("3 militia side by side: take 17% less", Skirmish.About(Bond.Line));
-        Assert.Equal("Trucks beside militia: take 20% less", Skirmish.About(Bond.Escort));
+        Assert.Equal("3 line squads side by side: take 17% less", Skirmish.About(Bond.Line));
+        Assert.Equal("Vehicles beside the line: take 20% less", Skirmish.About(Bond.Escort));
         Assert.Contains("35% more", Skirmish.About(BattlePlan.Assault));
         Assert.Equal("40%", Rules.Percent(Rules.ShareOf(Levy.High)));
     }

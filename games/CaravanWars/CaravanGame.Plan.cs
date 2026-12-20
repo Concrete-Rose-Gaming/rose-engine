@@ -114,7 +114,7 @@ public sealed partial class CaravanGame
             notes.Add(("", Paper));
             var at = fight.SlotAt(me, hot.Column, hot.Row);
             var who = fight.InSlot(me, hot.Column, hot.Row);
-            notes.Add((who is null ? "Empty place" : $"{Kind(who)}, {who.Men:0} men", Paper));
+            notes.Add((who is null ? "Empty place" : $"{Kind(who)}, {who.Men / (who.Flies ? Rules.Of(who.Kind).Crew : 1):0}{(who.Flies ? "" : " men")}", Paper));
             foreach (var t in Wrap(font, GroundAt(fight, at), wide - pad * 2)) notes.Add((t, Faded));
         }
         var tall = 46 + notes.Count * line + 8;
@@ -128,7 +128,7 @@ public sealed partial class CaravanGame
         var held = Held;
         var can = fight.PlacedCount(me) < fight.MostPlaced;
         var tell = held is null ? "Drag squads to rearrange them, or click a squad and then a place" : held.IsReserve && !can ? "The field is full: click a squad to swap with" : $"{Kind(held)} picked up: click a place";
-        var each = Math.Min(100f, (w - 560f) / Math.Max(1, reserves.Length));
+        var each = Math.Min(116f, (w - 560f) / Math.Max(1, reserves.Length));
         var room = Math.Max(1, reserves.Length) * each + 4;
         var placed = $"On the field {fight.PlacedCount(me)} of {fight.MostPlaced}. {(reserves.Length == 0 ? "No reserves: drag a squad here to keep it back" : "In reserve:")}";
         size = new Vector2(Math.Max(room + 24, Math.Max(font.Measure(tell), font.Measure(placed)) + 28), 112);
@@ -171,8 +171,9 @@ public sealed partial class CaravanGame
         var off = s.IsGone || s.IsRouting;
         if (press is not null) Button(renderer, box, new Vector2(wide, 52), "", press, on);
         else HudFont.Panel(renderer, _font, box, new Vector2(wide, 52), Bright, layer: 1);
+        var count = s.Men / (s.Flies ? Rules.Of(s.Kind).Crew : 1); // aircraft are counted, not their crews
         font.Draw(renderer, _font, Kind(s), box + new Vector2(8, 2), off ? Dim : Paper, layer: 3);
-        font.Draw(renderer, _font, s.IsGone ? "left the field" : s.IsRouting ? "running" : s.IsReserve ? $"{s.Men:0} waiting" : $"{s.Men:0} {(s.IsHidden ? "hidden" : s.Block >= 0 ? "in block" : s.Target is not null ? "firing" : s.IsMoving ? "moving" : "")}", box + new Vector2(8, 20), off ? Dim : Faded, layer: 3);
+        font.Draw(renderer, _font, s.IsGone ? "left the field" : s.IsRouting ? "running" : s.IsReserve ? $"{count:0} waiting" : $"{count:0} {(s.IsHidden ? "hidden" : s.Block >= 0 ? "in block" : s.Target is not null ? "firing" : s.IsMoving ? "moving" : "")}", box + new Vector2(8, 20), off ? Dim : Faded, layer: 3);
         HudFont.Panel(renderer, _font, box + new Vector2(8, 40), new Vector2(wide - 16, 4), Ink, layer: 2);
         HudFont.Panel(renderer, _font, box + new Vector2(8, 40), new Vector2((wide - 16) * s.Men / s.StartMen, 4), MapView.ColorOf(s.Army.Faction), layer: 3);
         HudFont.Panel(renderer, _font, box + new Vector2(8, 46), new Vector2(wide - 16, 3), Ink, layer: 2);
@@ -184,7 +185,7 @@ public sealed partial class CaravanGame
     {
         var font = HudFont.Size17;
         var mine = fight.Squads.Where(s => s.Side == me && !s.IsReserve).ToArray();
-        var each = Math.Min(100f, (w - 60f) / Math.Max(1, mine.Length));
+        var each = Math.Min(116f, (w - 60f) / Math.Max(1, mine.Length));
         var x = MathF.Round((w - mine.Length * each + 4) / 2);
         Block(renderer, new Vector2(x - 8, h - 80), new Vector2(mine.Length * each + 12, 68));
         foreach (var s in mine)

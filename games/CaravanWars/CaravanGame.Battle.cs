@@ -198,7 +198,7 @@ public sealed partial class CaravanGame
         var notes = new List<(int Weight, string Text, Vector4 Color, Vector2 Corner)>();
         foreach (var s in seen)
         {
-            var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f * ground.Shrink : 0), 0);
+            var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f * ground.Shrink : 0) + _battles.Lift(s, ground), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
             var wide = ground.IsNear ? 46f : 34f;

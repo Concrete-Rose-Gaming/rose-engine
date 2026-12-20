@@ -18,10 +18,11 @@ public sealed partial class Skirmish
     private float SpeedHere(Squad s, Vector2 at)
     {
         var speed = SpeedOf(s.Kind);
+        if (s.Flies) return speed;
         var paved = OnPaved(at);
         if (InRiver(at)) return speed * 0.35f;
         if (!IsInfantry(s)) return speed * (InCity(at) ? 1.1f : paved ? 1.6f : In(PatchKind.Woods, at) ? 0.35f : 0.85f);
-        return speed * (InCity(at) ? 0.95f : paved ? 1.15f : In(PatchKind.Woods, at) ? 0.75f : 1f);
+        return speed * (InCity(at) ? 0.95f : paved ? 1.15f : In(PatchKind.Woods, at) && !Rules.Of(s.Kind).Woodsman ? 0.75f : 1f);
     }
 
     /// <summary>Where a truck should drive next: along a road, if that gets it there sooner.</summary>
@@ -81,7 +82,7 @@ public sealed partial class Skirmish
             s.IsHidden = false;
             if (!s.IsActive || !IsInfantry(s) || s.IsMoving || s.SinceFired < 10 || s.SinceHit < 6 || !In(PatchKind.Woods, s.Position)) continue;
             var seen = false;
-            foreach (var e in _squads) if (e.Side != s.Side && e.IsOnField && Vector2.DistanceSquared(e.Position, s.Position) < SpotDistance * SpotDistance) { seen = true; break; }
+            foreach (var e in _squads) if (e.Side != s.Side && e.IsOnField && Vector2.DistanceSquared(e.Position, s.Position) is var d && d < SpotDistance * SpotDistance * (Rules.Of(s.Kind).Woodsman ? 0.5f : 1) * (e.Flies ? 2.2f : 1)) { seen = true; break; }
             s.IsHidden = !seen;
         }
     }

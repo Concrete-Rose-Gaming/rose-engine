@@ -63,7 +63,11 @@ public sealed partial class Campaign
         else if (kin == 1) Add(state.Creed == Creed.OwnFirst ? "Their own rule, and come first" : "Their own rule", state.Creed == Creed.OwnFirst ? 15 : 7);
         else if (state.Creed == Creed.OwnFirst) Add(kin > 0 ? "Second to the rulers' own" : "Treated as strangers", kin > 0 ? -8 : -18);
         else Add("Ruled by strangers", kin > 0 ? -3 : -9);
+        if (kin < 1 && !c.SelfRule) Add(o.Doctrine.StrangersSay, o.Doctrine.Strangers);
+        Add("Workers come first", o.Doctrine.Workers * c.PeopleIn(Livelihood.Worker) / Math.Max(1, c.People));
+        Add("Shops belong to everyone now", o.Doctrine.Traders * c.PeopleIn(Livelihood.Trader) / Math.Max(1, c.People));
         if (state.Capital is { } seat && !c.SelfRule) Add("Far from the capital", -12 * Math.Clamp((Vector2.Distance(seat.Center, c.Province.Center) - 100f) / 300f, 0, 1));
+        Add("Used to your rule", Math.Min(Rules.CustomHappiness, c.Ruled * Rules.CustomHappiness / Rules.CustomDays));
         Add("Taken by force", -Rules.GrudgeHappiness * c.Grudge);
         Add("The war dead", -Math.Min(15, state.Grief));
         Add("Taken as soldiers", -Math.Min(12, c.Drafted));
@@ -111,6 +115,7 @@ public sealed partial class Campaign
         foreach (var f in Factions) StateOf(f).Grief *= 0.97f;
         foreach (var c in _counties)
         {
+            if (c.Owner is not null) c.Ruled++;
             c.Grudge *= 0.975f;
             c.Drafted *= 0.96f;
             c.Relief *= 0.95f;

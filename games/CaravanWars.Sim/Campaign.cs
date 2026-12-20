@@ -12,6 +12,8 @@ public sealed record Faction(int Index, string Id, string Name, string City, uin
 {
     /// <summary>It was not there at the start: it rose against somebody.</summary>
     public bool IsRebel { get; init; }
+    /// <summary>Its troops and its ways.</summary>
+    public Doctrine Doctrine { get; init; } = Doctrine.Plain;
     public Province Capital => Start[0];
 }
 
@@ -63,7 +65,7 @@ public sealed partial class Campaign
             }
             _counties[f.Capital.Index].BuildingList.Add(BuildingKind.Barracks);
             _counties[f.Capital.Index].RoadRepaired = Infrastructure.InterstatesIn(f.Capital).Count > 0;
-            Raise(f, f.Capital, UnitKind.Militia, Rules.StartingMilitia);
+            foreach (var (kind, men) in f.Doctrine.Start) Raise(f, f.Capital, kind, men);
         }
         Settle();
         SettleCultures();
@@ -133,6 +135,10 @@ public sealed partial class Campaign
         return Vector2.Distance(from.Center, to.Center) / (road * speed);
     }
 
+    /// <summary>The same for an army, which does not need roads if all of it flies.</summary>
+    private float LegDays(Army army, Province from, Province to) =>
+        army.HasGroundTroops ? MarchDays(from, to, army.Speed) : Vector2.Distance(from.Center, to.Center) / (Rules.MarchSpeed * army.Speed);
+
     /// <summary>The quickest way between two provinces, without the starting one. Empty if they are the same or there is no way.</summary>
     /// <param name="f">Keep out of land this faction may not enter. Null goes anywhere.</param>
     public List<Province> FindRoute(Province from, Province to, Faction? f = null)
@@ -199,7 +205,7 @@ public sealed partial class Campaign
         var from = army.Province;
         foreach (var next in army.Path)
         {
-            days += MarchDays(from, next, army.Speed) * (from == army.Province ? 1f - army.Progress : 1f);
+            days += LegDays(army, from, next) * (from == army.Province ? 1f - army.Progress : 1f);
             from = next;
         }
         return days;
@@ -243,11 +249,13 @@ public sealed partial class Campaign
                 if (f != Player && !StateOf(f).IsOut) Think(f);
     }
 
-    public static Campaign StartTennessee()
+    /// <param name="plain">Every faction with the same troops and rules.</param>
+    public static Campaign StartTennessee(bool plain = false)
     {
         var map = ProvinceMap.LoadTennessee();
         var works = Infrastructure.Parse(map, ProvinceMap.Resource("tennessee.lines"), ProvinceMap.Resource("tennessee.sites"));
-        return new Campaign(map, ParseFactions(map, ProvinceMap.Resource("tennessee.factions")), works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
+        var factions = ParseFactions(map, ProvinceMap.Resource("tennessee.factions")).Select(f => plain ? f : f with { Doctrine = Doctrine.Of(f.Id) }).ToArray();
+        return new Campaign(map, factions, works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
     }
 
     public static IReadOnlyList<Faction> ParseFactions(ProvinceMap map, string text)

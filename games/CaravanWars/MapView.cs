@@ -16,7 +16,9 @@ public sealed class MapView
     private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
     private readonly Vector4[] _colors;
-    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck, _walkers;
+    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck, _walkers, _rotor;
+    private readonly Figure[] _figures;
+    private float _time;
     private readonly Dictionary<SiteKind, Handle<Mesh>> _works;
     private readonly Dictionary<BuildingKind, Handle<Mesh>> _buildings;
     /// <summary>Interstates cut at the county lines, because each county repairs its own stretch. The last entry is out of state.</summary>
@@ -71,6 +73,7 @@ public sealed class MapView
         BuildZones();
         _buildings = Works.BuildBuildings(meshes);
         _works = Works.BuildAll(meshes);
+        (_figures, _rotor) = (UnitFigures.BuildAll(meshes), UnitFigures.BuildRotor(meshes));
         (_dot, _arrow, _banner, _truck) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes), Works.BuildTruck(meshes));
         _walkers = Works.BuildWalkers(meshes);
         for (var i = 0; i < campaign.TradeRoutes.Count; i++) _trailOf[(campaign.TradeRoutes[i].A.Index, campaign.TradeRoutes[i].B.Index)] = i;
@@ -273,6 +276,7 @@ public sealed class MapView
     /// <param name="battle">Being looked at: the land around it is levelled, so that no county border cuts through the field.</param>
     public void Update(Province? selected, bool lift, Battle? battle, float seconds)
     {
+        _time += seconds;
         _level = battle?.Province;
         var t = 1f - MathF.Exp(-14f * seconds);
         for (var i = 0; i < _lift.Length; i++)
@@ -620,6 +624,15 @@ public sealed class MapView
     {
         var color = ColorOf(army.Faction);
         if (!army.IsFighting) _meshes.Draw(_banner, Matrix4x4.CreateScale(1.1f * scale) * Matrix4x4.CreateTranslation(Stand(army)), color);
+        if (army.HasAircraft && !army.IsFighting)
+        {
+            // One of its aircraft keeps circling over it.
+            var kind = Enum.GetValues<UnitKind>().First(k => army.Count(k) > 0 && Rules.Of(k).Flies);
+            var turn = _time * (Rules.Of(kind).Circles ? 1.5f : 0.8f) + army.Id * 2;
+            var (s, c) = MathF.SinCos(turn);
+            var at = Stand(army) + new Vector3(s * 6.5f, 10.5f, c * 6.5f) * scale;
+            UnitFigures.DrawAircraft(_meshes, _figures, _rotor, kind, Matrix4x4.CreateScale(0.62f * scale) * Matrix4x4.CreateRotationZ(-0.25f) * Matrix4x4.CreateRotationY(turn + MathF.PI / 2) * Matrix4x4.CreateTranslation(at), color, _time);
+        }
         if (!army.IsMarching) return;
 
         // A dotted trail along what is left of the route, with an arrowhead at the end. The dots are counted

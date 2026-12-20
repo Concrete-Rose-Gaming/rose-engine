@@ -13,10 +13,10 @@ public sealed partial class Campaign
     private static readonly uint[] RebelColors = [0xE3C93B, 0x8C5A2B, 0xE58FB0, 0x5E6B78, 0xA9D05A, 0xF4EBDD];
 
     /// <summary>How many would take up arms here if it came to it.</summary>
-    public int RebelsIn(County c) => (int)Math.Clamp(c.People * (0.015f + 0.002f * Math.Max(0, Rules.RestlessHappiness - c.Happiness)), 30, 300);
+    public int RebelsIn(County c) => (int)Math.Clamp(c.People * (0.012f + 0.0015f * Math.Max(0, Rules.RestlessHappiness - c.Happiness)), 30, 160);
 
     /// <summary>Soldiers of the government who stand here and keep people off the streets, counted as militia.</summary>
-    private float Garrison(County c) => _armies.Where(a => a.Faction == c.Owner && a.IsPresent && a.Province == c.Province).Sum(a => a.Power) / Rules.Of(UnitKind.Militia).Power;
+    private float Garrison(County c) => _armies.Where(a => a.Faction == c.Owner && a.IsPresent && a.Province == c.Province).Sum(a => Enum.GetValues<UnitKind>().Sum(k => a.Men[(int)k] * Rules.Of(k).Power * Rules.Of(k).Order)) / Rules.Of(UnitKind.Militia).Power;
 
     /// <summary>Are there enough soldiers here to keep people from rising?</summary>
     public bool IsKeptDown(County c) => Garrison(c) >= RebelsIn(c) * 0.8f;
@@ -92,7 +92,7 @@ public sealed partial class Campaign
         while (at < _factions.Count && !StateOf(_factions[at]).IsOut) at++;
         if (at >= _founders + Rules.MostRisings) return null;
         var name = home.Province.Name;
-        var f = new Faction(at, $"free{++_risings}", $"Free {name}", name, RebelColors[at - _founders], [home.Province], "", $"Free {name} County") { IsRebel = true };
+        var f = new Faction(at, $"free{++_risings}", $"Free {name}", name, RebelColors[at - _founders], [home.Province], "", $"Free {name} County") { IsRebel = true, Doctrine = Doctrine.Rebels };
         var state = new Treasury { Stock = Rules.RebelGoods, Capital = home.Province, Culture = MainCultureOf(home), Levy = Levy.Low };
         if (at == _factions.Count)
         {

@@ -80,14 +80,14 @@ public sealed partial class Skirmish
     {
         if (s.Block >= 0 && s.Living.ElementAt(i).Post is { } post) return post;
         var street = InCity(s.Position);
-        var files = s.IsVehicle ? street ? 1 : Math.Min(count, 4) : street ? 3 : Math.Clamp((count + 1) / 2, 1, 12);
+        var files = s.Flies ? count : s.IsVehicle ? street ? 1 : Math.Min(count, 4) : street ? 3 : Math.Clamp((count + 1) / 2, 1, 12);
         var ranks = (count + files - 1) / files;
-        var (wide, deep) = s.IsVehicle ? (24f, 30f) : (7.5f, 8.5f);
+        var (wide, deep) = s.Flies ? (46f, 40f) : s.IsVehicle ? (24f, 30f) : (7.5f, 8.5f);
         var off = new Vector2((i % files - (files - 1) / 2f) * wide, ((ranks - 1) / 2f - i / files) * deep);
         // Nobody dresses ranks under fire.
         if (!s.IsVehicle) off += new Vector2(i * 7 % 5 - 2, i * 11 % 5 - 2) * 0.7f;
         var at = s.Position + Spin(off, s.Facing);
-        return IsCity && (_cells[CellAt(at)] & Curb) != 0 ? OutOfWalls(at, RoomOf(s.People[0]) + 1) : at;
+        return IsCity && !s.Flies && (_cells[CellAt(at)] & Curb) != 0 ? OutOfWalls(at, RoomOf(s.People[0]) + 1) : at;
     }
 
     /// <summary>Who takes which window of a block: the side that faces the enemy first.</summary>
@@ -136,7 +136,7 @@ public sealed partial class Skirmish
     {
         var s = m.Squad;
         m.Route.Age += seconds;
-        var inside = IsCity && (_cells[CellAt(m.Position)] & Wall) != 0 ? BlockAt(m.Position) : -1;
+        var inside = IsCity && !s.Flies && (_cells[CellAt(m.Position)] & Wall) != 0 ? BlockAt(m.Position) : -1;
         m.IsIndoors = inside >= 0 && inside == s.Block;
         var left = Vector2.Distance(m.Position, place);
         if (left < (s.IsVehicle ? 4f : 1.5f))
@@ -146,7 +146,7 @@ public sealed partial class Skirmish
             return;
         }
         var to = place;
-        if (IsCity)
+        if (IsCity && !s.Flies)
         {
             if (inside >= 0 && inside != s.Block) to = OutOfWalls(m.Position, 8); // out by the nearest door
             else if (inside < 0 && !(s.Block >= 0 && Vector2.Distance(Blocks[s.Block].Edge(m.Position), m.Position) < 18)) to = Follow(m.Route, m.Position, place, ref _searches) ?? m.Position;
@@ -163,7 +163,7 @@ public sealed partial class Skirmish
             // Wheels: they steer, and cannot step sideways.
             Face(m, bearing, seconds);
             var off = MathF.Abs(MathF.IEEERemainder(bearing - m.Facing, MathF.Tau));
-            m.Position += Spin(Vector2.UnitY, m.Facing) * Math.Min(distance, speed * seconds) * Math.Max(0.12f, MathF.Cos(Math.Min(off, 1.5f)));
+            m.Position += Spin(Vector2.UnitY, m.Facing) * Math.Min(distance, speed * seconds) * Math.Max(Rules.Of(s.Kind).Circles ? 0.7f : 0.12f, MathF.Cos(Math.Min(off, 1.5f)));
             return;
         }
         Face(m, bearing, seconds * 3);
@@ -196,7 +196,7 @@ public sealed partial class Skirmish
         var (across, deep) = (PensWide, PensDeep);
         if (_first.Length != across * deep) _first = new int[across * deep];
         Array.Fill(_first, -1);
-        foreach (var s in _squads) if (s.IsOnField) foreach (var m in s.People) if (!m.IsDead) _crowd.Add(m);
+        foreach (var s in _squads) if (s.IsOnField && !s.Flies) foreach (var m in s.People) if (!m.IsDead) _crowd.Add(m);
         for (var i = 0; i < _crowd.Count; i++)
         {
             var (x, y) = PenAt(_crowd[i].Position);
@@ -235,7 +235,7 @@ public sealed partial class Skirmish
 
     // --- Shooting.
 
-    private bool Sees(Soldier a, Soldier b) => Sees(a.Position, b.Position, a.IsIndoors ? a.Squad.Block : -1, b.IsIndoors ? b.Squad.Block : -1);
+    private bool Sees(Soldier a, Soldier b) => a.Squad.Flies || b.Squad.Flies || Sees(a.Position, b.Position, a.IsIndoors ? a.Squad.Block : -1, b.IsIndoors ? b.Squad.Block : -1);
 
     /// <summary>Everyone looks for someone in the other squad to shoot at.</summary>
     /// <returns>The share of the squad that has found one.</returns>

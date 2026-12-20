@@ -13,13 +13,13 @@ public enum Resolve { Careful, Steady, LastMan }
 public enum Bond
 {
     None = 0,
-    /// <summary>Three militia or more side by side.</summary>
+    /// <summary>Three squads of the line or more side by side.</summary>
     Line = 1,
-    /// <summary>Rangers right behind militia.</summary>
+    /// <summary>Rifles right behind the line.</summary>
     Overwatch = 2,
-    /// <summary>Rangers next to trucks.</summary>
+    /// <summary>Rifles next to vehicles.</summary>
     Spotters = 4,
-    /// <summary>Trucks next to militia.</summary>
+    /// <summary>Vehicles next to the line.</summary>
     Escort = 8,
 }
 
@@ -57,15 +57,15 @@ public sealed partial class Skirmish
         BattlePlan.Hold => "Dig in and let them come. Strong against an assault, weak when flanked",
         BattlePlan.Advance => "Move up together and shoot from good range. No great strength, no great weakness",
         BattlePlan.Assault => $"Run in close. Deals {Rules.Percent(Rules.AssaultPower - 1)} more and breaks enemies fast, but your own morale drops faster too",
-        BattlePlan.FlankLeft => "The center waits while the three left columns and all trucks swing round their side",
-        _ => "The center waits while the three right columns and all trucks swing round their side",
+        BattlePlan.FlankLeft => "The center waits while the three left columns and all vehicles swing round their side",
+        _ => "The center waits while the three right columns and all vehicles swing round their side",
     };
 
-    public static string NameOf(Bond bond) => bond switch { Bond.Line => "Militia line", Bond.Overwatch => "Overwatch", Bond.Spotters => "Spotters", _ => "Escort" };
+    public static string NameOf(Bond bond) => bond switch { Bond.Line => "Battle line", Bond.Overwatch => "Overwatch", Bond.Spotters => "Spotters", _ => "Escort" };
 
     public static string About(Bond bond) => bond switch
     {
-        Bond.Line => $"{Rules.LineLength} militia side by side: take {Rules.Percent(1 - 1 / Rules.LineCover)} less", Bond.Overwatch => $"Rangers behind militia: deal {Rules.Percent(Rules.OverwatchPower - 1)} more", Bond.Spotters => $"Rangers beside trucks: shoot {Rules.Percent(Rules.SpotterRange - 1)} farther", _ => $"Trucks beside militia: take {Rules.Percent(1 - 1 / Rules.EscortCover)} less",
+        Bond.Line => $"{Rules.LineLength} line squads side by side: take {Rules.Percent(1 - 1 / Rules.LineCover)} less", Bond.Overwatch => $"Specialists behind the line: deal {Rules.Percent(Rules.OverwatchPower - 1)} more", Bond.Spotters => $"Specialists beside vehicles: shoot {Rules.Percent(Rules.SpotterRange - 1)} farther", _ => $"Vehicles beside the line: take {Rules.Percent(1 - 1 / Rules.EscortCover)} less",
     };
 
     // --- Before the battle.
@@ -108,7 +108,7 @@ public sealed partial class Skirmish
         FormUp(s);
     }
 
-    /// <summary>A sound formation for a plan: militia in front, rangers behind them, trucks where the plan needs them.</summary>
+    /// <summary>A sound formation for a plan: the line in front, specialists behind it, vehicles where the plan needs them, aircraft at the back.</summary>
     public void Arrange(int side)
     {
         if (HasBegun) return;
@@ -116,15 +116,15 @@ public sealed partial class Skirmish
         foreach (var s in mine) Stand(s, null);
         int[] line = [4, 3, 5, 2, 6, 1, 7, 0, 8];
         int[] wings = Plans[side] switch { BattlePlan.FlankLeft => [1, 0, 7, 8], BattlePlan.FlankRight => [7, 8, 1, 0], _ => [1, 7, 0, 8] };
-        UnitKind[] order = [UnitKind.Militia, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia];
+        Role[] order = [Role.Line, Role.Line, Role.Rifles, Role.Line, Role.Vehicles, Role.Air, Role.Rifles, Role.Line, Role.Vehicles, Role.Rifles, Role.Line, Role.Air, Role.Rifles, Role.Line];
         // A large field has room for nearly everyone, but some always stay back to be sent where it matters.
         var most = Math.Min(MostPlaced, Math.Max(FieldSize.Normal.MostPlaced, mine.Count * 4 / 5));
         var placed = 0;
         for (var round = 0; round < 3 && placed < most; round++)
-            foreach (var kind in order)
+            foreach (var role in order)
             {
-                if (placed >= most || mine.Find(s => s.Kind == kind && s.Slot is null) is not { } s) continue;
-                var (columns, row) = kind switch { UnitKind.Militia => (line, 0), UnitKind.Rangers => (line, 1), UnitKind.Trucks => (wings, 0), _ => throw new ArgumentOutOfRangeException(nameof(kind)) };
+                if (placed >= most || mine.Find(s => Rules.Of(s.Kind).Role == role && s.Slot is null) is not { } s) continue;
+                var (columns, row) = role switch { Role.Line => (line, 0), Role.Rifles => (line, 1), Role.Vehicles => (wings, 0), _ => (line, 2) };
                 if (columns.Where(c => InSlot(side, c, row) is null).Cast<int?>().FirstOrDefault() is not { } column) continue;
                 Stand(s, (column, row));
                 placed++;
@@ -139,24 +139,23 @@ public sealed partial class Skirmish
             if (s.Side != side) continue;
             s.Bonds = Bond.None;
             if (s.Slot is not { } at) continue;
-            UnitKind? Kind(int dc, int dr) => InSlot(side, at.Column + dc, at.Row + dr)?.Kind;
-            bool Beside(UnitKind kind) => Kind(-1, 0) == kind || Kind(1, 0) == kind || Kind(0, -1) == kind || Kind(0, 1) == kind;
-            switch (s.Kind)
+            Role? Kind(int dc, int dr) => InSlot(side, at.Column + dc, at.Row + dr) is { } o ? Rules.Of(o.Kind).Role : null;
+            bool Beside(Role kind) => Kind(-1, 0) == kind || Kind(1, 0) == kind || Kind(0, -1) == kind || Kind(0, 1) == kind;
+            switch (Rules.Of(s.Kind).Role)
             {
-                case UnitKind.Militia:
+                case Role.Line:
                     var run = 1;
-                    for (var d = 1; Kind(d, 0) == UnitKind.Militia; d++) run++;
-                    for (var d = -1; Kind(d, 0) == UnitKind.Militia; d--) run++;
+                    for (var d = 1; Kind(d, 0) == Role.Line; d++) run++;
+                    for (var d = -1; Kind(d, 0) == Role.Line; d--) run++;
                     if (run >= Rules.LineLength) s.Bonds |= Bond.Line;
                     break;
-                case UnitKind.Rangers:
-                    if (Kind(0, -1) == UnitKind.Militia) s.Bonds |= Bond.Overwatch;
-                    if (Beside(UnitKind.Trucks)) s.Bonds |= Bond.Spotters;
+                case Role.Rifles:
+                    if (Kind(0, -1) == Role.Line) s.Bonds |= Bond.Overwatch;
+                    if (Beside(Role.Vehicles)) s.Bonds |= Bond.Spotters;
                     break;
-                case UnitKind.Trucks:
-                    if (Beside(UnitKind.Militia)) s.Bonds |= Bond.Escort;
+                case Role.Vehicles:
+                    if (Beside(Role.Line)) s.Bonds |= Bond.Escort;
                     break;
-                default: throw new InvalidOperationException($"No bonds worked out for {s.Kind}");
             }
         }
     }
@@ -166,7 +165,7 @@ public sealed partial class Skirmish
     {
         var mine = _squads.Where(s => s.Side == side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
         var theirs = _squads.Where(s => s.Side != side).Sum(s => s.Men * Rules.Of(s.Kind).Power);
-        var trucks = _squads.Count(s => s.Side == side && s.IsVehicle);
+        var trucks = _squads.Count(s => s.Side == side && s.IsVehicle && !s.Flies);
         var flank = seed % 2 == 0 ? BattlePlan.FlankLeft : BattlePlan.FlankRight;
         Plans[side] = side == 0 && mine < theirs * 1.35f ? BattlePlan.Hold : mine > theirs * 1.6f ? BattlePlan.Assault : trucks > 0 && seed % 3 != 0 ? flank : BattlePlan.Advance;
         Arrange(side);
@@ -189,7 +188,7 @@ public sealed partial class Skirmish
     /// <summary>The edge of the field a squad goes round by, if its plan sends it there.</summary>
     private float? Swings(Squad s, BattlePlan plan)
     {
-        if (plan is not (BattlePlan.FlankLeft or BattlePlan.FlankRight) || s.Slot is not { } slot) return null;
+        if (plan is not (BattlePlan.FlankLeft or BattlePlan.FlankRight) || s.Flies || s.Slot is not { } slot) return null;
         var left = plan == BattlePlan.FlankLeft;
         if (!s.IsVehicle && (left ? slot.Column > 2 : slot.Column < Columns - 3)) return null;
         return (left ? 70 - Half.X : Half.X - 70) * (s.Side == 0 ? 1 : -1);
@@ -277,6 +276,11 @@ public sealed partial class Skirmish
             return;
         }
         var range = RangeFor(s);
+        if (s.Flies)
+        {
+            Fly(s, plan, enemies, range);
+            return;
+        }
         if (plan == BattlePlan.Hold)
         {
             if (!s.IsVehicle || enemies.Min(e => Vector2.Distance(e.Position, s.Position)) > (IsCity ? 170 : 280)) return;
@@ -311,6 +315,23 @@ public sealed partial class Skirmish
         else if (!Sees(s, prey)) s.Goal = prey.Position; // round the corner after them
         else if (Gap(s, prey) <= range * near && s.Blind < 3) s.Goal = s.Position;
         else s.Goal = Inside(prey.Position + Vector2.Normalize(away) * (range * near * 0.95f + away.Length() - Gap(s, prey)));
+    }
+
+    /// <summary>Aircraft go for what is dangerous and close. Helicopters stay at a good range and drift round it; aeroplanes fly over it again and again.</summary>
+    private void Fly(Squad s, BattlePlan plan, Squad[] enemies, float range)
+    {
+        var prey = enemies.OrderBy(e => Vector2.Distance(e.Position, s.Position) * (e.IsVehicle ? 0.65f : 1) + _squads.Count(f => f != s && f.Side == s.Side && f.Flies && f.Target == e) * 60f).ThenBy(e => e.Id).First();
+        var away = s.Position - prey.Position;
+        var far = away.Length();
+        if (plan == BattlePlan.Hold && far > 420) return;
+        away = far < 1 ? Vector2.UnitY : away / far;
+        if (Rules.Of(s.Kind).Circles)
+        {
+            // Past it and out the other side, then round for the next one.
+            if (far > 190 || Vector2.Distance(s.Position, s.Goal) < 70) s.Goal = Inside(prey.Position - Spin(away, 0.5f * s.Hand) * 230);
+            return;
+        }
+        s.Goal = Inside(prey.Position + Spin(away, 0.45f * s.Hand) * range * 0.78f);
     }
 
     private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? Rules.SpotterRange : 1f) * (s.Block >= 0 ? 1.1f : 1f);

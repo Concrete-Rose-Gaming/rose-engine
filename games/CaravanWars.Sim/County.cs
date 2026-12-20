@@ -111,6 +111,8 @@ public sealed class County
     public int Risings { get; internal set; }
     /// <summary>After a rising is over, nobody has the strength for another before this day.</summary>
     public float QuietUntil { get; internal set; }
+    /// <summary>Days under the same ruler.</summary>
+    public int Ruled { get; internal set; }
     /// <summary>It runs its own affairs and pays half.</summary>
     public bool SelfRule { get; internal set; }
 

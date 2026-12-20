@@ -23,17 +23,19 @@ public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, 
     }
     /// <summary>Close up every soldier is drawn; further away a few larger figures stand for a squad.</summary>
     public bool IsNear => Every == 1;
+    /// <summary>How high aircraft fly, in world units: over the roofs, and not out of sight.</summary>
+    public float Altitude => Math.Clamp(13f * Figure, 2.9f * Shrink, 5f * Shrink);
     public float FlagSize => Figure * (IsNear ? 1.7f : Every < 4 ? 1.25f : 1f);
 }
 
-/// <summary>Draws soldiers, trucks, gunfire and the ground they fight over.</summary>
+/// <summary>Draws soldiers, vehicles, aircraft, gunfire and the ground they fight over.</summary>
 public sealed class BattleView
 {
     private readonly MeshBatch _meshes;
-    private readonly Handle<Mesh>[] _figures;
+    private readonly Figure[] _figures;
     private readonly Handle<Mesh> _tree, _ruin, _wall, _cube, _puff, _ring, _flag, _fallenMesh;
     private readonly Handle<Mesh>[] _houses;
-    private readonly Handle<Mesh> _car;
+    private readonly Handle<Mesh> _car, _rotor, _shadow;
 
     /// <summary>What has to be remembered about one battle while it lasts. There can be several at once.</summary>
     private sealed class Scene
@@ -52,11 +54,15 @@ public sealed class BattleView
 
     private readonly Dictionary<Skirmish, Scene> _scenes = new();
     private Scene _scene = new();
+    /// <summary>Aircraft wait on the ground while the armies set up, and take off when it starts: 0 to 1.</summary>
+    private float _airborne;
 
     public BattleView(MeshBatch meshes)
     {
         _meshes = meshes;
-        _figures = [meshes.Create(Soldier(false), "militia"), meshes.Create(Soldier(true), "ranger"), meshes.Create(GunTruck(), "gun truck")];
+        _figures = UnitFigures.BuildAll(meshes);
+        _rotor = UnitFigures.BuildRotor(meshes);
+        _shadow = Works.BuildDot(meshes);
         var b = new MeshBuilder();
         Works.Box(b, 0, 0, 0.5f, 0.5f, 0, 4, new(0.36f, 0.26f, 0.18f, 1));
         b.AddCone(new(0, 2.5f, 0), 3.2f, 6, 7, new(0.30f, 0.38f, 0.22f, 1), new(0.47f, 0.55f, 0.30f, 1));
@@ -95,21 +101,6 @@ public sealed class BattleView
         Works.Box(b, 0, 0, 0.3f, 0.75f, 0, 0.3f, Vector4.One);
         Works.Box(b, 0, 0.95f, 0.17f, 0.2f, 0, 0.3f, new(0.85f, 0.70f, 0.56f, 1));
         _fallenMesh = meshes.Create(b.Build(), "fallen");
-    }
-
-    /// <summary>1.8 m tall, facing north, rifle at the shoulder.</summary>
-    private static MeshData Soldier(bool ranger)
-    {
-        var b = new MeshBuilder();
-        var dark = new Vector4(0.22f, 0.18f, 0.17f, 1);
-        var skin = new Vector4(0.93f, 0.76f, 0.60f, 1);
-        Works.Box(b, -0.16f, 0, 0.12f, 0.14f, 0, 0.75f, dark);
-        Works.Box(b, 0.16f, 0, 0.12f, 0.14f, 0, 0.75f, dark);
-        Works.Box(b, 0, 0, 0.34f, 0.2f, 0.75f, 1.42f, Vector4.One);
-        Works.Box(b, 0, 0, 0.16f, 0.16f, 1.42f, 1.78f, skin);
-        if (ranger) { Works.Round(b, 0, 0, 0.36f, 1.74f, 1.80f, dark); Works.Round(b, 0, 0, 0.2f, 1.80f, 1.98f, dark); }
-        Works.Box(b, 0.2f, 0.55f, 0.05f, ranger ? 0.75f : 0.55f, 1.22f, 1.34f, dark);
-        return b.Build();
     }
 
     /// <summary>What is left of a city building, one unit square and about one high: gutted, broken open, or still standing.</summary>
@@ -174,19 +165,6 @@ public sealed class BattleView
                     Works.Box(b, at, side, 0.065f, 0.004f, up, high, glass);
                 }
             }
-        return b.Build();
-    }
-
-    private static MeshData GunTruck()
-    {
-        var b = new MeshBuilder();
-        var dark = new Vector4(0.20f, 0.17f, 0.16f, 1);
-        foreach (var x in new[] { -1.05f, 1.05f }) foreach (var z in new[] { -1.5f, 1.5f }) Works.Box(b, x, z, 0.22f, 0.5f, 0, 1f, dark);
-        Works.Box(b, 0, 0, 1.05f, 2.6f, 0.55f, 1.15f, Vector4.One);
-        Works.Box(b, 0, 0.7f, 1.0f, 0.75f, 1.15f, 2.2f, Vector4.One);
-        Works.Box(b, 0, 1.46f, 0.85f, 0.03f, 1.5f, 2.05f, new(0.45f, 0.60f, 0.66f, 1));
-        Works.Box(b, 0, -1.3f, 0.2f, 0.2f, 1.15f, 2.5f, dark);
-        Works.Box(b, 0, -0.3f, 0.12f, 1.5f, 2.5f, 2.75f, dark);
         return b.Build();
     }
 
@@ -267,6 +245,8 @@ public sealed class BattleView
             _scenes[fight] = _scene = fight.IsCity ? BuildTown(fight) : new Scene();
         }
         Follow(fight, time);
+        _airborne = Math.Clamp(fight.Time / 3.5f, 0, 1);
+        _airborne *= _airborne * (3 - 2 * _airborne);
         foreach (var river in fight.Rivers) DrawStrip(river, Skirmish.RiverWidth * 0.8f, 0.01f, new(0.32f, 0.53f, 0.66f, 1), fight, g);
         foreach (var lane in fight.Lanes) DrawStrip(lane, Skirmish.LaneWidth, 0.02f, Asphalt * 1.12f, fight, g);
         foreach (var road in fight.Roads) DrawInterstate(road, fight, g);
@@ -282,7 +262,7 @@ public sealed class BattleView
                 if (!_people.TryGetValue(m, out var shown)) continue;
                 if (m.IsDead)
                 {
-                    if (s.IsVehicle) _meshes.Draw(_figures[2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(shown.Turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(shown.At)), new Vector4(0.25f, 0.21f, 0.20f, 1)); // burnt out
+                    if (s.IsVehicle) DrawWreck(m, shown.At, shown.Turn + g.Yaw, g, time);
                     else if (g.IsNear) _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
                     continue;
                 }
@@ -290,7 +270,7 @@ public sealed class BattleView
                 if (there && (s.IsVehicle ? m.Id % Math.Min(2, g.Every) : m.Id % g.Every) == 0) DrawOne(m, shown, tint, g, time);
             }
             if (!there) continue;
-            var middle = g.At(Where(s)) + new Vector3(0, highest * g.Shrink, 0);
+            var middle = g.At(Where(s)) + new Vector3(0, s.Flies ? Lift(s, g) : highest * g.Shrink, 0);
             _meshes.Draw(_flag, Matrix4x4.CreateScale(g.FlagSize) * Matrix4x4.CreateTranslation(middle), s.IsRouting ? Vector4.One : tint, unlit: 0.4f);
             if (!selected.Contains(s)) continue;
             var glow = new Vector4(1f, 0.95f, 0.75f, 1);
@@ -298,19 +278,40 @@ public sealed class BattleView
         }
     }
 
+    /// <summary>Burnt out, and still smoking. An aircraft lies on its side.</summary>
+    private void DrawWreck(Soldier m, Vector2 at, float turn, Ground g, float time)
+    {
+        var where = g.At(at);
+        var tilt = m.Squad.Flies ? Matrix4x4.CreateRotationZ(0.5f) * Matrix4x4.CreateRotationX(0.25f) : Matrix4x4.Identity;
+        UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], Matrix4x4.CreateScale(g.Figure) * tilt * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(where), default, new Vector4(0.25f, 0.21f, 0.20f, 1));
+        for (var i = 0; i < 3; i++)
+        {
+            var t = time * 0.22f + i / 3f + Hash(m.Id, 5);
+            t -= MathF.Floor(t);
+            _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * (0.8f + 2.2f * t) * MathF.Sin(MathF.PI * (0.12f + 0.88f * t))) * Matrix4x4.CreateTranslation(where + new Vector3(2.2f * t, 1.5f + 9f * t, 0) * g.Figure), new Vector4(0.24f, 0.22f, 0.22f, 1) * (1 + 0.8f * t), unlit: 0.6f);
+        }
+    }
+
+    /// <summary>How high a whole squad is, for what is written over it.</summary>
+    public float Lift(Squad s, Ground g) => s.Flies ? g.Altitude * _airborne : 0;
+
+    /// <summary>How far above the ground someone is drawn: on a roof, or in the air.</summary>
+    private float Above(Soldier m, float high, Ground g, float time) => m.Squad.Flies ? (g.Altitude + MathF.Sin(time * 1.3f + m.Id) * 0.8f * g.Figure) * _airborne : high * g.Shrink;
+
     /// <summary>One soldier or vehicle, with the smoke and dust that go with what it is doing.</summary>
     private void DrawOne(Soldier m, (Vector2 At, float Turn, float High) shown, Vector4 tint, Ground g, float time)
     {
         var truck = m.Squad.IsVehicle;
         var face = shown.Turn + g.Yaw;
-        var where = g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0);
+        var flies = m.Squad.Flies;
+        var where = g.At(shown.At) + new Vector3(0, Above(m, shown.High, g, time), 0);
         var step = m.IsMoving && !truck ? MathF.Abs(MathF.Sin(time * 9f + m.Id * 1.7f)) * 0.22f : 0;
         var kick = 0f;
         if (m.Aim is { } foe && _people.TryGetValue(foe, out var target))
         {
             var beat = time * (truck ? 2.6f : 0.55f) + Hash(m.Id, 1);
             var phase = beat - MathF.Floor(beat);
-            var muzzle = where + Turned(new Vector3(truck ? 0 : 0.2f, truck ? 2.6f : 1.28f, 1.35f), face) * g.Figure;
+            var muzzle = where + Turned(flies ? new Vector3(m.Id % 2 == 0 ? 1.2f : -1.2f, 0.9f, 2.2f) : new Vector3(truck ? 0 : 0.2f, truck ? 2.6f : 1.28f, 1.35f), face) * g.Figure;
             if (phase < 0.10f)
             {
                 kick = 0.12f;
@@ -318,7 +319,7 @@ public sealed class BattleView
             }
             if (phase < 0.22f)
             {
-                var hit = g.At(target.At) + new Vector3(0, target.High * g.Shrink + g.Figure, 0);
+                var hit = g.At(target.At) + new Vector3(0, Above(foe, target.High, g, time) + g.Figure, 0);
                 Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (truck ? 1.5f : 1f));
             }
             else if (phase < 0.75f)
@@ -328,13 +329,22 @@ public sealed class BattleView
                 _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 0.6f * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, 1.9f * t, 0) * g.Figure), new Vector4(0.90f, 0.86f, 0.78f, 1), unlit: 0.6f);
             }
         }
+        if (flies)
+        {
+            _meshes.Draw(_shadow, Matrix4x4.CreateScale(1.3f * g.Figure, 1, 3.4f * g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, 0.07f, 0)), new Vector4(0.30f, 0.25f, 0.21f, 1), unlit: 1);
+            // Nose down on the move; an aeroplane leans into its turns.
+            var turning = MathF.IEEERemainder(m.Facing - shown.Turn, MathF.Tau);
+            var lean = Matrix4x4.CreateRotationZ(Math.Clamp(-turning * 1.6f, -0.9f, 0.9f)) * Matrix4x4.CreateRotationX(m.IsMoving && !Rules.Of(m.Squad.Kind).Circles ? 0.20f : 0.04f);
+            UnitFigures.DrawAircraft(_meshes, _figures, _rotor, m.Squad.Kind, Matrix4x4.CreateScale(g.Figure) * lean * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where), tint, time + m.Id);
+            return;
+        }
         if (m.IsMoving && truck)
         {
             var t = time * 1.4f + Hash(m.Id, 2);
             t -= MathF.Floor(t);
             _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 1.1f * MathF.Sin(MathF.PI * t)) * Matrix4x4.CreateTranslation(where + Turned(new Vector3(0, 0.5f + t, -2.8f - 3f * t), face) * g.Figure), new Vector4(0.80f, 0.70f, 0.55f, 1), unlit: 0.5f);
         }
-        _meshes.Draw(_figures[(int)m.Squad.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), face) * g.Figure), tint);
+        UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), face) * g.Figure), tint);
     }
 
     /// <summary>The player's grid before a planned battle: places, who supports whom, and the way each squad means to go.</summary>
@@ -368,11 +378,11 @@ public sealed class BattleView
             }
         }
 
-        static bool Linked(Squad a, Squad b) => (a.Kind, b.Kind) switch
+        static bool Linked(Squad a, Squad b) => (Rules.Of(a.Kind).Role, Rules.Of(b.Kind).Role) switch
         {
-            (UnitKind.Militia, UnitKind.Militia) => a.Slot!.Value.Row == b.Slot!.Value.Row && a.Bonds.HasFlag(Bond.Line),
-            (UnitKind.Militia, UnitKind.Rangers) => a.Slot!.Value.Row < b.Slot!.Value.Row,
-            _ => a.Kind != b.Kind && (a.Kind == UnitKind.Trucks || b.Kind == UnitKind.Trucks),
+            (Role.Line, Role.Line) => a.Slot!.Value.Row == b.Slot!.Value.Row && a.Bonds.HasFlag(Bond.Line),
+            (Role.Line, Role.Rifles) => a.Slot!.Value.Row < b.Slot!.Value.Row,
+            var (one, two) => one != two && (one == Role.Vehicles || two == Role.Vehicles),
         };
     }
 

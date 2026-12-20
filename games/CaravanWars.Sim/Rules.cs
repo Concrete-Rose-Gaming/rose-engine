@@ -28,8 +28,17 @@ public readonly record struct Goods(float Food, float Fuel, float Scrap)
     }
 }
 
-public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, Workshop, TradingPost }
-public enum UnitKind { Militia, Rangers, Trucks }
+public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, Workshop, TradingPost, Airfield }
+public enum UnitKind
+{
+    Militia, Rangers, Trucks,
+    Levies, PyramidGuard, CropDusters,
+    Regulars, Commandos, ArmoredCars, Gunships,
+    RedGuards, Partisans, Mountaineers, Faithful, Troopers, Choppers,
+}
+
+/// <summary>The place of a unit in a formation, whoever it belongs to.</summary>
+public enum Role { Line, Rifles, Vehicles, Air }
 
 public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yield, string Effect)
 {
@@ -42,7 +51,22 @@ public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yie
 /// <param name="MostSquads">An army fields at most this many squads of the kind; more men make them larger.</param>
 /// <param name="Crew">Men in each vehicle.</param>
 /// <param name="IsVehicle">Drives on roads, shoots on the move, cannot hide, dig in or go indoors.</param>
-public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false, int Crew = 1);
+public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false, int Crew = 1)
+{
+    public Role Role { get; init; } = IsVehicle ? Role.Vehicles : Role.Line;
+    /// <summary>Goes straight over houses, rivers and woods, sees and is seen from everywhere, and cannot hold land.</summary>
+    public bool Flies => Role == Role.Air;
+    /// <summary>An aeroplane: it has to keep moving, so it makes one pass after another.</summary>
+    public bool Circles { get; init; }
+    /// <summary>How hard losses hit its morale. Less is braver.</summary>
+    public float Nerve { get; init; } = 1;
+    /// <summary>How much it gets out of digging in.</summary>
+    public float Digs { get; init; } = 1;
+    /// <summary>At home in the woods: moves freely there, hides better, and hits harder from hiding.</summary>
+    public bool Woodsman { get; init; }
+    /// <summary>How many militia each one counts for when it comes to keeping a county quiet, beside its strength.</summary>
+    public float Order { get; init; } = 1;
+}
 public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect)
 {
     internal SiteRule(Goods cost, float days, Goods yield) : this(cost, days, yield, yield.Gain()) { }
@@ -82,14 +106,34 @@ public static class Rules
         BuildingKind.Fort => new("Fort", new(0, 0, 60), 7, default, $"Defenders fight {(FortDefence - 1) * 100:0}% better, capture takes twice as long"),
         BuildingKind.Workshop => new("Workshop", new(0, 0, 45), 5, default, "Turns scrap into wares, which people want once they are fed. Many jobs"),
         BuildingKind.TradingPost => new("Trading post", new(0, 0, 40), 4, default, "Much more trade with the counties around"),
+        BuildingKind.Airfield => new("Airfield", new(0, 15, 80), 8, default, "Recruit aircraft here"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     private static UnitRule Make(UnitKind kind) => kind switch
     {
         UnitKind.Militia => new("Militia", 20, new(20, 0, 5), 2, 5f, 1.0f, new(2, 0, 0), "Cheap", Range: 130, Pace: 13, MostSquads: 16),
-        UnitKind.Rangers => new("Rangers", 20, new(30, 0, 20), 4, 8.5f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 10),
+        UnitKind.Rangers => new("Rangers", 20, new(30, 0, 20), 4, 8.5f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 10) { Role = Role.Rifles },
         UnitKind.Trucks => new("Gun trucks", 12, new(20, 20, 45), 6, 16.7f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel", Range: 155, Pace: 30, MostSquads: 8, IsVehicle: true, Crew: 3),
+
+        // New Egypt: cheap and stubborn.
+        UnitKind.Levies => new("Levies", 30, new(18, 0, 4), 1.5f, 4.2f, 1.0f, new(2.2f, 0, 0), "Very cheap, thirty at a time", Range: 125, Pace: 12, MostSquads: 18),
+        UnitKind.PyramidGuard => new("Pyramid Guard", 20, new(26, 0, 14), 3, 7.5f, 0.9f, new(2.2f, 0, 0), "Hard to move once dug in", Range: 165, Pace: 12, MostSquads: 10) { Role = Role.Rifles, Digs = 1.9f, Nerve = 0.8f },
+        UnitKind.CropDusters => new("Crop dusters", 2, new(10, 25, 45), 5, 70f, 3.2f, new(0.5f, 1.2f, 0), "Fast passes over the enemy. Fragile", Range: 120, Pace: 52, MostSquads: 5, IsVehicle: true) { Role = Role.Air, Circles = true },
+
+        // The Board of Security: what is left of the army.
+        UnitKind.Regulars => new("Regulars", 20, new(52, 0, 30), 5, 13f, 1.2f, new(3, 0, 0.3f), "Professional soldiers. Slow to train", Range: 155, Pace: 15, MostSquads: 12) { Nerve = 0.8f },
+        UnitKind.Commandos => new("Commandos", 12, new(55, 0, 40), 7, 20f, 1.5f, new(2.4f, 0, 0.3f), "The best shots there are. Hide in woods", Range: 185, Pace: 18, MostSquads: 6) { Role = Role.Rifles, Nerve = 0.7f, Woodsman = true },
+        UnitKind.ArmoredCars => new("Armored cars", 12, new(40, 30, 80), 8, 30f, 1.9f, new(1.5f, 1.5f, 0.4f), "Armored, with heavy guns", Range: 155, Pace: 28, MostSquads: 6, IsVehicle: true, Crew: 3) { Nerve = 0.8f },
+        UnitKind.Gunships => new("Gunships", 4, new(30, 50, 130), 12, 85f, 3.6f, new(1, 2.5f, 0.8f), "Army attack helicopters. Nothing hits harder", Range: 165, Pace: 42, MostSquads: 5, IsVehicle: true, Crew: 2) { Role = Role.Air, Nerve = 0.8f },
+
+        // The others: militia, former police and mountain units.
+        UnitKind.RedGuards => new("Red Guards", 40, new(30, 0, 6), 2.5f, 4.4f, 1.0f, new(3.6f, 0, 0), "Workers with rifles, forty at a time", Range: 130, Pace: 14, MostSquads: 18) { Nerve = 0.9f },
+        UnitKind.Partisans => new("Partisans", 20, new(26, 0, 12), 3, 7f, 1.3f, new(2.2f, 0, 0), "Strike from the woods", Range: 160, Pace: 16, MostSquads: 10) { Role = Role.Rifles, Woodsman = true },
+        UnitKind.Mountaineers => new("Mountaineers", 20, new(30, 0, 18), 4, 8.8f, 1.35f, new(2.4f, 0, 0), "Long range, and deadly from the woods", Range: 185, Pace: 15, MostSquads: 10) { Role = Role.Rifles, Woodsman = true },
+        UnitKind.Faithful => new("The Faithful", 20, new(20, 0, 5), 2, 5.2f, 1.0f, new(2, 0, 0), "Militia that rarely run", Range: 130, Pace: 13, MostSquads: 16) { Nerve = 0.5f },
+        UnitKind.Troopers => new("Troopers", 20, new(28, 0, 18), 4, 8.4f, 1.1f, new(2.4f, 0, 0), "Former police. They keep a restless county quiet", Range: 130, Pace: 15, MostSquads: 10) { Role = Role.Rifles, Digs = 1.3f, Order = 2.5f },
+        UnitKind.Choppers => new("Helicopters", 4, new(20, 35, 70), 8, 45f, 3.2f, new(1, 1.6f, 0), "Salvaged, with guns in the doors", Range: 145, Pace: 38, MostSquads: 5, IsVehicle: true, Crew: 2) { Role = Role.Air },
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -121,6 +165,9 @@ public static class Rules
         Terrain.Ridge or Terrain.Rim => 1.2f,
         _ => 1.1f,
     };
+
+    /// <summary>Mountains, plateau, ridges and the rim: where mountain folk fight best.</summary>
+    public static bool IsHigh(Terrain terrain) => terrain is Terrain.Mountain or Terrain.Plateau or Terrain.Ridge or Terrain.Rim;
 
     /// <summary>In a battle the land counts for less than that: most cover is where a squad stands.</summary>
     public static float HomeCover(Terrain terrain) => 1 + (Cover(terrain) - 1) * 0.4f;
@@ -171,7 +218,7 @@ public static class Rules
     public const float LandJobs = 1400, FarmJobs = 1800, CityJobs = 9000;
     public static float WorkerJobs(BuildingKind kind) => kind switch
     {
-        BuildingKind.Workshop => 2200, BuildingKind.Scrapyard => 1300, BuildingKind.Still => 900, BuildingKind.Barracks => 400, BuildingKind.RadioTower => 100, _ => 0,
+        BuildingKind.Workshop => 2200, BuildingKind.Scrapyard => 1300, BuildingKind.Still => 900, BuildingKind.Barracks => 400, BuildingKind.RadioTower => 100, BuildingKind.Airfield => 300, _ => 0,
     };
     public static float WorkerJobs(SiteKind kind) => kind switch
     {
@@ -197,16 +244,18 @@ public static class Rules
     public const float GrudgeHappiness = 20, ReliefHappiness = 15;
     /// <summary>Points lost for each share of the people who die as soldiers, or are taken as soldiers from one county.</summary>
     public const float GriefPerDead = 2500, DraftPerMan = 500;
+    /// <summary>People get used to whoever rules them: up to this much, after so many days.</summary>
+    public const float CustomHappiness = 14, CustomDays = 250;
     public static readonly Goods ReliefCost = new(25, 0, 10);
     /// <summary>Below this, a county turns on whoever runs it and starts to organize.</summary>
     public const float RestlessHappiness = 35;
     /// <summary>Organizing a rising goes from 0 to 100. At the first of these the government hears of it, from the second on a county rises along with its neighbour.</summary>
-    public const float WarnAnger = 40, JoinAnger = 60;
+    public const float WarnAnger = 40, JoinAnger = 75;
     /// <summary>Days without another rising after one is over, twice as long each time it happens again, and days rebels hold out before they join the neighbour they rose for.</summary>
     public const float QuietDays = 60, HeldDays = 12;
     public const int MostRisings = 6;
     /// <summary>With this many counties a free state starts to act like the others.</summary>
-    public const int GreatPower = 12;
+    public const int GreatPower = 25;
     public static readonly Goods RebelGoods = new(60, 0, 30);
     /// <summary>What a county with self-rule pays, and how much its people like it.</summary>
     public const float SelfRuleShare = 0.5f, SelfRuleHappiness = 6;
@@ -235,6 +284,8 @@ public static class Rules
     public const float MovingCover = 1.3f, AssaultCover = 1.7f;
     /// <summary>An attacker with this many times the strength that is left to the defender may take twice as long.</summary>
     public const float ClearlyStronger = 1.25f;
+    /// <summary>How much harder rifles find it to bring down an aircraft than vehicle guns and other aircraft do.</summary>
+    public const float AirCover = 1.35f;
     public const float OverwatchPower = 1.15f, SpotterRange = 1.15f, AssaultPower = 1.35f;
     /// <summary>An army falls back by itself when it has less than this share of its strength left.</summary>
     public static float GivesUpAt(Resolve resolve) => resolve switch { Resolve.Careful => 0.65f, Resolve.Steady => 0.38f, _ => 0f };

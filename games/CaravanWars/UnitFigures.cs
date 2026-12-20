@@ -1,0 +1,187 @@
+using System.Numerics;
+using CaravanWars.Sim;
+using Rose;
+using Rose.Geometry;
+using Rose.Render;
+
+namespace CaravanWars;
+
+/// <summary>A unit's model in two parts: the cloth and paint that take the faction's colour, and everything that keeps its own.</summary>
+internal readonly record struct Figure(Handle<Mesh> Painted, Handle<Mesh> Other);
+
+/// <summary>A model for every unit, in metres, facing north.</summary>
+internal static class UnitFigures
+{
+    private static readonly Vector4 Dark = new(0.22f, 0.18f, 0.17f, 1), Skin = new(0.80f, 0.62f, 0.47f, 1), Steel = new(0.46f, 0.47f, 0.48f, 1), Olive = new(0.36f, 0.38f, 0.26f, 1),
+        Tan = new(0.72f, 0.60f, 0.40f, 1), Gold = new(0.93f, 0.73f, 0.26f, 1), Brown = new(0.42f, 0.29f, 0.19f, 1), Red = new(0.80f, 0.13f, 0.11f, 1), Glass = new(0.42f, 0.58f, 0.66f, 1), Pale = new(0.95f, 0.93f, 0.88f, 1);
+
+    public static Figure[] BuildAll(MeshBatch meshes) => Enum.GetValues<UnitKind>().Select(k => Build(k) is var (painted, rest) ? new Figure(meshes.Create(painted, $"{k} paint"), meshes.Create(rest, $"{k}")) : default).ToArray();
+
+    /// <param name="all">Colours the whole of it, for wrecks.</param>
+    public static void Draw(MeshBatch meshes, Figure figure, in Matrix4x4 world, Vector4 tint, Vector4? all = null)
+    {
+        meshes.Draw(figure.Painted, world, all ?? tint);
+        meshes.Draw(figure.Other, world, all);
+    }
+
+    private static (MeshData Painted, MeshData Other) Build(UnitKind kind)
+    {
+        var (b, t) = (new MeshBuilder(), new MeshBuilder());
+        void Hat(float brim, float crown, Vector4 color) { Works.Round(b, 0, 0, brim, 1.74f, 1.80f, color); Works.Round(b, 0, 0, crown, 1.80f, 1.98f, color); }
+        switch (kind)
+        {
+            case UnitKind.Militia: Person(b, t, 0.55f); break;
+            case UnitKind.Rangers: Person(b, t, 0.75f); Hat(0.36f, 0.2f, Dark); break;
+            case UnitKind.Levies: // straw hats from the fields
+                Person(b, t, 0.5f);
+                b.AddCone(new(0, 1.70f, 0), 0.48f, 0.34f, 10, Tan, Gold);
+                break;
+            case UnitKind.PyramidGuard: // the headcloth of old Egypt, and a tall shield
+                Person(b, t, 0.65f);
+                Works.Box(b, 0, -0.04f, 0.25f, 0.2f, 1.50f, 1.90f, Gold);
+                Works.Box(b, -0.30f, 0.24f, 0.24f, 0.05f, 0.45f, 1.45f, Gold);
+                break;
+            case UnitKind.Regulars: // helmet, vest and pack
+                Person(b, t, 0.7f, Olive);
+                Works.Round(b, 0, 0, 0.25f, 1.66f, 1.92f, Olive);
+                Works.Box(b, 0, -0.32f, 0.26f, 0.14f, 0.85f, 1.45f, Olive);
+                break;
+            case UnitKind.Commandos:
+                Person(b, t, 0.95f, Dark);
+                Works.Box(t, 0.05f, 0, 0.22f, 0.2f, 1.72f, 1.84f, Vector4.One);
+                break;
+            case UnitKind.RedGuards: // red cap and armband
+                Person(b, t, 0.55f, Brown);
+                Works.Box(b, 0, 0.04f, 0.19f, 0.23f, 1.72f, 1.88f, Red);
+                Works.Box(b, -0.36f, 0, 0.05f, 0.21f, 1.15f, 1.32f, Red);
+                break;
+            case UnitKind.Partisans:
+                Person(b, t, 0.62f, Brown);
+                Hat(0.26f, 0.22f, Olive);
+                Works.Box(b, -0.36f, -0.1f, 0.10f, 0.2f, 0.75f, 1.05f, Tan);
+                break;
+            case UnitKind.Mountaineers: // broad hat, long rifle, blanket roll
+                Person(b, t, 1.0f, Brown);
+                Hat(0.40f, 0.22f, Brown);
+                Works.Box(b, 0, -0.28f, 0.34f, 0.1f, 1.2f, 1.42f, Tan);
+                break;
+            case UnitKind.Faithful: // white tabard with a red cross
+                Person(b, t, 0.55f);
+                Works.Box(b, 0, 0, 0.30f, 0.23f, 0.60f, 1.38f, Pale);
+                Works.Box(b, 0, 0, 0.06f, 0.25f, 0.70f, 1.32f, Red);
+                Works.Box(b, 0, 0, 0.20f, 0.25f, 1.05f, 1.17f, Red);
+                break;
+            case UnitKind.Troopers: // campaign hat and riot shield
+                Person(b, t, 0.55f, new(0.42f, 0.39f, 0.32f, 1));
+                Hat(0.36f, 0.19f, new(0.48f, 0.43f, 0.33f, 1));
+                Works.Box(b, -0.28f, 0.36f, 0.27f, 0.04f, 0.35f, 1.50f, Glass);
+                break;
+            case UnitKind.Trucks: Truck(b, t); break;
+            case UnitKind.ArmoredCars: ArmoredCar(b, t); break;
+            case UnitKind.Choppers: Chopper(b, t); break;
+            case UnitKind.Gunships: Gunship(b, t); break;
+            case UnitKind.CropDusters: Plane(b, t); break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No model for it");
+        }
+        return (t.Build(), b.Build());
+    }
+
+    /// <summary>1.8 m tall, rifle at the shoulder.</summary>
+    private static void Person(MeshBuilder b, MeshBuilder t, float rifle, Vector4? legs = null)
+    {
+        foreach (var x in new[] { -0.16f, 0.16f }) Works.Box(b, x, 0, 0.12f, 0.14f, 0, 0.75f, legs ?? Dark);
+        Works.Box(t, 0, 0, 0.34f, 0.2f, 0.75f, 1.42f, Vector4.One);
+        Works.Box(b, 0, 0, 0.16f, 0.16f, 1.42f, 1.78f, Skin);
+        Works.Box(b, 0.2f, 0.2f + rifle * 0.7f, 0.05f, rifle, 1.22f, 1.34f, Dark);
+    }
+
+    private static void Truck(MeshBuilder b, MeshBuilder t)
+    {
+        foreach (var x in new[] { -1.05f, 1.05f }) foreach (var z in new[] { -1.5f, 1.5f }) Works.Box(b, x, z, 0.22f, 0.5f, 0, 1f, Dark);
+        Works.Box(t, 0, 0, 1.05f, 2.6f, 0.55f, 1.15f, Vector4.One);
+        Works.Box(t, 0, 0.7f, 1.0f, 0.75f, 1.15f, 2.2f, Vector4.One);
+        Works.Box(b, 0, 1.46f, 0.85f, 0.03f, 1.5f, 2.05f, Glass);
+        Works.Box(b, 0, -1.3f, 0.2f, 0.2f, 1.15f, 2.5f, Dark);
+        Works.Box(b, 0, -0.3f, 0.12f, 1.5f, 2.5f, 2.75f, Dark);
+    }
+
+    private static void ArmoredCar(MeshBuilder b, MeshBuilder t)
+    {
+        foreach (var x in new[] { -1.25f, 1.25f }) foreach (var z in new[] { -1.8f, 0f, 1.8f }) Works.Box(b, x, z, 0.24f, 0.55f, 0, 1.1f, Dark);
+        Works.Box(b, 0, 0, 1.2f, 2.9f, 0.7f, 1.6f, Olive);
+        Works.Box(t, 0, -0.3f, 1.02f, 2.1f, 1.6f, 2.0f, Vector4.One);
+        Works.Box(b, 0, 2.2f, 0.8f, 0.05f, 1.6f, 1.85f, Glass);
+        Works.Round(b, 0, -0.2f, 0.75f, 2.0f, 2.65f, Olive);
+        Works.Box(b, 0, 1.4f, 0.11f, 1.5f, 2.25f, 2.45f, Dark);
+    }
+
+    /// <summary>The height is measured from the skids. The rotor is drawn apart, because it turns.</summary>
+    private static void Chopper(MeshBuilder b, MeshBuilder t)
+    {
+        foreach (var x in new[] { -0.95f, 0.95f })
+        {
+            Works.Box(b, x, 0.2f, 0.08f, 2.0f, 0, 0.14f, Dark);
+            foreach (var z in new[] { -0.8f, 1.1f }) Works.Box(b, x * 0.85f, z, 0.07f, 0.07f, 0.14f, 0.75f, Dark);
+        }
+        Works.Box(t, 0, 0.1f, 1.05f, 1.9f, 0.7f, 2.4f, Vector4.One);
+        Works.Box(b, 0, 2.3f, 0.85f, 0.5f, 0.8f, 2.0f, Glass);
+        Works.Box(b, 0, 0.1f, 1.08f, 0.7f, 1.05f, 2.15f, Dark); // the open doors
+        Works.Box(t, 0, -3.5f, 0.28f, 2.1f, 1.6f, 2.2f, Vector4.One);
+        Works.Box(b, 0, -5.4f, 0.10f, 0.45f, 1.6f, 3.3f, Steel);
+        Works.Box(b, 0.25f, -5.5f, 0.05f, 0.8f, 2.7f, 2.85f, Dark);
+        Works.Box(b, 0, -0.2f, 0.5f, 0.9f, 2.4f, 2.8f, Steel);
+        Works.Round(b, 0, 0, 0.14f, 2.8f, 3.2f, Dark);
+        foreach (var x in new[] { -1.3f, 1.3f }) Works.Box(b, x, 0.6f, 0.07f, 0.7f, 1.2f, 1.35f, Dark);
+    }
+
+    private static void Gunship(MeshBuilder b, MeshBuilder t)
+    {
+        foreach (var x in new[] { -0.9f, 0.9f }) Works.Box(b, x, 0.9f, 0.12f, 0.3f, 0, 0.8f, Dark);
+        Works.Box(b, 0, 0, 0.7f, 2.2f, 0.7f, 2.1f, Olive);
+        Works.Box(b, 0, 2.7f, 0.5f, 0.7f, 0.8f, 1.6f, Olive);
+        Works.Box(b, 0, 2.0f, 0.5f, 0.6f, 1.6f, 2.2f, Glass);
+        Works.Box(b, 0, 0.9f, 0.52f, 0.6f, 2.1f, 2.7f, Glass);
+        Works.Box(t, 0, -0.5f, 0.72f, 0.9f, 2.1f, 2.7f, Vector4.One);
+        Works.Box(t, 0, -0.1f, 2.2f, 0.45f, 1.3f, 1.45f, Vector4.One); // stub wings, with rockets under them
+        foreach (var x in new[] { -1.9f, -1.2f, 1.2f, 1.9f }) Works.Box(b, x, 0.1f, 0.2f, 0.8f, 0.95f, 1.3f, Dark);
+        Works.Box(b, 0, -3.9f, 0.24f, 2.2f, 1.5f, 2.1f, Olive);
+        Works.Box(t, 0, -5.9f, 0.10f, 0.5f, 1.5f, 3.5f, Vector4.One);
+        Works.Box(b, 0.25f, -6.0f, 0.05f, 0.9f, 2.9f, 3.05f, Dark);
+        Works.Round(b, 0, 0, 0.16f, 2.7f, 3.2f, Dark);
+        Works.Box(b, 0, 3.1f, 0.08f, 0.8f, 0.5f, 0.7f, Dark);
+    }
+
+    private static void Plane(MeshBuilder b, MeshBuilder t)
+    {
+        var yellow = new Vector4(0.95f, 0.76f, 0.22f, 1);
+        Works.Box(b, 0, 0, 0.5f, 2.6f, 0.8f, 1.9f, yellow);
+        Works.Box(b, 0, 2.9f, 0.42f, 0.35f, 0.95f, 1.75f, Dark);
+        Works.Box(b, 0, -3.4f, 0.22f, 0.9f, 1.2f, 1.7f, yellow);
+        Works.Box(b, 0, 0.6f, 5.0f, 0.75f, 0.8f, 0.98f, yellow);
+        foreach (var x in new[] { -4.2f, 4.2f }) Works.Box(t, x, 0.6f, 0.8f, 0.77f, 0.79f, 1.0f, Vector4.One);
+        Works.Box(b, 0, -0.5f, 0.38f, 0.6f, 1.9f, 2.4f, Glass);
+        Works.Box(t, 0, -3.9f, 1.7f, 0.4f, 1.45f, 1.58f, Vector4.One);
+        Works.Box(t, 0, -4.0f, 0.07f, 0.4f, 1.58f, 2.8f, Vector4.One);
+        foreach (var x in new[] { -1.0f, 1.0f }) Works.Box(b, x, 1.2f, 0.12f, 0.35f, 0, 0.8f, Dark);
+    }
+
+    /// <summary>Two blades, four and a half metres each.</summary>
+    public static Handle<Mesh> BuildRotor(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        Works.Box(b, 0, 0, 4.6f, 0.16f, 0, 0.07f, Dark);
+        Works.Box(b, 0, 0, 0.16f, 4.6f, 0, 0.07f, Dark);
+        Works.Round(b, 0, 0, 0.3f, -0.1f, 0.2f, Steel);
+        return meshes.Create(b.Build(), "rotor");
+    }
+
+    /// <summary>An aircraft with everything that turns on it.</summary>
+    /// <param name="world">Where the model goes, scale included.</param>
+    public static void DrawAircraft(MeshBatch meshes, Figure[] figures, Handle<Mesh> rotor, UnitKind kind, in Matrix4x4 world, Vector4 tint, float time)
+    {
+        Draw(meshes, figures[(int)kind], world, tint);
+        if (kind == UnitKind.CropDusters)
+            meshes.Draw(rotor, Matrix4x4.CreateScale(0.36f) * Matrix4x4.CreateRotationY(time * 31) * Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 1.35f, 3.35f) * world);
+        else meshes.Draw(rotor, Matrix4x4.CreateRotationY(time * 23) * Matrix4x4.CreateTranslation(0, 3.2f, 0) * world);
+    }
+}

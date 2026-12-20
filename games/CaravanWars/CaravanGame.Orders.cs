@@ -117,6 +117,9 @@ public sealed partial class CaravanGame
     }
 
     /// <summary>What the player can do with the selected county, with prices, or the reason it cannot be done.</summary>
+    /// <summary>"Gun trucks" in the middle of a sentence; names like Red Guards keep their capitals.</summary>
+    private static string Plain(string name) => name.Split(' ') is { Length: > 1 } words && char.IsUpper(words[1][0]) ? name : name.ToLowerInvariant();
+
     private void DrawActions(Renderer renderer, int w, int h)
     {
         if (_selected is not { } p || _campaign.StateOf(_campaign.Player!).IsOut) return;
@@ -130,15 +133,16 @@ public sealed partial class CaravanGame
 
         if (county.Owner == me)
         {
-            if (county.Has(BuildingKind.Barracks))
+            var recruits = me.Doctrine.Roster.Where(k => county.Has(Rules.Of(k).Flies ? BuildingKind.Airfield : BuildingKind.Barracks)).ToArray();
+            if (recruits.Length > 0)
             {
                 // Progress takes the title's place, and refused orders stay listed: if rows vanished, the next click would hit something else.
-                if (county.Recruiting is { } unit) Progress($"Training {Rules.Of(unit).Name.ToLowerInvariant()}", 1 - county.RecruitDaysLeft / Rules.Of(unit).Days, county.RecruitDaysLeft);
+                if (county.Recruiting is { } unit) Progress($"Training {Plain(Rules.Of(unit).Name)}", 1 - county.RecruitDaysLeft / Rules.Of(unit).Days, county.RecruitDaysLeft);
                 else Title("Recruit");
-                foreach (var kind in Enum.GetValues<UnitKind>())
+                foreach (var kind in recruits)
                 {
                     var rule = Rules.Of(kind);
-                    Order($"{rule.Men} {rule.Name.ToLowerInvariant()}", _campaign.CannotRecruit(me, p, kind), rule.Cost.ToString(), $"{rule.Effect}. {rule.Days:0} days, then uses {Daily(rule.Upkeep)} a day", () => _campaign.Recruit(me, p, kind));
+                    Order($"{rule.Men / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), rule.Cost.ToString(), $"{rule.Effect}. {rule.Days:0.#} days, then uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}", () => _campaign.Recruit(me, p, kind));
                 }
             }
             if (county.Project is { } job) Progress((job.Kind == ProjectKind.Building ? "Building " : "Repairing ") + job.Name, job.Done, job.DaysLeft);
@@ -186,7 +190,7 @@ public sealed partial class CaravanGame
             Title($"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
-                $"Where it stands, people without work or in need join as militia, for {Daily(Rules.Of(UnitKind.Militia).Cost)} per {Rules.Of(UnitKind.Militia).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
+                $"Where it stands, people without work or in need join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
             Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
         }
 
