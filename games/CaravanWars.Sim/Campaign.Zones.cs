@@ -50,6 +50,7 @@ public sealed partial class Campaign
         var (loser, winner) = (c.Owner, c.Zones[0].Owner!);
         var rest = c.Zones.Where(x => x.Owner != winner).Select(x => (Zone: x, x.Owner)).ToArray();
         Take(c, winner);
+        c.Grudge = loser is null ? 0.6f : 1;
         foreach (var (part, holder) in rest) part.Owner = holder;
         Say(loser is null ? $"{winner.Name} takes {c.Province.Name} County by force" : $"{winner.Name} captures {c.Province.Name} from {loser.Name}", loser is null ? [winner] : [winner, loser]);
         // Grabbing free land by force makes the others nervous.
@@ -68,7 +69,7 @@ public sealed partial class Campaign
                 {
                     z.DaysAlone = 0;
                     var wanted = Zone.WatchWanted(z.Size);
-                    if (fought || c.Owner is not { } o || c.Zones.Any(x => x.Owner != o) || z.Watch >= wanted || c.Influence[o.Index] < 40 || c.Life < Rules.UnrestLife || c.People < 1500) continue;
+                    if (fought || c.Owner is not { } o || c.Zones.Any(x => x.Owner != o) || z.Watch >= wanted || c.Influence[o.Index] < 40 || IsRestless(c) || c.People < 1500) continue;
                     var join = Math.Min(wanted * 0.05f, wanted - z.Watch);
                     Leave(c, join);
                     z.Watch += join;

@@ -18,9 +18,10 @@ The land, the roads and the zones' names and places are never saved: they come f
 | What | Fields |
 | --- | --- |
 | Clock | `_steps`, `_owed` (the part of a step still due), `_nextArmy`, `ComputerPlays`, the player's faction |
-| Factions | stock, levy, capital, starving; opinions; each relation; offers on the table |
+| Factions | stock, levy, creed, grief, capital, starving; opinions; each relation; offers on the table |
 | Counties | owner, influence, envoy days, buildings, restored sites, road, project, recruiting, capture, `Pressing` |
 | People | `Folk`, `Savings`, `Lives`, `Life`, `Unmet`, `Lacks`, `Left`, `Arrived`, `LeftFor` |
+| Cultures | `Mix` and `Moods` by culture id, `Happiness`, `Grudge`, `Relief`, `Drafted`; the mix of each group of migrants |
 | Markets | `Price`, `Store`, `In`, `Out` (they decide tomorrow's traders), `Made`, `Wanted`, `Got` and `Jobs` (shown on screen) |
 | Trade routes | `Flow` (tomorrow's grows from today's), `Capacity`, `Blocked` |
 | Zones | owner, watch, `DaysAlone` |
@@ -34,6 +35,7 @@ Not saved: `_margins` (worked out before it is used), the camera, the map mode a
 ## Names for things
 
 - Counties by FIPS code, never by index: adding a state shifts the indices.
+- Cultures by id. Dropping one from the file then needs a line in the loader.
 - Factions by id, as `tennessee.factions` promises.
 - Sites and zones by name within their county. Renaming one in the map files then needs a line in the loader.
 - Buildings, units, stances and other enums as a number each. New kinds go at the end of the enum, never in the middle.

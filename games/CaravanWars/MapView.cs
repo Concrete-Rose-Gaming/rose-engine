@@ -299,6 +299,8 @@ public sealed class MapView
             MapMode.Influence => PaintInfluence(p, quiet),
             MapMode.Diplomacy => owner is null ? Vector4.Lerp(own, quiet, 0.8f) : Vector4.Lerp(own, StanceColor(_campaign, owner), 0.85f),
             MapMode.Population => Vector4.Lerp(own, PeopleColor(_campaign.CountyOf(p).People), 0.92f),
+            MapMode.Happiness => Vector4.Lerp(own, MoodColor(_campaign.CountyOf(p).Happiness), 0.92f),
+            MapMode.Cultures => PaintCulture(_campaign.CountyOf(p), quiet),
             MapMode.Wealth => Vector4.Lerp(own, WealthColor(_campaign.CountyOf(p).WealthEach), 0.92f),
             MapMode.Trade => Vector4.Lerp(own, Traded is { } good ? PriceColor(_campaign.CountyOf(p).PriceLevel(good)) : Vector4.Lerp(quiet, BusyColor, Math.Clamp(_campaign.CountyOf(p).TradeVolume / 40f, 0, 0.8f)), 0.92f),
             MapMode.Troops => Vector4.Lerp(Vector4.Lerp(own, quiet, 0.6f), owner is null ? quiet : ColorOf(owner), owner is null ? 0f : 0.5f),
@@ -354,7 +356,7 @@ public sealed class MapView
             var at = new Vector3(0, _lift[p.Index], 0);
             _meshes.Draw(_land[p.Index], at, tint with { W = 1 });
             if (p == selected) _meshes.Draw(_outlines[p.Index], at, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
-            else if ((mode is MapMode.Population or MapMode.Wealth or MapMode.Trade) && _campaign.OwnerOf(p) is { } holder) _meshes.Draw(_outlines[p.Index], at, ColorOf(holder), unlit: 1f); // the land shows figures, so the edge shows whose it is
+            else if (ShowsPeople(mode) && _campaign.OwnerOf(p) is { } holder) _meshes.Draw(_outlines[p.Index], at, ColorOf(holder), unlit: 1f); // the land shows figures, so the edge shows whose it is
             else if (p == hovered) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.28f, 0.19f, 0.14f, 1), unlit: 1f);
             else if (selected is not null && selected.Neighbors.Contains(p.Index) && _campaign.Armies.Any(a => a.Province == selected && a.Faction == _campaign.Player)) _meshes.Draw(_outlines[p.Index], at, new Vector4(0.80f, 0.36f, 0.18f, 1), unlit: 1f); // where your army can march
         }
@@ -475,6 +477,20 @@ public sealed class MapView
 
     /// <summary>From 2,000 people to 40,000, each doubling one even step.</summary>
     public static Vector4 PeopleColor(float people) => Vector4.Lerp(EmptyColor, CrowdColor, Math.Clamp(MathF.Log(Math.Max(1, people) / 2000f) / MathF.Log(20f), 0, 1));
+    public static bool ShowsPeople(MapMode mode) => mode is MapMode.Population or MapMode.Wealth or MapMode.Trade or MapMode.Cultures or MapMode.Happiness;
+
+    /// <summary>Red where people are about to turn on their rulers, green where they are content.</summary>
+    public static Vector4 MoodColor(float happiness) => Ramp((happiness - 25) / 45f, PoorColor, MiddlingColor, RichColor);
+
+    public static Vector4 ColorOf(Culture x) => new((x.Color >> 16 & 255) / 255f, (x.Color >> 8 & 255) / 255f, (x.Color & 255) / 255f, 1);
+
+    /// <summary>The colour of the largest culture, paler the fewer they are.</summary>
+    private Vector4 PaintCulture(County c, Vector4 quiet)
+    {
+        var main = _campaign.MainCultureOf(c);
+        return Vector4.Lerp(quiet, ColorOf(main), Math.Clamp(c.ShareOf(main) * 1.3f, 0.35f, 0.95f));
+    }
+
     public static Vector4 WealthColor(float each) => Ramp(each / 24f, PoorColor, MiddlingColor, RichColor);
     /// <summary>Cheap is green, the usual price sandy, dear is red.</summary>
     public static Vector4 PriceColor(float level) => Ramp(level < 1 ? (1 - level) / 1.4f + 0.5f : 0.5f - (level - 1) / 3f, PoorColor, MiddlingColor, RichColor);
@@ -483,7 +499,7 @@ public sealed class MapView
 
     public static Vector4 ColorOf(Need need) => need switch
     {
-        Need.Food => ColorOf(Good.Food), Need.Work => new(0.98f, 0.86f, 0.30f, 1), Need.Safety => new(0.90f, 0.24f, 0.18f, 1), Need.Fuel => ColorOf(Good.Fuel), _ => ColorOf(Good.Wares),
+        Need.Food => ColorOf(Good.Food), Need.Work => new(0.98f, 0.86f, 0.30f, 1), Need.Safety => new(0.90f, 0.24f, 0.18f, 1), Need.Fuel => ColorOf(Good.Fuel), Need.Respect => new(0.80f, 0.42f, 0.78f, 1), _ => ColorOf(Good.Wares),
     };
 
     /// <summary>The way from the middle of one county to the next, and whether it has to be read backwards.</summary>

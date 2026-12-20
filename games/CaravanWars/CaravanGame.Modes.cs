@@ -45,23 +45,32 @@ public sealed partial class CaravanGame
             Log.Info($"{army.Name} marches to {to.Name}, {_campaign.DaysLeft(army):0.0} days");
     }
 
+    /// <summary>Where the tabs of the map modes end.</summary>
+    private float _underModes = 54;
+
     private void DrawModeBar(Renderer renderer, int w)
     {
         var font = HudFont.Size17;
-        var widths = Modes.Select((m, i) => font.Measure($"{i + 1}  {m}") + 28).ToArray();
-        var x = MathF.Round(Math.Max(256f, (w - widths.Sum() - 4 * (Modes.Length - 1)) / 2));
+        static string Key(int i) => i < 9 ? (i + 1).ToString(CultureInfo.InvariantCulture) : i == 9 ? "0" : "M";
+        var widths = Modes.Select((m, i) => font.Measure($"{Key(i)}  {m}") + 24).ToArray();
+        var all = widths.Sum() + 4 * (Modes.Length - 1);
+        var first = MathF.Round(Math.Max(256f, (w - all) / 2));
+        var (x, y) = (first, 20f);
         for (var i = 0; i < Modes.Length; i++)
         {
-            var box = (Corner: new Vector2(x, 20), Size: new Vector2(widths[i], font.Height + 14));
+            // Two rows in a narrow window.
+            if (x + widths[i] > w - 20) (x, y) = (first, y + font.Height + 18);
+            var box = (Corner: new Vector2(x, y), Size: new Vector2(widths[i], font.Height + 14));
             var mode = Modes[i];
-            Button(renderer, box.Corner, box.Size, $"{i + 1}  {mode}", () => SetMode(mode), on: mode == _mode);
+            Button(renderer, box.Corner, box.Size, $"{Key(i)}  {mode}", () => SetMode(mode), on: mode == _mode);
             x += widths[i] + 4;
         }
+        _underModes = y + font.Height + 14;
     }
 
     private void DrawLegend(Renderer renderer)
     {
-        if (_mode is MapMode.Population or MapMode.Wealth or MapMode.Trade)
+        if (MapView.ShowsPeople(_mode))
         {
             DrawPeopleLegend(renderer);
             return;
@@ -202,7 +211,7 @@ public sealed partial class CaravanGame
             $"{p.Region} Tennessee, {Describe(p.Terrain)}",
         };
         if (county.Owner is not null) lines.Add($"Gives {Daily(_campaign.YieldOf(p))} a day");
-        lines.Add($"{county.People.ToString("N0", CultureInfo.InvariantCulture)} people, living standard {county.Life:0}");
+        lines.Add($"{county.People.ToString("N0", CultureInfo.InvariantCulture)} people, living standard {county.Life:0}, happiness {county.Happiness:0}");
         if (county.Zones.Count > 1)
         {
             if (county.Zones.Any(z => z.Owner != county.Owner)) lines.Add(HeldZones(county));
@@ -214,7 +223,7 @@ public sealed partial class CaravanGame
             lines.Add($"{army.Name}: " + string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k)} {Rules.Of(k).Name.ToLowerInvariant()}")));
 
         if (_mode == MapMode.Infrastructure) return Condition(p, lines[0]);
-        if (_mode is MapMode.Population or MapMode.Wealth or MapMode.Trade) return AboutPeople(county, lines[0]);
+        if (MapView.ShowsPeople(_mode)) return AboutPeople(county, lines[0]);
         var note = _mode switch
         {
             MapMode.Terrain => "Borders " + string.Join(", ", p.Neighbors.Select(i => _map.Provinces[i].Name).Order()),

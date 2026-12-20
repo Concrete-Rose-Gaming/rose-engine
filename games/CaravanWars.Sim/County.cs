@@ -85,6 +85,20 @@ public sealed class County
     public float Left { get; internal set; }
     public Need LeftFor { get; internal set; }
 
+    // --- Cultures. Kept up by Campaign.Cultures.cs.
+    internal float[] Mix = [], Moods = [];
+    /// <summary>The share of people here who belong to a culture, 0 to 1.</summary>
+    public float ShareOf(Culture culture) => Mix[culture.Index];
+    /// <summary>0 to 100.</summary>
+    public float HappinessOf(Culture culture) => Moods[culture.Index];
+    /// <summary>How happy people are, 0 to 100, with everyone counted.</summary>
+    public float Happiness { get; internal set; } = 50;
+    /// <summary>What is left of the anger at being conquered, and of the thanks for help, 0 to 1.</summary>
+    public float Grudge { get; internal set; }
+    public float Relief { get; internal set; }
+    /// <summary>Points of happiness lost over people taken as soldiers lately.</summary>
+    public float Drafted { get; internal set; }
+
     public float InfluenceOf(Faction f) => Influence[f.Index];
 }
 
@@ -93,6 +107,11 @@ public sealed class Treasury
 {
     public Goods Stock { get; internal set; }
     public Levy Levy { get; internal set; } = Levy.Normal;
+    public Creed Creed { get; internal set; }
+    /// <summary>The culture its rulers come from.</summary>
+    public Culture Culture { get; internal set; } = Culture.OnlyOne[0];
+    /// <summary>Points of happiness lost over the dead of its wars.</summary>
+    public float Grief { get; internal set; }
     /// <summary>Null once the faction has been beaten.</summary>
     public Province? Capital { get; internal set; }
     public bool IsOut => Capital is null;

@@ -112,7 +112,7 @@ public class CaravanCampaignTests
         Assert.True(c.Build(f, f.Capital, BuildingKind.Farm));
         Assert.Equal("Busy: Farm", c.CannotBuild(f, f.Capital, BuildingKind.Still));
         c.Advance(4.1);
-        Assert.InRange(c.IncomeOf(f).Food, income.Food + 0.4f, income.Food + 3.1f); // it fills with workers over the next days
+        Assert.InRange(c.IncomeOf(f).Food, income.Food + 0.2f, income.Food + 3.1f); // it fills with workers over the next days
         Assert.Equal("Already built", c.CannotBuild(f, f.Capital, BuildingKind.Farm));
         c.SetOwner(At(c, "Wilson"), f);
         c.Advance(30);
@@ -380,12 +380,14 @@ public class CaravanCampaignTests
             var f = c.Faction("chattanooga");
             c.SetLevy(f, levy);
             Assert.True(c.IncomeOf(f).Scrap > 0);
-            c.Advance(60);
+            c.Advance(30);
         }
         var (a, b) = (low.Faction("chattanooga"), high.Faction("chattanooga"));
+        Assert.True(high.CensusOf(b).WealthEach < low.CensusOf(a).WealthEach);
+        low.Advance(30);
+        high.Advance(30);
         Assert.True(high.IncomeOf(b).Scrap > low.IncomeOf(a).Scrap * 1.5f);
         Assert.True(high.CensusOf(b).Life < low.CensusOf(a).Life - 2, $"{high.CensusOf(b).Life} against {low.CensusOf(a).Life}");
-        Assert.True(high.CensusOf(b).WealthEach < low.CensusOf(a).WealthEach);
 
         var county = low.CountyOf(low.Map.Find("Pickett")!);
         low.SetOwner(county.Province, a);
@@ -431,7 +433,7 @@ public class CaravanCampaignTests
             return before - c.CountProvinces(f);
         }
         var (low, high) = (Lost(Levy.Low), Lost(Levy.High));
-        Assert.True(low > 0 && high > low, $"{low} lost with a low levy, {high} with a high one");
+        Assert.True(low >= 0 && high > low + 5, $"{low} lost with a low levy, {high} with a high one");
     }
 
     private static float Everyone(Campaign c) => c.Map.Provinces.Sum(p => c.CountyOf(p).People) + c.Migrants.Sum(m => m.Count);

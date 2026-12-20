@@ -59,6 +59,14 @@ public sealed partial class Campaign
         return new Census(people, jobless, wealth, people < 1 ? 0 : life / people, trade);
     }
 
+    /// <summary>The average of everyone on a faction's land.</summary>
+    public float HappinessIn(Faction f)
+    {
+        float people = 0, sum = 0;
+        foreach (var c in _counties) if (c.Owner == f) (people, sum) = (people + c.People, sum + c.Happiness * c.People);
+        return people < 1 ? 0 : sum / people;
+    }
+
     private float LifeIn(Faction f) => CensusOf(f).Life;
 
     public void SetLevy(Faction f, Levy levy) => StateOf(f).Levy = levy;
@@ -293,8 +301,8 @@ public sealed partial class Campaign
     {
         foreach (var c in _counties)
         {
-            // Good years bring children and newcomers from the wilds; hunger kills.
-            var rate = c.Life >= 35 ? (c.Life - 35) / 65f * 0.002f : (c.Life - 35) / 35f * 0.006f;
+            // Good years bring children and newcomers from the wilds, hard ones do not, and hunger kills.
+            var rate = c.Life >= Rules.PlainLife ? (c.Life - Rules.PlainLife) / 45f * 0.002f : c.Life >= 35 ? 0 : (c.Life - 35) / 35f * 0.006f;
             for (var j = 0; j < WorkKinds; j++) c.Folk[j] *= 1 + rate;
         }
     }
@@ -303,7 +311,7 @@ public sealed partial class Campaign
     {
         foreach (var c in _counties)
         {
-            if (c.Owner is not { } o || IsCapital(c) || c.Life >= Rules.UnrestLife || c.Influence[o.Index] >= Rules.RevoltInfluence) continue;
+            if (c.Owner is not { } o || IsCapital(c) || !IsRestless(c) || c.Influence[o.Index] >= Rules.RevoltInfluence) continue;
             if (_armies.Any(a => a.Faction == o && a.IsPresent && a.Province == c.Province)) continue;
             Take(c, null);
             Say($"{c.Province.Name} County throws out {o.Name}", o);

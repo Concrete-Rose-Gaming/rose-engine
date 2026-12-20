@@ -32,11 +32,12 @@ public sealed partial class Campaign
     private int _nextArmy, _steps;
     private double _owed;
 
-    public Campaign(ProvinceMap map, IReadOnlyList<Faction> factions, Infrastructure? infrastructure = null)
+    public Campaign(ProvinceMap map, IReadOnlyList<Faction> factions, Infrastructure? infrastructure = null, IReadOnlyList<Culture>? cultures = null)
     {
         Map = map;
         Infrastructure = infrastructure ?? new Infrastructure(map, [], []);
         Factions = factions;
+        Cultures = cultures ?? Culture.OnlyOne;
         _counties = map.Provinces.Select(p => new County(p, factions.Count)).ToArray();
         Edges = map.Provinces.SelectMany(p => p.Neighbors.Where(n => n > p.Index).Select(n => new TradeRoute(p, map.Provinces[n], Infrastructure.RoadBetween(p, map.Provinces[n])))).ToArray();
         foreach (var c in _counties) c.Zones = MakeZones(c.Province, factions.Any(f => f.Capital == c.Province));
@@ -60,6 +61,7 @@ public sealed partial class Campaign
             Raise(f, f.Capital, UnitKind.Militia, Rules.StartingMilitia);
         }
         Settle();
+        SettleCultures();
         // Factions that begin as neighbours start wary of each other, but with time to settle in.
         foreach (var a in factions)
             foreach (var b in factions)
@@ -223,6 +225,7 @@ public sealed partial class Campaign
         Supply();
         KeepZones();
         RunEconomy();
+        FeelDay();
         Collect();
         SignUp();
         SpreadInfluence();
@@ -236,7 +239,7 @@ public sealed partial class Campaign
     {
         var map = ProvinceMap.LoadTennessee();
         var works = Infrastructure.Parse(map, ProvinceMap.Resource("tennessee.lines"), ProvinceMap.Resource("tennessee.sites"));
-        return new Campaign(map, ParseFactions(map, ProvinceMap.Resource("tennessee.factions")), works);
+        return new Campaign(map, ParseFactions(map, ProvinceMap.Resource("tennessee.factions")), works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
     }
 
     public static IReadOnlyList<Faction> ParseFactions(ProvinceMap map, string text)

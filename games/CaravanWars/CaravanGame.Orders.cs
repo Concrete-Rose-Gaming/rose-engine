@@ -98,8 +98,8 @@ public sealed partial class CaravanGame
         const float gap = 9;
         var width = parts.Sum(p => font.Measure(p.Text) + gap) + 18;
         // Beside the mode buttons if there is room, otherwise under them.
-        var right = _blocks.Where(b => b.Corner.Y < 60).Select(b => b.Corner.X + b.Size.X).DefaultIfEmpty(0).Max();
-        var y = w - 20 - width > right + 10 ? 16f : 62f;
+        var bar = _buttons.Where(b => b.Box.Corner.Y < 100 && b.Box.Corner.X > 250).ToArray();
+        var y = w - 20 - width > bar.Select(b => b.Box.Corner.X + b.Box.Size.X).DefaultIfEmpty(0).Max() + 10 ? 16f : bar.Max(b => b.Box.Corner.Y + b.Box.Size.Y) + 8;
         Block(renderer, new Vector2(w - 20 - width, y), new Vector2(width, font.Height + 14));
         var x = w - 20 - width + 12;
         foreach (var (text, color) in parts)
@@ -172,6 +172,7 @@ public sealed partial class CaravanGame
                     Order(Rules.Of(kind).Name, _campaign.CannotBuild(me, p, kind), Rules.Of(kind).Cost.ToString(), $"{Rules.Of(kind).Effect}. {Rules.Of(kind).Days:0} days", () => _campaign.Build(me, p, kind));
             var ruins = _campaign.Infrastructure.SitesIn(p).Where(s => !county.IsRestored(s)).ToArray();
             var road = _campaign.Infrastructure.InterstatesIn(p).Count > 0 && !county.RoadRepaired;
+            Order("Send relief", _campaign.CannotSendRelief(me, p), Rules.ReliefCost.ToString(), $"Up to +{Rules.ReliefHappiness:0} happiness here, fading over a few weeks. Also softens the anger of a conquered county", () => _campaign.SendRelief(me, p));
             if (ruins.Length > 0 || road) Title("Restore");
             foreach (var site in ruins)
                 Order(site.Name, _campaign.CannotRestore(me, site), Rules.Of(site.Kind).Cost.ToString(), $"{Rules.Of(site.Kind).Effect}. {Rules.Of(site.Kind).Days:0} days", () => _campaign.Restore(me, site));
@@ -273,7 +274,7 @@ public sealed partial class CaravanGame
             .. Wrap(font, "2. Click your capital and build a farm. Armies eat a lot.", wide - 32),
             .. Wrap(font, "3. Recruit there, before a neighbor finds you weak.", wide - 32),
         ];
-        var corner = new Vector2(260, 66);
+        var corner = new Vector2(260, _underModes + 12);
         var size = new Vector2(wide, 90 + lines.Count * (font.Height + 2));
         Block(renderer, corner, size);
         HudFont.Panel(renderer, _font, corner, new Vector2(wide, 3), Rust, layer: 1);

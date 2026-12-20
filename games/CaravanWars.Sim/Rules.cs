@@ -187,8 +187,19 @@ public static class Rules
     /// <summary>Most goods a day across a county line: no road, a ruined interstate, a repaired one, and more with a trading post.</summary>
     public const float TrackTrade = 2f, BrokenRoadTrade = 5f, RoadTrade = 14f, PostTrade = 6f;
 
-    /// <summary>Below this, a county turns on whoever runs it.</summary>
-    public const float UnrestLife = 30f, RevoltInfluence = 12f;
+    // Happiness, 0 to 100 for each culture in each county. Campaign.Cultures.cs adds these up.
+    /// <summary>What people feel when nothing in particular goes well or badly.</summary>
+    public const float PlainHappiness = 50;
+    /// <summary>The living standard people have come to expect. Above it they are grateful, below it they are not.</summary>
+    public const float PlainLife = 55;
+    /// <summary>Having what a culture cares about most, or lacking it.</summary>
+    public const float TasteHappiness = 8;
+    public const float GrudgeHappiness = 20, ReliefHappiness = 15;
+    /// <summary>Points lost for each share of the people who die as soldiers, or are taken as soldiers from one county.</summary>
+    public const float GriefPerDead = 2500, DraftPerMan = 500;
+    public static readonly Goods ReliefCost = new(25, 0, 10);
+    /// <summary>Below this, a county turns on whoever runs it, and leaves once their influence is gone.</summary>
+    public const float RestlessHappiness = 35, RevoltInfluence = 12;
 
     // Moving. A household that goes without for a while looks for somewhere better within a few days' walk.
 

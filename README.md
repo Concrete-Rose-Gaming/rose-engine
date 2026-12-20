@@ -195,8 +195,15 @@ Pick one of five factions; the computer runs the rest. The game starts paused, w
   army's name. Barracks train the better troops.
 - **Markets**: each county has its own prices for food, fuel, scrap and wares. Traders carry goods to whichever neighbour
   pays more, as fast as the road allows; repaired interstates and trading posts help, war and enemy armies stop them.
-- **Levy**: your stores are a share of what people make. A high one fills them faster and makes people poorer. Counties that
-  live badly drift from you and in the end throw you out; good ones win over their neighbours.
+- **Levy**: your stores are a share of what people make. A high one fills them faster and makes people poorer.
+- **Cultures**: ten peoples live in Tennessee one or two decades after the war, from the Delta folk to the Ridge kin, each
+  wanting something of its own: working interstates, lively trade, order, work, old machines that run. Every county is a mix,
+  migrants take their culture along, and newcomers slowly take after their neighbours. They are listed in
+  `games/CaravanWars.Sim/Maps/tennessee.cultures`, which is plain text to edit.
+- **Happiness**: each culture in each county has its own, from 0 to 100, and Happiness mode says what adds to it and what takes
+  away. Living standards, the levy, strangers as rulers, a far-off capital, conquest, the war dead and a fight on the doorstep
+  all count. Happy people work harder and win over their neighbours; below 35 they grow restless, and in the end throw you out.
+  You can lower the levy, send relief, or put your own culture first and pay for it with the others.
 
 #### Battles
 
@@ -265,7 +272,7 @@ the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are a
 All the rules are in `games/CaravanWars.Sim` and the balance numbers are in `Rules.cs` (the finer ones of a battle are in `Skirmish*.cs`); text on screen is made from them. The simulation steps 100 times a
 day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent and
 `Campaign.Economy.cs` the people and their trade.
-Map modes are on keys 1 to 9. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
+Map modes are on keys 1 to 9, 0 and M. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.
 
 `docs/save-plan.md` is the plan for saving games, which is not built yet.
 

@@ -16,7 +16,7 @@ public sealed partial class Campaign
         foreach (var f in Factions)
         {
             var t = StateOf(f);
-            Line("faction", f, t.Stock.Food, t.Stock.Fuel, t.Stock.Scrap, t.Levy, t.Capital, t.Starving);
+            Line("faction", f, t.Stock.Food, t.Stock.Fuel, t.Stock.Scrap, t.Levy, t.Creed, t.Grief, t.Capital, t.Starving);
             foreach (var o in Factions)
             {
                 if (o == f) continue;
@@ -30,12 +30,13 @@ public sealed partial class Campaign
             Line("county", c.Province, c.Owner, c.Life, c.Arrived, c.Left, c.LeftFor, c.RoadRepaired, c.Recruiting, c.RecruitDaysLeft, c.Capturer, c.CaptureProgress, c.Pressing);
             Line(" people", c.Folk, c.Savings, c.Lives, c.Jobs, c.Unmet, c.Lacks);
             Line(" market", c.Price, c.Store, c.Made, c.Wanted, c.Got, c.In, c.Out);
+            Line(" cultures", c.Mix, c.Moods, c.Grudge, c.Relief, c.Drafted);
             Line(" influence", c.Influence, c.EnvoyDay);
             Line(" works", c.BuildingList, c.RestoredSites.Select(s => s.Name).Order(StringComparer.Ordinal), c.Project?.Name, c.Project?.DaysLeft);
             foreach (var z in c.Zones) Line(" zone", z.Name, z.Owner, z.Watch, z.DaysAlone);
         }
         foreach (var e in Edges) Line("trade", e.A, e.B, e.Flow, e.Capacity, e.Blocked);
-        foreach (var m in _migrants) Line("migrants", m.From, m.Province, m.Reason, m.Count, m.Savings, m.Progress, m.Path);
+        foreach (var m in _migrants) Line("migrants", m.From, m.Province, m.Reason, m.Count, m.Savings, m.Mix, m.Progress, m.Path);
         foreach (var a in _armies)
             Line("army", a.Id, a.Name, a.Faction, a.Men, a.Province, a.Path, a.Progress, a.CameFrom, a.ArrivedAt, a.RestUntil, a.Supply, a.IsCutOff, a.IsFighting, a.IsRetreating, a.SignsUp, a.Joined);
         foreach (var b in _battles)

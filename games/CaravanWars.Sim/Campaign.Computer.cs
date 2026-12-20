@@ -12,7 +12,11 @@ public sealed partial class Campaign
         if (mine.Length == 0) return;
         Talk(f);
         var life = LifeIn(f);
-        SetLevy(f, life < 36 ? Levy.Low : Factions.Any(o => AtWar(f, o)) && life > 45 ? Levy.High : Levy.Normal);
+        var mood = mine.Average(c => c.Happiness);
+        SetLevy(f, life < 36 || mood < 40 ? Levy.Low : Factions.Any(o => AtWar(f, o)) && life > 45 && mood > 50 ? Levy.High : Levy.Normal);
+        // Their own come first only while there are few others to anger.
+        SetCreed(f, mine.Average(c => KinIn(c, f)) > 0.6f ? Creed.OwnFirst : Creed.Equal);
+        if (StateOf(f).Stock.Covers(Rules.ReliefCost * 3) && IncomeOf(f).Food > 1 && mine.MinBy(c => c.Happiness) is { Happiness: < Rules.RestlessHappiness + 3 } worst) SendRelief(f, worst.Province);
         Expand(f, mine);
         Develop(f, mine);
         Arm(f, mine);
@@ -49,8 +53,12 @@ public sealed partial class Campaign
         }
     }
 
-    /// <summary>Whoever holds more than half the map and is much stronger goes for the rest, friends included. Otherwise the last few would live in peace for ever.</summary>
-    private bool WantsItAll(Faction f, Faction o) => CountProvinces(f) * 2 > _counties.Length && PowerOf(f) > PowerOf(o) * 1.5f;
+    /// <summary>
+    /// Whoever holds a good part of the map and is much stronger goes for the rest, friends included. The longer things
+    /// stand still, the smaller the lead has to be: otherwise the last few would live in peace for ever.
+    /// </summary>
+    private bool WantsItAll(Faction f, Faction o) =>
+        CountProvinces(f) * 5 > _counties.Length * 2 && PowerOf(f) > PowerOf(o) * Math.Max(1.02f, 1.5f - (float)(Days - Between(f, o).Since) / 250f);
 
     private void Expand(Faction f, County[] mine)
     {

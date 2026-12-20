@@ -64,7 +64,7 @@ public sealed partial class CaravanGame : IGame
         _right = _input.Button("TurnRight").Bind(Key.E);
         _home = _input.Button("Home").Bind(Key.Space);
         _pause = _input.Button("Pause").Bind(Key.P);
-        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9];
+        Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9, Key.D0, Key.M];
         for (var i = 0; i < Modes.Length; i++) _modeKeys[i] = _input.Button($"Mode{i + 1}").Bind(digits[i]);
 
         _renderer.ClearColor = new Vector4(MapView.Haze, 1);
@@ -304,6 +304,7 @@ public sealed partial class CaravanGame : IGame
         MapMode.Infrastructure => Score(p),
         MapMode.Population => Thousands(_campaign.CountyOf(p).People),
         MapMode.Wealth => _campaign.CountyOf(p).WealthEach.ToString("0", CultureInfo.InvariantCulture),
+        MapMode.Happiness => _campaign.CountyOf(p).Happiness.ToString("0", CultureInfo.InvariantCulture),
         MapMode.Trade => _view.Traded is { } good ? _campaign.CountyOf(p).PriceOf(good).ToString("0.0", CultureInfo.InvariantCulture) : _campaign.CountyOf(p).TradeVolume.ToString("0", CultureInfo.InvariantCulture),
         _ => null,
     };
@@ -436,7 +437,7 @@ public sealed partial class CaravanGame : IGame
             y += small.Height + 2;
         }
 
-        const string help = "Right-click: march    Right-drag or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    1-9: map mode    P: pause";
+        const string help = "Right-click: march    Right-drag or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    0-9, M: map mode    P: pause";
         var helpWidth = small.Measure(help);
         if (helpWidth + size.X + 80 > w) return;
         HudFont.Panel(renderer, _font, new Vector2(w - helpWidth - 44, h - 20 - small.Height - 12), new Vector2(helpWidth + 24, small.Height + 12), PanelColor);

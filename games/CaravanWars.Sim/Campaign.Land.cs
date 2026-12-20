@@ -29,7 +29,7 @@ public sealed partial class Campaign
         if (IsCapital(c)) total += Rules.CapitalYield * workers;
         foreach (var b in c.Buildings) total += Rules.Of(b).Yield * (b == BuildingKind.Farm ? farmers : workers);
         foreach (var s in c.RestoredSites) total += Rules.Of(s.Kind).Yield * workers;
-        return total;
+        return total * Effort(c);
     }
 
     private bool IsCapital(County c) => c.Owner is { } o && StateOf(o).Capital == c.Province;
@@ -154,6 +154,7 @@ public sealed partial class Campaign
     {
         if (CannotRecruit(f, p, kind) is not null || !Pay(f, Rules.Of(kind).Cost)) return false;
         (CountyOf(p).Recruiting, CountyOf(p).RecruitDaysLeft) = (kind, Rules.Of(kind).Days);
+        Draft(CountyOf(p), Rules.Of(kind).Men);
         Leave(CountyOf(p), Rules.Of(kind).Men);
         return true;
     }
@@ -209,17 +210,18 @@ public sealed partial class Campaign
     public float InfluenceGain(Faction f, Province p)
     {
         var c = CountyOf(p);
-        // People who live badly under you drift away from you.
-        if (c.Owner == f) return c.Life >= Rules.UnrestLife ? 4f : (c.Life - Rules.UnrestLife) / 4f;
+        // People who are unhappy under you drift away from you.
+        if (c.Owner == f) return IsRestless(c) ? (c.Happiness - Rules.RestlessHappiness) / 4f : 4f;
         var gain = 0f;
         foreach (var n in p.Neighbors)
         {
             var from = _counties[n];
             if (from.Owner != f) continue;
             // Good lives next door are the best argument.
-            gain += (0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f)) * (0.5f + from.Life / 100f);
+            gain += (0.7f + (Infrastructure.RoadBetween(from.Province, p) ? 0.5f : 0f) + (from.Has(BuildingKind.RadioTower) ? 1.6f : 0f)) * (0.45f + from.Happiness / 100f);
         }
         if (gain == 0) return -0.5f;
+        gain *= 0.75f + 0.5f * KinIn(c, f); // they listen to their own kind first
         if (HasResearch(f)) gain *= Rules.ResearchInfluence;
         return c.Owner is null ? gain : gain * 0.4f;
     }

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace CaravanWars.Sim;
 
 /// <summary>What a household can be short of. The worst one is what it leaves for.</summary>
-public enum Need { Food, Work, Safety, Fuel, Wares }
+public enum Need { Food, Work, Safety, Fuel, Wares, Respect }
 
 /// <summary>People on the road to a county where they hope to find what they lack.</summary>
 public sealed class Migrants
@@ -14,6 +14,9 @@ public sealed class Migrants
     public required Need Reason { get; init; }
     public float Count { get; internal set; }
     internal float Savings { get; set; }
+    /// <summary>Their cultures, as shares.</summary>
+    internal float[] Mix { get; init; } = [];
+    public float ShareOf(Culture culture) => Mix[culture.Index];
     /// <summary>The county they have reached, or are walking out of.</summary>
     public required Province Province { get; set; }
     /// <summary>Counties still ahead, next first.</summary>
@@ -32,12 +35,13 @@ public sealed partial class Campaign
     /// <summary>Remember how badly off a kind of household is, 0 to 1, and what it lacks most.</summary>
     private void Judge(County c, int j, float fed, float warm, float supplied)
     {
-        Span<float> lack = stackalloc float[5];
+        Span<float> lack = stackalloc float[6];
         lack[(int)Need.Food] = 1f - fed;
         lack[(int)Need.Work] = j == Jobless ? 0.5f : 0;
         lack[(int)Need.Safety] = InDanger(c) ? 0.8f : 0;
         lack[(int)Need.Fuel] = 0.35f * (1f - warm);
         lack[(int)Need.Wares] = 0.28f * (1f - supplied);
+        lack[(int)Need.Respect] = Math.Clamp((Rules.RestlessHappiness + 5 - c.Happiness) / 40f, 0, 0.8f);
         var worst = 0;
         for (var n = 1; n < lack.Length; n++) if (lack[n] > lack[worst]) worst = n;
         c.Lacks[j] = (Need)worst;
@@ -79,6 +83,7 @@ public sealed partial class Campaign
                     .Where(r => r.Score > stay + 8).OrderByDescending(r => r.Score).ThenBy(r => r.Index).FirstOrDefault();
                 if (best.Way is null) continue;
                 var savings = 0f;
+                var mix = Depart(c, count);
                 for (var j = 0; j < WorkKinds; j++)
                 {
                     if (going[j] <= 0) continue;
@@ -87,7 +92,7 @@ public sealed partial class Campaign
                     c.Savings[j] -= taken;
                     savings += taken;
                 }
-                var group = new Migrants { From = c.Province, Province = c.Province, Reason = need, Count = count, Savings = savings };
+                var group = new Migrants { From = c.Province, Province = c.Province, Reason = need, Count = count, Savings = savings, Mix = mix };
                 group.Path.AddRange(best.Way);
                 _migrants.Add(group);
                 heading[best.Index] += count;
@@ -100,7 +105,7 @@ public sealed partial class Campaign
 
     public static string Why(Need need) => need switch
     {
-        Need.Food => "to find food", Need.Work => "to find work", Need.Safety => "to get away from the fighting", Need.Fuel => "to find fuel", _ => "to find a better life",
+        Need.Food => "to find food", Need.Work => "to find work", Need.Safety => "to get away from the fighting", Need.Fuel => "to find fuel", Need.Respect => "to get away from their rulers", _ => "to find a better life",
     };
 
     /// <summary>How good a county looks to people who lack something.</summary>
@@ -110,10 +115,10 @@ public sealed partial class Campaign
         var open = -c.Folk[Jobless] - coming;
         for (var j = 0; j < Jobless; j++) open += Math.Max(0, c.Jobs[j] - c.Folk[j]);
         var work = Math.Clamp(open / (count + 200f), -1f, 1f);
-        var score = c.Life + work * (need == Need.Work ? 30f : 12f) - coming / Math.Max(500f, c.People) * 60f;
+        var score = c.Life + (c.Happiness - 50f) * 0.15f + work * (need == Need.Work ? 30f : 12f) - coming / Math.Max(500f, c.People) * 60f;
         score += need switch
         {
-            Need.Food => 18f * (1.3f - c.PriceLevel(Good.Food)), Need.Fuel => 8f * (1.3f - c.PriceLevel(Good.Fuel)), Need.Wares => 8f * (1.3f - c.PriceLevel(Good.Wares)), _ => 0,
+            Need.Food => 18f * (1.3f - c.PriceLevel(Good.Food)), Need.Fuel => 8f * (1.3f - c.PriceLevel(Good.Fuel)), Need.Wares => 8f * (1.3f - c.PriceLevel(Good.Wares)), Need.Respect => (c.Happiness - 50f) * 0.6f, _ => 0,
         };
         return InDanger(c) ? score - 50f : score;
     }
@@ -163,6 +168,7 @@ public sealed partial class Campaign
             if (m.Path.Count > 0 && !InDanger(_counties[m.Path[0].Index])) continue;
             m.Path.Clear();
             var c = CountyOf(m.Province);
+            Mingle(c, m.Count, m.Mix);
             Settle(c, m.Count, m.Savings);
             c.Arrived += m.Count * 0.2f;
             _migrants.RemoveAt(i--);
@@ -185,7 +191,7 @@ public sealed partial class Campaign
         // Those without work come first, then whoever is badly off. They join a side they believe in.
         var willing = 0f;
         for (var j = 0; j < WorkKinds; j++) willing += WillingIn(c, j);
-        return Math.Min(Math.Min(willing * 0.2f, 2f + army.Troops * 0.03f), 8f) * c.Influence[army.Faction.Index] / 100f;
+        return Math.Min(Math.Min(willing * 0.2f, 2f + army.Troops * 0.03f), 8f) * c.Influence[army.Faction.Index] / 100f * Math.Clamp(0.25f + c.Happiness / 66f, 0.3f, 1.4f);
     }
 
     private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > Rules.InNeed ? 0.01f * c.Unmet[j] : 0f);
@@ -220,6 +226,7 @@ public sealed partial class Campaign
             if (!Pay(army.Faction, rule.Cost * (men / rule.Men))) continue;
             var willing = 0f;
             for (var j = 0; j < WorkKinds; j++) willing += WillingIn(c, j);
+            Draft(c, men * 0.4f); // they chose it themselves
             var share = men / willing;
             for (var j = 0; j < WorkKinds; j++) c.Folk[j] -= WillingIn(c, j) * share; // their savings stay with the family
             army.Men[(int)UnitKind.Militia] += men;

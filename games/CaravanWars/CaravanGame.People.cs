@@ -16,7 +16,7 @@ public sealed partial class CaravanGame
 
     private static string Plural(Livelihood work) => work == Livelihood.Jobless ? "Without work" : work + "s";
 
-    private static string Short(Need need) => need == Need.Wares ? "wares" : need.ToString().ToLowerInvariant();
+    private static string Short(Need need) => need == Need.Respect ? "other rulers" : need.ToString().ToLowerInvariant();
 
     /// <summary>People a day coming to and leaving the counties of a faction.</summary>
     private string Moves(Faction f)
@@ -42,6 +42,8 @@ public sealed partial class CaravanGame
         {
             MapMode.Population => [(MapView.PeopleColor(2000), "2,000 people"), (MapView.PeopleColor(9000), "9,000"), (MapView.PeopleColor(40000), "40,000"), .. Enum.GetValues<Need>().Select(n => (MapView.ColorOf(n), "Seeking " + Short(n)))],
             MapMode.Wealth => [(MapView.WealthColor(0), "0 caps per 100 people"), (MapView.WealthColor(12), "12"), (MapView.WealthColor(24), "24 or more")],
+            MapMode.Happiness => [(MapView.MoodColor(25), "25: ready to rebel"), (MapView.MoodColor(Rules.RestlessHappiness), $"{Rules.RestlessHappiness:0}: restless"), (MapView.MoodColor(50), "50"), (MapView.MoodColor(70), "70: content")],
+            MapMode.Cultures => _campaign.Cultures.Select(x => (MapView.ColorOf(x), x.Name)).ToArray(),
             _ when _view.Traded is null => Enum.GetValues<Good>().Select(g => (MapView.ColorOf(g), g.ToString())).Append((MapView.BusyColor, "County: much trade")).Append((MapView.WarColor, "Stopped by troops")).ToArray(),
             _ => [(MapView.PriceColor(0.3f), "Cheap"), (MapView.PriceColor(1), "Usual price"), (MapView.PriceColor(2.5f), "Dear")],
         };
@@ -51,13 +53,16 @@ public sealed partial class CaravanGame
         {
             MapMode.Population => [("People", Count(all.People)), ("Without work", $"{all.Jobless / Math.Max(1, all.People) * 100:0}%"), ("Living standard", $"{all.Life:0}"), ("Moving in / out", Moves(me))],
             MapMode.Wealth => [("Savings", Count(all.Wealth)), ("Per 100 people", One(all.WealthEach)), ("Living standard", $"{all.Life:0}")],
+            MapMode.Happiness => [("Happiness", $"{_campaign.HappinessIn(me):0}"), ("Restless counties", $"{_map.Provinces.Count(p => _campaign.OwnerOf(p) == me && _campaign.CountyOf(p).Happiness < Rules.RestlessHappiness)}")],
+            MapMode.Cultures => [("You are", _campaign.StateOf(me).Culture.Name)],
             _ => [("Goods moved a day", Count(all.Trade))],
         };
         var picks = _mode == MapMode.Trade;
-        var height = 20 + row * (1 + keys.Length + totals.Length) + (totals.Length > 0 ? 8 : 0) + (picks ? 62 : 0) + (me is null ? 0 : 32 + row);
+        var (levies, creeds) = (_mode != MapMode.Cultures, _mode is MapMode.Cultures or MapMode.Happiness);
+        var height = 20 + row * (1 + keys.Length + totals.Length) + (totals.Length > 0 ? 8 : 0) + (picks ? 62 : 0) + (me is null ? 0 : (levies ? 32 + row : 0) + (creeds ? 32 + row : 0));
         Block(renderer, new Vector2(left, 20), new Vector2(width, height));
         var y = 30f;
-        font.Draw(renderer, _font, _mode switch { MapMode.Wealth => "Savings", MapMode.Trade => _view.Traded is { } shown ? $"Price of {shown.ToString().ToLowerInvariant()}" : "Goods on the road", _ => "Population" }, new Vector2(left + pad, y), Faded);
+        font.Draw(renderer, _font, _mode switch { MapMode.Wealth => "Savings", MapMode.Cultures => "Largest culture", MapMode.Happiness => "Happiness", MapMode.Trade => _view.Traded is { } shown ? $"Price of {shown.ToString().ToLowerInvariant()}" : "Goods on the road", _ => "Population" }, new Vector2(left + pad, y), Faded);
         y += row;
         if (picks)
         {
@@ -88,29 +93,64 @@ public sealed partial class CaravanGame
             font.Draw(renderer, _font, value, new Vector2(left + width - pad - font.Measure(value), y), Paper);
             y += row;
         }
-        font.Draw(renderer, _font, $"Your levy: {Rules.Percent(Rules.ShareOf(_campaign.StateOf(me).Levy))} of goods", new Vector2(left + pad, y), Faded);
-        y += row;
-        var at = left + pad;
-        foreach (var levy in Enum.GetValues<Levy>())
-        {
-            if (Button(renderer, new Vector2(at, y), new Vector2(63, 26), levy.ToString(), () => _campaign.SetLevy(me, levy), on: _campaign.StateOf(me).Levy == levy))
-                (_hint, _hintInLegend) = ($"Takes {Rules.Percent(Rules.ShareOf(levy))}" + levy switch
-                {
-                    Levy.Low => ". Less for your stores; people save, live better and grow faster",
-                    Levy.High => ". More for your stores; people grow poorer, and counties that live badly break away",
-                    _ => "",
-                }, true);
-            at += 67;
-        }
+        if (levies) DrawLevies();
+        if (creeds) DrawCreeds();
         if (!_hintInLegend) return;
         var lines = Wrap(font, _hint!, width - pad * 2);
         Block(renderer, new Vector2(left, 24 + height), new Vector2(width, lines.Count * (font.Height + 2) + 12));
         for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], new Vector2(left + pad, 30 + height + i * (font.Height + 2)), Paper, layer: 1);
+
+        void DrawLevies()
+        {
+            font.Draw(renderer, _font, $"Your levy: {Rules.Percent(Rules.ShareOf(_campaign.StateOf(me).Levy))} of goods", new Vector2(left + pad, y), Faded);
+            y += row;
+            var at = left + pad;
+            foreach (var levy in Enum.GetValues<Levy>())
+            {
+                if (Button(renderer, new Vector2(at, y), new Vector2(63, 26), levy.ToString(), () => _campaign.SetLevy(me, levy), on: _campaign.StateOf(me).Levy == levy))
+                    (_hint, _hintInLegend) = ($"Takes {Rules.Percent(Rules.ShareOf(levy))}" + levy switch
+                    {
+                        Levy.Low => ". Less for your stores; people save, live better and grow faster",
+                        Levy.High => ". More for your stores; people grow poorer, and counties that live badly break away",
+                        _ => "",
+                    }, true);
+                at += 67;
+            }
+            y += 32;
+        }
+
+        void DrawCreeds()
+        {
+            font.Draw(renderer, _font, "Other cultures are", new Vector2(left + pad, y), Faded);
+            y += row;
+            var at = left + pad;
+            foreach (var (creed, label) in new[] { (Creed.Equal, "Equal"), (Creed.OwnFirst, "Second") })
+            {
+                if (Button(renderer, new Vector2(at, y), new Vector2(97, 26), label, () => _campaign.SetCreed(me, creed), on: _campaign.StateOf(me).Creed == creed))
+                    (_hint, _hintInLegend) = (creed == Creed.Equal ? "Everyone has the same rights. Others barely mind your rule" : "Your own people come first and are much happier. Everyone else is unhappier for it", true);
+                at += 101;
+            }
+            y += 32;
+        }
     }
 
     private (string[] Lines, string Note) AboutPeople(County c, string holder)
     {
         var lines = new List<string> { holder };
+        if (_mode is MapMode.Cultures or MapMode.Happiness)
+        {
+            var here = _campaign.Cultures.Where(x => c.ShareOf(x) >= 0.02f).OrderByDescending(c.ShareOf).ToArray();
+            lines.Add($"{Count(c.People)} people, happiness {c.Happiness:0}");
+            var main = here[0];
+            if (_mode == MapMode.Cultures)
+            {
+                foreach (var x in here.Take(6)) lines.Add($"{x.Name} {c.ShareOf(x) * 100:0}%, happiness {c.HappinessOf(x):0}");
+                return (lines.ToArray(), $"{main.Name}: {main.About}. They want {Campaign.Wants(main.Taste)}.");
+            }
+            lines.Add($"{main.Name}, {c.ShareOf(main) * 100:0}% of them:");
+            foreach (var r in _campaign.FeelingsOf(c, main).Skip(1).OrderByDescending(r => MathF.Abs(r.Points)).Take(7)) lines.Add($"   {r.Points.ToString("+0;-0", CultureInfo.InvariantCulture)}  {r.Why}");
+            return (lines.ToArray(), c.Owner is null ? "" : c.Happiness < Rules.RestlessHappiness ? "Restless: people here are turning against their rulers" : "");
+        }
         if (_mode == MapMode.Population)
         {
             lines.Add($"{Count(c.People)} people, living standard {c.Life:0}");
@@ -127,7 +167,7 @@ public sealed partial class CaravanGame
             lines.Add($"Living standard {c.Life:0}");
             foreach (var work in Enum.GetValues<Livelihood>())
                 if (c.PeopleIn(work) >= 1) lines.Add($"{Plural(work)}: {One(c.WealthEachOf(work))} caps, living {c.LifeOf(work):0}");
-            return (lines.ToArray(), c.Life < Rules.UnrestLife && c.Owner is not null ? "People here are turning against their rulers" : "");
+            return (lines.ToArray(), "");
         }
         var routes = _campaign.TradeRoutes.Where(r => r.A == c.Province || r.B == c.Province).ToArray();
         lines.Add($"Trade {One(c.TradeVolume)} goods a day, room for {One(routes.Sum(r => r.Capacity))}");

@@ -180,6 +180,7 @@ public sealed partial class Campaign
             foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
             b.Outcome = $"The battle for {b.Zone.Name} is called off";
             Say(b.Outcome, b.Sides[0], b.Sides[1]);
+        for (var side = 0; side < 2; side++) Mourn(b.Sides[side], b.StartMen[side] - b.MenOf(side));
         }
     }
 
@@ -192,6 +193,7 @@ public sealed partial class Campaign
         var how = calledOff ? $"{lost.Name} calls off the attack on {b.Zone.Name}" : b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Zone.Name}" : $"{won.Name} wins the battle for {b.Zone.Name}";
         b.Outcome = $"{how}. Lost: {b.Sides[0].Name} {Math.Max(0, b.StartMen[0] - b.MenOf(0)):0}, {b.Sides[1].Name} {Math.Max(0, b.StartMen[1] - b.MenOf(1)):0}";
         Say(b.Outcome, b.Sides[0], b.Sides[1]);
+        for (var side = 0; side < 2; side++) Mourn(b.Sides[side], b.StartMen[side] - b.MenOf(side));
         foreach (var a in b.SideArmies.SelectMany(s => s)) a.IsFighting = false;
         var county = CountyOf(b.Province);
         county.Pressing = won;
