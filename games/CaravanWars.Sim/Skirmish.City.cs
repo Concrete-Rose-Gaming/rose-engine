@@ -22,12 +22,15 @@ public sealed partial class Skirmish
     /// <summary>Middle of the town on the field: towards the defender, so that the attacker comes in from outside.</summary>
     private static readonly Vector2 TownMiddle = new(0, -110);
 
+    /// <summary>No houses beyond this line, however small the town: the attackers line up there.</summary>
+    private const float Front = 190;
+
     /// <summary>How much of the field a town of some size takes up.</summary>
     public static (Vector2 Min, Vector2 Max) BoundsOf(TownSize size) => size switch
     {
         TownSize.City => (new(-600, -400), new(600, 190)),
         TownSize.Town => (new(-420, -390), new(420, 150)),
-        TownSize.Village => (new(-290, -340), new(290, 110)),
+        TownSize.Village => (new(-290, -340), new(290, 150)),
         _ => default,
     };
 
@@ -37,7 +40,7 @@ public sealed partial class Skirmish
         Vector2 Turned(Vector2 p) => new Vector2(p.X * from.Y - p.Y * from.X, Vector2.Dot(p, from)) + TownMiddle;
         var (min, max) = BoundsOf(size);
         Blocks = plan.Blocks.Select(b => new Block(b.Select(Turned).ToArray()))
-            .Where(b => b.Center.X > min.X && b.Center.X < max.X && b.Center.Y > min.Y && b.Corners.All(c => c.Y < max.Y)).ToArray();
+            .Where(b => b.Center.X > min.X && b.Center.X < max.X && b.Center.Y > min.Y && b.Center.Y < max.Y && b.Corners.All(c => c.Y < Front)).ToArray();
         // Only the streets that still have houses beside them.
         Streets = plan.Streets.SelectMany(s => Runs(Cut(s.Line.Select(Turned).ToArray(), 20), p => Blocks.Any(b => b.IsNear(p, 45) && (b.Contains(p) || Vector2.Distance(b.Edge(p), p) < 45))).Select(line => new Street(line, s.Width))).ToArray();
         _cells = new byte[Wide * Deep];

@@ -202,6 +202,19 @@ public sealed class MapView
         }
     }
 
+    /// <summary>Peaks make way for a battle, or squads would walk into them and nobody could see the town behind.</summary>
+    private bool IsOnBattlefield(Matrix4x4 peak)
+    {
+        var at = new Vector2(peak.M41, peak.M43);
+        var foot = new Vector2(peak.M11, peak.M13).Length() / Battle.Scale;
+        foreach (var b in _campaign.Battles)
+        {
+            var on = Battle.ToField(at, b.Zone.Center, b.From);
+            if (MathF.Abs(on.X) < Skirmish.Half.X + foot && MathF.Abs(on.Y) < Skirmish.Half.Y + foot) return true;
+        }
+        return false;
+    }
+
     private Handle<Mesh> BuildPeak()
     {
         var b = new MeshBuilder();
@@ -347,7 +360,7 @@ public sealed class MapView
             if (_campaign.StateOf(f).Capital is { } seat && !inBattle && !IsFoughtFor(seat)) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
         if (!inBattle) foreach (var p in _map.Provinces) DrawBuildings(p);
         foreach (var (province, local, tint) in _peaks)
-            _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
+            if (!IsOnBattlefield(local)) _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
 
         if (mode != MapMode.Factions && !inBattle) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
         if (mode is MapMode.Infrastructure) _meshes.Draw(_rails, Vector3.Zero, unlit: 1f);

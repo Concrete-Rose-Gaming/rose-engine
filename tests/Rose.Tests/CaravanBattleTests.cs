@@ -1033,12 +1033,55 @@ public class CaravanBattleTests
     }
 
     [Fact]
-    public void EveryTownHasStreetsAndTheCapitalsHaveTheirRealOnes()
+    public void EveryTownHasItsStreets()
     {
         var map = ProvinceMap.LoadTennessee();
         Assert.All(map.Provinces.Where(p => p.ZoneSites.Count > 1), p => Assert.Equal(p.ZoneSites.Count, p.TownPlans.Count));
         foreach (var (county, blocks) in new[] { ("Shelby", 30), ("Davidson", 28), ("Rutherford", 30), ("Knox", 35), ("Hamilton", 35) })
             Assert.True(map.Find(county)!.TownPlans[0].Blocks.Count >= blocks, county);
+    }
+
+    /// <summary>Every zone with houses, fought over from one of the eight directions by equal armies.</summary>
+    private static Skirmish InTown(Campaign c, Zone zone, int fips, int plan, int wind)
+    {
+        var (sin, cos) = MathF.SinCos(wind * MathF.PI / 4);
+        var county = c.Map.Provinces.First(p => p.Fips == fips);
+        var fight = new Skirmish().WithTown(county.TownPlans[plan], zone.Size, new Vector2(sin, cos));
+        for (var side = 0; side < 2; side++)
+        {
+            var army = new Army(side, c.Factions[side], "Test", county);
+            new float[] { 100, 60, 24 }.CopyTo(army.Men, 0);
+            fight.Deploy(side, army);
+            fight.Plans[side] = side == 0 ? BattlePlan.Hold : BattlePlan.Assault;
+            fight.Arrange(side);
+            fight.AutoReserves[side] = true;
+        }
+        return fight;
+    }
+
+    [Fact]
+    public void EveryTownCanBeFoughtOver()
+    {
+        var c = Campaign.StartTennessee();
+        var towns = c.Map.Provinces.Where(p => p.TownPlans.Count > 0).SelectMany(p => c.CountyOf(p).Zones.Select((z, i) => (Zone: z, p.Fips, Plan: i))).ToArray();
+        Assert.Equal(62, towns.Length);
+        var n = 0;
+        foreach (var (zone, fips, plan) in towns)
+        {
+            var least = zone.Size switch { TownSize.City => 12, TownSize.Town => 8, _ => 4 };
+            for (var wind = 0; wind < 8; wind++)
+            {
+                var fight = InTown(c, zone, fips, plan, wind);
+                Assert.True(fight.Blocks.Count >= least, $"{zone.Name} ({zone.Size}) from {wind}: {fight.Blocks.Count} blocks");
+                Assert.All(fight.Squads.Where(s => s.IsOnField), s => Assert.True(fight.BlockAt(s.Position) < 0 || s.Block >= 0, $"{zone.Name}: a squad starts inside the houses"));
+                if (wind != n % 8 || n % 4 != 0) continue; // fighting in all of them takes a minute
+                fight.Begin();
+                while (fight.Winner is null && fight.Time < 600) fight.Step(Campaign.FightStep);
+                var lost = fight.Squads.Sum(s => s.Kind == UnitKind.Trucks ? 0 : 20 - s.Men);
+                Assert.True(fight.Winner is not null && lost > 10, $"{zone.Name} from {wind}: nobody gets anywhere, {lost} lost");
+            }
+            n++;
+        }
     }
 
     [Fact]

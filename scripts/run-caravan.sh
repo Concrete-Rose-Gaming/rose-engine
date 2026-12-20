@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build content and code, then run Caravan Wars under the dev host. Extra args go to the engine and game
+# Build content and code, then run Project 4X-2 under the dev host. Extra args go to the engine and game
 # (e.g. --select Shelby, --size 1920x1080, --frames 120 --capture shot.png).
 set -euo pipefail
 cd "$(dirname "$0")/.."

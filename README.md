@@ -41,7 +41,7 @@ SDL3, SDL_shadercross and DXC all come from NuGet; there is nothing native to bu
 
 ```sh
 scripts/run-sandbox.sh                 # build content + code, open the Sandbox in listen mode (WASD moves, Space waves, Esc quits)
-scripts/run-caravan.sh                 # Caravan Wars (right-drag or WASD moves, wheel zooms, Q/E turn, click selects, Space shows all)
+scripts/run-caravan.sh                 # Project 4X-2, the strategy game (right-drag or WASD moves, wheel zooms, Q/E turn, click selects, Space shows all)
 scripts/smoke.sh                       # headless: render 30 frames (with and without the tools), check pixels
 dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
@@ -164,7 +164,10 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   a press is latched until a tick takes it; mouse buttons bind the same way, with
   `Input.Pointer` and `Input.TakeWheel()` beside them; keys the dev tools capture never reach the game.
 
-## Caravan Wars map data
+## Project 4X-2 map data
+
+The strategy game on the Tennessee map has the working title Project 4X-2. Its code still lives in folders called `CaravanWars`,
+the name of an earlier game, until it gets a final one.
 
 `games/CaravanWars.Sim/Maps/tennessee.map` is generated from US Census Bureau county boundaries (2017) by
 `tools/map/build_map.py`; the usage is at the top of that file. To add states, pass more codes to `--states`.
@@ -243,12 +246,12 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 - **City blocks**: infantry that stops next to a block moves into all of it, up to three squads in a large one, and fires from
   its edges. The block takes the color of whoever holds it. Squads there are much harder to hit and cannot be flanked. Coming
   right up to the block evens that out; the assault plan does it from further away. An enemy block has to be emptied first.
-- **Streets**: the five capitals have their real downtown streets. Squads find their way along them in columns, and blocks stop
+- **Streets**: every town has its real streets. Squads find their way along them in columns, and blocks stop
   bullets and the view.
 
 `tennessee.streets` holds the streets and blocks. `tools/map/build_streets.py` makes it from `tools/map/streets/`, which has the
-middle of Memphis, Nashville, Murfreesboro, Knoxville and Chattanooga from US Census Bureau maps (TIGERweb, public domain).
-The other 50 or so zones have an invented small-town grid until a file with their streets is added there.
+middle of all 62 zones from US Census Bureau maps (TIGERweb, public domain). The five capitals were drawn by hand; `trace_streets.py`
+traced the others from map pictures. Where streets do not close a block, as in most suburbs, houses line the road instead.
 
 **Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags

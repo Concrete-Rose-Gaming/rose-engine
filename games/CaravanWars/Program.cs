@@ -7,7 +7,7 @@ try
 {
     return Engine.Run(new CaravanGame(), EngineOptions.Parse(args, new EngineOptions
     {
-        Title = "Caravan Wars",
+        Title = "Project 4X-2",
         ContentDirectory = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Built"),
         TickRate = 20,
     }));

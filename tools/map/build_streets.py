@@ -4,24 +4,25 @@
     pip install shapely
     python3 tools/map/build_streets.py > games/CaravanWars.Sim/Maps/tennessee.streets
 
-Streets come from streets/<county code>.txt, which hold the middle of a capital as the US Census Bureau maps it
-(TIGERweb, public domain). Zones without such a file get an invented small-town grid; add "<code>-<zone>.txt" to
-replace one, zone 0 being the middle of the county. Output, in field metres with north up:
+Streets come from streets/<county code>.txt for the middle of a county and <county code>-<zone>.txt for its other
+zones, all as the US Census Bureau maps them (TIGERweb, public domain). The five capitals were drawn by hand, the rest
+traced by trace_streets.py. Output, in field metres with north up:
 
     zone <county code> <zone>
     street <width> x,y x,y ...
     block x,y x,y ...
 """
-import math, pathlib, random, sys
-from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
-from shapely import affinity
+import math, pathlib, sys
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import substring, unary_union
 
 HERE = pathlib.Path(__file__).parent
 ZONES = HERE.parent.parent / 'games/CaravanWars.Sim/Maps/tennessee.zones'
 SCALE = 1.6      # squads are drawn larger than life, so cities have to be as well
 REACH = 660      # a field can lie in any direction, so keep a full circle
 MAIN, SIDE = 40, 30
+OPEN = 75000     # ground between streets that is larger than this is fields and yards, not a block
+CAPITALS = ('47157', '47037', '47093', '47065', '47149')
 
 
 def read(path):
@@ -38,30 +39,18 @@ def read(path):
     return lines
 
 
-def invent(seed, count):
-    """Main street, a few parallels and crossings, none quite regular."""
-    r = random.Random(seed)
-    out, reach = [], 300 if count <= 2 else 420
-    for across in (False, True):
-        at = -reach + r.uniform(0, 60)
-        while at < reach:
-            main = abs(at) < 75 and not across
-            ends = [-reach - r.uniform(0, 50), reach + r.uniform(0, 50)]
-            mid = at + r.uniform(-14, 14)
-            line = [(at, ends[0]), (mid, 0), (at + r.uniform(-14, 14), ends[1])]
-            out.append((MAIN if main else SIDE, LineString([(y, x) for x, y in line] if across else line)))
-            at += r.uniform(125, 185)
-    turn = r.uniform(-40, 40)
-    return [(w, affinity.rotate(l, turn, origin=(0, 0))) for w, l in out]
+def pave(lines):
+    return unary_union([l.buffer(w / 2, join_style=2, cap_style=2) for w, l in lines])
 
 
-def blocks(lines):
-    paved = unary_union([l.buffer(w / 2, join_style=2, cap_style=2) for w, l in lines])
+def blocks(paved, largest=math.inf):
     faces = []
     for part in getattr(paved, 'geoms', [paved]):
         faces += [Polygon(hole) for hole in part.interiors]
     out = []
     for f in faces:
+        if f.area > largest:
+            continue
         # Nothing narrower than a house: slivers between two carriageways are just street.
         f = f.buffer(-11, join_style=2).buffer(11, join_style=2).simplify(4)
         for p in getattr(f, 'geoms', [f]):
@@ -69,6 +58,31 @@ def blocks(lines):
             if p.area < 3200 or not p.is_valid:
                 continue
             out += split(p)
+    return out
+
+
+def rows(lines, paved, built, long=105, deep=62):
+    """Houses along the roads where no streets close a block: how most of a small town or suburb looks."""
+    taken, out = unary_union([paved, *[b.buffer(16) for b in built]]), []
+    for w, l in sorted(lines, key=lambda s: (-s[0], -s[1].length)):
+        count = int(l.length // (long + 14))
+        if count == 0:
+            continue
+        step = l.length / count
+        for i in range(count):
+            piece = substring(l, i * step + 7, (i + 1) * step - 7)
+            for side in (1, -1):
+                lot = piece.buffer(side * (w / 2 + deep), single_sided=True, join_style=2).buffer(0)
+                # Clear of every street and of what stands there already.
+                lot = lot.difference(taken).buffer(-14, join_style=2).buffer(14, join_style=2)
+                lot = max(getattr(lot, 'geoms', [lot]), key=lambda g: g.area)
+                if lot.is_empty or lot.area < 0.55 * long * deep:
+                    continue
+                lot = Polygon(lot.exterior).simplify(4)
+                if not lot.is_valid or lot.area / lot.minimum_rotated_rectangle.area < 0.6:
+                    continue
+                out.append(lot)
+                taken = taken.union(lot.buffer(16))
     return out
 
 
@@ -88,7 +102,7 @@ def split(p):
 
 def main():
     print('# City blocks and streets for battles in towns, in field metres, north up. Made by tools/map/build_streets.py.')
-    print('# The five capitals follow US Census Bureau street maps (TIGERweb, public domain). The other towns are invented.')
+    print('# From US Census Bureau street maps (TIGERweb, public domain).')
     disc = Point(0, 0).buffer(REACH)
     for line in ZONES.read_text().splitlines():
         if not line or line[0] == '#':
@@ -96,10 +110,7 @@ def main():
         code, _, rest = [s.strip() for s in line.split('|')]
         count = 1 + len(rest.split(','))
         for zone in range(count):
-            file = HERE / 'streets' / (f'{code}.txt' if zone == 0 else f'{code}-{zone}.txt')
-            if not file.exists() and zone == 0:
-                file = HERE / 'streets' / f'{code}-0.txt'
-            lines = read(file) if file.exists() else invent(int(code) * 10 + zone, count)
+            lines = read(HERE / 'streets' / (f'{code}.txt' if zone == 0 else f'{code}-{zone}.txt'))
             print('zone', code, zone)
             text = lambda points: ' '.join(f'{x:.0f},{y:.0f}' for x, y in points)
             for w, l in lines:
@@ -107,7 +118,15 @@ def main():
                 for g in getattr(cut, 'geoms', [cut]):
                     if g.length > 25:
                         print('street', w, text(g.coords))
-            for b in blocks(lines):
+            paved = pave(lines)
+            if zone == 0 and code in CAPITALS:
+                built = blocks(paved)
+            else:
+                built = blocks(paved, OPEN)
+                near = [(w, l.intersection(disc.buffer(150))) for w, l in lines]
+                near = [(w, g) for w, l in near for g in getattr(l, 'geoms', [l]) if g.length > 0]
+                built += rows(near, paved, built)
+            for b in built:
                 if b.centroid.distance(Point(0, 0)) < REACH:
                     print('block', text(list(b.exterior.coords)[:-1]))
 

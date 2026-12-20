@@ -1,6 +1,6 @@
 # Plan for saving and loading a game
 
-Nothing here is built yet. It covers Caravan Wars' campaign: one file holds one game, written and read by
+Nothing here is built yet. It covers the Project 4X-2 campaign: one file holds one game, written and read by
 `games/CaravanWars.Sim`, so the tests and a headless server can do it too.
 
 ## The idea

@@ -21,7 +21,7 @@ jobs:
         run: scripts/build-content.sh
       - name: End-to-end smoke test (render a frame, check pixels)
         run: scripts/smoke.sh artifacts/smoke.png
-      - name: Caravan Wars smoke test (draw the 3D map, check pixels)
+      - name: Project 4X-2 smoke test (draw the 3D map, check pixels)
         run: scripts/smoke-caravan.sh artifacts/caravan.png
       - name: Native AOT release build
         run: scripts/publish-sandbox.sh linux-x64
