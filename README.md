@@ -202,8 +202,12 @@ Pick one of five factions; the computer runs the rest. The game starts paused, w
   `games/CaravanWars.Sim/Maps/tennessee.cultures`, which is plain text to edit.
 - **Happiness**: each culture in each county has its own, from 0 to 100, and Happiness mode says what adds to it and what takes
   away. Living standards, the levy, strangers as rulers, a far-off capital, conquest, the war dead and a fight on the doorstep
-  all count. Happy people work harder and win over their neighbours; below 35 they grow restless, and in the end throw you out.
+  all count. Happy people work harder and win over their neighbours; below 35 they grow restless.
   You can lower the levy, send relief, or put your own culture first and pay for it with the others.
+
+- **Rebellions**: restless counties organize for a few weeks, and you hear of it. Enough soldiers on the spot keep people down,
+  and self-rule calms them for half their taxes. Otherwise they rise, with those next door who are nearly ready: a new faction
+  with its own army, at war with you. It can be beaten, win its peace, grow, or join the neighbour it rose for.
 
 #### Battles
 

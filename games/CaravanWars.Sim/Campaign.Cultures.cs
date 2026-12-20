@@ -59,10 +59,11 @@ public sealed partial class Campaign
         var state = StateOf(o);
         Add(state.Levy == Levy.High ? "High levy" : "Low levy", state.Levy switch { Levy.Low => 5, Levy.High => -10, _ => 0 });
         var kin = Kinship(x, state.Culture);
-        if (kin == 1) Add(state.Creed == Creed.OwnFirst ? "Their own rule, and come first" : "Their own rule", state.Creed == Creed.OwnFirst ? 15 : 7);
+        if (c.SelfRule) Add("They rule themselves", Rules.SelfRuleHappiness);
+        else if (kin == 1) Add(state.Creed == Creed.OwnFirst ? "Their own rule, and come first" : "Their own rule", state.Creed == Creed.OwnFirst ? 15 : 7);
         else if (state.Creed == Creed.OwnFirst) Add(kin > 0 ? "Second to the rulers' own" : "Treated as strangers", kin > 0 ? -8 : -18);
         else Add("Ruled by strangers", kin > 0 ? -3 : -9);
-        if (state.Capital is { } seat) Add("Far from the capital", -12 * Math.Clamp((Vector2.Distance(seat.Center, c.Province.Center) - 100f) / 300f, 0, 1));
+        if (state.Capital is { } seat && !c.SelfRule) Add("Far from the capital", -12 * Math.Clamp((Vector2.Distance(seat.Center, c.Province.Center) - 100f) / 300f, 0, 1));
         Add("Taken by force", -Rules.GrudgeHappiness * c.Grudge);
         Add("The war dead", -Math.Min(15, state.Grief));
         Add("Taken as soldiers", -Math.Min(12, c.Drafted));
@@ -79,7 +80,7 @@ public sealed partial class Campaign
         Taste.LowLevy => c.Owner is null ? 0.6f : StateOf(c.Owner).Levy switch { Levy.Low => 1, Levy.High => 0, _ => 0.4f },
         Taste.Order => c.Has(BuildingKind.Fort) || c.Has(BuildingKind.Barracks) || c.Zones.Sum(z => z.Watch) >= 10 || (c.Owner is { } o && _armies.Any(a => a.Faction == o && a.Province == c.Province && a.IsPresent)) ? 1 : 0.2f,
         Taste.Work => Math.Clamp(1.1f - c.Folk[Jobless] / Math.Max(1, c.People) * 3f, 0, 1),
-        Taste.OwnWays => c.Owner is null || StateOf(c.Owner).Culture == x ? 1 : StateOf(c.Owner).Culture.Group == x.Group ? 0.5f : 0,
+        Taste.OwnWays => c.Owner is null || c.SelfRule || StateOf(c.Owner).Culture == x ? 1 : StateOf(c.Owner).Culture.Group == x.Group ? 0.5f : 0,
         Taste.Machines => c.RestoredSites.Count > 0 ? 1 : Infrastructure.SitesIn(c.Province).Any() ? 0 : 0.5f,
         _ => c.Owner is { } ruler && Factions.Any(f => AtWar(f, ruler)) ? 0 : 1,
     };

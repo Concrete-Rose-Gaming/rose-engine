@@ -306,15 +306,4 @@ public sealed partial class Campaign
             for (var j = 0; j < WorkKinds; j++) c.Folk[j] *= 1 + rate;
         }
     }
-
-    private void Unrest()
-    {
-        foreach (var c in _counties)
-        {
-            if (c.Owner is not { } o || IsCapital(c) || !IsRestless(c) || c.Influence[o.Index] >= Rules.RevoltInfluence) continue;
-            if (_armies.Any(a => a.Faction == o && a.IsPresent && a.Province == c.Province)) continue;
-            Take(c, null);
-            Say($"{c.Province.Name} County throws out {o.Name}", o);
-        }
-    }
 }

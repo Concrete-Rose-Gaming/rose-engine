@@ -17,6 +17,8 @@ public sealed partial class Campaign
         // Their own come first only while there are few others to anger.
         SetCreed(f, mine.Average(c => KinIn(c, f)) > 0.6f ? Creed.OwnFirst : Creed.Equal);
         if (StateOf(f).Stock.Covers(Rules.ReliefCost * 3) && IncomeOf(f).Food > 1 && mine.MinBy(c => c.Happiness) is { Happiness: < Rules.RestlessHappiness + 3 } worst) SendRelief(f, worst.Province);
+        // Half of the taxes is better than a rising while the soldiers are busy elsewhere. Proud rulers wait too long.
+        if (Factions.Any(o => !o.IsRebel && AtWar(f, o))) foreach (var c in mine) if (c.Anger > 85 && !IsKeptDown(c) && c.Relief < 0.3f && KinIn(c, f) < 0.5f) GrantSelfRule(f, c.Province);
         Expand(f, mine);
         Develop(f, mine);
         Arm(f, mine);
@@ -41,13 +43,13 @@ public sealed partial class Campaign
             }
             if (WantsItAll(f, o))
             {
-                if (SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
+                if (SharedBorder(f, o) > 0 && !Factions.Any(x => !x.IsRebel && AtWar(f, x)) && DeclareWar(f, o)) return;
                 continue;
             }
             if (!r.Trade && opinion >= Rules.TradeOpinion) Propose(f, o, OfferKind.Trade);
             else if (r.Stance == Stance.Peace && opinion >= Rules.AllianceOpinion) Propose(f, o, OfferKind.Alliance);
             // War with a disliked, weaker neighbour, one war at a time.
-            else if ((opinion < -12 && strength > 1.15f || opinion < -30 && strength > 0.9f) && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
+            else if (!WantsPeace(f) && (opinion < -12 && strength > 1.15f || opinion < -30 && strength > 0.9f) && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
             // Buy a little goodwill from a dangerous neighbour.
             else if (opinion > -40 && strength < 0.7f && SharedBorder(f, o) > 0 && StateOf(f).Stock.Covers(Rules.GiftCost * 3)) SendGift(f, o);
         }
@@ -58,7 +60,10 @@ public sealed partial class Campaign
     /// stand still, the smaller the lead has to be: otherwise the last few would live in peace for ever.
     /// </summary>
     private bool WantsItAll(Faction f, Faction o) =>
-        CountProvinces(f) * 5 > _counties.Length * 2 && PowerOf(f) > PowerOf(o) * Math.Max(1.02f, 1.5f - (float)(Days - Between(f, o).Since) / 250f);
+        !WantsPeace(f) && CountProvinces(f) * 5 > _counties.Length * 2 && PowerOf(f) > PowerOf(o) * Math.Max(1.02f, 1.5f - (float)(Days - Between(f, o).Since) / 250f);
+
+    /// <summary>Those who rose want to be left alone and start no wars, until they have grown into a power like any other.</summary>
+    private bool WantsPeace(Faction f) => f.IsRebel && CountProvinces(f) < Rules.GreatPower;
 
     private void Expand(Faction f, County[] mine)
     {
@@ -91,6 +96,7 @@ public sealed partial class Campaign
                     : border && Factions.Any(o => AtWar(f, o)) ? BuildingKind.Fort
                     : p.Neighbors.Count(n => _counties[n].Owner is null) >= 2 ? BuildingKind.RadioTower
                     : mine.Count(x => x.Has(BuildingKind.Barracks)) * 8 < mine.Length ? BuildingKind.Barracks : wanted;
+                if (!mine.Any(x => x.Has(BuildingKind.Barracks))) kind = BuildingKind.Barracks; // nobody to defend us otherwise
                 // People without work in a county with something built already: give them a workshop, then a market.
                 if (c.BuildingList.Count >= 1 && kind != BuildingKind.Fort && income.Food >= 2)
                     if (c.PeopleIn(Livelihood.Jobless) > 1200 && !c.Has(BuildingKind.Workshop)) kind = BuildingKind.Workshop;
@@ -106,7 +112,10 @@ public sealed partial class Campaign
     {
         var income = IncomeOf(f);
         var war = Factions.Any(o => AtWar(f, o));
-        var enough = PowerOf(f) >= 500 + mine.Length * (war ? 220 : 120);
+        // Full stores are soldiers not hired: the richer side has to be able to end a stalemate.
+        var most = Rules.Storage(mine.Length) * 0.85f;
+        var full = StateOf(f).Stock is var s && s.Food > most && s.Scrap > most;
+        var enough = !full && PowerOf(f) >= 500 + mine.Length * (war ? 220 : 120);
         foreach (var a in _armies) if (a.Faction == f) a.SignsUp = !enough;
         if (income.Food < (war ? 0f : 6f) && !(war && StateOf(f).Stock.Food > 120)) return;
         if (enough) return;
@@ -142,7 +151,10 @@ public sealed partial class Campaign
             if (goals.Length == 2 && a.Troops >= Rules.SplitFrom && goals.All(c => Needed(c) * Rules.GoodOdds < strength / 2)) Detach(a, goals[1].Province);
             if (goals.Length > 0 && March(a, goals[0].Province)) continue;
 
-            // In peace the spare armies gather at the capital.
+            // In peace the spare armies keep the angriest county quiet, or gather at the capital.
+            if (here.Owner == f && here.Anger > 20) continue;
+            var angry = _counties.Where(c => c.Owner == f && c.Anger >= Rules.WarnAnger && !taken.Contains(c.Province)).OrderByDescending(c => c.Anger).ThenBy(c => c.Province.Index).FirstOrDefault();
+            if (angry is not null && March(a, angry.Province)) continue;
             if (a.Province != home) March(a, home);
         }
     }

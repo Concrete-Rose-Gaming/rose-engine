@@ -18,10 +18,10 @@ The land, the roads and the zones' names and places are never saved: they come f
 | What | Fields |
 | --- | --- |
 | Clock | `_steps`, `_owed` (the part of a step still due), `_nextArmy`, `ComputerPlays`, the player's faction |
-| Factions | stock, levy, creed, grief, capital, starving; opinions; each relation; offers on the table |
+| Factions | those that rose since the start, with all of their record, in place, `_risings`; stock, levy, creed, grief, `Aim`, `Held`, capital, starving; opinions; each relation; offers on the table |
 | Counties | owner, influence, envoy days, buildings, restored sites, road, project, recruiting, capture, `Pressing` |
 | People | `Folk`, `Savings`, `Lives`, `Life`, `Unmet`, `Lacks`, `Left`, `Arrived`, `LeftFor` |
-| Cultures | `Mix` and `Moods` by culture id, `Happiness`, `Grudge`, `Relief`, `Drafted`; the mix of each group of migrants |
+| Cultures | `Mix` and `Moods` by culture id, `Happiness`, `Grudge`, `Relief`, `Drafted`, `Anger`, `QuietUntil`, `Risings`, `SelfRule`; the mix of each group of migrants |
 | Markets | `Price`, `Store`, `In`, `Out` (they decide tomorrow's traders), `Made`, `Wanted`, `Got` and `Jobs` (shown on screen) |
 | Trade routes | `Flow` (tomorrow's grows from today's), `Capacity`, `Blocked` |
 | Zones | owner, watch, `DaysAlone` |

@@ -19,7 +19,7 @@ public sealed class County
 {
     internal readonly List<BuildingKind> BuildingList = new();
     internal readonly HashSet<Site> RestoredSites = new();
-    internal readonly float[] Influence, EnvoyDay;
+    internal float[] Influence, EnvoyDay;
 
     internal County(Province province, int factions)
     {
@@ -27,6 +27,13 @@ public sealed class County
         Influence = new float[factions];
         EnvoyDay = new float[factions];
         Array.Fill(EnvoyDay, float.MinValue);
+    }
+
+    /// <summary>Make room for one more.</summary>
+    internal void AddFaction()
+    {
+        Array.Resize(ref Influence, Influence.Length + 1);
+        Array.Resize(ref EnvoyDay, EnvoyDay.Length + 1);
     }
 
     public Province Province { get; }
@@ -98,6 +105,14 @@ public sealed class County
     public float Relief { get; internal set; }
     /// <summary>Points of happiness lost over people taken as soldiers lately.</summary>
     public float Drafted { get; internal set; }
+    /// <summary>How far people are with organizing a rising, 0 to 100. At 100 they take up arms.</summary>
+    public float Anger { get; internal set; }
+    /// <summary>How often it rose so far.</summary>
+    public int Risings { get; internal set; }
+    /// <summary>After a rising is over, nobody has the strength for another before this day.</summary>
+    public float QuietUntil { get; internal set; }
+    /// <summary>It runs its own affairs and pays half.</summary>
+    public bool SelfRule { get; internal set; }
 
     public float InfluenceOf(Faction f) => Influence[f.Index];
 }
@@ -115,6 +130,9 @@ public sealed class Treasury
     /// <summary>Null once the faction has been beaten.</summary>
     public Province? Capital { get; internal set; }
     public bool IsOut => Capital is null;
+    /// <summary>For a faction that rose: the neighbour it wants to join, and for how many days it has held out.</summary>
+    public Faction? Aim { get; internal set; }
+    internal int Held { get; set; }
     /// <summary>Out of food or fuel at the last count: troops are deserting.</summary>
     public bool Starving { get; internal set; }
 }

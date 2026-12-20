@@ -1,8 +1,8 @@
-# Factions: id | name | capital city | colour (RRGGBB) | starting counties, capital's county first | what it is like there
-# The ids go in save files, so keep them once saves exist. Names are placeholders until the factions have identities.
+# Factions: id | short name | capital city | colour (RRGGBB) | starting counties, capital's county first | what it is like there | full name
+# The ids go in save files, so keep them once saves exist.
 # Write a county as its name, or as 'Knox, TN' or its FIPS code when another state on the map has one too.
-memphis      | Memphis      | Memphis      | 2F62B5 | Shelby     | Far from everyone: safe room to grow, the refinery and two great bridges
-nashville    | Nashville    | Nashville    | 7B4BB3 | Davidson   | The middle of the map, two dams at home, and a rival next door
-murfreesboro | Murfreesboro | Murfreesboro | C42F55 | Rutherford | On the road between Nashville and Chattanooga, with good farmland
-knoxville    | Knoxville    | Knoxville    | F08A1C | Knox       | Behind the mountains, close to Oak Ridge and the eastern dams
-chattanooga  | Chattanooga  | Chattanooga  | 149A78 | Hamilton   | Guards the south, with a nuclear plant and a dam at home
+memphis      | New Egypt            | Memphis      | 2F62B5 | Shelby     | Far from everyone: safe room to grow, the refinery and two great bridges | Independent Board of New Egypt
+nashville    | Board of Security    | Nashville    | 7B4BB3 | Davidson   | The middle of the map, two dams at home, and a rival next door | Tennessee State Board of Security
+murfreesboro | Communist Party      | Murfreesboro | C42F55 | Rutherford | On the road between Nashville and Chattanooga, with good farmland | Tennessee Communist Party
+knoxville    | Neo-Confederacy      | Knoxville    | F08A1C | Knox       | Behind the mountains, close to Oak Ridge and the eastern dams | Neo-Confederacy
+chattanooga  | Revolutionary Church | Chattanooga  | 149A78 | Hamilton   | Guards the south, with a nuclear plant and a dam at home | Revolutionary Christian Church

@@ -12,11 +12,11 @@ public sealed partial class Campaign
         var lines = new List<string>();
         void Line(string what, params object?[] values) => lines.Add(what + " " + string.Join(" ", values.Select(Show)));
 
-        Line("time", _steps, _owed, _nextArmy);
+        Line("time", _steps, _owed, _nextArmy, _risings);
         foreach (var f in Factions)
         {
             var t = StateOf(f);
-            Line("faction", f, t.Stock.Food, t.Stock.Fuel, t.Stock.Scrap, t.Levy, t.Creed, t.Grief, t.Capital, t.Starving);
+            Line("faction", f, t.Stock.Food, t.Stock.Fuel, t.Stock.Scrap, t.Levy, t.Creed, t.Grief, t.Capital, t.Starving, t.Aim, t.Held);
             foreach (var o in Factions)
             {
                 if (o == f) continue;
@@ -30,7 +30,7 @@ public sealed partial class Campaign
             Line("county", c.Province, c.Owner, c.Life, c.Arrived, c.Left, c.LeftFor, c.RoadRepaired, c.Recruiting, c.RecruitDaysLeft, c.Capturer, c.CaptureProgress, c.Pressing);
             Line(" people", c.Folk, c.Savings, c.Lives, c.Jobs, c.Unmet, c.Lacks);
             Line(" market", c.Price, c.Store, c.Made, c.Wanted, c.Got, c.In, c.Out);
-            Line(" cultures", c.Mix, c.Moods, c.Grudge, c.Relief, c.Drafted);
+            Line(" cultures", c.Mix, c.Moods, c.Grudge, c.Relief, c.Drafted, c.Anger, c.QuietUntil, c.Risings, c.SelfRule);
             Line(" influence", c.Influence, c.EnvoyDay);
             Line(" works", c.BuildingList, c.RestoredSites.Select(s => s.Name).Order(StringComparer.Ordinal), c.Project?.Name, c.Project?.DaysLeft);
             foreach (var z in c.Zones) Line(" zone", z.Name, z.Owner, z.Watch, z.DaysAlone);

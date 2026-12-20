@@ -12,16 +12,17 @@ public sealed class Relation
     public float Since { get; internal set; }
 }
 
-public enum OfferKind { Peace, Trade, Alliance }
+/// <summary>Join: a faction that rose wants to become part of yours.</summary>
+public enum OfferKind { Peace, Trade, Alliance, Join }
 
 /// <summary>A proposal from a computer faction waiting for the player's answer.</summary>
 public sealed record Offer(Faction From, OfferKind Kind, float Expires);
 
 public sealed partial class Campaign
 {
-    private readonly Relation[,] _relations;
+    private Relation[,] _relations;
     /// <summary>[who, about whom]: opinion can differ in each direction.</summary>
-    private readonly float[,] _opinions;
+    private float[,] _opinions;
     private readonly List<Offer> _offers = new();
 
     public IReadOnlyList<Offer> Offers => _offers;
@@ -77,6 +78,7 @@ public sealed partial class Campaign
     {
         var r = Between(from, to);
         if (StateOf(from).IsOut || StateOf(to).IsOut) return "They are beaten";
+        if (kind == OfferKind.Join) return from.IsRebel && r.Stance != Stance.War ? null : "They are no rebels";
         var opinion = Opinion(to, from);
         switch (kind)
         {
@@ -103,7 +105,7 @@ public sealed partial class Campaign
         {
             if (_offers.Any(o => o.From == from && o.Kind == kind)) return false;
             _offers.Add(new Offer(from, kind, (float)Days + 8f));
-            Say($"{from.Name} offers {Words(kind)}", from);
+            Say(kind == OfferKind.Join ? $"{from.Name} wants to join {to.Name}" : $"{from.Name} offers {Words(kind)}", from);
             return false;
         }
         if (WhyRefuse(from, to, kind) is not null) return false;
@@ -123,6 +125,11 @@ public sealed partial class Campaign
         var r = Between(a, b);
         // The world may have moved on while an offer sat on the table.
         if (StateOf(a).IsOut || StateOf(b).IsOut || (kind == OfferKind.Peace) != (r.Stance == Stance.War)) return;
+        if (kind == OfferKind.Join)
+        {
+            Unite(a, b);
+            return;
+        }
         switch (kind)
         {
             case OfferKind.Peace:

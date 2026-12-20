@@ -7,8 +7,11 @@ namespace CaravanWars.Sim;
 /// <param name="Color">0xRRGGBB.</param>
 /// <param name="Start">Provinces held at the start; the first holds the capital.</param>
 /// <param name="Situation">What it is like to begin there, for the first screen.</param>
-public sealed record Faction(int Index, string Id, string Name, string City, uint Color, IReadOnlyList<Province> Start, string Situation = "")
+/// <param name="FullName">What it calls itself on paper.</param>
+public sealed record Faction(int Index, string Id, string Name, string City, uint Color, IReadOnlyList<Province> Start, string Situation = "", string FullName = "")
 {
+    /// <summary>It was not there at the start: it rose against somebody.</summary>
+    public bool IsRebel { get; init; }
     public Province Capital => Start[0];
 }
 
@@ -26,7 +29,8 @@ public sealed partial class Campaign
     private const int StepsPerDay = 100;
 
     private readonly County[] _counties;
-    private readonly Treasury[] _treasuries;
+    private readonly List<Faction> _factions;
+    private readonly List<Treasury> _treasuries;
     private readonly List<Army> _armies = new();
     private readonly List<Message> _log = new();
     private int _nextArmy, _steps;
@@ -36,12 +40,13 @@ public sealed partial class Campaign
     {
         Map = map;
         Infrastructure = infrastructure ?? new Infrastructure(map, [], []);
-        Factions = factions;
+        _factions = factions.ToList();
+        _founders = factions.Count;
         Cultures = cultures ?? Culture.OnlyOne;
         _counties = map.Provinces.Select(p => new County(p, factions.Count)).ToArray();
         Edges = map.Provinces.SelectMany(p => p.Neighbors.Where(n => n > p.Index).Select(n => new TradeRoute(p, map.Provinces[n], Infrastructure.RoadBetween(p, map.Provinces[n])))).ToArray();
         foreach (var c in _counties) c.Zones = MakeZones(c.Province, factions.Any(f => f.Capital == c.Province));
-        _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods, Capital = f.Capital }).ToArray();
+        _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods, Capital = f.Capital }).ToList();
         _relations = new Relation[factions.Count, factions.Count];
         _opinions = new float[factions.Count, factions.Count];
         foreach (var a in factions)
@@ -74,7 +79,10 @@ public sealed partial class Campaign
     }
 
     public ProvinceMap Map { get; }
-    public IReadOnlyList<Faction> Factions { get; }
+    /// <summary>Those the game began with, then those that rose since. A rising that is over leaves its place to the next.</summary>
+    public IReadOnlyList<Faction> Factions => _factions;
+    /// <summary>Whoever counts in this game: the first ones, beaten or not, and the risings that are still going.</summary>
+    public IEnumerable<Faction> FactionsNow => _factions.Where(f => !f.IsRebel || !StateOf(f).IsOut);
     public Infrastructure Infrastructure { get; }
     public IReadOnlyList<Army> Armies => _armies;
     /// <summary>Days since the start.</summary>
@@ -248,11 +256,11 @@ public sealed partial class Campaign
         foreach (var line in ProvinceMap.Lines(text))
         {
             var f = line.Split('|', StringSplitOptions.TrimEntries);
-            if (f.Length is not (5 or 6) || f.Any(x => x.Length == 0)) throw new InvalidDataException($"Bad faction line '{line}'");
+            if (f.Length is < 5 or > 7 || f.Any(x => x.Length == 0)) throw new InvalidDataException($"Bad faction line '{line}'");
             if (factions.Any(x => x.Id == f[0])) throw new InvalidDataException($"Faction '{f[0]}' is listed twice");
             if (f[3].Length != 6 || !uint.TryParse(f[3], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color))
                 throw new InvalidDataException($"{f[1]} has a bad colour '{f[3]}'; write it as RRGGBB");
-            factions.Add(new Faction(factions.Count, f[0], f[1], f[2], color, map.FindAll(f[4], f[1] + " starts in").ToArray(), f.Length > 5 ? f[5] : ""));
+            factions.Add(new Faction(factions.Count, f[0], f[1], f[2], color, map.FindAll(f[4], f[1] + " starts in").ToArray(), f.Length > 5 ? f[5] : "", f.Length > 6 ? f[6] : f[1]));
         }
         return factions;
     }

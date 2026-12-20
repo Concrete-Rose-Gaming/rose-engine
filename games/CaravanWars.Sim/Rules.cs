@@ -198,8 +198,18 @@ public static class Rules
     /// <summary>Points lost for each share of the people who die as soldiers, or are taken as soldiers from one county.</summary>
     public const float GriefPerDead = 2500, DraftPerMan = 500;
     public static readonly Goods ReliefCost = new(25, 0, 10);
-    /// <summary>Below this, a county turns on whoever runs it, and leaves once their influence is gone.</summary>
-    public const float RestlessHappiness = 35, RevoltInfluence = 12;
+    /// <summary>Below this, a county turns on whoever runs it and starts to organize.</summary>
+    public const float RestlessHappiness = 35;
+    /// <summary>Organizing a rising goes from 0 to 100. At the first of these the government hears of it, from the second on a county rises along with its neighbour.</summary>
+    public const float WarnAnger = 40, JoinAnger = 60;
+    /// <summary>Days without another rising after one is over, twice as long each time it happens again, and days rebels hold out before they join the neighbour they rose for.</summary>
+    public const float QuietDays = 60, HeldDays = 12;
+    public const int MostRisings = 6;
+    /// <summary>With this many counties a free state starts to act like the others.</summary>
+    public const int GreatPower = 12;
+    public static readonly Goods RebelGoods = new(60, 0, 30);
+    /// <summary>What a county with self-rule pays, and how much its people like it.</summary>
+    public const float SelfRuleShare = 0.5f, SelfRuleHappiness = 6;
 
     // Moving. A household that goes without for a while looks for somewhere better within a few days' walk.
 

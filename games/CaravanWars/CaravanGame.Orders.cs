@@ -66,7 +66,7 @@ public sealed partial class CaravanGame
     {
         var big = HudFont.Size32;
         var font = HudFont.Size17;
-        var size = new Vector2(760, 190 + _campaign.Factions.Count * 42);
+        var size = new Vector2(Math.Min(1080, w - 40), 190 + _campaign.Factions.Count * 42);
         var corner = new Vector2(MathF.Round((w - size.X) / 2), MathF.Round(Math.Max(70, h - size.Y - 14)));
         Block(renderer, corner, size);
         big.Draw(renderer, _font, "Who will you lead?", corner + new Vector2(24, 12), Paper);
@@ -75,13 +75,13 @@ public sealed partial class CaravanGame
         {
             Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => Lead(f), right: "");
             HudFont.Panel(renderer, _font, new Vector2(corner.X + 24, y), new Vector2(8, 36), MapView.ColorOf(f), layer: 2);
-            font.Draw(renderer, _font, f.Name, new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
-            font.Draw(renderer, _font, f.Situation, new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
+            font.Draw(renderer, _font, f.FullName, new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
+            font.Draw(renderer, _font, $"{f.City}. {f.Situation}", new Vector2(corner.X + 300, y + 8), Faded, layer: 2);
             y += 42;
         }
         Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => WatchGame(Environment.TickCount & 0xFFFF), right: "");
         font.Draw(renderer, _font, "Nobody", new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
-        font.Draw(renderer, _font, "Just watch: the computer plays all five until one is left", new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
+        font.Draw(renderer, _font, "Just watch: the computer plays all five until one is left", new Vector2(corner.X + 300, y + 8), Faded, layer: 2);
         y += 42;
         DrawBattleIntro(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
     }
@@ -173,6 +173,9 @@ public sealed partial class CaravanGame
             var ruins = _campaign.Infrastructure.SitesIn(p).Where(s => !county.IsRestored(s)).ToArray();
             var road = _campaign.Infrastructure.InterstatesIn(p).Count > 0 && !county.RoadRepaired;
             Order("Send relief", _campaign.CannotSendRelief(me, p), Rules.ReliefCost.ToString(), $"Up to +{Rules.ReliefHappiness:0} happiness here, fading over a few weeks. Also softens the anger of a conquered county", () => _campaign.SendRelief(me, p));
+            if (county.SelfRule) Order("End self-rule", null, "", "Full taxes again, and people who will not forget it soon", () => _campaign.EndSelfRule(me, p));
+            else if (p != _campaign.StateOf(me).Capital)
+                Order("Grant self-rule", _campaign.CannotGrantSelfRule(me, p), $"-{(1 - Rules.SelfRuleShare) * 100:0}% taxes", "They run their own affairs. Nobody minds being ruled by strangers or from far away any more", () => _campaign.GrantSelfRule(me, p));
             if (ruins.Length > 0 || road) Title("Restore");
             foreach (var site in ruins)
                 Order(site.Name, _campaign.CannotRestore(me, site), Rules.Of(site.Kind).Cost.ToString(), $"{Rules.Of(site.Kind).Effect}. {Rules.Of(site.Kind).Days:0} days", () => _campaign.Restore(me, site));
@@ -218,6 +221,7 @@ public sealed partial class CaravanGame
         var size = new Vector2(width, rows.Count * rowHeight + pad * 2);
         var corner = new Vector2(w - 20 - width, _actionsTop);
         Block(renderer, corner, size);
+        _ordersEnd = corner.Y + size.Y;
         var y = corner.Y + pad;
         foreach (var row in rows)
         {
@@ -241,6 +245,9 @@ public sealed partial class CaravanGame
         for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], new Vector2(corner.X + pad, corner.Y + size.Y + 10 + i * (font.Height + 2)), Paper, layer: 1);
     }
 
+    /// <summary>How far down the orders reach in this frame.</summary>
+    private float _ordersEnd;
+
     /// <summary>The latest news that concerns the player or everyone, above the help line.</summary>
     private void DrawNews(Renderer renderer, int w, int h)
     {
@@ -251,11 +258,13 @@ public sealed partial class CaravanGame
         if (_toast is not null && _seconds < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
         var y = h - 64f - news.Count * (font.Height + 4);
+        var right = _ordersEnd > y ? w - 378f : w - 20f; // beside a long list of orders, not over it
+        _ordersEnd = 0;
         foreach (var (text, color) in news)
         {
             var width = font.Measure(text);
-            HudFont.Panel(renderer, _font, new Vector2(w - 20 - width - 16, y), new Vector2(width + 16, font.Height + 3), PanelColor);
-            font.Draw(renderer, _font, text, new Vector2(w - 28 - width, y + 1), color, layer: 1);
+            HudFont.Panel(renderer, _font, new Vector2(right - width - 16, y), new Vector2(width + 16, font.Height + 3), PanelColor);
+            font.Draw(renderer, _font, text, new Vector2(right - 8 - width, y + 1), color, layer: 1);
             y += font.Height + 4;
         }
     }
@@ -274,7 +283,7 @@ public sealed partial class CaravanGame
             .. Wrap(font, "2. Click your capital and build a farm. Armies eat a lot.", wide - 32),
             .. Wrap(font, "3. Recruit there, before a neighbor finds you weak.", wide - 32),
         ];
-        var corner = new Vector2(260, _underModes + 12);
+        var corner = new Vector2(284, _underModes + 12);
         var size = new Vector2(wide, 90 + lines.Count * (font.Height + 2));
         Block(renderer, corner, size);
         HudFont.Panel(renderer, _font, corner, new Vector2(wide, 3), Rust, layer: 1);
@@ -303,6 +312,7 @@ public sealed partial class CaravanGame
         {
             OfferKind.Peace => $"{offer.From.Name} asks for peace",
             OfferKind.Trade => $"{offer.From.Name} offers to trade: {Daily(Rules.TradeYield)} a day for each of you",
+            OfferKind.Join => $"{offer.From.Name} wants to join you. Whoever it rose against will hold it against you",
             _ => $"{offer.From.Name} offers an alliance",
         }, ("Accept", () => _campaign.Answer(offer, true)), ("Refuse", () => _campaign.Answer(offer, false)));
     }

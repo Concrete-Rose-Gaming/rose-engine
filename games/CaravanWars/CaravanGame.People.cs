@@ -134,6 +134,14 @@ public sealed partial class CaravanGame
         }
     }
 
+    /// <summary>How close a county is to a rebellion, and what stands in the way.</summary>
+    private string Rising(County c)
+    {
+        if (c.Anger < 1) return c.Happiness < Rules.RestlessHappiness ? "Restless: people here are turning against their rulers" : "";
+        var soldiers = _campaign.IsKeptDown(c) ? "The soldiers here keep them down" : "More soldiers here would keep them down";
+        return $"A rising is {c.Anger:0}% organized, and about {_campaign.RebelsIn(c)} would fight. {soldiers}";
+    }
+
     private (string[] Lines, string Note) AboutPeople(County c, string holder)
     {
         var lines = new List<string> { holder };
@@ -149,7 +157,7 @@ public sealed partial class CaravanGame
             }
             lines.Add($"{main.Name}, {c.ShareOf(main) * 100:0}% of them:");
             foreach (var r in _campaign.FeelingsOf(c, main).Skip(1).OrderByDescending(r => MathF.Abs(r.Points)).Take(7)) lines.Add($"   {r.Points.ToString("+0;-0", CultureInfo.InvariantCulture)}  {r.Why}");
-            return (lines.ToArray(), c.Owner is null ? "" : c.Happiness < Rules.RestlessHappiness ? "Restless: people here are turning against their rulers" : "");
+            return (lines.ToArray(), c.Owner is null ? "" : Rising(c));
         }
         if (_mode == MapMode.Population)
         {

@@ -240,7 +240,7 @@ public class CaravanCampaignTests
         foreach (var p in c.Map.Provinces.Where(p => c.OwnerOf(p) == b)) c.SetOwner(p, a);
         Assert.True(c.StateOf(b).IsOut);
         Assert.Equal(0, c.TroopsOf(b));
-        Assert.Contains(c.Log, m => m.Text == "Murfreesboro has fallen");
+        Assert.Contains(c.Log, m => m.Text == $"{b.Name} has fallen");
     }
 
     [Fact]

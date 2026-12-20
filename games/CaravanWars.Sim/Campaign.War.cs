@@ -113,7 +113,8 @@ public sealed partial class Campaign
         var from = c.Owner;
         if (c.Recruiting is { } unit) Settle(c, Rules.Of(unit).Men, 0); // they go home untrained
         (c.Owner, c.Capturer, c.CaptureProgress, c.Project, c.Recruiting) = (to, null, 0, null, null);
-        c.Pressing = null;
+        (c.Pressing, c.SelfRule, c.Anger) = (null, false, 0);
+        if (from is { IsRebel: true } && to is not null) CalmDown(c);
         foreach (var z in c.Zones)
         {
             Settle(c, z.Watch, 0); // the watch melts into the town
@@ -130,13 +131,10 @@ public sealed partial class Campaign
         StateOf(from).Capital = next?.Province;
         if (next is not null)
         {
-            Announce($"{from.Name} moves its capital to {next.Province.Name}", from);
+            if (!from.IsRebel) Announce($"{from.Name} moves its capital to {next.Province.Name}", from);
             return;
         }
-        foreach (var a in _armies.Where(a => a.Faction == from)) Settle(CountyOf(a.Province), a.Men.Sum(), 0); // the war is over for them
-        _armies.RemoveAll(a => a.Faction == from);
-        _offers.RemoveAll(o => o.From == from);
-        CallOffBattles();
-        Announce($"{from.Name} has fallen", from);
+        Dissolve(from); // the war is over for them
+        Announce(from.IsRebel ? $"The rising of {from.Name} is over" : $"{from.Name} has fallen", from);
     }
 }

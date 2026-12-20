@@ -54,7 +54,7 @@ public sealed partial class CaravanGame
         static string Key(int i) => i < 9 ? (i + 1).ToString(CultureInfo.InvariantCulture) : i == 9 ? "0" : "M";
         var widths = Modes.Select((m, i) => font.Measure($"{Key(i)}  {m}") + 24).ToArray();
         var all = widths.Sum() + 4 * (Modes.Length - 1);
-        var first = MathF.Round(Math.Max(256f, (w - all) / 2));
+        var first = MathF.Round(Math.Max(280f, (w - all) / 2));
         var (x, y) = (first, 20f);
         for (var i = 0; i < Modes.Length; i++)
         {
@@ -87,12 +87,12 @@ public sealed partial class CaravanGame
             [
                 (MapView.OwnColor, "You", ""), (MapView.AllyColor, "Ally", ""), (MapView.TradeColor, "Trading", ""), (MapView.PeaceColor, "Peace", ""), (MapView.WarColor, "War", ""),
             ],
-            MapMode.Troops => _campaign.Factions.Select(f => (MapView.ColorOf(f), f.Name, _campaign.TroopsOf(f).ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
-            _ => _campaign.Factions.Select(f => (MapView.ColorOf(f), f.Name, _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture))).ToArray(),
+            MapMode.Troops => _campaign.FactionsNow.Select(f => (MapView.ColorOf(f), f.Name, _campaign.TroopsOf(f).ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
+            _ => _campaign.FactionsNow.Select(f => (MapView.ColorOf(f), f.Name, _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture))).ToArray(),
         };
         var font = HudFont.Size17;
         var row = font.Height + 6;
-        var size = new Vector2(220, (rows.Length + 1) * row + 18);
+        var size = new Vector2(250, (rows.Length + 1) * row + 18);
         Block(renderer, new Vector2(20, 20), size);
         var title = _mode switch { MapMode.Factions => "Counties held", MapMode.Influence => "Counties held", MapMode.Troops => "Troops", _ => _mode.ToString() };
         font.Draw(renderer, _font, title, new Vector2(34, 30), Faded);
@@ -101,7 +101,7 @@ public sealed partial class CaravanGame
         {
             HudFont.Panel(renderer, _font, new Vector2(34, y + 3), new Vector2(14, 14), color, layer: 1);
             font.Draw(renderer, _font, name, new Vector2(58, y), Paper);
-            font.Draw(renderer, _font, value, new Vector2(226 - font.Measure(value), y), Faded);
+            font.Draw(renderer, _font, value, new Vector2(256 - font.Measure(value), y), Faded);
             y += row;
         }
     }
@@ -207,7 +207,7 @@ public sealed partial class CaravanGame
         var county = _campaign.CountyOf(p);
         var lines = new List<string>
         {
-            county.Owner is { } owner ? (_campaign.StateOf(owner).Capital == p ? $"Capital of {owner.Name}" : $"Held by {owner.Name}") : "Unclaimed",
+            county.Owner is { } owner ? (_campaign.StateOf(owner).Capital == p ? $"Capital of {owner.Name}" : $"Held by {owner.Name}{(county.SelfRule ? ", rules itself" : "")}") : "Unclaimed",
             $"{p.Region} Tennessee, {Describe(p.Terrain)}",
         };
         if (county.Owner is not null) lines.Add($"Gives {Daily(_campaign.YieldOf(p))} a day");

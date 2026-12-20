@@ -613,7 +613,7 @@ public class CaravanBattleTests
         Assert.Equal(324, b.StartMen[1], 1f);
         Assert.All(b.Skirmish.Squads, s => Assert.True(s.Men < 27));
         c.Settle(b);
-        Assert.Contains($"Nashville {324 - b.MenOf(1)}", b.Outcome!);
+        Assert.Contains($"Board of Security {324 - b.MenOf(1)}", b.Outcome!);
     }
 
     private static double Everyone(Campaign c) => c.Map.Provinces.Select(c.CountyOf).Sum(p => (double)p.People + p.Zones.Sum(z => z.Watch) + (p.Recruiting is { } k ? Rules.Of(k).Men : 0)) + c.Migrants.Sum(m => m.Count) + c.Armies.Sum(a => a.Men.Sum());
