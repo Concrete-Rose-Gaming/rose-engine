@@ -4,6 +4,29 @@ namespace CaravanWars;
 
 public static partial class Assets
 {
+    public static partial class Flags
+    {
+        /// <summary>Texture: Game/Flags/chattanooga</summary>
+        public static readonly global::Rose.AssetId Chattanooga = new(new global::System.Guid("92e4d9933b0648bd9b72edf2fef2cec8"));
+        /// <summary>Texture: Game/Flags/chattanooga_small</summary>
+        public static readonly global::Rose.AssetId ChattanoogaSmall = new(new global::System.Guid("cb5ec1d0797c4aa3927fc440fe1dc735"));
+        /// <summary>Texture: Game/Flags/knoxville</summary>
+        public static readonly global::Rose.AssetId Knoxville = new(new global::System.Guid("41e1be6a92454acc8106ca1b252e2a30"));
+        /// <summary>Texture: Game/Flags/knoxville_small</summary>
+        public static readonly global::Rose.AssetId KnoxvilleSmall = new(new global::System.Guid("d92bd08b90944f9cb17f18db0fb4e39c"));
+        /// <summary>Texture: Game/Flags/memphis</summary>
+        public static readonly global::Rose.AssetId Memphis = new(new global::System.Guid("6147dec764794678887d82a48e77c698"));
+        /// <summary>Texture: Game/Flags/memphis_small</summary>
+        public static readonly global::Rose.AssetId MemphisSmall = new(new global::System.Guid("ff8ca2b3d9a34d6c85abf509b86cb1a8"));
+        /// <summary>Texture: Game/Flags/murfreesboro</summary>
+        public static readonly global::Rose.AssetId Murfreesboro = new(new global::System.Guid("a2fb7c5db5bb4115a6435372f3796c43"));
+        /// <summary>Texture: Game/Flags/murfreesboro_small</summary>
+        public static readonly global::Rose.AssetId MurfreesboroSmall = new(new global::System.Guid("0e299ddb56b7467d8c69caeb6104c7ae"));
+        /// <summary>Texture: Game/Flags/nashville</summary>
+        public static readonly global::Rose.AssetId Nashville = new(new global::System.Guid("28b177f14fd74a89837f387842b2cb06"));
+        /// <summary>Texture: Game/Flags/nashville_small</summary>
+        public static readonly global::Rose.AssetId NashvilleSmall = new(new global::System.Guid("b3dc92e57b81429594753274a5b42436"));
+    }
     public static partial class Ui
     {
         /// <summary>Texture: Game/Ui/font</summary>

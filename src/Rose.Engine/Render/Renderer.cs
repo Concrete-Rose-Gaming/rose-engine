@@ -29,6 +29,8 @@ public sealed unsafe class Renderer : IDisposable
 
     /// <summary>3D meshes, drawn first, with a depth buffer. Frames without any skip the 3D pass entirely.</summary>
     public MeshBatch Meshes { get; }
+    /// <summary>Pictures on cloth in the wind, drawn with the meshes.</summary>
+    public FlagRenderer Flags { get; }
     /// <summary>The light and distance haze that <see cref="Meshes"/> are shaded with.</summary>
     public ToonLighting Lighting { get; } = new();
     /// <summary>Sprites in the world, seen through <see cref="Camera"/>, over the meshes.</summary>
@@ -72,7 +74,8 @@ public sealed unsafe class Renderer : IDisposable
             // Create pipelines up front so nothing that can fail runs inside an open render pass.
             Pipeline(device.SwapchainFormat);
             Pipeline(CaptureFormat);
-            _meshRenderer = new MeshRenderer(device, assets, TargetFormats);
+            Flags = new FlagRenderer(device, assets);
+            _meshRenderer = new MeshRenderer(device, assets, TargetFormats, Flags);
         }
         catch
         {
@@ -191,6 +194,7 @@ public sealed unsafe class Renderer : IDisposable
             Sprites.Clear();
             Ui.Clear();
             Meshes.Clear();
+            Flags.Clear();
         }
     }
 
@@ -198,8 +202,8 @@ public sealed unsafe class Renderer : IDisposable
 
     private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height)
     {
-        var has3D = Meshes.Count > 0;
-        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, Meshes, Camera, Lighting, ClearColor);
+        var has3D = Meshes.Count > 0 || Flags.Count > 0;
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, Meshes, Flags, Camera, Lighting, ClearColor);
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
@@ -302,6 +306,7 @@ public sealed unsafe class Renderer : IDisposable
         _uiInstances.Dispose();
         _meshRenderer?.Dispose();
         _meshRenderer = null;
+        Flags?.Dispose();
         Meshes.DisposeAll();
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
         if (_vertexShader != 0) SDL.ReleaseGPUShader(_device.Handle, _vertexShader);

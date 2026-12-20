@@ -11,8 +11,8 @@ A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping Conc
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
-| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, sprite batcher, the loop, `IGame` |
-| `src/Rose.Engine/Content` | Engine-owned content (the sprite and mesh shaders) |
+| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, flags in the wind, sprite batcher, the loop, `IGame` |
+| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh and flag shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
@@ -179,7 +179,7 @@ estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Ru
 
 ### How it plays
 
-The game opens on a start scene of its own: look at the five factions, one home at a time, and pick one; the computer runs the rest. The map then starts paused, with a short list of what to do first. Select a county to see what you can do there.
+The game opens on a start scene of its own: look at the five factions, one home at a time, and pick one; their flags are the pictures in `games/CaravanWars/Content/Flags`, big for the pole and `_small` for the list; the computer runs the rest. The map then starts paused, with a short list of what to do first. Select a county to see what you can do there.
 
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Recruit** militia, rangers and gun trucks where you have a barracks. Right-click sends the selected army marching.

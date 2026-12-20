@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Numerics;
 using CaravanWars.Sim;
 using Rose;
+using Rose.Assets;
+using Rose.Geometry;
+using Rose.Gpu;
 using Rose.Render;
 
 namespace CaravanWars;
@@ -23,6 +26,53 @@ public sealed partial class CaravanGame
     private bool IsChoosing => _campaign.Player is null && !_watching;
 
     private static float StageList(int w) => Math.Min(400, w * 0.31f);
+
+    private readonly List<Handle<Texture>> _flags = new();
+    private readonly List<(Handle<Texture> Picture, Vector2 Size)> _smallFlags = new();
+    private Handle<Mesh> _pole;
+
+    private void LoadFlags(AssetStore assets)
+    {
+        foreach (var (id, big, small) in new[]
+        {
+            ("memphis", Assets.Flags.Memphis, Assets.Flags.MemphisSmall), ("nashville", Assets.Flags.Nashville, Assets.Flags.NashvilleSmall),
+            ("murfreesboro", Assets.Flags.Murfreesboro, Assets.Flags.MurfreesboroSmall), ("knoxville", Assets.Flags.Knoxville, Assets.Flags.KnoxvilleSmall),
+            ("chattanooga", Assets.Flags.Chattanooga, Assets.Flags.ChattanoogaSmall),
+        })
+        {
+            if (_campaign.Factions[_flags.Count].Id != id) throw new InvalidDataException($"The flags are not in the order of the factions: {id} is number {_flags.Count + 1}");
+            _flags.Add(assets.LoadTexture(big));
+            var picture = assets.LoadTexture(small);
+            _smallFlags.Add((picture, assets.TryGet(picture, out var t) ? new Vector2(t.Width, t.Height) : default));
+        }
+        // One unit high and as wide, hanging down from the origin; a knob on top.
+        var pole = new MeshBuilder();
+        Vector2[] Round(float radius) => Enumerable.Range(0, 10).Select(i => new Vector2(MathF.Cos(i * MathF.Tau / 10), MathF.Sin(i * MathF.Tau / 10)) * radius).ToArray();
+        pole.AddPrism([Round(1f)], -1, 0, Vector4.One, Vector4.One, Vector4.One * 0.6f);
+        pole.AddPrism([Round(1.9f)], 0, 0.03f, new(1f, 0.86f, 0.45f, 1), new(0.95f, 0.76f, 0.35f, 1), new(0.70f, 0.50f, 0.20f, 1));
+        _pole = _renderer.Meshes.Create(pole.Build(), "flagpole");
+    }
+
+    /// <summary>The faction's flag, held up in front of the camera: the county turns behind it, but the flag does not.</summary>
+    private void FlyFlag(Renderer renderer, Faction f, int w, int h)
+    {
+        var camera = renderer.Camera;
+        var away = _stage.Distance;
+        var unit = 2 * away * MathF.Tan(camera.FieldOfViewY / 2) / h; // what a pixel measures at that distance
+        Vector3 At(float x, float y) => camera.Position + camera.Forward * away + Vector3.Transform(new Vector3((x - w / 2f) * unit, (h / 2f - y) * unit, 0), camera.Rotation);
+
+        var room = w - StageList(w);
+        var tall = Math.Min(h * 0.33f, room * 0.25f);
+        var small = _smallFlags[f.Index].Size;
+        var size = new Vector2(tall * small.X / small.Y, tall) * unit;
+        var x = StageList(w) + room * 0.08f;
+        var top = h * 0.10f;
+        // Turned a little, so the waves show.
+        var turn = Matrix4x4.CreateFromYawPitchRoll(0.30f, 0, 0) * Matrix4x4.CreateFromQuaternion(camera.Rotation);
+        renderer.Flags.Draw(_flags[f.Index], turn * Matrix4x4.CreateTranslation(At(x, top)), size, _seconds);
+        var thick = 4f * unit;
+        renderer.Meshes.Draw(_pole, Matrix4x4.CreateScale(thick, h * 0.49f * unit, thick) * turn * Matrix4x4.CreateTranslation(At(x - 4, top - 8)), new Vector4(0.78f, 0.72f, 0.66f, 1), unlit: 0.6f);
+    }
 
     /// <summary>Each scene has its own air: dark around the stage, haze over the map.</summary>
     private void LightScene()
@@ -46,10 +96,11 @@ public sealed partial class CaravanGame
 
         _stageTurn += 0.12f * seconds;
         var home = _candidate.Capital;
-        _stage.Snap(home.Center, MathF.Sqrt(home.Area) * 1.7f * Math.Max(1f, 16f / 9f * h / w), _stageTurn);
+        var reach = home.Polygons.Max(p => p[0].Max(v => Vector2.Distance(v, home.Center))); // no corner may swing out of sight
+        _stage.Snap(home.Center, reach * 3.5f * Math.Max(1f, 16f / 9f * h / w), _stageTurn);
         _stage.Apply(_renderer.Camera);
-        // Put the county in the middle of the free space beside the list and above the text.
-        var spot = new Vector2((StageList(w) + w) / 2, h * 0.34f);
+        // Put the county on the right of the free space beside the list, above the text. The flag flies on its left.
+        var spot = new Vector2(float.Lerp(StageList(w), w, 0.74f), h * 0.40f);
         if (StrategyCamera.Ground(_renderer.Camera, spot, w, h) is { } ground)
         {
             _stage.Snap(home.Center * 2 - ground, _stage.Distance, _stageTurn);
@@ -69,6 +120,7 @@ public sealed partial class CaravanGame
         var f = _candidate ?? _campaign.Factions[0];
         _view.DrawHome(f);
         if (w == 0) return;
+        FlyFlag(renderer, f, w, h);
         ClearUi();
         var (big, font) = (HudFont.Size32, HudFont.Size17);
         var list = StageList(w);
@@ -85,6 +137,8 @@ public sealed partial class CaravanGame
         {
             Button(renderer, new Vector2(left, y), new Vector2(wide, 54), "", () => _candidate = x, right: "");
             HudFont.Panel(renderer, _font, new Vector2(left, y), new Vector2(x == f ? wide : 8, 54), MapView.ColorOf(x) * (x == f ? new Vector4(0.62f, 0.62f, 0.62f, 1) : Vector4.One), layer: 1);
+            var small = _smallFlags[x.Index];
+            renderer.Ui.Draw(small.Picture, new Vector3(left + wide - 9 - small.Size.X, h - y - 46, 0), small.Size, origin: Vector2.Zero, layer: 2);
             font.Draw(renderer, _font, x.Name, new Vector2(left + 22, y + 6), Paper, layer: 2);
             font.Draw(renderer, _font, x.City, new Vector2(left + 22, y + 27), x == f ? Paper : Faded, layer: 2);
             y += 60;

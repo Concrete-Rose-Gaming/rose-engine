@@ -40,7 +40,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         public Vector4 ToLight, ShadowTint, MiddleTint, HazeColor, EyeAndHaze, HazeRange;
     }
 
-    public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets)
+    public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets, FlagRenderer flags)
     {
         _device = device;
         _instances = new InstanceBuffer(device, "meshes");
@@ -52,7 +52,11 @@ internal sealed unsafe class MeshRenderer : IDisposable
             _samples = targets.Append(_depthFormat).All(f => SDL.GPUTextureSupportsSampleCount(device.Handle, f, SDL.GPUSampleCount.SampleCount4))
                 ? SDL.GPUSampleCount.SampleCount4 : SDL.GPUSampleCount.SampleCount1;
             // Up front, like the sprite pipelines, so nothing that can fail runs inside an open render pass.
-            foreach (var target in targets) Pipeline(target);
+            foreach (var target in targets)
+            {
+                Pipeline(target);
+                flags.Prepare(target, _depthFormat, _samples);
+            }
         }
         catch
         {
@@ -129,8 +133,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
         _multisampled.Clear();
     }
 
-    /// <summary>Clear <paramref name="target"/> and draw the meshes into it. Returns the number of draw calls.</summary>
-    public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, MeshBatch meshes, Camera camera, ToonLighting lighting, Vector4 clear)
+    /// <summary>Clear <paramref name="target"/> and draw the meshes and flags into it. Returns the number of draw calls.</summary>
+    public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, MeshBatch meshes, FlagRenderer flags, Camera camera, ToonLighting lighting, Vector4 clear)
     {
         if (_size != (width, height))
         {
@@ -163,8 +167,11 @@ internal sealed unsafe class MeshRenderer : IDisposable
 
         var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&color), 1, (nint)(&depth)), "SDL_BeginGPURenderPass(3D)");
         SDL.BindGPUGraphicsPipeline(pass, Pipeline(format));
-        _storageBinding[0] = _instances.Handle;
-        SDL.BindGPUVertexStorageBuffers(pass, 0, _storageBinding, 1);
+        if (meshes.Count > 0)
+        {
+            _storageBinding[0] = _instances.Handle;
+            SDL.BindGPUVertexStorageBuffers(pass, 0, _storageBinding, 1);
+        }
 
         var haze = lighting.HazeEnd > lighting.HazeStart ? 1f / (lighting.HazeEnd - lighting.HazeStart) : 0f;
         var light = new LightingUniforms
@@ -189,8 +196,9 @@ internal sealed unsafe class MeshRenderer : IDisposable
             SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
             SDL.DrawGPUIndexedPrimitives(pass, (uint)batch.Mesh.IndexCount, (uint)batch.Count, 0, 0, 0);
         }
+        var drawn = flags.Draw(cmd, pass, format, uniforms.ViewProj);
         SDL.EndGPURenderPass(pass);
-        return meshes.Batches.Count;
+        return meshes.Batches.Count + drawn;
     }
 
     public void Dispose()
