@@ -381,6 +381,16 @@ public sealed class MapView
         if (mode is MapMode.Troops or MapMode.Factions) DrawSupply(markScale);
     }
 
+    /// <summary>One faction's home county and nothing else, for the start scene.</summary>
+    public void DrawHome(Faction f)
+    {
+        var p = f.Capital;
+        _meshes.Draw(_land[p.Index], Vector3.Zero, (ColorOf(f) / _colors[p.Index]) with { W = 1 });
+        _meshes.Draw(_outlines[p.Index], Vector3.Zero, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
+        _meshes.Draw(_city, new Vector3(p.Center.X, _tops[p.Index], p.Center.Y));
+        DrawBuildings(p);
+    }
+
     /// <summary>The borders between zones, and whose they are while a county is being fought over.</summary>
     private void DrawZones()
     {

@@ -7,7 +7,7 @@ using Rose.Render;
 namespace CaravanWars;
 
 /// <summary>
-/// Everything the player clicks: choosing a faction, stores and speed, the orders for a county, offers
+/// Everything the player clicks on the map: stores and speed, the orders for a county, offers
 /// and news. Panels are laid out again every frame; a click is tested against the frame on screen.
 /// </summary>
 public sealed partial class CaravanGame
@@ -60,30 +60,6 @@ public sealed partial class CaravanGame
         font.Draw(renderer, _font, text, new Vector2(corner.X + indent, y), press is null ? Dim : Paper, layer: 2);
         if (right is not null) font.Draw(renderer, _font, right, new Vector2(corner.X + size.X - 10 - font.Measure(right), y), press is null ? Dim : Faded, layer: 2);
         return hot;
-    }
-
-    private void DrawFactionPick(Renderer renderer, int w, int h)
-    {
-        var big = HudFont.Size32;
-        var font = HudFont.Size17;
-        var size = new Vector2(Math.Min(1080, w - 40), 190 + _campaign.Factions.Count * 42);
-        var corner = new Vector2(MathF.Round((w - size.X) / 2), MathF.Round(Math.Max(70, h - size.Y - 14)));
-        Block(renderer, corner, size);
-        big.Draw(renderer, _font, "Who will you lead?", corner + new Vector2(24, 12), Paper);
-        var y = corner.Y + 60;
-        foreach (var f in _campaign.Factions)
-        {
-            Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => Lead(f), right: "");
-            HudFont.Panel(renderer, _font, new Vector2(corner.X + 24, y), new Vector2(8, 36), MapView.ColorOf(f), layer: 2);
-            font.Draw(renderer, _font, f.FullName, new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
-            font.Draw(renderer, _font, $"{f.City}. {f.Situation}", new Vector2(corner.X + 300, y + 8), Faded, layer: 2);
-            y += 42;
-        }
-        Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => WatchGame(Environment.TickCount & 0xFFFF), right: "");
-        font.Draw(renderer, _font, "Nobody", new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
-        font.Draw(renderer, _font, "Just watch: the computer plays all five until one is left", new Vector2(corner.X + 300, y + 8), Faded, layer: 2);
-        y += 42;
-        DrawBattleIntro(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
     }
 
     private void DrawStores(Renderer renderer, int w)

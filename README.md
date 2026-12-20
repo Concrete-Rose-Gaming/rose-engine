@@ -179,7 +179,7 @@ estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Ru
 
 ### How it plays
 
-Pick one of five factions; the computer runs the rest. The game starts paused, with a short list of what to do first. Select a county to see what you can do there.
+The game opens on a start scene of its own: look at the five factions, one home at a time, and pick one; the computer runs the rest. The map then starts paused, with a short list of what to do first. Select a county to see what you can do there.
 
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Recruit** militia, rangers and gun trucks where you have a barracks. Right-click sends the selected army marching.
@@ -266,10 +266,10 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 middle of all 62 zones from US Census Bureau maps (TIGERweb, public domain). `trace_streets.py`
 traced them from map pictures. Where streets do not close a block, as in most suburbs, houses line the road instead.
 
-**Watch a whole game**: "Nobody" on the first screen, or `scripts/run-caravan.sh --watch 0`, lets the computer play all five factions until one is
+**Watch a whole game**: "Just watch a game" on the start screen, or `scripts/run-caravan.sh --watch 0`, lets the computer play all five factions until one is
 left, with visits to the battles for the capitals. Other numbers are other games. One takes 10 to 45 minutes at full speed.
 
-**Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
+**Try a battle** on the start screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
 `combat-prototypes` and `planned-separate-field`.
 

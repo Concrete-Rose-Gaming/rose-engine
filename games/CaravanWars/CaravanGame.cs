@@ -152,6 +152,12 @@ public sealed partial class CaravanGame : IGame
         if (w == 0) return; // nothing has been drawn yet, so there is no view to point into
 
         _seconds += time.Delta;
+        LightScene();
+        if (IsChoosing)
+        {
+            UpdateStart(time.Delta, w, h);
+            return;
+        }
         MoveCamera(time.Delta, w, h);
         UpdateBattles(time.Delta);
         UpdateVisit(time.Delta);
@@ -203,7 +209,7 @@ public sealed partial class CaravanGame : IGame
             press();
             return;
         }
-        if ((!_dragging && OverPanel(at)) || (_campaign.Player is null && !_watching) || IsVisiting) return;
+        if ((!_dragging && OverPanel(at)) || IsVisiting) return;
         if (Viewing is not null)
         {
             PickPlaces(_dragging ? _select.PressedAt : at, at, w, h);
@@ -243,6 +249,12 @@ public sealed partial class CaravanGame : IGame
     public void Render(in Time time, Renderer renderer)
     {
         var (w, h) = renderer.Viewport;
+        LightScene();
+        if (IsChoosing)
+        {
+            RenderStart(renderer, w, h);
+            return;
+        }
         if (w == 0) _camera.Apply(renderer.Camera);
         // Close up, a battle shows the land itself: the rivers and roads there decide things.
         if (Viewing is null && !IsVisiting) _view.Draw(_mode, _selected, _hovered, MarkScale);
@@ -273,11 +285,6 @@ public sealed partial class CaravanGame : IGame
         if (_watching)
         {
             RenderWatch(renderer, w, h);
-            return;
-        }
-        if (_campaign.Player is null)
-        {
-            DrawFactionPick(renderer, w, h);
             return;
         }
         DrawHud(renderer, w, h);

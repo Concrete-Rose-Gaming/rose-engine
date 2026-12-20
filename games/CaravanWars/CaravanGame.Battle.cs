@@ -250,15 +250,4 @@ public sealed partial class CaravanGame
         HudFont.Panel(renderer, _font, corner + new Vector2(16, 60), new Vector2(wide - 32, 8), MapView.ColorOf(b.Sides[1 - me]), layer: 1);
         HudFont.Panel(renderer, _font, corner + new Vector2(16, 60), new Vector2((wide - 32) * share, 8), MapView.ColorOf(b.Sides[me]), layer: 2);
     }
-
-    /// <summary>How battles work, and a way to see one at once, on the first screen.</summary>
-    private void DrawBattleIntro(Renderer renderer, Vector2 corner, float wide)
-    {
-        var font = HudFont.Size17;
-        font.Draw(renderer, _font, "Battles: the world waits while you place squads and pick a plan.", corner + new Vector2(0, 2), Faded);
-        font.Draw(renderer, _font, "Then press Play, and your officers fight it out on the map.", corner + new Vector2(0, 24), Faded);
-        font.Draw(renderer, _font, "Try one now:", new Vector2(corner.X + wide - 214, corner.Y + 2), Faded);
-        Button(renderer, new Vector2(corner.X + wide - 214, corner.Y + 24), new Vector2(104, 28), "In the open", () => TryBattle(false));
-        Button(renderer, new Vector2(corner.X + wide - 106, corner.Y + 24), new Vector2(106, 28), "In a city", () => TryBattle(true));
-    }
 }
