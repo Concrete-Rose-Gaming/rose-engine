@@ -181,31 +181,35 @@ public sealed partial class Skirmish
     // --- Bumping into each other. Neighbours are found through a coarse grid.
 
     private const float Pen = 2 * VehicleRoom;
-    private readonly int[] _first = new int[70 * 48];
+    private int[] _first = [];
+    private int PensWide => (int)((2 * Half.X + 60) / Pen) + 1;
+    private int PensDeep => (int)((2 * Half.Y + 60) / Pen) + 1;
     private readonly List<Soldier> _crowd = new();
     private readonly List<int> _next = new();
 
-    private static (int X, int Y) PenAt(Vector2 p) => (Math.Clamp((int)((p.X + Half.X + 30) / Pen), 0, 69), Math.Clamp((int)((p.Y + Half.Y + 30) / Pen), 0, 47));
+    private (int X, int Y) PenAt(Vector2 p) => (Math.Clamp((int)((p.X + Half.X + 30) / Pen), 0, PensWide - 1), Math.Clamp((int)((p.Y + Half.Y + 30) / Pen), 0, PensDeep - 1));
 
     private void Crowd()
     {
         _crowd.Clear();
         _next.Clear();
+        var (across, deep) = (PensWide, PensDeep);
+        if (_first.Length != across * deep) _first = new int[across * deep];
         Array.Fill(_first, -1);
         foreach (var s in _squads) if (s.IsOnField) foreach (var m in s.People) if (!m.IsDead) _crowd.Add(m);
         for (var i = 0; i < _crowd.Count; i++)
         {
             var (x, y) = PenAt(_crowd[i].Position);
-            _next.Add(_first[x + y * 70]);
-            _first[x + y * 70] = i;
+            _next.Add(_first[x + y * across]);
+            _first[x + y * across] = i;
         }
         for (var i = 0; i < _crowd.Count; i++)
         {
             var m = _crowd[i];
             var (x, y) = PenAt(m.Position);
-            for (var v = Math.Max(0, y - 1); v <= Math.Min(47, y + 1); v++)
-                for (var u = Math.Max(0, x - 1); u <= Math.Min(69, x + 1); u++)
-                    for (var k = _first[u + v * 70]; k >= 0; k = _next[k])
+            for (var v = Math.Max(0, y - 1); v <= Math.Min(deep - 1, y + 1); v++)
+                for (var u = Math.Max(0, x - 1); u <= Math.Min(across - 1, x + 1); u++)
+                    for (var k = _first[u + v * across]; k >= 0; k = _next[k])
                         if (k > i) Bump(m, _crowd[k]);
         }
         foreach (var m in _crowd)
@@ -231,12 +235,7 @@ public sealed partial class Skirmish
 
     // --- Shooting.
 
-    private bool Sees(Soldier a, Soldier b)
-    {
-        for (var i = 0; i < Blocks.Count; i++)
-            if (!(a.IsIndoors && i == a.Squad.Block) && !(b.IsIndoors && i == b.Squad.Block) && Blocks[i].Blocks(a.Position, b.Position)) return false;
-        return true;
-    }
+    private bool Sees(Soldier a, Soldier b) => Sees(a.Position, b.Position, a.IsIndoors ? a.Squad.Block : -1, b.IsIndoors ? b.Squad.Block : -1);
 
     /// <summary>Everyone looks for someone in the other squad to shoot at.</summary>
     /// <returns>The share of the squad that has found one.</returns>

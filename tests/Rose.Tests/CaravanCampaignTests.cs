@@ -217,7 +217,7 @@ public class CaravanCampaignTests
         Assert.True(c.TroopsOf(a) > c.TroopsOf(b) * 1.8f);
         Assert.True(c.DeclareWar(a, b));
         Assert.True(c.March(c.Armies.First(x => x.Faction == a), b.Capital));
-        c.Advance(30);
+        c.Advance(60); // a capital takes a while
         Assert.Same(a, c.OwnerOf(b.Capital));
         Assert.True(c.TroopsOf(a) > 60);
         // The beaten army may have run off and settled somewhere; take that too and they are finished.

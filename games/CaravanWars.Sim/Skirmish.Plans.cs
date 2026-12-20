@@ -32,7 +32,8 @@ public enum Lane { Left, Center, Right }
 /// </summary>
 public sealed partial class Skirmish
 {
-    public const int Columns = 9, Rows = 3, MostPlaced = 8;
+    public const int Columns = 9, Rows = 3;
+    public int MostPlaced => Field.MostPlaced;
 
     public BattlePlan[] Plans { get; } = [BattlePlan.Hold, BattlePlan.Advance];
     public Resolve[] Resolves { get; } = [Resolve.Steady, Resolve.Steady];
@@ -71,7 +72,7 @@ public sealed partial class Skirmish
 
     /// <summary>Column 0 is on the army's own left; row 0 is the front.</summary>
     public Vector2 SlotAt(int side, int column, int row) => _places.TryGetValue((side, column, row), out var at) ? at : GridAt(side, column, row);
-    private static Vector2 GridAt(int side, int column, int row) => new((column - (Columns - 1) / 2) * 110f * (side == 0 ? 1 : -1), (side == 0 ? -1 : 1) * (StartGap + row * 68f));
+    private Vector2 GridAt(int side, int column, int row) => new((column - (Columns - 1) / 2) * Field.ColumnGap * (side == 0 ? 1 : -1), (side == 0 ? -1 : 1) * (Field.StartGap + row * 68f));
 
     public Squad? InSlot(int side, int column, int row) => _squads.Find(s => s.Side == side && s.Slot == (column, row));
     public int PlacedCount(int side) => _squads.Count(s => s.Side == side && s.Slot is not null);
@@ -116,11 +117,13 @@ public sealed partial class Skirmish
         int[] line = [4, 3, 5, 2, 6, 1, 7, 0, 8];
         int[] wings = Plans[side] switch { BattlePlan.FlankLeft => [1, 0, 7, 8], BattlePlan.FlankRight => [7, 8, 1, 0], _ => [1, 7, 0, 8] };
         UnitKind[] order = [UnitKind.Militia, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Trucks, UnitKind.Rangers, UnitKind.Militia, UnitKind.Rangers, UnitKind.Militia];
+        // A large field has room for nearly everyone, but some always stay back to be sent where it matters.
+        var most = Math.Min(MostPlaced, Math.Max(FieldSize.Normal.MostPlaced, mine.Count * 4 / 5));
         var placed = 0;
-        for (var round = 0; round < 3 && placed < MostPlaced; round++)
+        for (var round = 0; round < 3 && placed < most; round++)
             foreach (var kind in order)
             {
-                if (placed >= MostPlaced || mine.Find(s => s.Kind == kind && s.Slot is null) is not { } s) continue;
+                if (placed >= most || mine.Find(s => s.Kind == kind && s.Slot is null) is not { } s) continue;
                 var (columns, row) = kind switch { UnitKind.Militia => (line, 0), UnitKind.Rangers => (line, 1), UnitKind.Trucks => (wings, 0), _ => throw new ArgumentOutOfRangeException(nameof(kind)) };
                 if (columns.Where(c => InSlot(side, c, row) is null).Cast<int?>().FirstOrDefault() is not { } column) continue;
                 Stand(s, (column, row));
@@ -178,18 +181,18 @@ public sealed partial class Skirmish
         var plan = Plans[s.Side];
         if (plan == BattlePlan.Hold) return path;
         path.Add(s.Position);
-        if (Swings(s, plan) is { } edge) path.AddRange([new Vector2(edge, s.Position.Y + ahead * 60), new Vector2(edge, ahead * 200), new Vector2(edge * 0.6f, ahead * 230)]);
+        if (Swings(s, plan) is { } edge) path.AddRange([new Vector2(edge, s.Position.Y + ahead * 60), new Vector2(edge, ahead * (Field.StartGap - 15)), new Vector2(edge * 0.6f, ahead * (Field.StartGap + 15))]);
         else path.Add(s.Position with { Y = ahead * (plan == BattlePlan.Assault ? 130 : plan == BattlePlan.Advance ? 60 : -70) });
         return path;
     }
 
     /// <summary>The edge of the field a squad goes round by, if its plan sends it there.</summary>
-    private static float? Swings(Squad s, BattlePlan plan)
+    private float? Swings(Squad s, BattlePlan plan)
     {
         if (plan is not (BattlePlan.FlankLeft or BattlePlan.FlankRight) || s.Slot is not { } slot) return null;
         var left = plan == BattlePlan.FlankLeft;
         if (!s.IsVehicle && (left ? slot.Column > 2 : slot.Column < Columns - 3)) return null;
-        return (left ? -530f : 530f) * (s.Side == 0 ? 1 : -1);
+        return (left ? 70 - Half.X : Half.X - 70) * (s.Side == 0 ? 1 : -1);
     }
 
     // --- The battle.
@@ -222,14 +225,14 @@ public sealed partial class Skirmish
         var x = LaneX(side, lane);
         s.IsReserve = false;
         s.Position = new Vector2(x, (side == 0 ? -1 : 1) * (Half.Y - 30));
-        s.Goal = new Vector2(x, (side == 0 ? -1 : 1) * StartGap);
+        s.Goal = new Vector2(x, (side == 0 ? -1 : 1) * Field.StartGap);
         s.Facing = side == 0 ? 0 : MathF.PI;
         FormUp(s);
         _nextReserve[side] = Time + 3;
         return true;
     }
 
-    private static float LaneX(int side, Lane lane) => lane switch { Lane.Left => -300f, Lane.Right => 300f, _ => 0f } * (side == 0 ? 1 : -1);
+    private float LaneX(int side, Lane lane) => lane switch { Lane.Left => -Half.X / 2, Lane.Right => Half.X / 2, _ => 0f } * (side == 0 ? 1 : -1);
 
     /// <summary>Break off. Squads under fire pay for turning their backs.</summary>
     public void Concede(int side)
@@ -248,11 +251,11 @@ public sealed partial class Skirmish
             if (active.Length == 0 || (AutoReserves[side] && active.Length < _startCount[side] * 0.75f))
             {
                 // To wherever the enemy presses hardest.
-                var lane = Enum.GetValues<Lane>().MaxBy(l => _squads.Where(e => e.Side != side && e.IsActive && MathF.Abs(e.Position.X - LaneX(side, l)) < 200).Sum(e => e.Men * Rules.Of(e.Kind).Power));
+                var lane = Enum.GetValues<Lane>().MaxBy(l => _squads.Where(e => e.Side != side && e.IsActive && MathF.Abs(e.Position.X - LaneX(side, l)) < Half.X / 3).Sum(e => e.Men * Rules.Of(e.Kind).Power));
                 if (active.Length == 0) _nextReserve[side] = 0;
                 Reinforce(side, lane);
             }
-            var left = _squads.Where(s => s.Side == side && (s.IsActive || s.IsReserve)).Sum(s => s.Men * Rules.Of(s.Kind).Power);
+            var left = PowerLeft(side);
             if (left < _startPower[side] * Rules.GivesUpAt(Resolves[side])) Concede(side);
         }
     }
@@ -262,10 +265,10 @@ public sealed partial class Skirmish
     {
         var ahead = s.Side == 0 ? 1 : -1;
         // They go for the enemies they can see. Nobody in sight: move up until someone is, and later comb the woods.
-        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive && (!e.IsHidden || Time > 100 || Time - _lastShot > MostQuiet / 2)).ToArray();
+        var enemies = _squads.Where(e => e.Side != s.Side && e.IsActive && (!e.IsHidden || Time > 100 * Field.Pace || Time - _lastShot > MostQuiet / 2)).ToArray();
         if (enemies.Length == 0)
         {
-            if (plan != BattlePlan.Hold && s.SinceHit > 3) s.Goal = Inside(new Vector2(s.Position.X, ahead * 260));
+            if (plan != BattlePlan.Hold && s.SinceHit > 3) s.Goal = Inside(new Vector2(s.Position.X, ahead * (Field.StartGap + 45)));
             return;
         }
         if (s.Morale < 38 && s.SinceHit < 3 && plan != BattlePlan.Assault)
@@ -288,7 +291,7 @@ public sealed partial class Skirmish
                 return;
             }
         }
-        else if (plan is BattlePlan.FlankLeft or BattlePlan.FlankRight && Time < 22) return; // give the wing time to get there
+        else if (plan is BattlePlan.FlankLeft or BattlePlan.FlankRight && Time < 22 * Field.Pace) return; // give the wing time to get there
         // Mostly whoever is straight ahead, so that the line stays a line.
         var prey = enemies.OrderBy(e => new Vector2((e.Position.X - s.Position.X) * 1.5f, e.Position.Y - s.Position.Y).Length() + _squads.Count(f => f != s && f.Side == s.Side && f.Target == e) * 40f).ThenBy(e => e.Id).First();
         if (prey.IsHidden)

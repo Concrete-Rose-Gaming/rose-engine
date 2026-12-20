@@ -28,13 +28,14 @@ public sealed class Battle
     /// <summary>Who won, or null while it goes on and if it was called off.</summary>
     public Faction? Victor { get; internal set; }
 
-    /// <summary>Kilometres on the map for each metre of the field: battles are drawn large enough to see.</summary>
-    public const float Scale = 0.047f;
+    /// <summary>Kilometres on the map for each metre of the field.</summary>
+    public float Scale => Skirmish.Field.Draw;
 
     public Vector2 ToMap(Vector2 field) => Zone.Center + (new Vector2(From.Y, -From.X) * field.X + From * field.Y) * Scale;
-    public static Vector2 ToField(Vector2 map, Vector2 center, Vector2 from)
+    public Vector2 ToField(Vector2 map) => ToField(map, Zone.Center, From, Scale);
+    internal static Vector2 ToField(Vector2 map, Vector2 center, Vector2 from, float scale)
     {
-        var d = (map - center) / Scale;
+        var d = (map - center) / scale;
         return new Vector2(d.X * from.Y - d.Y * from.X, Vector2.Dot(d, from));
     }
     public int MenOf(int side) => SideArmies[side].Sum(a => a.Troops);
@@ -245,6 +246,7 @@ public sealed partial class Campaign
     /// <summary>The land as a battlefield: the rivers and roads that are there, and woods and ruins that are always the same for a county.</summary>
     private Skirmish MakeField(Province p, Zone zone, Vector2 from, bool fort)
     {
+        var size = FieldSize.Of(zone.Size);
         IEnumerable<Vector2[]> Across(LineKind kind)
         {
             foreach (var line in Infrastructure.Lines)
@@ -253,8 +255,8 @@ public sealed partial class Campaign
                 var piece = new List<Vector2>();
                 foreach (var q in Infrastructure.Walk(line.Points, 2f))
                 {
-                    var at = Battle.ToField(q, zone.Center, from);
-                    if (MathF.Abs(at.X) < Skirmish.Half.X + 80 && MathF.Abs(at.Y) < Skirmish.Half.Y + 80) piece.Add(at);
+                    var at = Battle.ToField(q, zone.Center, from, size.Draw);
+                    if (MathF.Abs(at.X) < size.Half.X + 80 && MathF.Abs(at.Y) < size.Half.Y + 80) piece.Add(at);
                     else if (piece.Count > 1) { yield return piece.ToArray(); piece = new(); }
                     else piece.Clear();
                 }
@@ -265,13 +267,13 @@ public sealed partial class Campaign
         var patches = new List<Patch>();
         var city = zone.Size != TownSize.Open && p.TownPlans.Count > 0;
         var (min, max) = Skirmish.BoundsOf(zone.Size);
-        if (fort) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -Skirmish.StartGap - 20), 75));
+        if (fort) patches.Add(new Patch(PatchKind.Fort, new Vector2(0, -size.StartGap - 20), 75));
         void Scatter(PatchKind kind, int count, float least, float most)
         {
             for (var tries = 0; count > 0 && tries < 80; tries++)
             {
                 var radius = least + noise.NextSingle() * (most - least);
-                var at = new Vector2((noise.NextSingle() * 2 - 1) * 500, (noise.NextSingle() * 2 - 1) * 300);
+                var at = new Vector2((noise.NextSingle() * 2 - 1) * (size.Half.X - 100), (noise.NextSingle() * 2 - 1) * (size.Half.Y - 100));
                 if (city && at.X > min.X - radius - 25 && at.X < max.X + radius + 25 && at.Y > min.Y - radius && at.Y < max.Y + radius) continue;
                 if (patches.Any(q => Vector2.Distance(q.Center, at) < q.Radius + radius + 15)) continue;
                 patches.Add(new Patch(kind, at, radius));

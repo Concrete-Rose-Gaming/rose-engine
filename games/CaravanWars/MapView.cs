@@ -135,11 +135,13 @@ public sealed class MapView
     /// <summary>A battle on the map: its field, shrunk to fit the county, with more soldiers the closer you look.</summary>
     public Ground GroundOf(Battle b, float distance)
     {
+        var shrink = b.Skirmish.Field.Shrink;
+        distance /= shrink;
         var (every, figure) = distance < 42 ? (1, 0.21f) : distance < 70 ? (2, 0.46f) : (4, 0.82f);
-        return new Ground(b.Zone.Center, b.From, Battle.Scale, figure, every, p =>
+        return new Ground(b.Zone.Center, b.From, b.Scale, shrink, figure * shrink, every, p =>
         {
             // Road and water are laid on top of the land.
-            var at = Battle.ToField(p, b.Zone.Center, b.From);
+            var at = b.ToField(p);
             return (_level == b.Province ? _tops[b.Province.Index] : HeightAt(p)) + (b.Skirmish.OnRoad(at, 8) ? 0.06f : 0.04f);
         });
     }
@@ -206,11 +208,11 @@ public sealed class MapView
     private bool IsOnBattlefield(Matrix4x4 peak)
     {
         var at = new Vector2(peak.M41, peak.M43);
-        var foot = new Vector2(peak.M11, peak.M13).Length() / Battle.Scale;
         foreach (var b in _campaign.Battles)
         {
-            var on = Battle.ToField(at, b.Zone.Center, b.From);
-            if (MathF.Abs(on.X) < Skirmish.Half.X + foot && MathF.Abs(on.Y) < Skirmish.Half.Y + foot) return true;
+            var on = b.ToField(at);
+            var (foot, half) = (new Vector2(peak.M11, peak.M13).Length() / b.Scale, b.Skirmish.Field.Half);
+            if (MathF.Abs(on.X) < half.X + foot && MathF.Abs(on.Y) < half.Y + foot) return true;
         }
         return false;
     }

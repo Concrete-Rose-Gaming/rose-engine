@@ -9,9 +9,10 @@ namespace CaravanWars;
 /// <summary>Where a battlefield lies in the world: its middle, which way the attack comes from, and its size.</summary>
 /// <param name="From">World direction (x, z) of the attacking side, as a unit vector.</param>
 /// <param name="Scale">World units per metre of the field.</param>
+/// <param name="Shrink">How much smaller than on the normal field everything is drawn.</param>
 /// <param name="Figure">World units per metre of a soldier. Larger than the ground's scale, or nobody would see them.</param>
 /// <param name="Every">Draw one soldier in so many: from far away they are drawn larger, and fewer.</param>
-public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, float Figure, int Every, Func<Vector2, float> Height)
+public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, float Shrink, float Figure, int Every, Func<Vector2, float> Height)
 {
     public float Yaw => MathF.Atan2(From.X, From.Y);
     public Vector2 Flat(Vector2 p) => Center + (new Vector2(From.Y, -From.X) * p.X + From * p.Y) * Scale;
@@ -20,7 +21,6 @@ public readonly record struct Ground(Vector2 Center, Vector2 From, float Scale, 
         var flat = Flat(p);
         return new Vector3(flat.X, Height(flat), flat.Y);
     }
-    public Vector2 Back(Vector2 world) => Battle.ToField(world, Center, From);
     /// <summary>Close up every soldier is drawn; further away a few larger figures stand for a squad.</summary>
     public bool IsNear => Every == 1;
     public float FlagSize => Figure * (IsNear ? 1.7f : Every < 4 ? 1.25f : 1f);
@@ -283,14 +283,14 @@ public sealed class BattleView
                 if (m.IsDead)
                 {
                     if (s.IsVehicle) _meshes.Draw(_figures[2], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(shown.Turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(shown.At)), new Vector4(0.25f, 0.21f, 0.20f, 1)); // burnt out
-                    else if (g.IsNear) _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High, 0)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
+                    else if (g.IsNear) _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
                     continue;
                 }
                 highest = Math.Max(highest, shown.High);
                 if (there && (s.IsVehicle ? m.Id % Math.Min(2, g.Every) : m.Id % g.Every) == 0) DrawOne(m, shown, tint, g, time);
             }
             if (!there) continue;
-            var middle = g.At(Where(s)) + new Vector3(0, highest, 0);
+            var middle = g.At(Where(s)) + new Vector3(0, highest * g.Shrink, 0);
             _meshes.Draw(_flag, Matrix4x4.CreateScale(g.FlagSize) * Matrix4x4.CreateTranslation(middle), s.IsRouting ? Vector4.One : tint, unlit: 0.4f);
             if (!selected.Contains(s)) continue;
             var glow = new Vector4(1f, 0.95f, 0.75f, 1);
@@ -303,7 +303,7 @@ public sealed class BattleView
     {
         var truck = m.Squad.IsVehicle;
         var face = shown.Turn + g.Yaw;
-        var where = g.At(shown.At) + new Vector3(0, shown.High, 0);
+        var where = g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0);
         var step = m.IsMoving && !truck ? MathF.Abs(MathF.Sin(time * 9f + m.Id * 1.7f)) * 0.22f : 0;
         var kick = 0f;
         if (m.Aim is { } foe && _people.TryGetValue(foe, out var target))
@@ -318,7 +318,7 @@ public sealed class BattleView
             }
             if (phase < 0.22f)
             {
-                var hit = g.At(target.At) + new Vector3(0, target.High + g.Figure, 0);
+                var hit = g.At(target.At) + new Vector3(0, target.High * g.Shrink + g.Figure, 0);
                 Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (truck ? 1.5f : 1f));
             }
             else if (phase < 0.75f)
@@ -410,7 +410,7 @@ public sealed class BattleView
             b = new MeshBuilder();
             b.AddPolygon([block.Corners], 0, Vector4.One);
             scene.Plates[k] = _meshes.Create(b.Build(), "block");
-            scene.Lots[k] = Build(block, k, downtown ? Math.Clamp(1 - (block.Center - new Vector2(0, -110)).Length() / 480f, 0, 1) : 0).ToArray();
+            scene.Lots[k] = Build(block, k, downtown ? Math.Clamp(1 - (block.Center - fight.Field.TownMiddle).Length() / (fight.Field.Half.X * 0.8f), 0, 1) : 0).ToArray();
         }
         return scene;
     }
@@ -507,7 +507,7 @@ public sealed class BattleView
     /// <summary>Streets, blocks in the colour of whoever holds them, the buildings, and what was left in the streets.</summary>
     private void DrawCity(Skirmish fight, Ground g, Func<Squad, bool>? seen)
     {
-        var ground = g.At(new Vector2(0, -110)) with { X = g.Center.X, Z = g.Center.Y };
+        var ground = g.At(fight.Field.TownMiddle) with { X = g.Center.X, Z = g.Center.Y };
         Matrix4x4 Laid(float above) => Matrix4x4.CreateScale(g.Scale, 1, g.Scale) * Matrix4x4.CreateRotationY(g.Yaw) * Matrix4x4.CreateTranslation(ground + new Vector3(0, above, 0));
         _meshes.Draw(_scene.Streets!.Value, Laid(0.03f), Vector4.One);
         for (var k = 0; k < fight.Blocks.Count; k++)
@@ -516,7 +516,7 @@ public sealed class BattleView
             foreach (var s in fight.Squads) if (s.Block == k && s.IsOnField && seen?.Invoke(s) != false) color = Vector4.Lerp(Sidewalk, Cloth(s.Army.Faction), 0.6f);
             _meshes.Draw(_scene.Plates[k], Laid(0.06f), color);
             foreach (var lot in _scene.Lots[k])
-                _meshes.Draw(_houses[lot.Kind], Matrix4x4.CreateScale(lot.Size * 0.93f * g.Scale, lot.Tall, lot.Size * 0.93f * g.Scale) * Matrix4x4.CreateRotationY(g.Yaw + lot.Turn) * Matrix4x4.CreateTranslation(g.At(lot.At) with { Y = ground.Y + 0.06f }), lot.Color);
+                _meshes.Draw(_houses[lot.Kind], Matrix4x4.CreateScale(lot.Size * 0.93f * g.Scale, lot.Tall * g.Shrink, lot.Size * 0.93f * g.Scale) * Matrix4x4.CreateRotationY(g.Yaw + lot.Turn) * Matrix4x4.CreateTranslation(g.At(lot.At) with { Y = ground.Y + 0.06f }), lot.Color);
             if (!g.IsNear) continue;
             for (var c = 0; c < 3; c++)
             {
@@ -525,7 +525,7 @@ public sealed class BattleView
                 var along = to - from;
                 var curb = Vector2.Lerp(from, to, 0.15f + 0.7f * Hash(k * 5 + c, 38));
                 curb += Vector2.Normalize(curb - fight.Blocks[k].Center) * 5;
-                _meshes.Draw(_car, Matrix4x4.CreateScale(0.11f) * Matrix4x4.CreateRotationY(g.Yaw + MathF.Atan2(along.X, along.Y) + (Hash(k * 5 + c, 39) - 0.5f) * 0.9f) * Matrix4x4.CreateTranslation(g.At(curb) with { Y = ground.Y + 0.04f }), Vector4.Lerp(new(0.42f, 0.30f, 0.24f, 1), new(0.45f, 0.50f, 0.52f, 1), Hash(k, 40 + c)));
+                _meshes.Draw(_car, Matrix4x4.CreateScale(0.11f * g.Shrink) * Matrix4x4.CreateRotationY(g.Yaw + MathF.Atan2(along.X, along.Y) + (Hash(k * 5 + c, 39) - 0.5f) * 0.9f) * Matrix4x4.CreateTranslation(g.At(curb) with { Y = ground.Y + 0.04f }), Vector4.Lerp(new(0.42f, 0.30f, 0.24f, 1), new(0.45f, 0.50f, 0.52f, 1), Hash(k, 40 + c)));
             }
         }
     }
@@ -544,7 +544,7 @@ public sealed class BattleView
                     {
                         var far = MathF.Sqrt(Hash(n * 50 + 7, i)) * p.Radius;
                         var turn = Hash(n * 50 + 8, i) * MathF.Tau;
-                        var size = (small ? 0.34f : 1.9f * g.Scale) * (0.75f + 0.5f * Hash(n, i));
+                        var size = (small ? 0.34f * g.Shrink : 1.9f * g.Scale) * (0.75f + 0.5f * Hash(n, i));
                         _meshes.Draw(_tree, Matrix4x4.CreateScale(size) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * far)));
                     }
                     break;
@@ -554,7 +554,7 @@ public sealed class BattleView
                     {
                         var turn = i * 2.4f + n;
                         var far = MathF.Sqrt((i + 0.5f) / homes) * p.Radius * 0.9f;
-                        _meshes.Draw(_ruin, Matrix4x4.CreateScale((small ? 0.25f : 1.5f * g.Scale) * (0.8f + 0.6f * Hash(n + 90, i))) * Matrix4x4.CreateRotationY(MathF.Floor(Hash(n + 91, i) * 4) * MathF.PI / 2 + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * far)));
+                        _meshes.Draw(_ruin, Matrix4x4.CreateScale((small ? 0.25f * g.Shrink : 1.5f * g.Scale) * (0.8f + 0.6f * Hash(n + 90, i))) * Matrix4x4.CreateRotationY(MathF.Floor(Hash(n + 91, i) * 4) * MathF.PI / 2 + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * far)));
                     }
                     break;
                 case PatchKind.Fort when !fight.IsCity:
@@ -562,7 +562,7 @@ public sealed class BattleView
                     {
                         if (i % 7 == 3) continue; // the gates
                         var turn = i * MathF.Tau / 14;
-                        _meshes.Draw(_wall, Matrix4x4.CreateScale(p.Radius / 24f * g.Scale, small ? 0.33f : 0.13f, 0.1f) * Matrix4x4.CreateRotationY(turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * p.Radius)));
+                        _meshes.Draw(_wall, Matrix4x4.CreateScale(p.Radius / 24f * g.Scale, (small ? 0.33f : 0.13f) * g.Shrink, 0.1f * g.Shrink) * Matrix4x4.CreateRotationY(turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(p.Center + new Vector2(MathF.Sin(turn), MathF.Cos(turn)) * p.Radius)));
                     }
                     break;
             }

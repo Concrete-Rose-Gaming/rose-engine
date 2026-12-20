@@ -210,6 +210,8 @@ public static class Rules
     public const float LineCover = 1.2f, EscortCover = 1.25f;
     /// <summary>How much harder people are to hit while they run from place to place, and in an assault.</summary>
     public const float MovingCover = 1.3f, AssaultCover = 1.7f;
+    /// <summary>An attacker with this many times the strength that is left to the defender may take twice as long.</summary>
+    public const float ClearlyStronger = 1.25f;
     public const float OverwatchPower = 1.15f, SpotterRange = 1.15f, AssaultPower = 1.35f;
     /// <summary>An army falls back by itself when it has less than this share of its strength left.</summary>
     public static float GivesUpAt(Resolve resolve) => resolve switch { Resolve.Careful => 0.65f, Resolve.Steady => 0.38f, _ => 0f };

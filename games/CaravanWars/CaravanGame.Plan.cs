@@ -21,13 +21,13 @@ public sealed partial class CaravanGame
         var ray = _renderer.Camera.ScreenToRay(pointer, w, h);
         if (!ray.TryHitHeight(_view.Heights[b.Province.Index], out var far)) return null;
         var hit = ray.At(far);
-        var at = GroundOf(b).Back(new Vector2(hit.X, hit.Z));
+        var at = b.ToField(new Vector2(hit.X, hit.Z));
         var side = b.SideOf(_campaign.Player!);
         for (var row = 0; row < Skirmish.Rows; row++)
             for (var column = 0; column < Skirmish.Columns; column++)
             {
                 var off = b.Skirmish.SlotAt(side, column, row) - at;
-                if (MathF.Abs(off.X) < 52 && MathF.Abs(off.Y) < 33) return (column, row);
+                if (MathF.Abs(off.X) < b.Skirmish.Field.ColumnGap * 0.47f && MathF.Abs(off.Y) < 33) return (column, row);
             }
         return null;
     }
@@ -126,19 +126,21 @@ public sealed partial class CaravanGame
         // Bottom: the reserve, and off we go.
         var reserves = fight.ReservesOf(me).ToArray();
         var held = Held;
-        var can = fight.PlacedCount(me) < Skirmish.MostPlaced;
+        var can = fight.PlacedCount(me) < fight.MostPlaced;
         var tell = held is null ? "Drag squads to rearrange them, or click a squad and then a place" : held.IsReserve && !can ? "The field is full: click a squad to swap with" : $"{Kind(held)} picked up: click a place";
-        var room = Math.Max(1, reserves.Length) * 100f + 4;
-        size = new Vector2(Math.Max(room + 24, font.Measure(tell) + 28), 112);
+        var each = Math.Min(100f, (w - 560f) / Math.Max(1, reserves.Length));
+        var room = Math.Max(1, reserves.Length) * each + 4;
+        var placed = $"On the field {fight.PlacedCount(me)} of {fight.MostPlaced}. {(reserves.Length == 0 ? "No reserves: drag a squad here to keep it back" : "In reserve:")}";
+        size = new Vector2(Math.Max(room + 24, Math.Max(font.Measure(tell), font.Measure(placed)) + 28), 112);
         corner = new Vector2(MathF.Round((w - size.X) / 2) - 100, h - 20 - size.Y);
         Block(renderer, corner, size);
         font.Draw(renderer, _font, tell, corner + new Vector2(14, 6), Paper);
-        font.Draw(renderer, _font, $"On the field {fight.PlacedCount(me)} of {Skirmish.MostPlaced}. {(reserves.Length == 0 ? "No reserves: drag a squad here to keep it back" : "In reserve:")}", corner + new Vector2(14, 28), Faded);
+        font.Draw(renderer, _font, placed, corner + new Vector2(14, 28), Faded);
         x = corner.X + 14;
         foreach (var s in reserves)
         {
-            DrawCard(renderer, s, new Vector2(x, corner.Y + 52), () => { _squads.Clear(); _squads.Add(s); }, held == s);
-            x += 100;
+            DrawCard(renderer, s, new Vector2(x, corner.Y + 52), () => { _squads.Clear(); _squads.Add(s); }, held == s, each - 4);
+            x += each;
         }
         var right = corner.X + size.X + 8;
         Button(renderer, new Vector2(right, corner.Y), new Vector2(190, 50), "Play", () => Run(_speed), on: true);
@@ -163,10 +165,9 @@ public sealed partial class CaravanGame
         Watch(b);
     }
 
-    private void DrawCard(Renderer renderer, Squad s, Vector2 box, Action? press, bool on)
+    private void DrawCard(Renderer renderer, Squad s, Vector2 box, Action? press, bool on, float wide)
     {
         var font = HudFont.Size17;
-        const float wide = 96;
         var off = s.IsGone || s.IsRouting;
         if (press is not null) Button(renderer, box, new Vector2(wide, 52), "", press, on);
         else HudFont.Panel(renderer, _font, box, new Vector2(wide, 52), Bright, layer: 1);
@@ -188,7 +189,7 @@ public sealed partial class CaravanGame
         Block(renderer, new Vector2(x - 8, h - 80), new Vector2(mine.Length * each + 12, 68));
         foreach (var s in mine)
         {
-            DrawCard(renderer, s, new Vector2(x, h - 72), null, false);
+            DrawCard(renderer, s, new Vector2(x, h - 72), null, false, each - 4);
             x += each;
         }
         var why = fight.CannotReinforce(me);

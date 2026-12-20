@@ -21,7 +21,8 @@ from skimage.morphology import skeletonize
 HERE = pathlib.Path(__file__).parent
 ZONES = HERE.parent.parent / 'games/CaravanWars.Sim/Maps/tennessee.zones'
 ACROSS = 2000     # metres a picture shows
-KEEP = 600        # metres around the middle that go into the file
+KEEP = 600        # metres around the middle that go into the file; a capital needs all there is, so its picture has to be centred well
+CAPITALS = ('47157', '47037', '47093', '47065', '47149')
 SEARCH = 460      # how far the middle may move to find the old town
 
 
@@ -183,8 +184,9 @@ def main():
             if not file.exists():
                 continue
             lines = trace(cv2.imread(str(file)))
-            x, y = middle(lines)
-            around = Point(x, y).buffer(KEEP)
+            capital = zone == 0 and code in CAPITALS
+            x, y = (0, 0) if capital else middle(lines)
+            around = Point(x, y).buffer(ACROSS / 2 if capital else KEEP)
             out = [f'# {town}. US Census Bureau, TIGERweb, public domain. Traced from the map by trace_streets.py, metres. "!" marks a main street.', f'center {x} {y}']
             for m, l in lines:
                 cut = LineString(l).intersection(around)

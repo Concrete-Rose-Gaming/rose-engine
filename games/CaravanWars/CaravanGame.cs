@@ -31,7 +31,7 @@ public sealed partial class CaravanGame : IGame
     private Handle<Texture> _font;
     private Renderer _renderer = null!;
     private Input _input = null!;
-    private readonly StrategyCamera _camera = new() { MinDistance = 14, MaxDistance = 900, NearPitch = 0.54f, FarPitch = 1.0f };
+    private readonly StrategyCamera _camera = new() { MinDistance = 10, MaxDistance = 900, NearPitch = 0.54f, FarPitch = 1.0f };
     private InputAxis2D _pan = null!;
     private InputButton _select = null!, _grab = null!, _turn = null!, _left = null!, _right = null!, _home = null!;
     private Vector2 _lastPointer;

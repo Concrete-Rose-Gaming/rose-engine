@@ -5,8 +5,8 @@
     python3 tools/map/build_streets.py > games/CaravanWars.Sim/Maps/tennessee.streets
 
 Streets come from streets/<county code>.txt for the middle of a county and <county code>-<zone>.txt for its other
-zones, all as the US Census Bureau maps them (TIGERweb, public domain). The five capitals were drawn by hand, the rest
-traced by trace_streets.py. Output, in field metres with north up:
+zones, all as the US Census Bureau maps them (TIGERweb, public domain). Traced by
+trace_streets.py. Output, in field metres with north up:
 
     zone <county code> <zone>
     street <width> x,y x,y ...
@@ -20,6 +20,7 @@ HERE = pathlib.Path(__file__).parent
 ZONES = HERE.parent.parent / 'games/CaravanWars.Sim/Maps/tennessee.zones'
 SCALE = 1.6      # squads are drawn larger than life, so cities have to be as well
 REACH = 660      # a field can lie in any direction, so keep a full circle
+CAPITAL = 1420   # the same for the five capitals, whose fields are twice as wide and deep
 MAIN, SIDE = 40, 30
 OPEN = 75000     # ground between streets that is larger than this is fields and yards, not a block
 CAPITALS = ('47157', '47037', '47093', '47065', '47149')
@@ -103,13 +104,14 @@ def split(p):
 def main():
     print('# City blocks and streets for battles in towns, in field metres, north up. Made by tools/map/build_streets.py.')
     print('# From US Census Bureau street maps (TIGERweb, public domain).')
-    disc = Point(0, 0).buffer(REACH)
     for line in ZONES.read_text().splitlines():
         if not line or line[0] == '#':
             continue
         code, _, rest = [s.strip() for s in line.split('|')]
         count = 1 + len(rest.split(','))
         for zone in range(count):
+            reach = CAPITAL if zone == 0 and code in CAPITALS else REACH
+            disc = Point(0, 0).buffer(reach)
             lines = read(HERE / 'streets' / (f'{code}.txt' if zone == 0 else f'{code}-{zone}.txt'))
             print('zone', code, zone)
             text = lambda points: ' '.join(f'{x:.0f},{y:.0f}' for x, y in points)
@@ -119,15 +121,12 @@ def main():
                     if g.length > 25:
                         print('street', w, text(g.coords))
             paved = pave(lines)
-            if zone == 0 and code in CAPITALS:
-                built = blocks(paved)
-            else:
-                built = blocks(paved, OPEN)
-                near = [(w, l.intersection(disc.buffer(150))) for w, l in lines]
-                near = [(w, g) for w, l in near for g in getattr(l, 'geoms', [l]) if g.length > 0]
-                built += rows(near, paved, built)
+            built = blocks(paved, OPEN)
+            near = [(w, l.intersection(disc.buffer(150))) for w, l in lines]
+            near = [(w, g) for w, l in near for g in getattr(l, 'geoms', [l]) if g.length > 0]
+            built += rows(near, paved, built)
             for b in built:
-                if b.centroid.distance(Point(0, 0)) < REACH:
+                if b.centroid.distance(Point(0, 0)) < reach:
                     print('block', text(list(b.exterior.coords)[:-1]))
 
 

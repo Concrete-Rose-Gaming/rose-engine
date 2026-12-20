@@ -246,12 +246,14 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 - **City blocks**: infantry that stops next to a block moves into all of it, up to three squads in a large one, and fires from
   its edges. The block takes the color of whoever holds it. Squads there are much harder to hit and cannot be flanked. Coming
   right up to the block evens that out; the assault plan does it from further away. An enemy block has to be emptied first.
+- **Capitals**: the battlefield of the five capital downtowns is twice as wide and deep (`FieldSize.cs`): about 1.5 x 1 km of real
+  streets, up to 16 squads a side, a stronger local watch and twice the time. An attacker who is clearly stronger when time runs out may go on.
 - **Streets**: every town has its real streets. Squads find their way along them in columns, and blocks stop
   bullets and the view.
 
 `tennessee.streets` holds the streets and blocks. `tools/map/build_streets.py` makes it from `tools/map/streets/`, which has the
-middle of all 62 zones from US Census Bureau maps (TIGERweb, public domain). The five capitals were drawn by hand; `trace_streets.py`
-traced the others from map pictures. Where streets do not close a block, as in most suburbs, houses line the road instead.
+middle of all 62 zones from US Census Bureau maps (TIGERweb, public domain). `trace_streets.py`
+traced them from map pictures. Where streets do not close a block, as in most suburbs, houses line the road instead.
 
 **Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags

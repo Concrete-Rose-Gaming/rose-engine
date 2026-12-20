@@ -24,5 +24,5 @@ public sealed class Zone
     public float Watch { get; internal set; }
     internal int DaysAlone;
 
-    public static float WatchWanted(TownSize size) => size switch { TownSize.City => 36, TownSize.Town => 20, TownSize.Village => 12, _ => 0 };
+    public static float WatchWanted(TownSize size) => size switch { TownSize.City => 80, TownSize.Town => 20, TownSize.Village => 12, _ => 0 };
 }

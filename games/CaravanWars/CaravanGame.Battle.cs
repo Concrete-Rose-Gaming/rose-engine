@@ -20,7 +20,7 @@ public sealed partial class CaravanGame
     private Battle? MyBattle => _campaign.Player is { } me ? _campaign.Planning ?? _campaign.Battles.FirstOrDefault(b => b.SideOf(me) >= 0) : null;
 
     /// <summary>The player's battle when the camera is close to it, or while it is being planned. Then the screen is about nothing else.</summary>
-    private Battle? Viewing => MyBattle is { } b && (b == _campaign.Planning || (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, b.Zone.Center) < 32)) ? b : null;
+    private Battle? Viewing => MyBattle is { } b && (b == _campaign.Planning || (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, b.Zone.Center) < b.Skirmish.Field.Half.X * b.Scale + 4)) ? b : null;
 
     private void TryBattle(bool inCity)
     {
@@ -49,7 +49,7 @@ public sealed partial class CaravanGame
         const float back = 10;
         var (w, h) = _renderer.Viewport;
         var side = b.SideOf(_campaign.Player!);
-        var corner = Vector2.Abs(b.Skirmish.SlotAt(side, 0, Skirmish.Rows - 1)) * Battle.Scale + new Vector2(3);
+        var corner = Vector2.Abs(b.Skirmish.SlotAt(side, 0, Skirmish.Rows - 1)) * b.Scale + new Vector2(3);
         var room = Math.Max(150f, w / 2f - PlanPanel - 20);
         var depth = corner.X * h / 2 / (room * MathF.Tan(_renderer.Camera.FieldOfViewY / 2));
         LookAt(b, depth + (corner.Y - back) * 0.8f + _view.Heights[b.Province.Index] * 0.6f, back);
@@ -58,7 +58,7 @@ public sealed partial class CaravanGame
     /// <summary>The best seat for a fight that is under way. City streets want a closer look.</summary>
     private void Watch(Battle b)
     {
-        if (b.Skirmish.IsCity) LookAt(b, 28, -5.5f);
+        if (b.Skirmish.IsCity) LookAt(b, 28 * b.Skirmish.Field.Shrink, b.Skirmish.Field.TownMiddle.Y * b.Scale);
         else LookAt(b, 27, 2);
         _watched = null;
         _following = true;
@@ -81,8 +81,8 @@ public sealed partial class CaravanGame
         var t = 1 - MathF.Exp(-1.2f * seconds);
         _watched = Vector2.Lerp(_watched ?? (min + max) / 2, (min + max) / 2, t);
         // Far enough back for all of them, but near enough to see every soldier.
-        var reach = (max - min) / 2 * Battle.Scale;
-        var distance = Math.Clamp(14 + Math.Max(reach.X * 1.5f, reach.Y * 2.5f), 24, 41);
+        var reach = (max - min) / 2 * b.Scale;
+        var distance = Math.Clamp(14 + Math.Max(reach.X * 1.5f, reach.Y * 2.5f), 24 * fight.Field.Shrink, 41 * fight.Field.Shrink);
         var ahead = new Vector2(MathF.Sin(_camera.Yaw), MathF.Cos(_camera.Yaw));
         _camera.MoveTo(Aim(b, b.ToMap(_watched.Value), ahead), float.Lerp(_camera.Distance, distance, t));
     }
@@ -198,7 +198,7 @@ public sealed partial class CaravanGame
         var notes = new List<(int Weight, string Text, Vector4 Color, Vector2 Corner)>();
         foreach (var s in seen)
         {
-            var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f : 0), 0);
+            var top = ground.At(_battles.Where(s)) + new Vector3(0, ground.FlagSize * 5.8f + (s.Block >= 0 ? 1.1f * ground.Shrink : 0), 0);
             if (!renderer.Camera.IsInFront(top)) continue;
             var at = renderer.Camera.WorldToScreen(top, w, h);
             var wide = ground.IsNear ? 46f : 34f;

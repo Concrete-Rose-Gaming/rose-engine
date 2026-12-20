@@ -10,7 +10,8 @@ public sealed partial class Skirmish
 {
     // The field as a fine grid, to find the way through the streets.
     private const float Cell = 12.5f;
-    private const int Wide = 96, Deep = 64;
+    private int Wide => (int)(2 * Half.X / Cell);
+    private int Deep => (int)(2 * Half.Y / Cell);
     private const byte Street = 1, Wall = 2, Curb = 4;
     private byte[] _cells = [];
 
@@ -19,16 +20,10 @@ public sealed partial class Skirmish
     public IReadOnlyList<Street> Streets { get; private set; } = [];
     public bool IsCity => Blocks.Count > 0;
 
-    /// <summary>Middle of the town on the field: towards the defender, so that the attacker comes in from outside.</summary>
-    private static readonly Vector2 TownMiddle = new(0, -110);
-
-    /// <summary>No houses beyond this line, however small the town: the attackers line up there.</summary>
-    private const float Front = 190;
-
     /// <summary>How much of the field a town of some size takes up.</summary>
     public static (Vector2 Min, Vector2 Max) BoundsOf(TownSize size) => size switch
     {
-        TownSize.City => (new(-600, -400), new(600, 190)),
+        TownSize.City => (new(-1200, -800), new(1200, 420)),
         TownSize.Town => (new(-420, -390), new(420, 150)),
         TownSize.Village => (new(-290, -340), new(290, 150)),
         _ => default,
@@ -37,28 +32,34 @@ public sealed partial class Skirmish
     /// <param name="from">Where the attacker comes from on the map: plans are drawn with north up.</param>
     internal Skirmish WithTown(TownPlan plan, TownSize size, Vector2 from)
     {
-        Vector2 Turned(Vector2 p) => new Vector2(p.X * from.Y - p.Y * from.X, Vector2.Dot(p, from)) + TownMiddle;
+        Field = FieldSize.Of(size);
+        Vector2 Turned(Vector2 p) => new Vector2(p.X * from.Y - p.Y * from.X, Vector2.Dot(p, from)) + Field.TownMiddle;
         var (min, max) = BoundsOf(size);
         Blocks = plan.Blocks.Select(b => new Block(b.Select(Turned).ToArray()))
-            .Where(b => b.Center.X > min.X && b.Center.X < max.X && b.Center.Y > min.Y && b.Center.Y < max.Y && b.Corners.All(c => c.Y < Front)).ToArray();
+            .Where(b => b.Center.X > min.X && b.Center.X < max.X && b.Center.Y > min.Y && b.Center.Y < max.Y && b.Corners.All(c => c.Y < Field.Front)).ToArray();
         // Only the streets that still have houses beside them.
         Streets = plan.Streets.SelectMany(s => Runs(Cut(s.Line.Select(Turned).ToArray(), 20), p => Blocks.Any(b => b.IsNear(p, 45) && (b.Contains(p) || Vector2.Distance(b.Edge(p), p) < 45))).Select(line => new Street(line, s.Width))).ToArray();
+        FindPlots();
         _cells = new byte[Wide * Deep];
-        for (var i = 0; i < _cells.Length; i++)
-        {
-            var p = Middle(i);
-            foreach (var s in Streets) if (Near([s.Line], p, s.Width / 2 + 3)) { _cells[i] = Street; break; }
-            foreach (var b in Blocks)
+        foreach (var street in Streets)
+            for (var i = 1; i < street.Line.Length; i++)
             {
-                if (!b.IsNear(p, 12)) continue;
-                var off = b.Contains(p) ? 0 : Vector2.Distance(p, b.Edge(p));
-                if (off < 12) _cells[i] |= Street;
-                if (off < 10) _cells[i] |= Curb;
-                if (off < 3) _cells[i] |= Wall;
+                Vector2[] piece = [street.Line[i - 1], street.Line[i]];
+                var reach = street.Width / 2 + 3;
+                foreach (var c in CellsAround(Vector2.Min(piece[0], piece[1]), Vector2.Max(piece[0], piece[1]), reach))
+                    if ((_cells[c] & Street) == 0 && Near([piece], Middle(c), reach)) _cells[c] |= Street;
             }
-        }
+        foreach (var b in Blocks)
+            foreach (var c in CellsAround(b.Corners.Aggregate(Vector2.Min), b.Corners.Aggregate(Vector2.Max), 12))
+            {
+                var p = Middle(c);
+                var off = b.Contains(p) ? 0 : Vector2.Distance(p, b.Edge(p));
+                if (off < 12) _cells[c] |= Street;
+                if (off < 10) _cells[c] |= Curb;
+                if (off < 3) _cells[c] |= Wall;
+            }
         // Rivers and interstates stop at the edge of town: the streets there are the real ones.
-        Rivers = Rivers.SelectMany(l => Runs(l, p => !InCity(p))).ToArray();
+        Rivers = Rivers.SelectMany(l => Runs(l, p => !InCity(p))).Where(l => Vector2.Distance(l[0], l[^1]) > 5 * RiverWidth).ToArray();
         Roads = Roads.SelectMany(l => Runs(Cut(l, 15), p => !InCity(p))).Select(Joined).ToArray();
         FindPlaces();
         return this;
@@ -97,32 +98,70 @@ public sealed partial class Skirmish
         if (run.Count > 1) yield return run.ToArray();
     }
 
-    private static int CellAt(Vector2 p) => Math.Clamp((int)((p.X + Half.X) / Cell), 0, Wide - 1) + Math.Clamp((int)((p.Y + Half.Y) / Cell), 0, Deep - 1) * Wide;
-    private static Vector2 Middle(int cell) => new((cell % Wide + 0.5f) * Cell - Half.X, (cell / Wide + 0.5f) * Cell - Half.Y);
+    private IEnumerable<int> CellsAround(Vector2 min, Vector2 max, float room)
+    {
+        var (from, to) = (CellAt(min - new Vector2(room)), CellAt(max + new Vector2(room)));
+        for (var y = from / Wide; y <= to / Wide; y++)
+            for (var x = from % Wide; x <= to % Wide; x++) yield return x + y * Wide;
+    }
+
+    private int CellAt(Vector2 p) => Math.Clamp((int)((p.X + Half.X) / Cell), 0, Wide - 1) + Math.Clamp((int)((p.Y + Half.Y) / Cell), 0, Deep - 1) * Wide;
+    private Vector2 Middle(int cell) => new((cell % Wide + 0.5f) * Cell - Half.X, (cell / Wide + 0.5f) * Cell - Half.Y);
 
     /// <summary>On a street or in a block.</summary>
     public bool InCity(Vector2 p) => IsCity && MathF.Abs(p.X) < Half.X && MathF.Abs(p.Y) < Half.Y && (_cells[CellAt(p)] & Street) != 0;
 
+    // Blocks by where they are, so that a question about one place does not go through the whole city.
+    private const float Plot = 100;
+    /// <summary>For each square of the field the blocks within reach of it, lowest number first.</summary>
+    private int[][] _plots = [];
+    private int PlotsWide => (int)(2 * Half.X / Plot);
+    private int PlotsDeep => (int)(2 * Half.Y / Plot);
+
+    private (int X, int Y) PlotAt(Vector2 p) => (Math.Clamp((int)((p.X + Half.X) / Plot), 0, PlotsWide - 1), Math.Clamp((int)((p.Y + Half.Y) / Plot), 0, PlotsDeep - 1));
+
+    private void FindPlots()
+    {
+        const float reach = 15; // enough for anyone who is kept away from the walls
+        var plots = Enumerable.Range(0, PlotsWide * PlotsDeep).Select(_ => new List<int>()).ToArray();
+        for (var i = 0; i < Blocks.Count; i++)
+        {
+            var (from, to) = (PlotAt(Blocks[i].Corners.Aggregate(Vector2.Min) - new Vector2(reach)), PlotAt(Blocks[i].Corners.Aggregate(Vector2.Max) + new Vector2(reach)));
+            for (var y = from.Y; y <= to.Y; y++)
+                for (var x = from.X; x <= to.X; x++) plots[x + y * PlotsWide].Add(i);
+        }
+        _plots = plots.Select(p => p.ToArray()).ToArray();
+    }
+
+    private int[] PlotOf(Vector2 p) => PlotAt(p) is var (x, y) ? _plots[x + y * PlotsWide] : [];
+
     /// <summary>The block someone at p stands in, or -1.</summary>
     public int BlockAt(Vector2 p)
     {
-        for (var i = 0; i < Blocks.Count; i++) if (Blocks[i].IsNear(p, 0) && Blocks[i].Contains(p)) return i;
+        if (IsCity) foreach (var i in PlotOf(p)) if (Blocks[i].IsNear(p, 0) && Blocks[i].Contains(p)) return i;
         return -1;
     }
 
-    /// <summary>Can someone at a see b, with no houses between?</summary>
-    public bool Sees(Vector2 a, Vector2 b)
+    /// <summary>Can someone at a see b, with no houses between? Up to two blocks do not count: the ones they are in.</summary>
+    public bool Sees(Vector2 a, Vector2 b, int from = -1, int to = -1)
     {
-        foreach (var block in Blocks) if (block.Blocks(a, b)) return false;
+        if (!IsCity) return true;
+        var (one, two) = (PlotAt(Vector2.Min(a, b)), PlotAt(Vector2.Max(a, b)));
+        var way = b - a;
+        var length = Math.Max(0.01f, way.Length());
+        for (var y = one.Y; y <= two.Y; y++)
+            for (var x = one.X; x <= two.X; x++)
+            {
+                // Only the squares the line can touch.
+                var off = new Vector2((x + 0.5f) * Plot, (y + 0.5f) * Plot) - Half - a;
+                if (MathF.Abs(off.X * way.Y - off.Y * way.X) / length > Plot * 0.72f) continue;
+                foreach (var i in _plots[x + y * PlotsWide]) if (i != from && i != to && Blocks[i].Blocks(a, b)) return false;
+            }
         return true;
     }
 
     /// <summary>The same for squads, who look out from the edge of the block they hold.</summary>
-    public bool Sees(Squad a, Squad b)
-    {
-        for (var i = 0; i < Blocks.Count; i++) if (i != a.Block && i != b.Block && Blocks[i].Blocks(a.Position, b.Position)) return false;
-        return true;
-    }
+    public bool Sees(Squad a, Squad b) => Sees(a.Position, b.Position, a.Block, b.Block);
 
     /// <summary>How far apart two squads are when they shoot. A squad in a block spreads along its edge.</summary>
     public float Gap(Squad a, Squad b) =>
@@ -154,27 +193,33 @@ public sealed partial class Skirmish
         return true;
     }
 
-    // Kept between searches: there are many, and the grid never changes size.
+    // Kept between searches: there are many.
     [ThreadStatic] private static float[]? _cost;
     [ThreadStatic] private static int[]? _before;
+    [ThreadStatic] private static PriorityQueue<int, float>? _open;
 
     private List<Vector2> FindWay(Vector2 from, Vector2 to)
     {
-        var (cost, before) = (_cost ??= new float[Wide * Deep], _before ??= new int[Wide * Deep]);
+        if (_cost is null || _before is null || _cost.Length != _cells.Length) (_cost, _before) = (new float[_cells.Length], new int[_cells.Length]);
+        var (cost, before) = (_cost, _before);
         Array.Fill(cost, float.MaxValue);
         var start = CellAt(from);
         if ((_cells[start] & Wall) != 0) start = Free(from);
         // To a block means to its nearest side.
         var block = BlockAt(to) is >= 0 and var n ? Blocks[n] : null;
         var end = block is null ? Free(to) : -1;
-        float Left(int c) => block is null ? Vector2.Distance(Middle(c), Middle(end)) : block.IsNear(Middle(c), 0) ? 0 : Vector2.Distance(Middle(c), block.Center) * 0.5f;
-        var open = new PriorityQueue<int, (float, int)>();
+        var target = block?.Center ?? Middle(end);
+        var room = block?.Reach ?? 0;
+        // A little more than the straight way: it looks ahead first, and the detour it may miss is small.
+        float Left(int c) => Math.Max(0, Vector2.Distance(Middle(c), target) - room) * 1.2f;
+        var open = _open ??= new PriorityQueue<int, float>();
+        open.Clear();
         (cost[start], before[start]) = (0, -1);
-        open.Enqueue(start, (Left(start), start));
+        open.Enqueue(start, Left(start));
         var last = start;
         while (open.TryDequeue(out var here, out _))
         {
-            if (here == end || (block is not null && Vector2.Distance(block.Edge(Middle(here)), Middle(here)) < 22)) { last = here; break; }
+            if (here == end || (block is not null && block.IsNear(Middle(here), 22) && Vector2.Distance(block.Edge(Middle(here)), Middle(here)) < 22)) { last = here; break; }
             var (x, y) = (here % Wide, here / Wide);
             for (var dy = -1; dy <= 1; dy++)
                 for (var dx = -1; dx <= 1; dx++)
@@ -186,7 +231,7 @@ public sealed partial class Skirmish
                     var sum = cost[here] + Cell * (dx != 0 && dy != 0 ? 1.414f : 1) * ((_cells[next] & Curb) != 0 ? 1.5f : 1);
                     if (sum >= cost[next]) continue;
                     (cost[next], before[next]) = (sum, here);
-                    open.Enqueue(next, (sum + Left(next), next));
+                    open.Enqueue(next, sum + Left(next));
                 }
         }
         var way = new List<Vector2>();
@@ -203,17 +248,23 @@ public sealed partial class Skirmish
     {
         var middle = CellAt(p);
         if ((_cells[middle] & Wall) == 0 && fits(Middle(middle))) return middle;
-        var (best, least) = (middle, float.MaxValue);
-        for (var i = 0; i < _cells.Length; i++)
-            if ((_cells[i] & Wall) == 0 && Vector2.DistanceSquared(Middle(i), p) is var d && d < least && fits(Middle(i))) (best, least) = (i, d);
-        return best;
+        // Close by first. Whatever is nearer than the edge of what was searched is the closest of all.
+        for (var room = Cell * 4; ; room *= 3)
+        {
+            var (best, least) = (middle, float.MaxValue);
+            foreach (var i in CellsAround(p, p, room))
+                if ((_cells[i] & Wall) == 0 && Vector2.DistanceSquared(Middle(i), p) is var d && d < least && fits(Middle(i))) (best, least) = (i, d);
+            if (least <= (room - Cell) * (room - Cell) || room > 2 * Half.X) return best;
+        }
     }
 
     /// <summary>Keep squads that were pushed aside out of the walls.</summary>
     private Vector2 OutOfWalls(Vector2 p, float room = 8)
     {
-        foreach (var b in Blocks)
+        if (!IsCity) return p;
+        foreach (var i in PlotOf(p))
         {
+            var b = Blocks[i];
             if (!b.IsNear(p, room)) continue;
             var edge = b.Edge(p);
             var inside = b.Contains(p);

@@ -9,8 +9,6 @@ public readonly record struct Street(Vector2[] Line, float Width);
 /// <summary>A city block: the houses between a few streets. Squads hold it as a whole and fire from its edges.</summary>
 public sealed class Block
 {
-    private readonly float _reach;
-
     public Block(Vector2[] corners)
     {
         Corners = corners;
@@ -25,7 +23,7 @@ public sealed class Block
         Area = MathF.Abs(area);
         Center = middle / (6 * area);
         if (!Contains(Center)) Center = Deepest();
-        _reach = corners.Max(c => Vector2.Distance(c, Center));
+        Reach = corners.Max(c => Vector2.Distance(c, Center));
         Spots = Places();
         Posts = Windows().ToArray();
     }
@@ -33,6 +31,8 @@ public sealed class Block
     public Vector2[] Corners { get; }
     public Vector2 Center { get; }
     public float Area { get; }
+    /// <summary>From the middle to the farthest corner.</summary>
+    public float Reach { get; }
     /// <summary>Where the squads in it gather: room for one in a small block, for up to three in a large one.</summary>
     public IReadOnlyList<Vector2> Spots { get; }
 
@@ -64,7 +64,7 @@ public sealed class Block
         return best;
     }
 
-    public bool IsNear(Vector2 p, float distance) => Vector2.DistanceSquared(p, Center) < (_reach + distance) * (_reach + distance);
+    public bool IsNear(Vector2 p, float distance) => Vector2.DistanceSquared(p, Center) < (Reach + distance) * (Reach + distance);
 
     /// <summary>Does the straight line from a to b pass through?</summary>
     public bool Blocks(Vector2 a, Vector2 b)

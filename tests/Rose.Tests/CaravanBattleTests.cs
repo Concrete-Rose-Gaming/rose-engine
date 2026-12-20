@@ -83,7 +83,7 @@ public class CaravanBattleTests
         var (_, fight, me) = Planning();
         var mine = fight.Squads.Where(s => s.Side == me).ToArray();
         Assert.Equal(10, mine.Length);
-        Assert.Equal(Skirmish.MostPlaced, fight.PlacedCount(me));
+        Assert.Equal(fight.MostPlaced, fight.PlacedCount(me));
         Assert.Equal(2, fight.ReservesOf(me).Count());
 
         // Full: an empty place takes nobody, but a squad on the field can be swapped.
@@ -93,7 +93,7 @@ public class CaravanBattleTests
         Assert.True(fight.Put(waiting, 4, 0));
         Assert.True(front.IsReserve);
         Assert.Equal(waiting, fight.InSlot(me, 4, 0));
-        Assert.Equal(Skirmish.MostPlaced, fight.PlacedCount(me));
+        Assert.Equal(fight.MostPlaced, fight.PlacedCount(me));
 
         // Two squads on the field change places.
         var other = fight.InSlot(me, 3, 0)!;
@@ -210,7 +210,7 @@ public class CaravanBattleTests
             foreach (var at in lines.SelectMany(l => l).Where(p => !fight.InCity(p)).Select(b.ToMap))
                 Assert.Contains(c.Infrastructure.Lines.Where(l => l.Kind == kind), l => Infrastructure.Walk(l.Points, 2f).Any(q => Vector2.Distance(q, at) < 1.1f));
         var somewhere = new Vector2(120, -80);
-        Assert.True(Vector2.Distance(somewhere, Battle.ToField(b.ToMap(somewhere), b.Zone.Center, b.From)) < 0.1f);
+        Assert.True(Vector2.Distance(somewhere, b.ToField(b.ToMap(somewhere))) < 0.1f);
         // The road carries troops over the water.
         foreach (var at in fight.Roads.SelectMany(r => r)) Assert.False(fight.InRiver(at));
     }
@@ -671,7 +671,7 @@ public class CaravanBattleTests
         while (c.Battles.Contains(b)) c.Advance(0.01);
         Assert.Equal(1, me);
         Assert.Equal(0, b.Winner);
-        Assert.InRange(c.Days - b.StartDay, Skirmish.MostQuiet / Campaign.FightSeconds, 4);
+        Assert.InRange(c.Days - b.StartDay, b.Skirmish.MostQuiet / Campaign.FightSeconds, 4);
         Assert.Contains("calls off", b.Outcome!);
         Assert.Equal(b.Sides[0], b.Victor);
     }
@@ -862,7 +862,7 @@ public class CaravanBattleTests
             (fight.Plans[0], fight.Plans[1]) = (BattlePlan.Hold, BattlePlan.Hold);
             fight.Begin();
             foreach (var s in fight.Squads) s.Block = -1;
-            foreach (var s in fight.Squads) s.Position = s.Goal = new Vector2(s.Side == 0 ? -590 : 590, s.Side == 0 ? -395 : 395);
+            foreach (var s in fight.Squads) s.Position = s.Goal = (fight.Field.Half - new Vector2(10, 5)) * (s.Side == 0 ? -1 : 1);
             var defender = fight.Squads.First(s => s.Side == 0 && s.Kind == UnitKind.Militia && s.IsActive);
             var attacker = fight.Squads.First(s => s.Side == 1 && s.Kind == UnitKind.Militia && s.IsActive);
             defender.Position = defender.Goal = place(fight);
@@ -929,8 +929,8 @@ public class CaravanBattleTests
             defender.Block = indoors ? fight.Blocks.ToList().FindIndex(b => b.Center == defender.Position) : -1;
             if (!indoors) // the same distance, out in the open
             {
-                defender.Position = defender.Goal = new Vector2(-560, 250);
-                attacker.Position = attacker.Goal = new Vector2(-560, 350);
+                defender.Position = defender.Goal = new Vector2(40, -150) + fight.Field.Half * new Vector2(-1, 1);
+                attacker.Position = attacker.Goal = new Vector2(40, -50) + fight.Field.Half * new Vector2(-1, 1);
             }
             foreach (var s in new[] { attacker, defender }) fight.FormUp(s);
             for (var i = 0; i < 70; i++)
@@ -1027,7 +1027,7 @@ public class CaravanBattleTests
                 fight.Deploy(side, army);
                 fight.Arrange(side);
                 Assert.Equal(Rules.Of(kind).MostSquads, fight.Squads.Count(s => s.Side == side));
-                Assert.True(fight.PlacedCount(side) >= Math.Min(kind == UnitKind.Trucks ? 4 : Skirmish.MostPlaced, Rules.Of(kind).MostSquads), $"{kind}: {fight.PlacedCount(side)} in the line");
+                Assert.True(fight.PlacedCount(side) >= Math.Min(kind == UnitKind.Trucks ? 4 : fight.MostPlaced, Rules.Of(kind).MostSquads), $"{kind}: {fight.PlacedCount(side)} in the line");
             }
         }
     }
@@ -1037,7 +1037,7 @@ public class CaravanBattleTests
     {
         var map = ProvinceMap.LoadTennessee();
         Assert.All(map.Provinces.Where(p => p.ZoneSites.Count > 1), p => Assert.Equal(p.ZoneSites.Count, p.TownPlans.Count));
-        foreach (var (county, blocks) in new[] { ("Shelby", 30), ("Davidson", 28), ("Rutherford", 30), ("Knox", 35), ("Hamilton", 35) })
+        foreach (var (county, blocks) in new[] { ("Shelby", 200), ("Davidson", 200), ("Rutherford", 200), ("Knox", 200), ("Hamilton", 200) })
             Assert.True(map.Find(county)!.TownPlans[0].Blocks.Count >= blocks, county);
     }
 
@@ -1068,7 +1068,7 @@ public class CaravanBattleTests
         var n = 0;
         foreach (var (zone, fips, plan) in towns)
         {
-            var least = zone.Size switch { TownSize.City => 12, TownSize.Town => 8, _ => 4 };
+            var least = zone.Size switch { TownSize.City => 80, TownSize.Town => 8, _ => 4 };
             for (var wind = 0; wind < 8; wind++)
             {
                 var fight = InTown(c, zone, fips, plan, wind);
@@ -1082,6 +1082,34 @@ public class CaravanBattleTests
             }
             n++;
         }
+    }
+
+    [Fact]
+    public void ACapitalIsALargerBattleThatAStrongArmyWins()
+    {
+        Skirmish Attack(float times)
+        {
+            var c = Campaign.StartTennessee();
+            c.Player = c.Factions[1];
+            c.StageBattle(c.Player, inCity: true);
+            var army = c.Armies.First(x => x.Faction == c.Player);
+            for (var k = 0; k < army.Men.Length; k++) army.Men[k] *= times;
+            c.Advance(0.02);
+            var fight = c.Planning!.Skirmish;
+            (fight.Plans[0], fight.Plans[1]) = (BattlePlan.Hold, BattlePlan.Assault);
+            fight.Arrange(0);
+            fight.Arrange(1);
+            Assert.Equal(FieldSize.Capital, fight.Field);
+            Assert.True(times < 1 || fight.ReservesOf(1).Any(), "some are kept back");
+            fight.AutoReserves[0] = fight.AutoReserves[1] = true;
+            fight.Begin();
+            while (fight.Winner is null) fight.Step(Campaign.FightStep);
+            return fight;
+        }
+        Assert.Equal(0, Attack(0.6f).Winner);
+        Assert.Equal(1, Attack(2).Winner);
+        var (open, _, _) = Staged(begin: false);
+        Assert.Equal(FieldSize.Normal, open.Planning!.Skirmish.Field);
     }
 
     [Fact]

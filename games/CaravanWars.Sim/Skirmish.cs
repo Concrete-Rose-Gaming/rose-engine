@@ -69,15 +69,17 @@ public sealed class Squad
 }
 
 /// <summary>
-/// A fight between squads on a field 1200 by 800 metres, laid over the county it happens in. Rivers and
+/// A fight between squads on a field of 1200 by 800 metres, or twice that in a capital, laid over the county it happens in. Rivers and
 /// roads are the ones on the map. No randomness: the same plans always give the same result.
 /// </summary>
 public sealed partial class Skirmish
 {
-    public static readonly Vector2 Half = new(600, 400);
-    public const float RiverWidth = 50, RoadWidth = 40, MostTime = 300, StartGap = 215;
+    public FieldSize Field { get; private set; } = FieldSize.Normal;
+    private Vector2 Half => Field.Half;
+    public const float RiverWidth = 50, RoadWidth = 40;
+    public float MostTime => 300 * Field.Pace;
     /// <summary>After this long without a shot the attack has failed: neither side means to move.</summary>
-    public const float MostQuiet = 60;
+    public float MostQuiet => 60 * Field.Pace;
 
     private readonly List<Squad> _squads = new();
     private readonly float _homeCover;
@@ -132,6 +134,9 @@ public sealed partial class Skirmish
 
     public float PowerOf(int side) => _squads.Where(s => s.Side == side && s.IsActive).Sum(s => s.Men * Rules.Of(s.Kind).Power);
 
+    /// <summary>Everyone who can still fight, the reserves included.</summary>
+    private float PowerLeft(int side) => _squads.Where(s => s.Side == side && (s.IsActive || s.IsReserve)).Sum(s => s.Men * Rules.Of(s.Kind).Power);
+
     // --- Setting up.
 
     /// <summary>Put an army on the field in reserve, split into squads.</summary>
@@ -178,7 +183,7 @@ public sealed partial class Skirmish
 
     internal float MenIn(Army army, UnitKind kind) => _squads.Where(s => s.Army == army && s.Kind == kind).Sum(s => s.Men);
 
-    private static Vector2 Inside(Vector2 p) => Vector2.Clamp(p, -Half + new Vector2(25), Half - new Vector2(25));
+    private Vector2 Inside(Vector2 p) => Vector2.Clamp(p, -Half + new Vector2(25), Half - new Vector2(25));
 
     // --- Time.
 
@@ -205,7 +210,7 @@ public sealed partial class Skirmish
 
         var ready = new[] { _squads.Any(s => s.Side == 0 && (s.IsActive || s.IsReserve)), _squads.Any(s => s.Side == 1 && (s.IsActive || s.IsReserve)) };
         if (!ready[0] || !ready[1]) Winner = ready[0] ? 0 : ready[1] ? 1 : 0;
-        else if (Time > MostTime) Winner = 0; // the attack has run out of steam
+        else if (Time > MostTime * (PowerLeft(1) > PowerLeft(0) * Rules.ClearlyStronger ? 2 : 1)) Winner = 0; // the attack has run out of steam
         else if (Time - _lastShot > MostQuiet) (Winner, FellBack) = (0, 1);
     }
 
