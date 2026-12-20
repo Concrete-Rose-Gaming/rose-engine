@@ -164,11 +164,16 @@ public sealed partial class Campaign
         var army = _armies.FirstOrDefault(a => a.Faction == f && a.Province == p && a.IsPresent && !a.IsMarching);
         if (army is null)
         {
-            var count = _armies.Count(a => a.Faction == f) + 1;
-            while (_armies.Any(a => a.Faction == f && a.Name == NameOf(count))) count++;
-            _armies.Add(army = new Army(_nextArmy++, f, NameOf(count), p));
+            _armies.Add(army = new Army(_nextArmy++, f, NewName(f), p));
         }
         army.Men[(int)kind] += men;
+    }
+
+    private string NewName(Faction f)
+    {
+        var count = _armies.Count(a => a.Faction == f) + 1;
+        while (_armies.Any(a => a.Faction == f && a.Name == NameOf(count))) count++;
+        return NameOf(count);
 
         string NameOf(int n) => n == 1 ? $"{f.City} Guard" : $"{Ordinal(n)} {f.City}";
     }

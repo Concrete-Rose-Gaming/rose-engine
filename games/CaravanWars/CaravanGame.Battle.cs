@@ -31,12 +31,12 @@ public sealed partial class CaravanGame
         _selected = _campaign.Planning?.Province;
     }
 
-    private Ground GroundOf(Battle b) => _view.GroundOf(b, b == MyBattle ? _camera.Distance : 100);
+    private Ground GroundOf(Battle b) => _view.GroundOf(b, b == MyBattle || b == _visiting ? _camera.Distance : 100);
 
     /// <summary>See a battle from behind the player's own line.</summary>
     private void LookAt(Battle b, float distance, float back)
     {
-        var ahead = b.SideOf(_campaign.Player!) == 1 ? -b.From : b.From;
+        var ahead = _campaign.Player is null || b.SideOf(_campaign.Player) == 1 ? -b.From : b.From;
         _camera.MoveTo(Aim(b, b.Zone.Center - ahead * back, ahead), distance, MathF.Atan2(ahead.X, ahead.Y));
     }
 
@@ -69,11 +69,11 @@ public sealed partial class CaravanGame
     /// <summary>The place on the field it looks at now.</summary>
     private Vector2? _watched;
 
-    private void FollowFight(float seconds)
+    private void FollowFight(Battle b, float seconds)
     {
-        if (!_following || MyBattle is not { Skirmish: { HasBegun: true } fight } b) return;
-        var me = b.SideOf(_campaign.Player!);
-        var seen = fight.Squads.Where(s => s.IsActive && (s.Side == me || !s.IsHidden)).ToArray(); // not towards an ambush the player cannot know of
+        if (!_following || b.Skirmish is not { HasBegun: true } fight) return;
+        var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
+        var seen = fight.Squads.Where(s => s.IsActive && (s.Side == me || me < 0 || !s.IsHidden)).ToArray(); // not towards an ambush the player cannot know of
         var busy = seen.Where(s => s.Target is not null).ToArray();
         if (busy.Length > 0) seen = busy;
         if (seen.Length == 0) return;
@@ -84,14 +84,14 @@ public sealed partial class CaravanGame
         var reach = (max - min) / 2 * b.Scale;
         var distance = Math.Clamp(14 + Math.Max(reach.X * 1.5f, reach.Y * 2.5f), 24 * fight.Field.Shrink, 41 * fight.Field.Shrink);
         var ahead = new Vector2(MathF.Sin(_camera.Yaw), MathF.Cos(_camera.Yaw));
-        _camera.MoveTo(Aim(b, b.ToMap(_watched.Value), ahead), float.Lerp(_camera.Distance, distance, t));
+        _camera.MoveTo(Aim(b, b.ToMap(_watched.Value), ahead), _camera.Distance > 70 ? distance : float.Lerp(_camera.Distance, distance, t)); // still on its way there: go on
     }
 
     private void UpdateBattles(float seconds)
     {
         if (!_paused) _clock += seconds * _speed;
         var now = MyBattle;
-        FollowFight(seconds);
+        if (now is not null) FollowFight(now, seconds);
         if (now == _known) return;
         _squads.Clear();
         if (_known is { Outcome: not null } over)

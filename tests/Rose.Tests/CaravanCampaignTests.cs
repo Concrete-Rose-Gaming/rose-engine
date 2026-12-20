@@ -205,6 +205,22 @@ public class CaravanCampaignTests
     }
 
     [Fact]
+    public void WhoeverHoldsHalfTheMapGoesForTheRest()
+    {
+        var c = Campaign.StartTennessee();
+        var (a, b) = (c.Factions[1], c.Factions[2]);
+        foreach (var p in c.Map.Provinces.Where(p => p != b.Capital)) c.SetOwner(p, a);
+        (c.Between(a, b).Stance, c.Between(a, b).TruceUntil) = (Stance.Alliance, 0);
+        c.Armies.First(x => x.Faction == a).Men[(int)UnitKind.Militia] = 900;
+        c.ComputerPlays = true;
+        c.Advance(8);
+        Assert.Equal(Stance.War, c.Between(a, b).Stance);
+        Assert.Equal("They want the whole state", c.WhyRefuse(b, a, OfferKind.Peace));
+        // A big army may split, but nobody gets lost on the way.
+        Assert.InRange(c.TroopsOf(a), 800, 1100);
+    }
+
+    [Fact]
     public void TheStrongerArmyWinsTakesTheCapitalAndEndsTheFaction()
     {
         var (c, a, b) = Pair();

@@ -66,7 +66,7 @@ public sealed partial class CaravanGame
     {
         var big = HudFont.Size32;
         var font = HudFont.Size17;
-        var size = new Vector2(760, 148 + _campaign.Factions.Count * 42);
+        var size = new Vector2(760, 190 + _campaign.Factions.Count * 42);
         var corner = new Vector2(MathF.Round((w - size.X) / 2), MathF.Round(Math.Max(70, h - size.Y - 14)));
         Block(renderer, corner, size);
         big.Draw(renderer, _font, "Who will you lead?", corner + new Vector2(24, 12), Paper);
@@ -79,19 +79,22 @@ public sealed partial class CaravanGame
             font.Draw(renderer, _font, f.Situation, new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
             y += 42;
         }
+        Button(renderer, new Vector2(corner.X + 24, y), new Vector2(size.X - 48, 36), "", () => WatchGame(Environment.TickCount & 0xFFFF), right: "");
+        font.Draw(renderer, _font, "Nobody", new Vector2(corner.X + 46, y + 8), Paper, layer: 2);
+        font.Draw(renderer, _font, "Just watch: the computer plays all five until one is left", new Vector2(corner.X + 170, y + 8), Faded, layer: 2);
+        y += 42;
         DrawBattleIntro(renderer, new Vector2(corner.X + 24, y + 8), size.X - 48);
     }
 
     private void DrawStores(Renderer renderer, int w)
     {
         var font = HudFont.Size17;
-        var me = _campaign.Player!;
-        var state = _campaign.StateOf(me);
-        var income = _campaign.IncomeOf(me);
-        (string Text, Vector4 Color)[] parts =
-        [
-            ($"Day {(int)_campaign.Days + 1}", Paper), .. Pair("Food", state.Stock.Food, income.Food), .. Pair("Fuel", state.Stock.Fuel, income.Fuel), .. Pair("Scrap", state.Stock.Scrap, income.Scrap),
-        ];
+        List<(string Text, Vector4 Color)> parts = [($"Day {(int)_campaign.Days + 1}", Paper)];
+        if (_campaign.Player is { } me)
+        {
+            var (stock, income) = (_campaign.StateOf(me).Stock, _campaign.IncomeOf(me));
+            parts.AddRange([.. Pair("Food", stock.Food, income.Food), .. Pair("Fuel", stock.Fuel, income.Fuel), .. Pair("Scrap", stock.Scrap, income.Scrap)]);
+        }
         const float gap = 9;
         var width = parts.Sum(p => font.Measure(p.Text) + gap) + 18;
         // Beside the mode buttons if there is room, otherwise under them.
@@ -241,8 +244,9 @@ public sealed partial class CaravanGame
     private void DrawNews(Renderer renderer, int w, int h)
     {
         var font = HudFont.Size17;
-        var me = _campaign.Player!;
-        var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || m.About.Contains(me))).TakeLast(5).Select(m => (m.Text, Color: m.About.Contains(me) ? Paper : Faded)).ToList();
+        var me = _campaign.Player;
+        bool Mine(Message m) => me is null || m.About.Contains(me);
+        var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || (me is not null && Mine(m)))).TakeLast(5).Select(m => (m.Text, Color: Mine(m) ? Paper : Faded)).ToList();
         if (_toast is not null && _seconds < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
         var y = h - 64f - news.Count * (font.Height + 4);

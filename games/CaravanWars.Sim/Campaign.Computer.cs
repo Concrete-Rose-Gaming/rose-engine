@@ -31,7 +31,13 @@ public sealed partial class Campaign
             var strength = PowerOf(f) / Math.Max(1f, PowerOf(o));
             if (r.Stance == Stance.War)
             {
+                if (WantsItAll(f, o)) continue;
                 if ((strength < 0.8f && Days - r.Since > 6) || Days - r.Since > 30) Propose(f, o, OfferKind.Peace);
+                continue;
+            }
+            if (WantsItAll(f, o))
+            {
+                if (SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
                 continue;
             }
             if (!r.Trade && opinion >= Rules.TradeOpinion) Propose(f, o, OfferKind.Trade);
@@ -42,6 +48,9 @@ public sealed partial class Campaign
             else if (opinion > -40 && strength < 0.7f && SharedBorder(f, o) > 0 && StateOf(f).Stock.Covers(Rules.GiftCost * 3)) SendGift(f, o);
         }
     }
+
+    /// <summary>Whoever holds more than half the map and is much stronger goes for the rest, friends included. Otherwise the last few would live in peace for ever.</summary>
+    private bool WantsItAll(Faction f, Faction o) => CountProvinces(f) * 2 > _counties.Length && PowerOf(f) > PowerOf(o) * 1.5f;
 
     private void Expand(Faction f, County[] mine)
     {
@@ -117,14 +126,26 @@ public sealed partial class Campaign
                 .Where(c => Needed(c) < strength * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).FirstOrDefault();
             if (threat is not null && March(a, threat.Province)) continue;
 
-            // Enemy land within reach that this army can expect to win.
-            var goal = _counties.Where(c => c.Owner is { } o && AtWar(f, o) && c.Province.Neighbors.Any(n => _counties[n].Owner == f || _counties[n].Province == a.Province))
-                .Where(c => Needed(c) * Rules.GoodOdds < strength).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).FirstOrDefault();
-            if (goal is not null && March(a, goal.Province)) continue;
+            // Enemy land within reach that this army can expect to win, and that no other is on its way to.
+            var taken = _armies.Where(x => x != a && x.Faction == f && !x.IsRetreating).Select(x => x.Path.Count > 0 ? x.Path[^1] : x.Province).ToHashSet();
+            var goals = _counties.Where(c => c.Owner is { } o && AtWar(f, o) && !taken.Contains(c.Province) && c.Province.Neighbors.Any(n => _counties[n].Owner == f || _counties[n].Province == a.Province))
+                .Where(c => Needed(c) * Rules.GoodOdds < strength).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).Take(2).ToArray();
+            // Strong enough for two fights at once: part of it goes for the next one.
+            if (goals.Length == 2 && a.Troops >= Rules.SplitFrom && goals.All(c => Needed(c) * Rules.GoodOdds < strength / 2)) Detach(a, goals[1].Province);
+            if (goals.Length > 0 && March(a, goals[0].Province)) continue;
 
             // In peace the spare armies gather at the capital.
             if (a.Province != home) March(a, home);
         }
+    }
+
+    /// <summary>Half of an army sets out on its own.</summary>
+    private void Detach(Army army, Province to)
+    {
+        var half = new Army(_nextArmy++, army.Faction, NewName(army.Faction), army.Province) { Supply = army.Supply, SignsUp = army.SignsUp, CameFrom = army.CameFrom, ArrivedAt = army.ArrivedAt, RestUntil = army.RestUntil };
+        for (var k = 0; k < army.Men.Length; k++) army.Men[k] -= half.Men[k] = army.Men[k] / 2;
+        _armies.Add(half);
+        if (!March(half, to)) Merge(half);
     }
 
     private float EnemyPower(Faction f, County c) => _armies.Where(a => a.Province == c.Province && AtWar(f, a.Faction)).Sum(a => a.Power * StrengthOf(a));

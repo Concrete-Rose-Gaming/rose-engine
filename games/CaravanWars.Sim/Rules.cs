@@ -129,6 +129,8 @@ public static class Rules
 
     /// <summary>What the computer expects a town to be worth to its defenders. A battle uses the streets and buildings instead.</summary>
     public static float TownDefence(TownSize size) => size switch { TownSize.City => 1.2f, TownSize.Town => 1.1f, TownSize.Village => 1.05f, _ => 1 };
+    /// <summary>A computer army of this many men may split to fight in two places.</summary>
+    public const int SplitFrom = 240;
     /// <summary>The computer sets out to attack when it is this many times as strong as it needs to be, and gives up below the second.</summary>
     public const float GoodOdds = 1.33f, HopelessOdds = 0.7f;
 

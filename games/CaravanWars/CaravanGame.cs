@@ -97,6 +97,7 @@ public sealed partial class CaravanGame : IGame
         for (var i = 0; i + 1 < args.Count; i++)
         {
             if (args[i] == "--try" && args[i + 1] is "battle" or "city") TryBattle(args[i + 1] == "city");
+            if (args[i] == "--watch") WatchGame(int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seed) ? seed : throw new ArgumentException($"--watch wants the number of a game, 0 for the usual start, got '{args[i + 1]}'"));
             if (args[i] == "--play") Lead(_campaign.Factions.FirstOrDefault(f => f.Id == args[i + 1]) ?? throw new ArgumentException($"--play is one of {string.Join(", ", _campaign.Factions.Select(f => f.Id))}, got '{args[i + 1]}'"));
             if (args[i] == "--select")
             {
@@ -129,7 +130,7 @@ public sealed partial class CaravanGame : IGame
 
     public void FixedUpdate(in Time time)
     {
-        if (!_paused && _campaign.Player is not null) _campaign.Advance(time.Delta * DaysPerSecond * _speed * (MyBattle is not null ? SlowWhileFighting : 1));
+        if (!_paused && (_campaign.Player is not null || _watching)) _campaign.Advance(time.Delta * DaysPerSecond * _speed * (MyBattle is not null || _visiting is not null ? SlowWhileFighting : 1));
         Follow();
     }
 
@@ -153,6 +154,7 @@ public sealed partial class CaravanGame : IGame
         _seconds += time.Delta;
         MoveCamera(time.Delta, w, h);
         UpdateBattles(time.Delta);
+        UpdateVisit(time.Delta);
         _camera.Update(time.Delta);
         _camera.Apply(_renderer.Camera);
         _renderer.Lighting.HazeStart = _camera.Distance * 1.15f;
@@ -201,7 +203,7 @@ public sealed partial class CaravanGame : IGame
             press();
             return;
         }
-        if ((!_dragging && OverPanel(at)) || _campaign.Player is null) return;
+        if ((!_dragging && OverPanel(at)) || (_campaign.Player is null && !_watching) || IsVisiting) return;
         if (Viewing is not null)
         {
             PickPlaces(_dragging ? _select.PressedAt : at, at, w, h);
@@ -243,7 +245,7 @@ public sealed partial class CaravanGame : IGame
         var (w, h) = renderer.Viewport;
         if (w == 0) _camera.Apply(renderer.Camera);
         // Close up, a battle shows the land itself: the rivers and roads there decide things.
-        if (Viewing is null) _view.Draw(_mode, _selected, _hovered, MarkScale);
+        if (Viewing is null && !IsVisiting) _view.Draw(_mode, _selected, _hovered, MarkScale);
         else _view.Draw(MapMode.Terrain, null, null, MarkScale, inBattle: true);
         DrawBattles3D();
         if (w == 0) return;
@@ -254,6 +256,11 @@ public sealed partial class CaravanGame : IGame
             return;
         }
         if (_camera.Distance < 170) foreach (var b in _campaign.Battles) DrawSquadBars(renderer, b, w, h);
+        if (IsVisiting)
+        {
+            RenderWatch(renderer, w, h);
+            return;
+        }
         DrawCapitals(renderer, w, h);
         if (_mode == MapMode.Infrastructure) DrawSites(renderer, w, h);
         if (MapView.ShowsArmies(_mode)) DrawArmies(renderer, w, h);
@@ -263,6 +270,11 @@ public sealed partial class CaravanGame : IGame
         if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
         DrawLegend(renderer);
         DrawModeBar(renderer, w);
+        if (_watching)
+        {
+            RenderWatch(renderer, w, h);
+            return;
+        }
         if (_campaign.Player is null)
         {
             DrawFactionPick(renderer, w, h);

@@ -82,6 +82,7 @@ public sealed partial class Campaign
         {
             case OfferKind.Peace:
                 if (r.Stance != Stance.War) return "Not at war";
+                if (to != Player && WantsItAll(to, from)) return "They want the whole state";
                 // Tired of it, losing, or both. Days count from the declaration.
                 var mood = ((float)Days - r.Since) * 1.5f + (PowerOf(from) / Math.Max(1f, PowerOf(to)) - 1f) * 40f;
                 return mood >= 25f ? null : "They still think they can win";

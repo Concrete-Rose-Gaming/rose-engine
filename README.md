@@ -255,6 +255,9 @@ the rest are one. A county changes hands only when its owner has no zone left, a
 middle of all 62 zones from US Census Bureau maps (TIGERweb, public domain). `trace_streets.py`
 traced them from map pictures. Where streets do not close a block, as in most suburbs, houses line the road instead.
 
+**Watch a whole game**: "Nobody" on the first screen, or `scripts/run-caravan.sh --watch 0`, lets the computer play all five factions until one is
+left, with visits to the battles for the capitals. Other numbers are other games. One takes 10 to 45 minutes at full speed.
+
 **Try one now** on the first screen, or `scripts/run-caravan.sh --try battle` (or `--try city`), starts one at once. `Skirmish*.cs` hold
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
 `combat-prototypes` and `planned-separate-field`.
