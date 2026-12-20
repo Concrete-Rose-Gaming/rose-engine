@@ -32,7 +32,7 @@ public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, W
 public enum UnitKind
 {
     Militia, Rangers, Trucks,
-    Levies, PyramidGuard, CropDusters,
+    BlockGuard, BluffGuard, CropDusters,
     Regulars, Commandos, ArmoredCars, Gunships,
     RedGuards, Partisans, Mountaineers, Faithful, Troopers, Choppers,
 }
@@ -116,9 +116,9 @@ public static class Rules
         UnitKind.Rangers => new("Rangers", 20, new(30, 0, 20), 4, 8.5f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 10) { Role = Role.Rifles },
         UnitKind.Trucks => new("Gun trucks", 12, new(20, 20, 45), 6, 16.7f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel", Range: 155, Pace: 30, MostSquads: 8, IsVehicle: true, Crew: 3),
 
-        // New Egypt: cheap and stubborn.
-        UnitKind.Levies => new("Levies", 30, new(18, 0, 4), 1.5f, 4.2f, 1.0f, new(2.2f, 0, 0), "Very cheap, thirty at a time", Range: 125, Pace: 12, MostSquads: 18),
-        UnitKind.PyramidGuard => new("Pyramid Guard", 20, new(26, 0, 14), 3, 7.5f, 0.9f, new(2.2f, 0, 0), "Hard to move once dug in", Range: 165, Pace: 12, MostSquads: 10) { Role = Role.Rifles, Digs = 1.9f, Nerve = 0.8f },
+        // New Egypt: the city defends itself, block by block.
+        UnitKind.BlockGuard => new("Block Guard", 30, new(18, 0, 4), 1.5f, 4.2f, 1.0f, new(2.2f, 0, 0), "Thirty neighbors at a time, quick and cheap to raise", Range: 125, Pace: 12, MostSquads: 18),
+        UnitKind.BluffGuard => new("Bluff Guard", 20, new(26, 0, 14), 3, 7.5f, 0.9f, new(2.2f, 0, 0), "Hard to move once dug in", Range: 165, Pace: 12, MostSquads: 10) { Role = Role.Rifles, Digs = 1.9f, Nerve = 0.8f },
         UnitKind.CropDusters => new("Crop dusters", 2, new(10, 25, 45), 5, 70f, 3.2f, new(0.5f, 1.2f, 0), "Fast passes over the enemy. Fragile", Range: 120, Pace: 52, MostSquads: 5, IsVehicle: true) { Role = Role.Air, Circles = true },
 
         // The Board of Security: what is left of the army.

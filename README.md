@@ -182,8 +182,8 @@ estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Ru
 The game opens on a start scene of its own: look at the five factions, one home at a time, and pick one; their flags are the pictures in `games/CaravanWars/Content/Flags`, big for the pole and `_small` for the list; the computer runs the rest. The map then starts paused, with a short list of what to do first. Select a county to see what you can do there.
 
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
-- **Factions** differ in what they recruit and how they rule; the start screen lists it. New Egypt has cheap crowds that are
-  stubborn at home, the Board of Security few and costly professionals, the Communist Party masses of Red Guards, the
+- **Factions** differ in what they recruit and how they rule; the start screen lists it. New Egypt raises its neighborhoods quickly and
+  defends its own ground hard, the Board of Security few and costly professionals, the Communist Party masses of Red Guards, the
   Neo-Confederacy mountaineers and unhappy subjects, the Revolutionary Church former police and preachers. All of it is in
   `games/CaravanWars.Sim/Doctrine.cs`, and every number of every unit in `Rules.cs`.
 - **Recruit** troops of the line, specialists and vehicles where you have a barracks, and aircraft where you have an airfield.

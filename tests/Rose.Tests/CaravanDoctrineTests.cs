@@ -30,8 +30,8 @@ public class CaravanDoctrineTests
             var (theirs, ours) = (Rules.Of(other.Doctrine.Roster[0]), Rules.Of(UnitKind.Regulars));
             Assert.True(ours.Power > theirs.Power * 1.5f && ours.Days > theirs.Days && ours.Cost.Scrap / ours.Men > theirs.Cost.Scrap / theirs.Men, other.Name);
         }
-        var levies = Rules.Of(UnitKind.Levies);
-        Assert.All(c.Factions.Select(f => Rules.Of(f.Doctrine.Roster[0])), r => Assert.True(levies.Cost.Food / levies.Men <= r.Cost.Food / r.Men));
+        var guard = Rules.Of(UnitKind.BlockGuard);
+        Assert.All(c.Factions.Select(f => Rules.Of(f.Doctrine.Roster[0])), r => Assert.True(guard.Cost.Food / guard.Men <= r.Cost.Food / r.Men));
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class CaravanDoctrineTests
     [Fact]
     public void EverythingHasSomethingItFears()
     {
-        Assert.True(Share(UnitKind.Gunships, UnitKind.Levies) < 0.4f, "gunships should beat a crowd with rifles");
+        Assert.True(Share(UnitKind.Gunships, UnitKind.BlockGuard) < 0.4f, "gunships should beat infantry with short rifles");
         Assert.True(Share(UnitKind.Choppers, UnitKind.Mountaineers) > 0.5f, "long rifles should bring helicopters down");
         Assert.InRange(Share(UnitKind.Faithful, UnitKind.Militia), 0.2f, 0.5f);
     }

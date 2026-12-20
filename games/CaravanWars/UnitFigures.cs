@@ -12,8 +12,8 @@ internal readonly record struct Figure(Handle<Mesh> Painted, Handle<Mesh> Other)
 /// <summary>A model for every unit, in metres, facing north.</summary>
 internal static class UnitFigures
 {
-    private static readonly Vector4 Dark = new(0.22f, 0.18f, 0.17f, 1), Skin = new(0.80f, 0.62f, 0.47f, 1), Steel = new(0.46f, 0.47f, 0.48f, 1), Olive = new(0.36f, 0.38f, 0.26f, 1),
-        Tan = new(0.72f, 0.60f, 0.40f, 1), Gold = new(0.93f, 0.73f, 0.26f, 1), Brown = new(0.42f, 0.29f, 0.19f, 1), Red = new(0.80f, 0.13f, 0.11f, 1), Glass = new(0.42f, 0.58f, 0.66f, 1), Pale = new(0.95f, 0.93f, 0.88f, 1);
+    private static readonly Vector4 Dark = new(0.22f, 0.18f, 0.17f, 1), Black = new(0.09f, 0.08f, 0.08f, 1), Green = new(0.10f, 0.55f, 0.22f, 1), Steel = new(0.46f, 0.47f, 0.48f, 1), Olive = new(0.36f, 0.38f, 0.26f, 1),
+        Tan = new(0.72f, 0.60f, 0.40f, 1), Brown = new(0.42f, 0.29f, 0.19f, 1), Red = new(0.80f, 0.13f, 0.11f, 1), Glass = new(0.42f, 0.58f, 0.66f, 1), Pale = new(0.95f, 0.93f, 0.88f, 1);
 
     public static Figure[] BuildAll(MeshBatch meshes) => Enum.GetValues<UnitKind>().Select(k => Build(k) is var (painted, rest) ? new Figure(meshes.Create(painted, $"{k} paint"), meshes.Create(rest, $"{k}")) : default).ToArray();
 
@@ -32,14 +32,16 @@ internal static class UnitFigures
         {
             case UnitKind.Militia: Person(b, t, 0.55f); break;
             case UnitKind.Rangers: Person(b, t, 0.75f); Hat(0.36f, 0.2f, Dark); break;
-            case UnitKind.Levies: // straw hats from the fields
+            case UnitKind.BlockGuard: // dark caps, and an armband in red, black and green
                 Person(b, t, 0.5f);
-                b.AddCone(new(0, 1.70f, 0), 0.48f, 0.34f, 10, Tan, Gold);
+                Works.Box(b, 0, 0.05f, 0.18f, 0.22f, 1.72f, 1.86f, Dark);
+                foreach (var (low, color) in new[] { (1.30f, Red), (1.22f, Black), (1.14f, Green) }) Works.Box(b, -0.36f, 0, 0.05f, 0.21f, low, low + 0.08f, color);
                 break;
-            case UnitKind.PyramidGuard: // the headcloth of old Egypt, and a tall shield
+            case UnitKind.BluffGuard: // helmet, vest and a steel shield
                 Person(b, t, 0.65f);
-                Works.Box(b, 0, -0.04f, 0.25f, 0.2f, 1.50f, 1.90f, Gold);
-                Works.Box(b, -0.30f, 0.24f, 0.24f, 0.05f, 0.45f, 1.45f, Gold);
+                Works.Round(b, 0, 0, 0.24f, 1.66f, 1.92f, Steel);
+                Works.Box(b, 0, 0, 0.30f, 0.23f, 0.85f, 1.36f, Dark);
+                Works.Box(b, -0.30f, 0.30f, 0.26f, 0.05f, 0.40f, 1.45f, Steel);
                 break;
             case UnitKind.Regulars: // helmet, vest and pack
                 Person(b, t, 0.7f, Olive);
@@ -86,12 +88,29 @@ internal static class UnitFigures
         return (t.Build(), b.Build());
     }
 
+    /// <summary>The face, drawn apart: people do not all look alike.</summary>
+    public static Handle<Mesh> BuildFace(MeshBatch meshes)
+    {
+        var b = new MeshBuilder();
+        Works.Box(b, 0, 0, 0.16f, 0.16f, 1.42f, 1.78f, Vector4.One);
+        return meshes.Create(b.Build(), "face");
+    }
+
+    private static readonly Vector4[] Tones = [new(0.31f, 0.20f, 0.14f, 1), new(0.42f, 0.28f, 0.19f, 1), new(0.53f, 0.36f, 0.25f, 1), new(0.72f, 0.53f, 0.38f, 1), new(0.86f, 0.67f, 0.52f, 1), new(0.93f, 0.76f, 0.62f, 1)];
+
+    /// <summary>Everyone's own skin tone. Memphis is a mostly Black city and so is its army; the others are mixed, the Neo-Confederacy hardly at all.</summary>
+    /// <param name="chance">0 to 1, always the same for one person.</param>
+    public static Vector4 ToneOf(Faction f, float chance)
+    {
+        var black = f.Id switch { "memphis" => 0.80f, "knoxville" => 0.03f, _ => 0.30f };
+        return chance < black ? Tones[(int)(chance / black * 2.999f)] : Tones[3 + (int)((chance - black) / (1.0001f - black) * 2.999f)];
+    }
+
     /// <summary>1.8 m tall, rifle at the shoulder.</summary>
     private static void Person(MeshBuilder b, MeshBuilder t, float rifle, Vector4? legs = null)
     {
         foreach (var x in new[] { -0.16f, 0.16f }) Works.Box(b, x, 0, 0.12f, 0.14f, 0, 0.75f, legs ?? Dark);
         Works.Box(t, 0, 0, 0.34f, 0.2f, 0.75f, 1.42f, Vector4.One);
-        Works.Box(b, 0, 0, 0.16f, 0.16f, 1.42f, 1.78f, Skin);
         Works.Box(b, 0.2f, 0.2f + rifle * 0.7f, 0.05f, rifle, 1.22f, 1.34f, Dark);
     }
 

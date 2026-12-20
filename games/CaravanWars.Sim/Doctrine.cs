@@ -40,9 +40,9 @@ public sealed record Doctrine(string Id)
     [
         new("memphis")
         {
-            Roster = [UnitKind.Levies, UnitKind.PyramidGuard, UnitKind.Trucks, UnitKind.CropDusters], Start = [(UnitKind.Levies, 120)], Volunteer = UnitKind.Levies,
+            Roster = [UnitKind.BlockGuard, UnitKind.BluffGuard, UnitKind.Trucks, UnitKind.CropDusters], Start = [(UnitKind.BlockGuard, 120)], Volunteer = UnitKind.BlockGuard,
             AtHome = 1.2f, Watch = 1.5f, Influence = 0.75f, EnvoyCost = 1.4f,
-            Strong = ["Cheap troops, and many of them", $"Fights {Rules.Percent(0.2f)} better in its own counties", "Larger town watches"],
+            Strong = ["Large units, quick and cheap to raise", $"Fights {Rules.Percent(0.2f)} better in its own counties", "Larger town watches"],
             Weak = [$"Influence spreads {Rules.Percent(0.25f)} slower", $"Envoys cost {Rules.Percent(0.4f)} more"],
         },
         new("nashville")

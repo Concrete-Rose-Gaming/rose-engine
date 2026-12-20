@@ -33,7 +33,7 @@ public sealed class BattleView
 {
     private readonly MeshBatch _meshes;
     private readonly Figure[] _figures;
-    private readonly Handle<Mesh> _tree, _ruin, _wall, _cube, _puff, _ring, _flag, _fallenMesh;
+    private readonly Handle<Mesh> _tree, _ruin, _wall, _cube, _puff, _ring, _flag, _fallenMesh, _fallenFace, _face;
     private readonly Handle<Mesh>[] _houses;
     private readonly Handle<Mesh> _car, _rotor, _shadow;
 
@@ -99,8 +99,11 @@ public sealed class BattleView
         _flag = meshes.Create(b.Build(), "squad flag");
         b = new MeshBuilder();
         Works.Box(b, 0, 0, 0.3f, 0.75f, 0, 0.3f, Vector4.One);
-        Works.Box(b, 0, 0.95f, 0.17f, 0.2f, 0, 0.3f, new(0.85f, 0.70f, 0.56f, 1));
         _fallenMesh = meshes.Create(b.Build(), "fallen");
+        b = new MeshBuilder();
+        Works.Box(b, 0, 0.95f, 0.17f, 0.2f, 0, 0.3f, Vector4.One);
+        _fallenFace = meshes.Create(b.Build(), "fallen face");
+        _face = UnitFigures.BuildFace(meshes);
     }
 
     /// <summary>What is left of a city building, one unit square and about one high: gutted, broken open, or still standing.</summary>
@@ -263,7 +266,12 @@ public sealed class BattleView
                 if (m.IsDead)
                 {
                     if (s.IsVehicle) DrawWreck(m, shown.At, shown.Turn + g.Yaw, g, time);
-                    else if (g.IsNear) _meshes.Draw(_fallenMesh, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0)), tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
+                    else if (g.IsNear)
+                    {
+                        var lies = Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0));
+                        _meshes.Draw(_fallenMesh, lies, tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
+                        _meshes.Draw(_fallenFace, lies, UnitFigures.ToneOf(s.Army.Faction, Hash(m.Id, 71)));
+                    }
                     continue;
                 }
                 highest = Math.Max(highest, shown.High);
@@ -344,7 +352,9 @@ public sealed class BattleView
             t -= MathF.Floor(t);
             _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 1.1f * MathF.Sin(MathF.PI * t)) * Matrix4x4.CreateTranslation(where + Turned(new Vector3(0, 0.5f + t, -2.8f - 3f * t), face) * g.Figure), new Vector4(0.80f, 0.70f, 0.55f, 1), unlit: 0.5f);
         }
-        UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), face) * g.Figure), tint);
+        var stands = Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), face) * g.Figure);
+        UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], stands, tint);
+        if (!truck) _meshes.Draw(_face, stands, UnitFigures.ToneOf(m.Squad.Army.Faction, Hash(m.Id, 71)));
     }
 
     /// <summary>The player's grid before a planned battle: places, who supports whom, and the way each squad means to go.</summary>
