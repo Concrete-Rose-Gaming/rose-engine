@@ -40,7 +40,7 @@ public sealed class BattleView
     /// <summary>What has to be remembered about one battle while it lasts. There can be several at once.</summary>
     private sealed class Scene
     {
-        public float Last;
+        public float Last, Drawn;
         public Handle<Mesh>? Streets;
         public Handle<Mesh>[] Plates = [];
         public Lot[][] Lots = [];
@@ -54,6 +54,13 @@ public sealed class BattleView
 
     private readonly Dictionary<Skirmish, Scene> _scenes = new();
     private Scene _scene = new();
+    private readonly SoldierRig _rig;
+    /// <summary>How each soldier is moving, as drawn: the step it is in, how fast it goes, how far its rifle is up.</summary>
+    private sealed class Gait { public float Phase, Speed, Aim, Crouch; public Vector2 Last; public bool Seen; }
+    private readonly Dictionary<Soldier, Gait> _gaits = new();
+    /// <summary>When a soldier was first seen dead, so that it falls once.</summary>
+    private readonly Dictionary<Soldier, float> _fellAt = new();
+    private float _dt;
     /// <summary>Aircraft wait on the ground while the armies set up, and take off when it starts: 0 to 1.</summary>
     private float _airborne;
 
@@ -61,6 +68,7 @@ public sealed class BattleView
     {
         _meshes = meshes;
         _figures = UnitFigures.BuildAll(meshes);
+        _rig = new SoldierRig(meshes);
         _rotor = UnitFigures.BuildRotor(meshes);
         _shadow = Works.BuildDot(meshes);
         var b = new MeshBuilder();
@@ -236,7 +244,12 @@ public sealed class BattleView
         foreach (var s in fight.Squads)
         {
             _shown.Remove(s);
-            foreach (var m in s.Soldiers) _people.Remove(m);
+            foreach (var m in s.Soldiers)
+            {
+                _people.Remove(m);
+                _gaits.Remove(m);
+                _fellAt.Remove(m);
+            }
         }
     }
 
@@ -248,6 +261,8 @@ public sealed class BattleView
             _scenes[fight] = _scene = fight.IsCity ? BuildTown(fight) : new Scene();
         }
         Follow(fight, time);
+        _dt = Math.Clamp(time - _scene.Drawn, 0, 0.1f);
+        _scene.Drawn = time;
         _airborne = Math.Clamp(fight.Time / 3.5f, 0, 1);
         _airborne *= _airborne * (3 - 2 * _airborne);
         foreach (var river in fight.Rivers) DrawStrip(river, Skirmish.RiverWidth * 0.8f, 0.01f, new(0.32f, 0.53f, 0.66f, 1), fight, g);
@@ -266,16 +281,17 @@ public sealed class BattleView
                 if (m.IsDead)
                 {
                     if (s.IsVehicle) DrawWreck(m, shown.At, shown.Turn + g.Yaw, g, time);
-                    else if (g.IsNear)
+                    else if (g.Every <= 2)
                     {
-                        var lies = Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(Hash(m.Id, 900) * MathF.Tau) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0));
-                        _meshes.Draw(_fallenMesh, lies, tint * new Vector4(0.7f, 0.7f, 0.7f, 1));
-                        _meshes.Draw(_fallenFace, lies, UnitFigures.ToneOf(s.Army.Faction, Hash(m.Id, 71)));
+                        if (!_fellAt.TryGetValue(m, out var fell)) _fellAt[m] = fell = _gaits.ContainsKey(m) ? time : time - 10;
+                        var gait = _gaits.GetValueOrDefault(m);
+                        var pose = new Pose(gait?.Phase ?? 0, 0, 0, gait?.Crouch ?? 0, gait?.Aim ?? 0, 0, 0, Math.Clamp((time - fell) / 1.1f, 0.001f, 1), Hash(m.Id, 72) > 0.65f, 0);
+                        _rig.Draw(s.Kind, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(shown.Turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0)), pose, tint * new Vector4(0.8f, 0.8f, 0.8f, 1), UnitFigures.ToneOf(s.Army.Faction, Hash(m.Id, 71)));
                     }
                     continue;
                 }
                 highest = Math.Max(highest, shown.High);
-                if (there && (s.IsVehicle ? m.Id % Math.Min(2, g.Every) : m.Id % g.Every) == 0) DrawOne(m, shown, tint, g, time);
+                if (there && (s.IsVehicle ? m.Id % Math.Min(2, g.Every) : g.Every <= 2 ? 0 : m.Id % g.Every) == 0) DrawOne(m, shown, tint, g, time);
             }
             if (!there) continue;
             var middle = g.At(Where(s)) + new Vector3(0, s.Flies ? Lift(s, g) : highest * g.Shrink, 0);
@@ -315,28 +331,48 @@ public sealed class BattleView
         var where = g.At(shown.At) + new Vector3(0, Above(m, shown.High, g, time), 0);
         var step = m.IsMoving && !truck ? MathF.Abs(MathF.Sin(time * 9f + m.Id * 1.7f)) * 0.22f : 0;
         var kick = 0f;
-        if (m.Aim is { } foe && _people.TryGetValue(foe, out var target))
+        var phase = 1f;
+        if (m.Aim is { } aimed && _people.ContainsKey(aimed))
         {
             var beat = time * (truck ? 2.6f : 0.55f) + Hash(m.Id, 1);
-            var phase = beat - MathF.Floor(beat);
-            var muzzle = where + Turned(flies ? new Vector3(m.Id % 2 == 0 ? 1.2f : -1.2f, 0.9f, 2.2f) : new Vector3(truck ? 0 : 0.2f, truck ? 2.6f : 1.28f, 1.35f), face) * g.Figure;
-            if (phase < 0.10f)
-            {
-                kick = 0.12f;
-                _meshes.Draw(_puff, Matrix4x4.CreateScale(0.36f * g.Figure) * Matrix4x4.CreateTranslation(muzzle), new Vector4(1, 0.82f, 0.35f, 1), unlit: 1);
-            }
+            phase = beat - MathF.Floor(beat);
+            if (phase < 0.10f) kick = 0.12f;
+        }
+        Vector3? rigged = null;
+        if (!truck && g.Every <= 2)
+        {
+            // Close enough to see arms and legs.
+            if (!_gaits.TryGetValue(m, out var gait)) _gaits[m] = gait = new Gait();
+            var moved = gait.Seen ? Vector2.Distance(shown.At, gait.Last) * g.Scale / g.Figure : 0; // in the soldier's own metres
+            (gait.Last, gait.Seen) = (shown.At, true);
+            var ease = 1 - MathF.Exp(-8 * _dt);
+            gait.Speed += ((_dt > 0 ? moved / _dt : 0) - gait.Speed) * ease;
+            var run = Math.Clamp((gait.Speed - 1.25f) / 0.7f, 0, 1);
+            gait.Phase = (gait.Phase + moved / (1.35f + 0.5f * run) * MathF.PI) % MathF.Tau;
+            var squad = m.Squad;
+            gait.Aim += ((m.Aim is not null && !squad.IsRouting ? 1 : 0) - gait.Aim) * (1 - MathF.Exp(-6 * _dt));
+            gait.Crouch += ((squad.IsHidden || (squad.DugIn > 0.4f && !m.IsMoving && !m.IsIndoors) ? 1 : 0) - gait.Crouch) * (1 - MathF.Exp(-3 * _dt));
+            var stride = Math.Clamp(gait.Speed / 0.45f, 0, 1);
+            var pose = new Pose(gait.Phase, stride, run, gait.Crouch, gait.Aim, kick / 0.12f, squad.IsRouting ? 1 : 0, 0, false, time + m.Id * 0.37f);
+            rigged = _rig.Draw(squad.Kind, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where), pose, tint, UnitFigures.ToneOf(squad.Army.Faction, Hash(m.Id, 71)));
+        }
+        if (m.Aim is { } foe && _people.TryGetValue(foe, out var target))
+        {
+            var muzzle = rigged ?? where + Turned(flies ? new Vector3(m.Id % 2 == 0 ? 1.2f : -1.2f, 0.9f, 2.2f) : new Vector3(truck ? 0 : 0.2f, truck ? 2.6f : 1.28f, 1.35f), face) * g.Figure;
+            if (phase < 0.10f) _meshes.Draw(_puff, Matrix4x4.CreateScale((rigged is null ? 0.36f : 0.22f) * g.Figure) * Matrix4x4.CreateTranslation(muzzle), new Vector4(1, 0.82f, 0.35f, 1), unlit: 1);
             if (phase < 0.22f)
             {
                 var hit = g.At(target.At) + new Vector3(0, Above(foe, target.High, g, time) + g.Figure, 0);
-                Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (truck ? 1.5f : 1f));
+                Streak(Vector3.Lerp(muzzle, hit, phase / 0.22f), hit - muzzle, g.Figure * (truck ? 1.5f : rigged is null ? 1f : 0.6f));
             }
             else if (phase < 0.75f)
             {
                 // Smoke rises from the line and thins out.
                 var t = (phase - 0.22f) / 0.53f;
-                _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 0.6f * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, 1.9f * t, 0) * g.Figure), new Vector4(0.90f, 0.86f, 0.78f, 1), unlit: 0.6f);
+                _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * (rigged is null ? 0.6f : 0.17f) * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, (rigged is null ? 1.9f : 0.7f) * t, 0) * g.Figure), new Vector4(0.80f, 0.77f, 0.72f, 1), unlit: 0.6f);
             }
         }
+        if (rigged is not null) return;
         if (flies)
         {
             _meshes.Draw(_shadow, Matrix4x4.CreateScale(1.3f * g.Figure, 1, 3.4f * g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, 0.07f, 0)), new Vector4(0.30f, 0.25f, 0.21f, 1), unlit: 1);

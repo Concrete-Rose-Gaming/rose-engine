@@ -217,7 +217,8 @@ The game opens on a start scene of its own: look at the five factions, one home 
 
 #### Battles
 
-Battles happen on the map itself: zoom in and the soldiers are there, among the county's real rivers and interstates.
+Battles happen on the map itself: zoom in and the soldiers are there, among the county's real rivers and interstates. Up close every soldier has joints: they walk and run in step, kneel in cover, raise their rifles to aim, flinch
+when they fire and fall when hit, each with a face of their own. `SoldierRig.cs` holds the bodies, uniforms and poses.
 
 - When one of your armies meets an enemy, the world stops. You put up to eight squads on a grid on your side, keep the rest in
   reserve, and pick a plan: hold, advance, assault, or flank left or right. The enemy sets up too, and neither sees the other.

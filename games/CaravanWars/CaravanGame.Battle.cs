@@ -226,8 +226,11 @@ public sealed partial class CaravanGame
     {
         var big = HudFont.Size32;
         var font = HudFont.Size17;
-        var wide = Math.Min(700f, w - 880f);
-        wide = Math.Max(400f, wide);
+        var wide = Math.Max(400f, Math.Min(700f, w - 880f));
+        // Room for both names side by side, or a smaller hand if the window has none.
+        var names = big.Measure(b.Sides[0].Name) + big.Measure(b.Sides[1].Name) + 64;
+        wide = Math.Max(wide, Math.Min(names, w - 760f));
+        if (names > wide) big = font;
         var corner = new Vector2(MathF.Round((w - wide) / 2) - 40, 16);
         Block(renderer, corner, new Vector2(wide, 78));
         var me = b.SideOf(_campaign.Player!);
@@ -236,7 +239,7 @@ public sealed partial class CaravanGame
             var side = k == 0 ? me : 1 - me;
             var color = Vector4.Lerp(MapView.ColorOf(b.Sides[side]), Vector4.One, 0.35f);
             var name = b.Sides[side].Name;
-            big.Draw(renderer, _font, name, corner + new Vector2(k == 0 ? 16 : wide - 16 - big.Measure(name), 2), color);
+            big.Draw(renderer, _font, name, corner + new Vector2(k == 0 ? 16 : wide - 16 - big.Measure(name), big == font ? 10 : 2), color);
             var men = $"{b.MenOf(side):N0}";
             font.Draw(renderer, _font, men, corner + new Vector2(k == 0 ? 16 : wide - 16 - font.Measure(men), 36), Faded);
         }
