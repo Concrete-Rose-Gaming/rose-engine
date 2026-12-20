@@ -37,7 +37,7 @@ public sealed class ContentBuilder
 
     public ContentBuilder(IReadOnlyList<IImporter>? importers = null, IReadOnlyList<ISpriteImporter>? spriteImporters = null)
     {
-        _importers = importers ?? [new TextureImporter(), new ShaderImporter()];
+        _importers = importers ?? [new TextureImporter(), new ShaderImporter(), new GltfImporter()];
         _spriteImporters = spriteImporters ?? [new AsepriteImporter(), new PngSpriteImporter()];
     }
 

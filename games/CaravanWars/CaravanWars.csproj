@@ -27,7 +27,7 @@
   <ItemGroup>
     <None Include="Content/**" />
     <!-- Release builds ship the compiled content next to the binary (packed archive comes later). -->
-    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader;Built/*.rsprite" Condition="'$(RoseStatic)' == 'true'"
+    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader;Built/*.rsprite;Built/*.rmodel" Condition="'$(RoseStatic)' == 'true'"
           CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" LinkBase="Built" />
   </ItemGroup>
 </Project>

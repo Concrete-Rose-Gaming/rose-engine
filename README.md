@@ -7,16 +7,17 @@ A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping Conc
 
 | Path | What it is |
 | --- | --- |
-| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, logging |
+| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, model poses and clip sampling, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
-| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, flags in the wind, sprite batcher, the loop, `IGame` |
-| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh and flag shaders) |
+| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, the loop, `IGame` |
+| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
-| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders; cached, parallel, typed accessors, size report |
+| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders, glTF models (with PNG and JPEG textures); cached, parallel, typed accessors, size report |
+| `games/ModelViewer` | Shows every glTF model in its content playing its clips, and crowds of them (`scripts/run-modelviewer.sh`) |
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
 | `games/Sandbox.Server` | Test game dedicated server (`sandbox-server`): headless, Native AOT |
@@ -89,8 +90,21 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   are one draw call. World space is left-handed and a triangle faces the side it looks clockwise from.
   Meshes are toon shaded by default (`renderer.Lighting`: one light in three flat steps, plus distance haze) and 4x
   antialiased. Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui` (screen pixels from the
-  bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet: textured or transparent
-  meshes, model import, shadows, and a depth test between sprites and meshes.
+  bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet: transparent meshes, shadows,
+  and a depth test between sprites and meshes.
+- **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
+  reads meshes, vertex colours, base-colour textures (PNG, or baseline and progressive JPEG), alpha cut-outs,
+  double-sided materials, the node tree, skins (up to 4 bones a vertex, 256 bones a model) and clips, and turns
+  glTF's right-handed space into the engine's by mirroring x, so a model facing +z in its export faces +z here.
+  Parts without a skin ride on their node, so node-animated models (Kenney's) play too. `.meta` settings:
+  `scale = 0.01` for a model made in centimetres, `clips = false` to drop the animations. Not read: morph targets,
+  Draco or meshopt compression, KTX2 textures, metal/roughness (everything is toon shaded). At runtime:
+  `var soldier = renderer.Models.Load(assets, Assets.Models.Soldier)`, `var pose = new ModelPose(file)` (file is
+  `renderer.Models.Get(soldier).File`), then each frame `pose.Sample(file.FindClip("walk"), seconds)` (and
+  `pose.Blend(other, t, weight)` to fade) and `renderer.Models.Draw(soldier, world, pose, tint)`. Skinning runs on
+  the GPU: a pose becomes bone matrices once per frame however many models draw it, and all copies of a model draw
+  together, so a regiment that shares a handful of poses costs a few draw calls. `pose.NodeMatrix(node)` tells
+  where a hand is, to put a rifle in it.
 - **Map camera.** `StrategyCamera` pans, zooms towards the pointer, turns, and leans down as it closes in. Turn a mouse
   position into a line of sight with `camera.ScreenToRay`.
 - **Forge.** `forge build --content Engine=... --content Game=... --out Built`. Each source asset gets a `.meta`

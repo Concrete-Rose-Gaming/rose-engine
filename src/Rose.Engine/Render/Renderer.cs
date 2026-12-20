@@ -26,9 +26,12 @@ public sealed unsafe class Renderer : IDisposable
     private readonly InstanceBuffer _uiInstances;
     private readonly nint[] _storageBinding = new nint[1];
     private MeshRenderer? _meshRenderer;
+    private ModelRenderer? _modelRenderer;
 
     /// <summary>3D meshes, drawn first, with a depth buffer. Frames without any skip the 3D pass entirely.</summary>
     public MeshBatch Meshes { get; }
+    /// <summary>Imported 3D models (glTF through Forge), skinned and animated, drawn with the meshes.</summary>
+    public ModelBatch Models { get; }
     /// <summary>Pictures on cloth in the wind, drawn with the meshes.</summary>
     public FlagRenderer Flags { get; }
     /// <summary>The light and distance haze that <see cref="Meshes"/> are shaded with.</summary>
@@ -66,6 +69,7 @@ public sealed unsafe class Renderer : IDisposable
         _spriteInstances = new InstanceBuffer(device, "sprites");
         _uiInstances = new InstanceBuffer(device, "ui");
         Meshes = new MeshBatch(device, uploader);
+        Models = new ModelBatch(device, uploader);
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.vert"), "sprite.vert");
@@ -75,7 +79,8 @@ public sealed unsafe class Renderer : IDisposable
             Pipeline(device.SwapchainFormat);
             Pipeline(CaptureFormat);
             Flags = new FlagRenderer(device, assets);
-            _meshRenderer = new MeshRenderer(device, assets, TargetFormats, Flags);
+            _modelRenderer = new ModelRenderer(device, assets, uploader);
+            _meshRenderer = new MeshRenderer(device, assets, TargetFormats, Flags, _modelRenderer);
         }
         catch
         {
@@ -155,6 +160,8 @@ public sealed unsafe class Renderer : IDisposable
             if (Ui.Count > 0) _uiInstances.Upload(_uploader, MemoryMarshal.AsBytes(Ui.Instances));
             Meshes.Build();
             _meshRenderer!.Upload(_uploader, Meshes);
+            Models.Build();
+            _modelRenderer!.Upload(_uploader, Models);
             foreach (var overlay in Overlays) overlay.Upload(_uploader);
             _uploader.Flush(cmd);
 
@@ -194,6 +201,7 @@ public sealed unsafe class Renderer : IDisposable
             Sprites.Clear();
             Ui.Clear();
             Meshes.Clear();
+            Models.Clear();
             Flags.Clear();
         }
     }
@@ -202,8 +210,8 @@ public sealed unsafe class Renderer : IDisposable
 
     private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height)
     {
-        var has3D = Meshes.Count > 0 || Flags.Count > 0;
-        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, Meshes, Flags, Camera, Lighting, ClearColor);
+        var has3D = Meshes.Count > 0 || Models.Count > 0 || Flags.Count > 0;
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor);
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
@@ -306,6 +314,9 @@ public sealed unsafe class Renderer : IDisposable
         _uiInstances.Dispose();
         _meshRenderer?.Dispose();
         _meshRenderer = null;
+        _modelRenderer?.Dispose();
+        _modelRenderer = null;
+        Models?.DisposeAll();
         Flags?.Dispose();
         Meshes.DisposeAll();
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);

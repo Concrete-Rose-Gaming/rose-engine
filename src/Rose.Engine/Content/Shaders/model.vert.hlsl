@@ -1,0 +1,74 @@
+// Skinned, instanced models. Each vertex follows up to four bones; a bone matrix is three float4 rows in the
+// Bones buffer, and each instance says where its pose's bones start. Rigid parts are bones with weight 1.
+// Binding rules: vertex storage buffers are t# in space0, uniforms b# in space1.
+
+struct ModelInstance // keep in sync with Rose.Render.ModelInstance (80 bytes)
+{
+    float4 AxisX;
+    float4 AxisY;
+    float4 AxisZ;
+    float4 Tint;
+    float Unlit;
+    uint BoneBase; // index of the instance's first bone
+    uint Pad0;
+    uint Pad1;
+};
+
+StructuredBuffer<ModelInstance> Instances : register(t0, space0);
+StructuredBuffer<float4> Bones : register(t1, space0);
+
+cbuffer Frame : register(b0, space1)
+{
+    float4x4 ViewProj; // row-vector memory, so mul(matrix, vector) here (see mesh.vert.hlsl)
+    uint BaseInstance;
+};
+
+struct VSInput
+{
+    float3 Position : TEXCOORD0;
+    float3 Normal : TEXCOORD1;
+    float2 Uv : TEXCOORD2;
+    float4 Color : TEXCOORD3;
+    uint4 Joints : TEXCOORD4;
+    float4 Weights : TEXCOORD5;
+};
+
+struct VSOutput
+{
+    float3 Normal : TEXCOORD0;
+    float4 Color : TEXCOORD1;
+    float4 WorldAndUnlit : TEXCOORD2;
+    float2 Uv : TEXCOORD3;
+    float4 Position : SV_Position;
+};
+
+VSOutput main(VSInput v, uint instanceId : SV_InstanceID)
+{
+    ModelInstance m = Instances[BaseInstance + instanceId];
+
+    // Blend the bone matrices first, then move the vertex once.
+    float4 r0 = 0, r1 = 0, r2 = 0;
+    [unroll] for (int i = 0; i < 4; i++)
+    {
+        uint b = (m.BoneBase + v.Joints[i]) * 3;
+        float w = v.Weights[i];
+        r0 += w * Bones[b];
+        r1 += w * Bones[b + 1];
+        r2 += w * Bones[b + 2];
+    }
+    float4 local = float4(v.Position, 1.0);
+    float4 posed = float4(dot(r0, local), dot(r1, local), dot(r2, local), 1.0);
+    float3 bentNormal = float3(dot(r0.xyz, v.Normal), dot(r1.xyz, v.Normal), dot(r2.xyz, v.Normal));
+    float3 world = float3(dot(m.AxisX, posed), dot(m.AxisY, posed), dot(m.AxisZ, posed));
+
+    VSOutput o;
+    o.Position = mul(ViewProj, float4(world, 1.0));
+    o.Normal = float3(
+        dot(cross(m.AxisY.xyz, m.AxisZ.xyz), bentNormal),
+        dot(cross(m.AxisZ.xyz, m.AxisX.xyz), bentNormal),
+        dot(cross(m.AxisX.xyz, m.AxisY.xyz), bentNormal));
+    o.Color = v.Color * m.Tint;
+    o.WorldAndUnlit = float4(world, m.Unlit);
+    o.Uv = v.Uv;
+    return o;
+}

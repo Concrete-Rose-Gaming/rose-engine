@@ -40,7 +40,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         public Vector4 ToLight, ShadowTint, MiddleTint, HazeColor, EyeAndHaze, HazeRange;
     }
 
-    public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets, FlagRenderer flags)
+    public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets, FlagRenderer flags, ModelRenderer models)
     {
         _device = device;
         _instances = new InstanceBuffer(device, "meshes");
@@ -56,6 +56,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
             {
                 Pipeline(target);
                 flags.Prepare(target, _depthFormat, _samples);
+                models.Prepare(target, _depthFormat, _samples);
             }
         }
         catch
@@ -133,8 +134,9 @@ internal sealed unsafe class MeshRenderer : IDisposable
         _multisampled.Clear();
     }
 
-    /// <summary>Clear <paramref name="target"/> and draw the meshes and flags into it. Returns the number of draw calls.</summary>
-    public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, MeshBatch meshes, FlagRenderer flags, Camera camera, ToonLighting lighting, Vector4 clear)
+    /// <summary>Clear <paramref name="target"/> and draw the meshes, models and flags into it. Returns the number of draw calls.</summary>
+    public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, MeshBatch meshes, ModelBatch models, ModelRenderer modelRenderer,
+        FlagRenderer flags, Camera camera, ToonLighting lighting, Vector4 clear)
     {
         if (_size != (width, height))
         {
@@ -196,7 +198,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
             SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
             SDL.DrawGPUIndexedPrimitives(pass, (uint)batch.Mesh.IndexCount, (uint)batch.Count, 0, 0, 0);
         }
-        var drawn = flags.Draw(cmd, pass, format, uniforms.ViewProj);
+        var drawn = modelRenderer.Draw(cmd, pass, format, uniforms.ViewProj, models);
+        drawn += flags.Draw(cmd, pass, format, uniforms.ViewProj);
         SDL.EndGPURenderPass(pass);
         return meshes.Batches.Count + drawn;
     }
