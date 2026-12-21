@@ -7,7 +7,7 @@ namespace Rose.Tests;
 /// <summary>What sets the factions of Project 4X-2 apart, and what flies.</summary>
 public class CaravanDoctrineTests
 {
-    private static Campaign New() => Campaign.StartTennessee();
+    private static Campaign New() => Campaign.StartTennessee(classic: true);
 
     [Fact]
     public void EveryFactionHasItsOwnTroops()
@@ -18,7 +18,9 @@ public class CaravanDoctrineTests
             Assert.Equal(f.Id, f.Doctrine.Id);
             Assert.Equal([Role.Line, Role.Rifles, Role.Vehicles, Role.Air], f.Doctrine.Roster.Take(4).Select(k => Rules.Of(k).Role));
             Assert.Equal(f.Doctrine.Id == "nashville" ? [UnitKind.Tanks] : [], f.Doctrine.Roster.Skip(4));
-            Assert.InRange(c.PowerOf(f), 480, 800);
+            // The Board starts with a real army; the others with a few companies.
+            if (f.Id == "nashville") Assert.InRange(c.PowerOf(f), 1500, 2400);
+            else Assert.InRange(c.PowerOf(f), 480, 800);
             Assert.NotEmpty(f.Doctrine.Strong);
             Assert.NotEmpty(f.Doctrine.Weak);
             c.Grant(f, new Goods(300, 300, 300));
@@ -151,7 +153,7 @@ public class CaravanDoctrineTests
     [Fact]
     public void FactionsRuleInTheirOwnWay()
     {
-        var (c, plain) = (New(), Campaign.StartTennessee(plain: true));
+        var (c, plain) = (New(), Campaign.StartTennessee(plain: true, classic: true));
         float Reach(Campaign g, string id) => g.Faction(id).Capital.Neighbors.Select(n => g.Map.Provinces[n]).Where(p => g.OwnerOf(p) is null).Average(p => g.InfluenceGain(g.Faction(id), p));
         Assert.Equal(1.35f, Reach(c, "chattanooga") / Reach(plain, "chattanooga"), 0.02f);
         Assert.Equal(0.75f, Reach(c, "memphis") / Reach(plain, "memphis"), 0.02f);

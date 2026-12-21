@@ -209,9 +209,13 @@ The game opens on a start scene of its own: look at the five factions, one home 
   Right-click sends the selected army marching.
 - **Influence** seeps into neighbouring counties and envoys speed it up. At 50 with a clear lead, annex a county peacefully.
 - **Capture** land by standing an army on it. Influence makes that quicker; taking free land by force costs goodwill.
-- **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace. Everyone starts at
-  peace: for the first 90 days (`Rules.OpeningPeace`) the computer rebuilds, trades and talks but starts no war, and for 90
-  days after that it only attacks a neighbour it clearly outmatches.
+- **The start**: the Board of Security holds about two thirds of Tennessee, with garrisons in bases across the state, and
+  the other four hold their cities and the counties around them. Everyone is at war with the Board from the first day and
+  at peace with each other. The starting counties are in `tennessee.factions` ('*' gives one faction the rest), and the
+  first day's wars, peace and opinions in `tennessee.diplomacy`, both plain text to edit.
+- **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace. For the first 90
+  days (`Rules.OpeningPeace`) the computer starts no new wars, and for 90 days after that it only attacks a neighbour it
+  clearly outmatches. Factions that hate each other fight on for longer before they make peace.
 - **People**: every county has farmers, workers, traders and people without work. They fill the jobs you build, save and have
   children. A farm with nobody to work it grows nothing.
 - **Migration**: households that go without food, work, safety, fuel or wares for a while set out for a county that has it,
@@ -234,6 +238,14 @@ The game opens on a start scene of its own: look at the five factions, one home 
 - **Rebellions**: restless counties organize for a few weeks, and you hear of it. Enough soldiers on the spot keep people down,
   and self-rule calms them for half their taxes. Otherwise they rise, with those next door who are nearly ready: a new faction
   with its own army, at war with you. It can be beaten, win its peace, grow, or join the neighbour it rose for.
+- **Events**: every month or so something happens to each faction, and the player gets a card with two or three answers,
+  each listing what it does: refugees at the border, raiders on the road, a cache under the courthouse, floods, fever,
+  a good harvest, an ambitious general, a county that wants to rule itself, an offer to ally against the Board. Each
+  faction also has a story of its own that goes on step by step (the Board's signal from the east, New Egypt's river
+  trade, the Party's land congress, Oak Ridge, the revival on Lookout Mountain), and the answers decide which way it goes.
+  The world waits while a card is up; the number keys answer it. The computer answers its own. All of them are in
+  `games/CaravanWars.Sim/EventBook.cs` and `EventBook.Stories.cs`: an answer's effects are written once, and the card's
+  list of them comes from the same code that carries them out.
 
 #### Battles
 

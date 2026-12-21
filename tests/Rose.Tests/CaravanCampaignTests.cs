@@ -5,7 +5,7 @@ namespace Rose.Tests;
 
 public class CaravanCampaignTests
 {
-    private static Campaign New() => Campaign.StartTennessee(plain: true);
+    private static Campaign New() => Campaign.StartTennessee(plain: true, classic: true);
 
     [Fact]
     public void InterstatesRunThroughTheRightCounties()
@@ -205,20 +205,38 @@ public class CaravanCampaignTests
     }
 
     [Fact]
-    public void NobodyStartsAWarInTheOpeningPeace()
+    public void TheBoardHoldsMostOfTheStateAndEveryoneIsAtWarWithIt()
+    {
+        var c = Campaign.StartTennessee();
+        var board = c.Faction("nashville");
+        var others = c.Factions.Where(f => f != board).ToArray();
+        Assert.InRange(c.CountProvinces(board), 60, 70);
+        Assert.All(others, f => Assert.InRange(c.CountProvinces(f), 5, 9));
+        Assert.All(c.Map.Provinces, p => Assert.NotNull(c.OwnerOf(p)));
+        Assert.All(others, f => Assert.True(c.AtWar(board, f)));
+        Assert.All(others, f => Assert.True(c.Opinion(f, board) < -40));
+        Assert.DoesNotContain(others, a => others.Any(b => c.AtWar(a, b)));
+        // Its garrisons sit in bases of their own.
+        Assert.True(c.Armies.Count(a => a.Faction == board) > 5);
+        Assert.True(c.CountyOf(c.Map.Find("Madison")!).Has(BuildingKind.Fort));
+    }
+
+    [Fact]
+    public void TheOthersStartNoWarsAmongThemselvesInTheOpeningPeace()
     {
         var c = Campaign.StartTennessee();
         c.ComputerPlays = true;
         c.Advance(Rules.OpeningPeace - 2);
-        var main = c.Factions.Where(f => !f.IsRebel).ToArray();
+        var board = c.Faction("nashville");
+        var main = c.Factions.Where(f => !f.IsRebel && f != board).ToArray();
         Assert.DoesNotContain(main, a => main.Any(b => c.AtWar(a, b)));
-        Assert.DoesNotContain(c.Log, m => m.Text.Contains("declares war"));
+        Assert.DoesNotContain(c.Log, m => m.Text.Contains("declares war") && m.About.All(main.Contains));
     }
 
     [Fact]
     public void WhoeverHoldsHalfTheMapGoesForTheRest()
     {
-        var c = Campaign.StartTennessee(plain: true);
+        var c = Campaign.StartTennessee(plain: true, classic: true);
         var (a, b) = (c.Factions[1], c.Factions[2]);
         foreach (var p in c.Map.Provinces.Where(p => p != b.Capital)) c.SetOwner(p, a);
         (c.Between(a, b).Stance, c.Between(a, b).TruceUntil) = (Stance.Alliance, 0);
@@ -268,7 +286,7 @@ public class CaravanCampaignTests
         c.DeclareWar(a, b);
         Assert.False(c.Between(a, b).Trade);
         Assert.NotNull(c.WhyRefuse(a, b, OfferKind.Peace)); // too soon
-        c.Advance(40);
+        c.Advance(90);
         Assert.True(c.Propose(a, b, OfferKind.Peace));
         Assert.NotNull(c.CannotDeclareWar(a, b)); // truce
     }

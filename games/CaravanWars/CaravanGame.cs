@@ -50,6 +50,7 @@ public sealed partial class CaravanGame : IGame
         _input = context.Input;
         _window = (context.Options.Width, context.Options.Height);
         _campaign = Campaign.StartTennessee();
+        _campaign.Events = true;
         _map = _campaign.Map;
         _view = new MapView(_campaign, _renderer.Meshes);
         _battles = new BattleView(_renderer.Meshes, _renderer.Models, context.Assets);
@@ -184,7 +185,13 @@ public sealed partial class CaravanGame : IGame
         // Shadows cover what the camera sees closely: sharp in a battle, broad over the map.
         _renderer.Lighting.ShadowDistance = _camera.Distance * 2.2f;
 
-        for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress()) SetMode(Modes[i]);
+        // With an event card up, the number keys answer it instead of changing the map.
+        if (_campaign.Player is { } player && _campaign.Pending.FirstOrDefault(x => x.Faction == player) is { } card)
+        {
+            for (var i = 0; i < Modes.Length; i++)
+                if (_modeKeys[i].TakePress() && i < card.Choices.Count && card.Choices[i].Cannot is null) Choose(card, i);
+        }
+        else for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress()) SetMode(Modes[i]);
         if (_pause.TakePress()) TogglePause();
 
         // Right button: a drag moves the map, a click gives an order.
@@ -311,7 +318,7 @@ public sealed partial class CaravanGame : IGame
         DrawNews(renderer, w, h);
         DrawBattleNote(renderer, w);
         DrawFirstSteps(renderer);
-        DrawOffers(renderer, w, h);
+        if (!DrawEvent(renderer, w, h)) DrawOffers(renderer, w, h);
     }
 
     private void ClearUi()

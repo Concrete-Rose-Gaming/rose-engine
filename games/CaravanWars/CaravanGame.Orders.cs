@@ -254,15 +254,24 @@ public sealed partial class CaravanGame
     /// <summary>For the first days: how a faction grows.</summary>
     private void DrawFirstSteps(Renderer renderer)
     {
-        if (_firstStepsSeen || _campaign.Days > 10 || MyBattle is not null || _result is not null || _campaign.Offers.Count > 0) return;
+        if (_firstStepsSeen || _campaign.Days > 10 || MyBattle is not null || _result is not null || _campaign.Offers.Count > 0 || _campaign.Pending.Count > 0) return;
         var font = HudFont.Size17;
         const float wide = 440;
-        List<string> lines =
-        [
-            .. Wrap(font, "1. Click a county next to yours and send envoys. Do it again until you can annex it: that is how you grow without a fight.", wide - 32),
-            .. Wrap(font, "2. Click your capital and build a farm. Armies eat a lot.", wide - 32),
-            .. Wrap(font, "3. Recruit there, before a neighbor finds you weak.", wide - 32),
-        ];
+        var board = _campaign.Player?.Id == "nashville";
+        string[] steps = board
+            ?
+            [
+                "1. Everyone is at war with you from the first day. Your garrisons hold the state: click one, and send it where the enemy comes.",
+                "2. Keep an army in Nashville. The Communist Party is next door.",
+                "3. Recruit at your bases while the stores are full. Regulars are slow to train.",
+            ]
+            :
+            [
+                "1. You are at war with the Board of Security, and at peace with everyone else. Click your capital and recruit, before its troops arrive.",
+                "2. Click another faction's county to offer trade, or an alliance: the Board is too big to fight alone.",
+                "3. Build a farm. Armies eat a lot.",
+            ];
+        List<string> lines = [.. steps.SelectMany(x => Wrap(font, x, wide - 32))];
         var corner = new Vector2(284, _underModes + 12);
         var size = new Vector2(wide, 90 + lines.Count * (font.Height + 2));
         Block(renderer, corner, size);

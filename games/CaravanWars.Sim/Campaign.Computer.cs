@@ -57,7 +57,9 @@ public sealed partial class Campaign
             if (r.Stance == Stance.War)
             {
                 if (WantsItAll(f, o)) continue;
-                if ((strength < 0.8f && Days - r.Since > 12) || Days - r.Since > 60) Propose(f, o, OfferKind.Peace);
+                // Those it hates it fights on against for longer, unless it is losing.
+                var weary = 60 + Math.Max(0, -opinion - 30) * 3;
+                if ((strength < 0.8f && Days - r.Since > 12) || Days - r.Since > weary) Propose(f, o, OfferKind.Peace);
                 continue;
             }
             if (WantsItAll(f, o))
@@ -166,18 +168,40 @@ public sealed partial class Campaign
     private void Command(Faction f)
     {
         var home = StateOf(f).Capital!;
-        foreach (var a in _armies.Where(a => a.Faction == f).ToArray())
+        // An enemy next door to the capital: one army stays home, and if none is there the nearest comes back.
+        var threatened = home.Neighbors.Any(n => _counties[n].Owner is { } o && AtWar(f, o)) || _armies.Any(x => AtWar(f, x.Faction) && (x.Province == home || home.Neighbors.Contains(x.Province.Index)));
+        var guard = threatened ? _armies.Where(x => x.Faction == f && x.Province == home && x.IsPresent && !x.IsMarching).MaxBy(x => x.Power) : null;
+        var called = threatened && guard is null && !_armies.Any(x => x.Faction == f && x.Path.Count > 0 && x.Path[^1] == home);
+        foreach (var a in _armies.Where(a => a.Faction == f).OrderBy(a => MarchDaysRough(a.Province, home)).ThenBy(a => a.Id).ToArray())
         {
             if (a.IsMarching || a.IsFighting || !_armies.Contains(a)) continue;
+            if (a == guard)
+            {
+                // A guard far stronger than anything near the capital sends half of itself out.
+                var danger = _armies.Where(x => AtWar(f, x.Faction) && (x.Province == home || home.Neighbors.Contains(x.Province.Index))).Sum(x => x.Power * StrengthOf(x));
+                var away = _counties.Where(c => c.Owner == f && c.Province != home && (EnemyPower(f, c) > 0 || c.Capturer is { } x && AtWar(x, f))).OrderBy(c => MarchDaysRough(home, c.Province)).FirstOrDefault();
+                if (away is not null && a.Troops >= Rules.SplitFrom && a.Power * StrengthOf(a) > Math.Max(danger * 2, 1)) Detach(a, away.Province);
+                continue;
+            }
+            // One already next door defends the capital by fighting there.
+            if (called && (a.Province == home || home.Neighbors.Contains(a.Province.Index))) called = false;
+            if (called && March(a, home))
+            {
+                called = false;
+                continue;
+            }
             var here = CountyOf(a.Province);
             if (here.Capturer == f || (here.Owner != f && here.Zones.Any(z => z.Owner == f))) continue; // finish the job
 
             var strength = a.Power * StrengthOf(a);
             // All of the county has to be taken, so the hardest part of it counts.
             float Needed(County c) => c.Zones.Where(z => z.Owner is { } o && AtWar(f, o)).Select(z => StrengthNeeded(f, c, z)).DefaultIfEmpty(EnemyPower(f, c)).Max();
-            var threat = _counties.Where(c => c.Owner == f && (c.Capturer is { } x && AtWar(x, f) || EnemyPower(f, c) > 0))
-                .Where(c => Needed(c) < strength * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).FirstOrDefault();
-            if (threat is not null && March(a, threat.Province)) continue;
+            var taking = _armies.Where(x => x != a && x.Faction == f && !x.IsRetreating && x.Path.Count > 0).Select(x => x.Path[^1]).ToHashSet();
+            var threats = _counties.Where(c => c.Owner == f && !taking.Contains(c.Province) && (c.Capturer is { } x && AtWar(x, f) || EnemyPower(f, c) > 0))
+                .Where(c => Needed(c) < strength * 1.1f).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).Take(2).ToArray();
+            // Raiders in two places and strength enough for both: half goes for the second.
+            if (threats.Length == 2 && a.Troops >= Rules.SplitFrom && threats.All(c => Needed(c) * Rules.GoodOdds < strength / 2)) Detach(a, threats[1].Province);
+            if (threats.Length > 0 && March(a, threats[0].Province)) continue;
 
             // Enemy land within reach that this army can expect to win, and that no other is on its way to.
             var taken = _armies.Where(x => x != a && x.Faction == f && !x.IsRetreating).Select(x => x.Path.Count > 0 ? x.Path[^1] : x.Province).ToHashSet();

@@ -6,7 +6,7 @@ namespace Rose.Tests;
 /// <summary>Cultures and happiness in Project 4X-2.</summary>
 public class CaravanCultureTests
 {
-    private static Campaign New() => Campaign.StartTennessee(plain: true);
+    private static Campaign New() => Campaign.StartTennessee(plain: true, classic: true);
     private static County In(Campaign c, string name) => c.CountyOf(c.Map.Find(name)!);
     private static Culture The(Campaign c, string id) => c.Cultures.First(x => x.Id == id);
 

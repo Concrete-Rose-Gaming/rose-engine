@@ -103,6 +103,9 @@ public sealed class County
     /// <summary>What is left of the anger at being conquered, and of the thanks for help, 0 to 1.</summary>
     public float Grudge { get; internal set; }
     public float Relief { get; internal set; }
+    /// <summary>Happiness from something that happened lately (an event), fading over the weeks.</summary>
+    public float Lately { get; internal set; }
+    public string LatelyWhy { get; internal set; } = "";
     /// <summary>Points of happiness lost over people taken as soldiers lately.</summary>
     public float Drafted { get; internal set; }
     /// <summary>How far people are with organizing a rising, 0 to 100. At 100 they take up arms.</summary>
@@ -135,6 +138,12 @@ public sealed class Treasury
     /// <summary>For a faction that rose: the neighbour it wants to join, and for how many days it has held out.</summary>
     public Faction? Aim { get; internal set; }
     internal int Held { get; set; }
+    /// <summary>Events it has had (by id), the one before, and when the next is due.</summary>
+    internal HashSet<string> Seen { get; } = new();
+    internal string? Last { get; set; }
+    internal float NextEvent { get; set; }
+    /// <summary>Steps of its story so far, and the day each was taken.</summary>
+    public Dictionary<string, float> Flags { get; } = new();
     /// <summary>Out of food or fuel at the last count: troops are deserting.</summary>
     public bool Starving { get; internal set; }
 }

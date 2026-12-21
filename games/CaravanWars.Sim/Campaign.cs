@@ -48,7 +48,7 @@ public sealed partial class Campaign
         _counties = map.Provinces.Select(p => new County(p, factions.Count)).ToArray();
         Edges = map.Provinces.SelectMany(p => p.Neighbors.Where(n => n > p.Index).Select(n => new TradeRoute(p, map.Provinces[n], Infrastructure.RoadBetween(p, map.Provinces[n])))).ToArray();
         foreach (var c in _counties) c.Zones = MakeZones(c.Province, factions.Any(f => f.Capital == c.Province));
-        _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods, Capital = f.Capital }).ToList();
+        _treasuries = factions.Select(f => new Treasury { Stock = Rules.StartingGoods + Rules.StartingPerCounty * (f.Start.Count - 1), Capital = f.Capital }).ToList();
         _relations = new Relation[factions.Count, factions.Count];
         _opinions = new float[factions.Count, factions.Count];
         foreach (var a in factions)
@@ -56,16 +56,27 @@ public sealed partial class Campaign
                 if (a.Index < b.Index) _relations[a.Index, b.Index] = new Relation();
         foreach (var f in factions)
         {
+            // Two steps from the capital people know who rules them; further out a faction holds the land less surely.
+            var near = f.Capital.Neighbors.SelectMany(n => map.Provinces[n].Neighbors.Append(n)).Append(f.Capital.Index).ToHashSet();
             foreach (var p in f.Start)
             {
                 if (OwnerOf(p) is { } other) throw new InvalidDataException($"Both {other.Name} and {f.Name} start in {p.Name}");
                 _counties[p.Index].Owner = f;
-                _counties[p.Index].Influence[f.Index] = 100;
-                foreach (var z in _counties[p.Index].Zones) (z.Owner, z.Watch) = (f, Zone.WatchWanted(z.Size) * 0.5f);
+                _counties[p.Index].Influence[f.Index] = near.Contains(p.Index) ? 100 : Rules.FarInfluence;
+                _counties[p.Index].Ruled = (int)Rules.CustomDays; // they have run it since the war
+                foreach (var z in _counties[p.Index].Zones) (z.Owner, z.Watch) = (f, Zone.WatchWanted(z.Size) * f.Doctrine.Watch);
             }
             _counties[f.Capital.Index].BuildingList.Add(BuildingKind.Barracks);
             _counties[f.Capital.Index].RoadRepaired = Infrastructure.InterstatesIn(f.Capital).Count > 0;
             foreach (var (kind, men) in f.Doctrine.Start) Raise(f, f.Capital, kind, men);
+            foreach (var (county, kind, men) in f.Doctrine.Garrisons)
+                if (map.Find(county) is { } at && OwnerOf(at) == f)
+                {
+                    Raise(f, at, kind, men);
+                    if (f.Doctrine.Bases)
+                        foreach (var kind2 in new[] { BuildingKind.Fort, BuildingKind.Barracks })
+                            if (!_counties[at.Index].Has(kind2)) _counties[at.Index].BuildingList.Add(kind2);
+                }
         }
         Settle();
         SettleCultures();
@@ -217,7 +228,7 @@ public sealed partial class Campaign
         _owed += days * StepsPerDay;
         while (_owed >= 1 - 1e-4)
         {
-            if (Planning is not null)
+            if (Planning is not null || (Player is not null && _pending.Any(h => h.Faction == Player && !StateOf(Player).IsOut)))
             {
                 _owed = 0; // the world waits while the player sets up
                 return;
@@ -244,23 +255,63 @@ public sealed partial class Campaign
         SignUp();
         SpreadInfluence();
         DriftOpinions();
+        HappenDay();
         if (ComputerPlays)
             foreach (var f in Factions)
                 if (f != Player && !StateOf(f).IsOut) Think(f);
     }
 
     /// <param name="plain">Every faction with the same troops and rules.</param>
-    public static Campaign StartTennessee(bool plain = false)
+    /// <param name="classic">Each faction starts in its capital alone, with the rest free and nobody at war: the
+    /// small start the rules were first made for, kept for tests that need free land and a quiet first day.</param>
+    public static Campaign StartTennessee(bool plain = false, bool classic = false)
     {
         var map = ProvinceMap.LoadTennessee();
         var works = Infrastructure.Parse(map, ProvinceMap.Resource("tennessee.lines"), ProvinceMap.Resource("tennessee.sites"));
-        var factions = ParseFactions(map, ProvinceMap.Resource("tennessee.factions")).Select(f => plain ? f : f with { Doctrine = Doctrine.Of(f.Id) }).ToArray();
-        return new Campaign(map, factions, works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
+        var factions = ParseFactions(map, ProvinceMap.Resource("tennessee.factions"))
+            .Select(f => plain ? f : f with { Doctrine = Doctrine.Of(f.Id) })
+            .Select(f => classic ? f with { Start = [f.Capital], Doctrine = f.Doctrine with { Garrisons = [] } } : f).ToArray();
+        var campaign = new Campaign(map, factions, works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
+        if (!classic) campaign.OpenWith(ProvinceMap.Resource("tennessee.diplomacy"));
+        return campaign;
+    }
+
+    /// <summary>
+    /// How the factions stand on the first day, from lines like "nashville | war | memphis, knoxville | -60": the
+    /// stance between the first faction and each of the others, and what each thinks of the other.
+    /// </summary>
+    public void OpenWith(string text)
+    {
+        foreach (var line in ProvinceMap.Lines(text))
+        {
+            var f = line.Split('|', StringSplitOptions.TrimEntries);
+            if (f.Length != 4) throw new InvalidDataException($"Bad diplomacy line '{line}': write faction | war, peace or alliance | others | opinion");
+            Faction Named(string id) => _factions.FirstOrDefault(x => x.Id == id) ?? throw new InvalidDataException($"No faction '{id}' in diplomacy line '{line}'");
+            var stance = f[1] switch
+            {
+                "war" => Stance.War,
+                "peace" => Stance.Peace,
+                "alliance" => Stance.Alliance,
+                _ => throw new InvalidDataException($"'{f[1]}' in '{line}' is not war, peace or alliance"),
+            };
+            if (!float.TryParse(f[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var opinion) || opinion is < -100 or > 100)
+                throw new InvalidDataException($"Opinion '{f[3]}' in '{line}' should be a number from -100 to 100");
+            var a = Named(f[0]);
+            foreach (var id in f[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var b = Named(id);
+                if (b == a) throw new InvalidDataException($"{a.Name} is listed against itself in '{line}'");
+                var r = Between(a, b);
+                (r.Stance, r.TruceUntil, r.Since) = (stance, 0, 0);
+                (_opinions[a.Index, b.Index], _opinions[b.Index, a.Index]) = (opinion, opinion);
+            }
+        }
     }
 
     public static IReadOnlyList<Faction> ParseFactions(ProvinceMap map, string text)
     {
         var factions = new List<Faction>();
+        var rest = -1;
         foreach (var line in ProvinceMap.Lines(text))
         {
             var f = line.Split('|', StringSplitOptions.TrimEntries);
@@ -268,7 +319,19 @@ public sealed partial class Campaign
             if (factions.Any(x => x.Id == f[0])) throw new InvalidDataException($"Faction '{f[0]}' is listed twice");
             if (f[3].Length != 6 || !uint.TryParse(f[3], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color))
                 throw new InvalidDataException($"{f[1]} has a bad colour '{f[3]}'; write it as RRGGBB");
-            factions.Add(new Faction(factions.Count, f[0], f[1], f[2], color, map.FindAll(f[4], f[1] + " starts in").ToArray(), f.Length > 5 ? f[5] : "", f.Length > 6 ? f[6] : f[1]));
+            var counties = f[4];
+            if (counties.EndsWith('*'))
+            {
+                if (rest >= 0) throw new InvalidDataException($"Only one faction can take the rest of the map ('*'), but {factions[rest].Name} and {f[1]} both do");
+                rest = factions.Count;
+                counties = counties[..^1].TrimEnd().TrimEnd(',');
+            }
+            factions.Add(new Faction(factions.Count, f[0], f[1], f[2], color, map.FindAll(counties, f[1] + " starts in").ToArray(), f.Length > 5 ? f[5] : "", f.Length > 6 ? f[6] : f[1]));
+        }
+        if (rest >= 0)
+        {
+            var taken = factions.SelectMany(x => x.Start).ToHashSet();
+            factions[rest] = factions[rest] with { Start = [.. factions[rest].Start, .. map.Provinces.Where(p => !taken.Contains(p))] };
         }
         return factions;
     }

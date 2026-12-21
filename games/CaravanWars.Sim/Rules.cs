@@ -77,6 +77,8 @@ public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect
 public static class Rules
 {
     public static readonly Goods StartingGoods = new(120, 30, 120);
+    /// <summary>What each county beyond the first adds to the stores a faction starts with.</summary>
+    public static readonly Goods StartingPerCounty = new(6, 1, 3);
     public static readonly Goods CapitalYield = new(14, 2, 6);
     public const int StartingMilitia = 100;
     public const int BuildingSlots = 3, CapitalSlots = 5;
@@ -195,6 +197,8 @@ public static class Rules
 
     // Capture, in days for one army with nobody in the way.
     public const float CaptureUnclaimedDays = 3f, CaptureEnemyDays = 4f;
+    /// <summary>How much longer a county takes to capture when its people are wholly behind its owner.</summary>
+    public const float LoyalHoldOut = 0.75f;
 
     // Diplomacy. Opinion runs from -100 to 100.
     public static readonly Goods GiftCost = new(15, 0, 25), TradeYield = new(3, 0, 3);
@@ -256,6 +260,10 @@ public static class Rules
     /// <summary>Days without another rising after one is over, twice as long each time it happens again, and days rebels hold out before they join the neighbour they rose for.</summary>
     public const float QuietDays = 60, HeldDays = 12;
     public const int MostRisings = 6;
+    /// <summary>Days between one event and the next for a faction, on average.</summary>
+    public const float EventEvery = 32f;
+    /// <summary>Influence a faction starts with in its counties more than two steps from its capital.</summary>
+    public const float FarInfluence = 65f;
     /// <summary>Days after the start before any computer faction will declare a war: the land rebuilds first.</summary>
     public const float OpeningPeace = 90f;
     /// <summary>With this many counties a free state starts to act like the others.</summary>

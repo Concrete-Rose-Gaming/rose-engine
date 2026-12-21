@@ -38,7 +38,7 @@ public sealed partial class Campaign
     public Goods YieldOf(Province p)
     {
         var c = CountyOf(p);
-        var levy = c.Owner is { } o ? Rules.ShareOf(StateOf(o).Levy) / Rules.ShareOf(Levy.Normal) : 1f;
+        var levy = c.Owner is { } o ? Rules.ShareOf(StateOf(o).Levy) / Rules.ShareOf(Levy.Normal) * o.Doctrine.Tax : 1f;
         return OutputOf(c) * (levy * HeldShare(c) * (c.SelfRule ? Rules.SelfRuleShare : 1)) + (c.RoadRepaired ? Rules.RoadYield : default);
     }
 

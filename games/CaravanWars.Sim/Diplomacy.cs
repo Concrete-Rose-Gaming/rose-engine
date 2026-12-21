@@ -86,7 +86,8 @@ public sealed partial class Campaign
                 if (r.Stance != Stance.War) return "Not at war";
                 if (to != Player && WantsItAll(to, from)) return "They want the whole state";
                 // Tired of it, losing, or both. Days count from the declaration.
-                var mood = ((float)Days - r.Since) * 0.7f + (PowerOf(from) / Math.Max(1f, PowerOf(to)) - 1f) * 40f;
+                // Hatred makes a war last: deep enough and it takes months more.
+                var mood = ((float)Days - r.Since) * 0.7f + (PowerOf(from) / Math.Max(1f, PowerOf(to)) - 1f) * 40f + Math.Min(0, opinion + 30) * 0.6f;
                 return mood >= 25f ? null : "They still think they can win";
             case OfferKind.Trade:
                 if (r.Stance == Stance.War) return "You are at war";

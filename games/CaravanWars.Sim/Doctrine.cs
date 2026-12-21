@@ -9,6 +9,12 @@ public sealed record Doctrine(string Id)
     /// <summary>What it recruits: troops of the line, specialists, vehicles, aircraft.</summary>
     public UnitKind[] Roster { get; init; } = [UnitKind.Militia, UnitKind.Rangers, UnitKind.Trucks, UnitKind.Choppers];
     public (UnitKind Kind, int Men)[] Start { get; init; } = [(UnitKind.Militia, Rules.StartingMilitia)];
+    /// <summary>Troops it starts with away from the capital, by county name: where a big faction keeps order.</summary>
+    public (string County, UnitKind Kind, int Men)[] Garrisons { get; init; } = [];
+    /// <summary>How much more of what its counties make it collects.</summary>
+    public float Tax { get; init; } = 1;
+    /// <summary>It starts with a fort and barracks wherever it keeps a garrison: bases, not just camps.</summary>
+    public bool Bases { get; init; }
     /// <summary>What locals become when they sign up with an army.</summary>
     public UnitKind Volunteer { get; init; } = UnitKind.Militia;
     public float Volunteers { get; init; } = 1;
@@ -47,8 +53,15 @@ public sealed record Doctrine(string Id)
         },
         new("nashville")
         {
-            Roster = [UnitKind.Regulars, UnitKind.Commandos, UnitKind.ArmoredCars, UnitKind.Gunships, UnitKind.Tanks], Start = [(UnitKind.Regulars, 60)], Volunteers = 0.8f, AtHome = 1.2f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f,
-            Strong = ["The best troops in the state", "Real army gunships", $"People trust the uniform: influence spreads {Rules.Percent(0.2f)} faster", $"Disciplined: fights {Rules.Percent(0.2f)} better in its own counties"],
+            Roster = [UnitKind.Regulars, UnitKind.Commandos, UnitKind.ArmoredCars, UnitKind.Gunships, UnitKind.Tanks], Start = [(UnitKind.Regulars, 120), (UnitKind.ArmoredCars, 12)],
+            Garrisons =
+            [
+                ("Montgomery", UnitKind.Regulars, 40), ("Madison", UnitKind.Regulars, 40), ("Madison", UnitKind.ArmoredCars, 12),
+                ("Maury", UnitKind.Regulars, 40), ("Putnam", UnitKind.Regulars, 40), ("Sumner", UnitKind.Regulars, 40),
+                ("Sullivan", UnitKind.Regulars, 40), ("Washington", UnitKind.Regulars, 40), ("Hamblen", UnitKind.Regulars, 40),
+            ],
+            Volunteers = 0.8f, AtHome = 1.2f, Watch = 1.8f, Bases = true, Tax = 1.5f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f,
+            Strong = ["The best troops in the state", "Real army gunships", $"People trust the uniform: influence spreads {Rules.Percent(0.2f)} faster", $"Disciplined: fights {Rules.Percent(0.2f)} better in its own counties", $"A state that still collects taxes: {Rules.Percent(0.5f)} more from each county", "Bases with forts and barracks across the state, and a strong watch"],
             Weak = ["Expensive, and slow to train", "Locals who sign up are only militia"],
         },
         new("murfreesboro")

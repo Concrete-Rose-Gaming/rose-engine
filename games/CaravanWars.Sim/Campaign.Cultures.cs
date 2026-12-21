@@ -72,6 +72,7 @@ public sealed partial class Campaign
         Add("The war dead", -Math.Min(15, state.Grief));
         Add("Taken as soldiers", -Math.Min(12, c.Drafted));
         Add("Help from the government", Rules.ReliefHappiness * c.Relief);
+        Add(c.LatelyWhy, c.Lately);
         return all;
     }
 
@@ -119,6 +120,7 @@ public sealed partial class Campaign
             c.Grudge *= 0.975f;
             c.Drafted *= 0.96f;
             c.Relief *= 0.95f;
+            c.Lately *= 0.97f;
             foreach (var x in Cultures)
             {
                 var target = 0f;

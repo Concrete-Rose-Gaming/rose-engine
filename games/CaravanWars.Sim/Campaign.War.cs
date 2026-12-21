@@ -81,6 +81,8 @@ public sealed partial class Campaign
         var c = CountyOf(p);
         var days = c.Owner is null ? Rules.CaptureUnclaimedDays : Rules.CaptureEnemyDays;
         if (c.Has(BuildingKind.Fort)) days *= 2;
+        // People loyal to whoever holds it now hold out longer.
+        if (c.Owner is { } holder && holder != f) days *= 1f + Rules.LoyalHoldOut * c.Influence[holder.Index] / 100f;
         return days * (1f - 0.6f * c.Influence[f.Index] / 100f);
     }
 

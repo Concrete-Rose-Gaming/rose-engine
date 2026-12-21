@@ -1,0 +1,6 @@
+# How the factions stand on the first day: faction | war, peace or alliance | with whom | opinion of each other
+# Later lines win where two say different things. Factions that are not mentioned start at peace, thinking nothing of each other.
+nashville    | war   | memphis, murfreesboro, knoxville, chattanooga | -60
+memphis      | peace | murfreesboro, knoxville, chattanooga          | 15
+murfreesboro | peace | knoxville, chattanooga                        | 15
+knoxville    | peace | chattanooga                                   | 15

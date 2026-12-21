@@ -12,7 +12,7 @@ public class CaravanRisingTests
     /// <summary>New Egypt rules a county at the other end of the state with a heavy hand.</summary>
     private static (Campaign C, Faction Ruler, County Place) FarAway(string name = "Johnson")
     {
-        var c = Campaign.StartTennessee(plain: true);
+        var c = Campaign.StartTennessee(plain: true, classic: true);
         foreach (var a in c.Armies) c.SetSignUp(a, false);
         var f = c.Faction("memphis");
         c.SetOwner(At(c, name), f);
