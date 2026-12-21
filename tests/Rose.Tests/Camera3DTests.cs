@@ -90,4 +90,32 @@ public class Camera3DTests
         Assert.False(select.IsDown);
         Assert.False(input.IsDown(MouseButton.Left));
     }
+
+    [Fact]
+    public void TheSunsShadowMapHoldsStillAsTheCameraMoves()
+    {
+        Camera At(Vector3 position, float yaw, float near) => new()
+        {
+            Orthographic = false, Position = position, Rotation = Quaternion.CreateFromYawPitchRoll(yaw, 0.6f, 0), Near = near, Far = 4000,
+        };
+        var sun = new Vector3(-0.72f, 0.58f, 0.38f);
+        var spot = new Vector4(3.3f, 0.7f, -5.1f, 1);
+        Vector3 Where(Camera c, float distance)
+        {
+            var (m, texel) = MeshRenderer.SunView(c, 16 / 9f, sun, distance, 4096);
+            var p = Vector4.Transform(spot, m);
+            return new Vector3(p.X, p.Y, p.Z);
+        }
+        // A little zoom (the near plane and shadow distance follow the camera) keeps the texel size.
+        var (_, t1) = MeshRenderer.SunView(At(new(0, 20, -30), 0.3f, 0.7f), 16 / 9f, sun, 77f, 4096);
+        var (_, t2) = MeshRenderer.SunView(At(new(0, 20, -30), 0.3f, 0.72f), 16 / 9f, sun, 78.5f, 4096);
+        Assert.Equal(t1, t2);
+        // Panning and turning move the map by whole texels and keep depths from drifting by fractions of one.
+        var a = Where(At(new(0, 20, -30), 0.3f, 0.7f), 77f);
+        var b = Where(At(new(0.37f, 20, -29.1f), 0.33f, 0.7f), 77f);
+        var texelsX = (b.X - a.X) * 4096 / 2;
+        var texelsY = (b.Y - a.Y) * 4096 / 2;
+        Assert.InRange(Math.Abs(texelsX - MathF.Round(texelsX)), 0, 0.02f);
+        Assert.InRange(Math.Abs(texelsY - MathF.Round(texelsY)), 0, 0.02f);
+    }
 }

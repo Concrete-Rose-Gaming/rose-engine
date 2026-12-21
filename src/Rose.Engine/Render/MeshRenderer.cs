@@ -223,12 +223,16 @@ internal sealed unsafe class MeshRenderer : IDisposable
             MathF.Sqrt((far - centreDepth) * (far - centreDepth) + far * far * k),
             MathF.Sqrt((centreDepth - near) * (centreDepth - near) + near * near * k));
         var centre = camera.Position + camera.Forward * centreDepth;
+        // The size goes up in steps of about 9%, so texels stay the same size while the camera zooms a little and
+        // shadow edges don't crawl; between steps only the snapping below moves the map.
+        radius = MathF.Pow(2f, MathF.Ceiling(MathF.Log2(radius) * 8f) / 8f);
 
         var texel = 2f * radius / size;
-        // Light space, snapped to whole texels.
+        // Light space, snapped to whole texels, depth too: then a surface keeps the same depth in the map from one
+        // frame to the next, and windows and trims close to a wall don't flicker in and out of shadow.
         var cx = MathF.Floor(Vector3.Dot(centre, right) / texel) * texel;
         var cy = MathF.Floor(Vector3.Dot(centre, up) / texel) * texel;
-        var cz = Vector3.Dot(centre, forward);
+        var cz = MathF.Floor(Vector3.Dot(centre, forward) / texel) * texel;
         var view = new Matrix4x4(
             right.X, up.X, forward.X, 0,
             right.Y, up.Y, forward.Y, 0,

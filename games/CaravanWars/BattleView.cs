@@ -184,10 +184,11 @@ public sealed class BattleView
                 var (at, up) = (i * 0.22f - 0.33f, 0.10f + floor * (0.84f / floors));
                 if (kind is 1 or 2 && floor > 0) continue; // the upper walls are not all there
                 var high = up + 0.42f / floors;
-                foreach (var side in new[] { -0.502f, 0.502f })
+                // Proud of the wall by more than a shadow texel, so light and depth can tell glass from brick.
+                foreach (var side in new[] { -0.507f, 0.507f })
                 {
-                    Works.Box(b, side, at, 0.004f, 0.065f, up, high, glass);
-                    Works.Box(b, at, side, 0.065f, 0.004f, up, high, glass);
+                    Works.Box(b, side, at, 0.007f, 0.065f, up, high, glass);
+                    Works.Box(b, at, side, 0.065f, 0.007f, up, high, glass);
                 }
             }
         return b.Build();
