@@ -14,8 +14,9 @@ namespace CaravanWars;
 /// <param name="Kick">The shot that was just fired, 0 to 1.</param>
 /// <param name="Low">Rifle held low: running away.</param>
 /// <param name="Fall">0 alive, 1 lying on the ground.</param>
-/// <param name="Breath">Seconds, for the small movements of someone standing still.</param>
-internal readonly record struct Pose(float Phase, float Stride, float Run, float Crouch, float Aim, float Kick, float Low, float Fall, bool Forward, float Breath);
+/// <param name="Breath">Seconds, for the small movements of someone standing still; for the fallen, seconds since the fall.</param>
+/// <param name="Walked">Metres walked so far (the soldier's own metres), for clips that keep the feet on the ground.</param>
+internal readonly record struct Pose(float Phase, float Stride, float Run, float Crouch, float Aim, float Kick, float Low, float Fall, bool Forward, float Breath, float Walked = 0);
 
 /// <summary>
 /// A soldier with joints: legs and arms of two bones each, found by reaching for the feet and the rifle. In metres,

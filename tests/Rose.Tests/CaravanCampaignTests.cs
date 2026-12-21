@@ -205,6 +205,17 @@ public class CaravanCampaignTests
     }
 
     [Fact]
+    public void NobodyStartsAWarInTheOpeningPeace()
+    {
+        var c = Campaign.StartTennessee();
+        c.ComputerPlays = true;
+        c.Advance(Rules.OpeningPeace - 2);
+        var main = c.Factions.Where(f => !f.IsRebel).ToArray();
+        Assert.DoesNotContain(main, a => main.Any(b => c.AtWar(a, b)));
+        Assert.DoesNotContain(c.Log, m => m.Text.Contains("declares war"));
+    }
+
+    [Fact]
     public void WhoeverHoldsHalfTheMapGoesForTheRest()
     {
         var c = Campaign.StartTennessee(plain: true);

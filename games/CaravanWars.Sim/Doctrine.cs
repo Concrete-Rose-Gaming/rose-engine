@@ -47,7 +47,7 @@ public sealed record Doctrine(string Id)
         },
         new("nashville")
         {
-            Roster = [UnitKind.Regulars, UnitKind.Commandos, UnitKind.ArmoredCars, UnitKind.Gunships], Start = [(UnitKind.Regulars, 60)], Volunteers = 0.8f, AtHome = 1.2f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f,
+            Roster = [UnitKind.Regulars, UnitKind.Commandos, UnitKind.ArmoredCars, UnitKind.Gunships, UnitKind.Tanks], Start = [(UnitKind.Regulars, 60)], Volunteers = 0.8f, AtHome = 1.2f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f,
             Strong = ["The best troops in the state", "Real army gunships", $"People trust the uniform: influence spreads {Rules.Percent(0.2f)} faster", $"Disciplined: fights {Rules.Percent(0.2f)} better in its own counties"],
             Weak = ["Expensive, and slow to train", "Locals who sign up are only militia"],
         },

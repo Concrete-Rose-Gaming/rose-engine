@@ -16,7 +16,8 @@ public class CaravanDoctrineTests
         foreach (var f in c.Factions)
         {
             Assert.Equal(f.Id, f.Doctrine.Id);
-            Assert.Equal([Role.Line, Role.Rifles, Role.Vehicles, Role.Air], f.Doctrine.Roster.Select(k => Rules.Of(k).Role));
+            Assert.Equal([Role.Line, Role.Rifles, Role.Vehicles, Role.Air], f.Doctrine.Roster.Take(4).Select(k => Rules.Of(k).Role));
+            Assert.Equal(f.Doctrine.Id == "nashville" ? [UnitKind.Tanks] : [], f.Doctrine.Roster.Skip(4));
             Assert.InRange(c.PowerOf(f), 480, 800);
             Assert.NotEmpty(f.Doctrine.Strong);
             Assert.NotEmpty(f.Doctrine.Weak);

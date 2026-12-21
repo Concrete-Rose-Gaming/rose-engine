@@ -46,6 +46,8 @@ public sealed partial class Campaign
     {
         // Not everyone on the same day.
         if (((int)Days + f.Index * 2) % 5 != 0) return;
+        // After the opening peace, the lead it takes to start a war shrinks to nothing over as long again.
+        var calm = 0.6f * Math.Clamp(2 - (float)Days / Rules.OpeningPeace, 0, 1);
         foreach (var o in Factions)
         {
             if (o == f || StateOf(o).IsOut) continue;
@@ -63,10 +65,16 @@ public sealed partial class Campaign
                 if (SharedBorder(f, o) > 0 && !Factions.Any(x => !x.IsRebel && AtWar(f, x)) && DeclareWar(f, o)) return;
                 continue;
             }
+            if (Days < Rules.OpeningPeace && !o.IsRebel)
+            {
+                // The opening peace: everyone rebuilds, talks and trades before anybody starts a war.
+                if (!r.Trade && opinion >= Rules.TradeOpinion) Propose(f, o, OfferKind.Trade);
+                continue;
+            }
             if (!r.Trade && opinion >= Rules.TradeOpinion) Propose(f, o, OfferKind.Trade);
             else if (r.Stance == Stance.Peace && opinion >= Rules.AllianceOpinion) Propose(f, o, OfferKind.Alliance);
-            // War with a disliked, weaker neighbour, one war at a time.
-            else if (!WantsPeace(f) && (opinion < -12 && strength > 1.15f || opinion < -30 && strength > 0.9f) && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
+            // War with a disliked, weaker neighbour, one war at a time. Just after the opening peace it takes a clear lead.
+            else if (!WantsPeace(f) && (opinion < -12 && strength > 1.15f + calm || opinion < -30 && strength > 0.9f + calm) && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
             // A free state is land that got away: the stronger ones want it back.
             else if (o.IsRebel && !f.IsRebel && r.Stance == Stance.Peace && strength > 1.4f && SharedBorder(f, o) > 0 && !Factions.Any(x => AtWar(f, x)) && DeclareWar(f, o)) return;
             // Buy a little goodwill from a dangerous neighbour.
@@ -146,7 +154,10 @@ public sealed partial class Campaign
             foreach (var c in mine.Where(c => c.Has(BuildingKind.Airfield))) if (Recruit(f, c.Province, air)) break;
         foreach (var c in mine.Where(c => c.Has(BuildingKind.Barracks)))
         {
-            if (income.Fuel > 1.5f && Of(Role.Vehicles) is { } trucks && Recruit(f, c.Province, trucks)) continue;
+            // Where there is a heavier vehicle (tanks), a rich state builds that.
+            var wheels = f.Doctrine.Roster.Where(k => Rules.Of(k).Role == Role.Vehicles).ToArray();
+            UnitKind? vehicle = wheels.Length == 0 ? null : wheels.Length > 1 && income.Fuel > 3 && income.Scrap > 6 ? wheels[^1] : wheels[0];
+            if (income.Fuel > 1.5f && vehicle is { } trucks && Recruit(f, c.Province, trucks)) continue;
             if (income.Scrap > 8 && Of(Role.Rifles) is { } rifles && Recruit(f, c.Province, rifles)) continue;
             if (Of(Role.Line) is { } line) Recruit(f, c.Province, line);
         }

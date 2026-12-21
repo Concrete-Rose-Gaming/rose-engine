@@ -56,7 +56,7 @@ public sealed class BattleView
     private Scene _scene = new();
     private readonly SoldierRig _rig;
     /// <summary>How each soldier is moving, as drawn: the step it is in, how fast it goes, how far its rifle is up.</summary>
-    private sealed class Gait { public float Phase, Speed, Aim, Crouch; public Vector2 Last; public bool Seen; }
+    private sealed class Gait { public float Phase, Speed, Aim, Crouch, Walked; public Vector2 Last; public bool Seen; }
     private readonly Dictionary<Soldier, Gait> _gaits = new();
     /// <summary>When a soldier was first seen dead, so that it falls once.</summary>
     private readonly Dictionary<Soldier, float> _fellAt = new();
@@ -64,9 +64,23 @@ public sealed class BattleView
     /// <summary>Aircraft wait on the ground while the armies set up, and take off when it starts: 0 to 1.</summary>
     private float _airborne;
 
-    public BattleView(MeshBatch meshes)
+    private readonly SoldierModels? _soldiers;
+    private readonly VehicleModels? _vehicles;
+    /// <summary>The renderer casts real shadows: no painted shadow under aircraft.</summary>
+    public bool RealShadows { get; set; }
+    /// <summary>Where the camera is, for choosing how much detail each soldier gets.</summary>
+    public Vector3 Eye { get; set; }
+
+    public BattleView(MeshBatch meshes, ModelBatch? models = null, Rose.Assets.AssetStore? assets = null)
     {
         _meshes = meshes;
+        if (models is not null && assets is not null)
+        {
+            _soldiers = new SoldierModels(assets, models);
+            if (!_soldiers.Ready) _soldiers = null;
+            _vehicles = new VehicleModels(assets, models);
+            if (!_vehicles.Ready) _vehicles = null;
+        }
         _figures = UnitFigures.BuildAll(meshes);
         _rig = new SoldierRig(meshes);
         _rotor = UnitFigures.BuildRotor(meshes);
@@ -261,6 +275,7 @@ public sealed class BattleView
             _scenes[fight] = _scene = fight.IsCity ? BuildTown(fight) : new Scene();
         }
         Follow(fight, time);
+        _soldiers?.BeginFrame();
         _dt = Math.Clamp(time - _scene.Drawn, 0, 0.1f);
         _scene.Drawn = time;
         _airborne = Math.Clamp(fight.Time / 3.5f, 0, 1);
@@ -285,8 +300,12 @@ public sealed class BattleView
                     {
                         if (!_fellAt.TryGetValue(m, out var fell)) _fellAt[m] = fell = _gaits.ContainsKey(m) ? time : time - 10;
                         var gait = _gaits.GetValueOrDefault(m);
-                        var pose = new Pose(gait?.Phase ?? 0, 0, 0, gait?.Crouch ?? 0, gait?.Aim ?? 0, 0, 0, Math.Clamp((time - fell) / 1.1f, 0.001f, 1), Hash(m.Id, 72) > 0.65f, 0);
-                        _rig.Draw(s.Kind, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(shown.Turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0)), pose, tint * new Vector4(0.8f, 0.8f, 0.8f, 1), UnitFigures.ToneOf(s.Army.Faction, Hash(m.Id, 71)));
+                        var pose = new Pose(gait?.Phase ?? Hash(m.Id, 75) * MathF.Tau, 0, 0, gait?.Crouch ?? 0, gait?.Aim ?? 0, 0, 0, Math.Clamp((time - fell) / 1.1f, 0.001f, 1), Hash(m.Id, 72) > 0.65f, time - fell);
+                        var lying = Matrix4x4.CreateScale(g.Figure * Height(m)) * Matrix4x4.CreateRotationY(shown.Turn + g.Yaw) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, shown.High * g.Shrink, 0));
+                        if (_soldiers?.Has(s.Kind) == true)
+                            _soldiers.Draw(s.Kind, IsWoman(m), lying, pose, tint * new Vector4(0.8f, 0.8f, 0.8f, 1), UnitFigures.ToneOf(s.Army.Faction, Hash(m.Id, 71)), Detail(lying.Translation, g));
+                        else
+                            _rig.Draw(s.Kind, lying, pose, tint * new Vector4(0.8f, 0.8f, 0.8f, 1), UnitFigures.ToneOf(s.Army.Faction, Hash(m.Id, 71)));
                     }
                     continue;
                 }
@@ -307,13 +326,29 @@ public sealed class BattleView
     {
         var where = g.At(at);
         var tilt = m.Squad.Flies ? Matrix4x4.CreateRotationZ(0.5f) * Matrix4x4.CreateRotationX(0.25f) : Matrix4x4.Identity;
-        UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], Matrix4x4.CreateScale(g.Figure) * tilt * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(where), default, new Vector4(0.25f, 0.21f, 0.20f, 1));
+        var burnt = new Vector4(0.25f, 0.21f, 0.20f, 1);
+        var placed = Matrix4x4.CreateScale(g.Figure) * tilt * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(where);
+        if (_vehicles?.Has(m.Squad.Kind) == true) _vehicles.Draw(m, m.Squad.Kind, placed, burnt, null, 0, burnt, Detail(where, g));
+        else UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], placed, default, burnt);
         for (var i = 0; i < 3; i++)
         {
             var t = time * 0.22f + i / 3f + Hash(m.Id, 5);
             t -= MathF.Floor(t);
             _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * (0.8f + 2.2f * t) * MathF.Sin(MathF.PI * (0.12f + 0.88f * t))) * Matrix4x4.CreateTranslation(where + new Vector3(2.2f * t, 1.5f + 9f * t, 0) * g.Figure), new Vector4(0.24f, 0.22f, 0.22f, 1) * (1 + 0.8f * t), unlit: 0.6f);
         }
+    }
+
+    /// <summary>About one in four soldiers is a woman.</summary>
+    private static bool IsWoman(Soldier m) => Hash(m.Id, 73) < 0.25f;
+
+    /// <summary>People differ in height: 0.94 to 1.04 of the model's own.</summary>
+    private static float Height(Soldier m) => 0.94f + 0.1f * Hash(m.Id, 74);
+
+    /// <summary>Full detail up close, simpler copies further away (by distance in the soldiers' own metres).</summary>
+    private int Detail(Vector3 at, Ground g)
+    {
+        var d = Vector3.Distance(at, Eye) / Math.Max(g.Figure, 1e-4f);
+        return d < 28 ? 0 : d < 85 ? 1 : 2;
     }
 
     /// <summary>How high a whole squad is, for what is written over it.</summary>
@@ -349,12 +384,35 @@ public sealed class BattleView
             gait.Speed += ((_dt > 0 ? moved / _dt : 0) - gait.Speed) * ease;
             var run = Math.Clamp((gait.Speed - 1.25f) / 0.7f, 0, 1);
             gait.Phase = (gait.Phase + moved / (1.35f + 0.5f * run) * MathF.PI) % MathF.Tau;
+            gait.Walked = (gait.Walked + moved) % 10000f;
             var squad = m.Squad;
             gait.Aim += ((m.Aim is not null && !squad.IsRouting ? 1 : 0) - gait.Aim) * (1 - MathF.Exp(-6 * _dt));
             gait.Crouch += ((squad.IsHidden || (squad.DugIn > 0.4f && !m.IsMoving && !m.IsIndoors) ? 1 : 0) - gait.Crouch) * (1 - MathF.Exp(-3 * _dt));
             var stride = Math.Clamp(gait.Speed / 0.45f, 0, 1);
-            var pose = new Pose(gait.Phase, stride, run, gait.Crouch, gait.Aim, kick / 0.12f, squad.IsRouting ? 1 : 0, 0, false, time + m.Id * 0.37f);
-            rigged = _rig.Draw(squad.Kind, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where), pose, tint, UnitFigures.ToneOf(squad.Army.Faction, Hash(m.Id, 71)));
+            var pose = new Pose(gait.Phase, stride, run, gait.Crouch, gait.Aim, kick / 0.12f, squad.IsRouting ? 1 : 0, 0, false, time + m.Id * 0.37f, gait.Walked);
+            var tone = UnitFigures.ToneOf(squad.Army.Faction, Hash(m.Id, 71));
+            if (_soldiers?.Has(squad.Kind) == true)
+            {
+                var body = Matrix4x4.CreateScale(g.Figure * Height(m)) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where);
+                rigged = _soldiers.Draw(squad.Kind, IsWoman(m), body, pose, tint, tone, Detail(where, g));
+            }
+            else rigged = _rig.Draw(squad.Kind, Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where), pose, tint, tone);
+        }
+        var modelled = false;
+        if (truck && _vehicles?.Has(m.Squad.Kind) == true)
+        {
+            Vector3? aimAt = m.Aim is { } aimed2 && _people.TryGetValue(aimed2, out var seen2) ? g.At(seen2.At) : null;
+            Matrix4x4 body;
+            if (flies)
+            {
+                var turning = MathF.IEEERemainder(m.Facing - shown.Turn, MathF.Tau);
+                var lean = Matrix4x4.CreateRotationZ(Math.Clamp(-turning * 1.6f, -0.9f, 0.9f)) * Matrix4x4.CreateRotationX(m.IsMoving && !Rules.Of(m.Squad.Kind).Circles ? 0.20f : 0.04f);
+                body = Matrix4x4.CreateScale(g.Figure) * lean * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where);
+            }
+            else body = Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where);
+            var spin = flies ? (_airborne > 0.05f ? time + m.Id : 0) : 0;
+            rigged = _vehicles.Draw(m, m.Squad.Kind, body, tint, aimAt, spin, null, Detail(where, g));
+            modelled = true;
         }
         if (m.Aim is { } foe && _people.TryGetValue(foe, out var target))
         {
@@ -372,10 +430,11 @@ public sealed class BattleView
                 _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * (rigged is null ? 0.6f : 0.17f) * MathF.Sin(MathF.PI * (0.15f + 0.85f * t))) * Matrix4x4.CreateTranslation(muzzle + new Vector3(0.3f * t, (rigged is null ? 1.9f : 0.7f) * t, 0) * g.Figure), new Vector4(0.80f, 0.77f, 0.72f, 1), unlit: 0.6f);
             }
         }
-        if (rigged is not null) return;
+        if (rigged is not null && !modelled) return;
         if (flies)
         {
-            _meshes.Draw(_shadow, Matrix4x4.CreateScale(1.3f * g.Figure, 1, 3.4f * g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, 0.07f, 0)), new Vector4(0.30f, 0.25f, 0.21f, 1), unlit: 1);
+            if (modelled) return;
+            if (!RealShadows) _meshes.Draw(_shadow, Matrix4x4.CreateScale(1.3f * g.Figure, 1, 3.4f * g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(g.At(shown.At) + new Vector3(0, 0.07f, 0)), new Vector4(0.30f, 0.25f, 0.21f, 1), unlit: 1);
             // Nose down on the move; an aeroplane leans into its turns.
             var turning = MathF.IEEERemainder(m.Facing - shown.Turn, MathF.Tau);
             var lean = Matrix4x4.CreateRotationZ(Math.Clamp(-turning * 1.6f, -0.9f, 0.9f)) * Matrix4x4.CreateRotationX(m.IsMoving && !Rules.Of(m.Squad.Kind).Circles ? 0.20f : 0.04f);
@@ -388,6 +447,7 @@ public sealed class BattleView
             t -= MathF.Floor(t);
             _meshes.Draw(_puff, Matrix4x4.CreateScale(g.Figure * 1.1f * MathF.Sin(MathF.PI * t)) * Matrix4x4.CreateTranslation(where + Turned(new Vector3(0, 0.5f + t, -2.8f - 3f * t), face) * g.Figure), new Vector4(0.80f, 0.70f, 0.55f, 1), unlit: 0.5f);
         }
+        if (modelled) return;
         var stands = Matrix4x4.CreateScale(g.Figure) * Matrix4x4.CreateRotationY(face) * Matrix4x4.CreateTranslation(where + new Vector3(0, step * g.Figure, 0) + Turned(new Vector3(0, 0, -kick), face) * g.Figure);
         UnitFigures.Draw(_meshes, _figures[(int)m.Squad.Kind], stands, tint);
         if (!truck) _meshes.Draw(_face, stands, UnitFigures.ToneOf(m.Squad.Army.Faction, Hash(m.Id, 71)));

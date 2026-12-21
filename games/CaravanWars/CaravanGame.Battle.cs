@@ -113,6 +113,7 @@ public sealed partial class CaravanGame
         foreach (var b in _campaign.Battles)
         {
             var me = _campaign.Player is { } p ? b.SideOf(p) : -1;
+            _battles.Eye = _renderer.Camera.Position;
             _battles.Draw(b.Skirmish, GroundOf(b), _squads, _clock, s => s.Side == me || (b.Skirmish.HasBegun && (me < 0 || !s.IsHidden)));
         }
         if (_campaign.Planning is { } plan) _battles.DrawPlan(plan.Skirmish, GroundOf(plan), plan.SideOf(_campaign.Player!), _hoveredPlace, _clock);

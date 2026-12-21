@@ -142,7 +142,7 @@ public class CaravanRisingTests
         {
             var c = Campaign.StartTennessee(plain: true);
             c.ComputerPlays = true;
-            c.Advance(450);
+            for (var d = 0; d < 1500 && !c.Factions.Any(f => f.IsRebel); d += 30) c.Advance(30);
             Assert.Contains(c.Factions, f => f.IsRebel);
             return c.Digest();
         }

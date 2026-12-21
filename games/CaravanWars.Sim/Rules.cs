@@ -35,6 +35,7 @@ public enum UnitKind
     BlockGuard, BluffGuard, CropDusters,
     Regulars, Commandos, ArmoredCars, Gunships,
     RedGuards, Partisans, Mountaineers, Faithful, Troopers, Choppers,
+    Tanks,
 }
 
 /// <summary>The place of a unit in a formation, whoever it belongs to.</summary>
@@ -125,6 +126,7 @@ public static class Rules
         UnitKind.Regulars => new("Regulars", 20, new(52, 0, 30), 5, 13f, 1.2f, new(3, 0, 0.3f), "Professional soldiers. Slow to train", Range: 155, Pace: 15, MostSquads: 12) { Nerve = 0.8f },
         UnitKind.Commandos => new("Commandos", 12, new(55, 0, 40), 7, 20f, 1.5f, new(2.4f, 0, 0.3f), "The best shots there are. Hide in woods", Range: 185, Pace: 18, MostSquads: 6) { Role = Role.Rifles, Nerve = 0.7f, Woodsman = true },
         UnitKind.ArmoredCars => new("Armored cars", 12, new(40, 30, 80), 8, 30f, 1.9f, new(1.5f, 1.5f, 0.4f), "Armored, with heavy guns", Range: 155, Pace: 28, MostSquads: 6, IsVehicle: true, Crew: 3) { Nerve = 0.8f },
+        UnitKind.Tanks => new("Tanks", 4, new(60, 60, 150), 12, 95f, 1.4f, new(2, 3, 0.8f), "Heavy armor and a big gun. Thirsty, and slow to build", Range: 230, Pace: 22, MostSquads: 4, IsVehicle: true, Crew: 4) { Nerve = 0.6f },
         UnitKind.Gunships => new("Gunships", 4, new(30, 50, 130), 12, 85f, 3.6f, new(1, 2.5f, 0.8f), "Army attack helicopters. Nothing hits harder", Range: 165, Pace: 42, MostSquads: 5, IsVehicle: true, Crew: 2) { Role = Role.Air, Nerve = 0.8f },
 
         // The others: militia, former police and mountain units.
@@ -254,6 +256,8 @@ public static class Rules
     /// <summary>Days without another rising after one is over, twice as long each time it happens again, and days rebels hold out before they join the neighbour they rose for.</summary>
     public const float QuietDays = 60, HeldDays = 12;
     public const int MostRisings = 6;
+    /// <summary>Days after the start before any computer faction will declare a war: the land rebuilds first.</summary>
+    public const float OpeningPeace = 90f;
     /// <summary>With this many counties a free state starts to act like the others.</summary>
     public const int GreatPower = 25;
     public static readonly Goods RebelGoods = new(60, 0, 30);

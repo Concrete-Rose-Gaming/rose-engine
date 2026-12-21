@@ -89,16 +89,20 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   `renderer.Meshes.Create(...)`, and `renderer.Meshes.Draw(handle, world, tint)` it every frame; copies of one mesh
   are one draw call. World space is left-handed and a triangle faces the side it looks clockwise from.
   Meshes are toon shaded by default (`renderer.Lighting`: one light in three flat steps, plus distance haze) and 4x
-  antialiased. Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui` (screen pixels from the
-  bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet: transparent meshes, shadows,
-  and a depth test between sprites and meshes.
+  antialiased. `renderer.Lighting.Style = LightingStyle.Realistic` lights everything physically instead (GGX
+  metal/roughness, sky and ground light, filmic tone mapping) with a sun shadow map fitted to the view
+  (`ShadowDistance`, `ShadowMapSize`). Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui`
+  (screen pixels from the bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet:
+  transparent meshes and a depth test between sprites and meshes.
 - **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
-  reads meshes, vertex colours, base-colour textures (PNG, or baseline and progressive JPEG), alpha cut-outs,
-  double-sided materials, the node tree, skins (up to 4 bones a vertex, 256 bones a model) and clips, and turns
+  reads meshes, vertex colours, full materials (base colour, normal, metal/roughness, occlusion and emissive maps as
+  PNG or baseline and progressive JPEG, kept compressed until loaded), alpha cut-outs, double-sided materials, levels
+  of detail (meshes whose node name ends in `_lod1`, `_lod2`), the node tree, skins (up to 4 bones a vertex, 256 bones a
+  model) and clips, and turns
   glTF's right-handed space into the engine's by mirroring x, so a model facing +z in its export faces +z here.
   Parts without a skin ride on their node, so node-animated models (Kenney's) play too. `.meta` settings:
   `scale = 0.01` for a model made in centimetres, `clips = false` to drop the animations. Not read: morph targets,
-  Draco or meshopt compression, KTX2 textures, metal/roughness (everything is toon shaded). At runtime:
+  Draco or meshopt compression, KTX2 textures, second UV sets. At runtime:
   `var soldier = renderer.Models.Load(assets, Assets.Models.Soldier)`, `var pose = new ModelPose(file)` (file is
   `renderer.Models.Get(soldier).File`), then each frame `pose.Sample(file.FindClip("walk"), seconds)` (and
   `pose.Blend(other, t, weight)` to fade) and `renderer.Models.Draw(soldier, world, pose, tint)`. Skinning runs on
@@ -197,7 +201,7 @@ The game opens on a start scene of its own: look at the five factions, one home 
 
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Factions** differ in what they recruit and how they rule; the start screen lists it. New Egypt raises its neighborhoods quickly and
-  defends its own ground hard, the Board of Security few and costly professionals, the Communist Party masses of Red Guards, the
+  defends its own ground hard, the Board of Security few and costly professionals (and the only tanks), the Communist Party masses of Red Guards, the
   Neo-Confederacy mountaineers and unhappy subjects, the Revolutionary Church former police and preachers. All of it is in
   `games/CaravanWars.Sim/Doctrine.cs`, and every number of every unit in `Rules.cs`.
 - **Recruit** troops of the line, specialists and vehicles where you have a barracks, and aircraft where you have an airfield.
@@ -205,7 +209,9 @@ The game opens on a start scene of its own: look at the five factions, one home 
   Right-click sends the selected army marching.
 - **Influence** seeps into neighbouring counties and envoys speed it up. At 50 with a clear lead, annex a county peacefully.
 - **Capture** land by standing an army on it. Influence makes that quicker; taking free land by force costs goodwill.
-- **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace.
+- **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace. Everyone starts at
+  peace: for the first 90 days (`Rules.OpeningPeace`) the computer rebuilds, trades and talks but starts no war, and for 90
+  days after that it only attacks a neighbour it clearly outmatches.
 - **People**: every county has farmers, workers, traders and people without work. They fill the jobs you build, save and have
   children. A farm with nobody to work it grows nothing.
 - **Migration**: households that go without food, work, safety, fuel or wares for a while set out for a county that has it,
@@ -231,8 +237,17 @@ The game opens on a start scene of its own: look at the five factions, one home 
 
 #### Battles
 
-Battles happen on the map itself: zoom in and the soldiers are there, among the county's real rivers and interstates. Up close every soldier has joints: they walk and run in step, kneel in cover, raise their rifles to aim, flinch
-when they fire and fall when hit, each with a face of their own. `SoldierRig.cs` holds the bodies, uniforms and poses.
+Battles happen on the map itself: zoom in and the soldiers are there, among the county's real rivers and interstates. Up close
+every soldier is a realistic model in their unit's kit, men and women of different heights and skin: they walk, run and
+sprint in step with the ground they cover, kneel in cover, raise their rifles to aim and fire, and fall the way they were hit.
+Tanks turn their turrets, helicopters their rotors. `SoldierModels.cs` and `VehicleModels.cs` draw them, and `SoldierRig.cs`
+is the simple jointed figure used when the models are missing.
+
+The models are made by `tools/soldiers` in Blender (run as a Python module): MakeHuman's CC0 bodies dressed in each kit,
+with three levels of detail, and Mixamo's rifle animations retargeted onto them, or CMU motion capture without those.
+`fetch.sh` gets the MakeHuman and CMU data and says how to add the Mixamo packs. Mixamo's files may be used in games but
+not shared on their own, so the packs stay out of the repository; the clip libraries built from them (`anims_*.glb`)
+carry the retargeted motion. `build.py OUT` writes every soldier and clip library, and `vehicles.py OUT` the vehicles.
 
 - When one of your armies meets an enemy, the world stops. You put up to eight squads on a grid on your side, keep the rest in
   reserve, and pick a plan: hold, advance, assault, or flank left or right. The enemy sets up too, and neither sees the other.

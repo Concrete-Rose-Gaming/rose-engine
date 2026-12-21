@@ -52,7 +52,7 @@ public sealed partial class CaravanGame : IGame
         _campaign = Campaign.StartTennessee();
         _map = _campaign.Map;
         _view = new MapView(_campaign, _renderer.Meshes);
-        _battles = new BattleView(_renderer.Meshes);
+        _battles = new BattleView(_renderer.Meshes, _renderer.Models, context.Assets);
         _font = context.Assets.LoadTexture(Assets.Ui.Font);
         LoadFlags(context.Assets);
         Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders, {_campaign.Factions.Count} factions");
@@ -73,6 +73,21 @@ public sealed partial class CaravanGame : IGame
         _renderer.Lighting.ShadowTint = new(0.58f, 0.46f, 0.50f);
         _renderer.Lighting.MiddleTint = new(0.82f, 0.72f, 0.68f);
         _renderer.Lighting.ToLight = new(-0.55f, 0.75f, -0.30f);
+        // The realistic look: materials, a late-morning sun with shadows, sky and dust in the air.
+        _renderer.Lighting.Style = context.Options.Arguments.Contains("--toon") ? LightingStyle.Toon : LightingStyle.Realistic;
+        _renderer.Lighting.SunColor = new(1f, 0.93f, 0.82f);
+        _renderer.Lighting.SunIntensity = 3.1f;
+        _renderer.Lighting.SkyColor = new(0.66f, 0.72f, 0.80f);
+        _renderer.Lighting.GroundColor = new(0.55f, 0.48f, 0.40f);
+        _renderer.Lighting.AmbientIntensity = 0.85f;
+        _renderer.Lighting.Exposure = 1.05f;
+        _renderer.Lighting.ShadowMapSize = 4096;
+        if (_renderer.Lighting.Style == LightingStyle.Realistic)
+        {
+            // A lower sun from the west-south-west: long shadows that fall across the view, not away from it.
+            _renderer.Lighting.ToLight = new(-0.72f, 0.58f, 0.38f);
+            _battles.RealShadows = true;
+        }
 
         _camera.Bounds = (_map.Min, _map.Max);
         _camera.Snap(Middle, Overview, NorthUp);
@@ -166,6 +181,8 @@ public sealed partial class CaravanGame : IGame
         _camera.Apply(_renderer.Camera);
         _renderer.Lighting.HazeStart = _camera.Distance * 1.15f;
         _renderer.Lighting.HazeEnd = _camera.Distance * 3.2f + 250f;
+        // Shadows cover what the camera sees closely: sharp in a battle, broad over the map.
+        _renderer.Lighting.ShadowDistance = _camera.Distance * 2.2f;
 
         for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress()) SetMode(Modes[i]);
         if (_pause.TakePress()) TogglePause();

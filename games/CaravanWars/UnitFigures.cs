@@ -80,6 +80,7 @@ internal static class UnitFigures
                 break;
             case UnitKind.Trucks: Truck(b, t); break;
             case UnitKind.ArmoredCars: ArmoredCar(b, t); break;
+            case UnitKind.Tanks: Tank(b, t); break;
             case UnitKind.Choppers: Chopper(b, t); break;
             case UnitKind.Gunships: Gunship(b, t); break;
             case UnitKind.CropDusters: Plane(b, t); break;
@@ -132,6 +133,14 @@ internal static class UnitFigures
         Works.Box(b, 0, 2.2f, 0.8f, 0.05f, 1.6f, 1.85f, Glass);
         Works.Round(b, 0, -0.2f, 0.75f, 2.0f, 2.65f, Olive);
         Works.Box(b, 0, 1.4f, 0.11f, 1.5f, 2.25f, 2.45f, Dark);
+    }
+
+    private static void Tank(MeshBuilder b, MeshBuilder t)
+    {
+        foreach (var x in new[] { -1.45f, 1.45f }) Works.Box(b, x, 0, 0.33f, 3.7f, 0, 0.95f, Dark); // tracks
+        Works.Box(b, 0, 0, 1.75f, 3.9f, 0.45f, 1.6f, Tan);
+        Works.Box(t, 0, -0.2f, 1.6f, 2.2f, 1.6f, 2.35f, Vector4.One);
+        Works.Box(b, 0, 3.6f, 0.1f, 2.6f, 1.85f, 2.05f, Dark); // the gun
     }
 
     /// <summary>The height is measured from the skids. The rotor is drawn apart, because it turns.</summary>

@@ -353,16 +353,17 @@ public sealed partial class Campaign
         else foreach (var z in CountyOf(place).Zones.Skip(1)) (z.Owner, z.Watch) = (attacker, 0); // straight to the middle of it
         var r = Between(attacker, rival);
         (r.Stance, r.Since, r.TruceUntil) = (Stance.War, (float)Days, 0);
-        // As strong as so many militia, rangers, trucks and helicopters, in what each has of its own.
-        foreach (var (f, parts) in new[] { (attacker, new float[] { 100, 60, 24, 8 }), (rival, new float[] { 120, 40, 12, 4 }) })
+        // As strong as so many militia, rangers, trucks and helicopters, in what each has of its own (and tanks, for who has them).
+        foreach (var (f, parts) in new[] { (attacker, new float[] { 100, 60, 24, 8, 16 }), (rival, new float[] { 120, 40, 12, 4, 8 }) })
         {
             var army = _armies.First(a => a.Faction == f);
             Array.Clear(army.Men);
-            for (var i = 0; i < f.Doctrine.Roster.Length; i++)
+            for (var i = 0; i < Math.Min(parts.Length, f.Doctrine.Roster.Length); i++)
             {
                 if (f.Doctrine == Doctrine.Plain && i == 3) continue;
                 var rule = Rules.Of(f.Doctrine.Roster[i]);
-                army.Men[(int)f.Doctrine.Roster[i]] = MathF.Max(rule.Crew, MathF.Round(parts[i] * Rules.Of(Doctrine.Plain.Roster[i]).Power / rule.Power / rule.Crew) * rule.Crew);
+                var like = Rules.Of(Doctrine.Plain.Roster[i < 4 ? i : 2]); // a fifth unit is measured against trucks
+                army.Men[(int)f.Doctrine.Roster[i]] = MathF.Max(rule.Crew, MathF.Round(parts[i] * like.Power / rule.Power / rule.Crew) * rule.Crew);
             }
             army.SignsUp = false;
             army.Path.Clear();
