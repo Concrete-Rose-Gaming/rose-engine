@@ -290,7 +290,10 @@ carry the retargeted motion. `build.py OUT` writes every soldier and clip librar
 
 **Zones of control.** The 23 most populated counties are split into two to four zones, named after real places in them,
 and the two big cities, Memphis and Nashville, into eleven each (an inner and an outer ring of neighbourhoods); the rest
-are one. A county changes hands only when its owner has no zone left, and its middle goes last.
+are one. Nashville starts divided (`Maps/tennessee.fronts`): the Board of Security holds downtown and the west, the
+Communist Party the east bank and the south, each part with a strong watch of its own. A divided city is a standoff:
+the owner's armies keep to their side until ordered to storm the rest (an order under Troops), and the computer gives
+that order only after the opening months and with the odds well on its side. A county changes hands only when its owner has no zone left, and its middle goes last.
 
 - Each fight is for one zone. The loser falls back to the next one if it still holds any and is not too badly beaten, and both
   sides take two days to regroup. Then whoever won the last fight attacks the next zone, so it can swing back. An owner only

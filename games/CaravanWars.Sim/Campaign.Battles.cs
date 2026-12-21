@@ -59,7 +59,7 @@ public sealed partial class Campaign
         foreach (var army in _armies.Where(a => a.IsPresent).ToArray())
         {
             if (IsResting(army) || !army.IsPresent) continue;
-            if (!army.IsFighting && (IsBattlefield(CountyOf(army.Province)) || EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)) Join(army);
+            if (!army.IsFighting && (IsBattlefield(CountyOf(army.Province)) || EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null && !StandsOff(army))) Join(army);
         }
         if (Planning is not null) return;
         foreach (var b in _battles.ToArray())
@@ -82,24 +82,29 @@ public sealed partial class Campaign
             var county = CountyOf(army.Province);
             var all = EnemiesAt(army.Province, army.Faction).Append(army).OrderBy(a => a.Faction == county.Owner ? 0 : county.Owner is { } o && AtWar(a.Faction, o) ? 2 : 1).ThenBy(a => a.ArrivedAt).ThenBy(a => a.Id).ToArray();
             var first = all[0].Faction;
-            var other = all.FirstOrDefault(a => AtWar(a.Faction, first))?.Faction ?? county.Owner!; // no army, so it is the town's watch
+            // No army against it, so it is a town's watch: the owner's, or that of whoever holds part of the city.
+            var guard = WatchAgainst(county, first);
+            var other = all.FirstOrDefault(a => AtWar(a.Faction, first))?.Faction ?? guard?.Owner ?? county.Owner!;
+            var watchOnly = !all.Any(a => a.Faction == other);
             // Whoever does not own the land attacks, or came last. After that whoever won the last fight here
-            // presses on, but an owner only to win back ground: it never comes out to meet an attack.
-            var presses = other == county.Owner ? first : other;
+            // presses on, but an owner only to win back ground: it never comes out to meet an attack. A watch never
+            // comes out at all.
+            var presses = watchOnly ? first : other == county.Owner ? first : other;
             if (county.Pressing == first && (first != county.Owner || county.Zones.Any(z => z.Owner == other))) presses = first;
             var holds = presses == first ? other : first;
             // The computer does not attack without hope: an owner waits for them to come, anyone else goes home.
             for (var turn = 0; turn < 2 && IsHopeless(county, ZoneToFightFor(county, holds, presses), presses, holds); turn++)
-                if (presses == county.Owner) (holds, presses) = (presses, holds);
+                if (watchOnly && presses == county.Owner) return; // it waits for a better day
+                else if (presses == county.Owner) (holds, presses) = (presses, holds);
                 else if (Withdraw(county, presses)) return;
                 else break;
             var zone = ZoneToFightFor(county, holds, presses);
             var came = _armies.FirstOrDefault(a => a.Province == army.Province && a.Faction == presses)?.CameFrom;
             var from = came is null || came == army.Province ? new Vector2(0, 1) : Vector2.Normalize(came.Center - army.Province.Center);
             Army? watch = null;
-            if (holds == county.Owner && zone.Owner == holds && zone.Watch >= 4)
+            if (zone.Owner == holds && zone.Watch >= 4)
             {
-                watch = new Army(1_000_000 + army.Province.Index * 10 + zone.Index, county.Owner!, $"{zone.Name} Watch", army.Province) { IsWatch = true };
+                watch = new Army(1_000_000 + army.Province.Index * 100 + zone.Index, holds, $"{zone.Name} Watch", army.Province) { IsWatch = true };
                 watch.Men[(int)UnitKind.Militia] = zone.Watch;
             }
             b = new Battle { Province = army.Province, Zone = zone, Watch = watch, StartDay = (float)Days, From = from, Skirmish = MakeField(army.Province, zone, from, HasFort(county, holds)) };

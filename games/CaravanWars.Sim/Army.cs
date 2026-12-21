@@ -21,6 +21,8 @@ public sealed class Army
     public string Name { get; }
     /// <summary>Take on willing locals wherever it stands.</summary>
     public bool SignsUp { get; internal set; } = true;
+    /// <summary>Ordered to storm the part of its own city an enemy holds. Without the order it keeps to its side.</summary>
+    public bool Storms { get; internal set; }
     /// <summary>Locals who joined at the last count.</summary>
     public float Joined { get; internal set; }
     public int Troops => (int)MathF.Round(Men.Sum());

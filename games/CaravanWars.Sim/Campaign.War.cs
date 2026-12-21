@@ -25,7 +25,7 @@ public sealed partial class Campaign
             army.Progress = 0;
             if (army.Path.Count == 0) army.IsRetreating = false;
             // Nobody walks past an enemy army, or a town that defends itself.
-            if (!army.IsRetreating && (EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null)) army.Path.Clear();
+            if (!army.IsRetreating && (EnemiesAt(army.Province, army.Faction).Any() || WatchAgainst(CountyOf(army.Province), army.Faction) is not null && !StandsOff(army))) army.Path.Clear();
             if (!army.IsMarching) Merge(army);
         }
     }

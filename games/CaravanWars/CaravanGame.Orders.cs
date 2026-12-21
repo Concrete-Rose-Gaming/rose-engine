@@ -260,6 +260,9 @@ public sealed partial class CaravanGame
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
                 $"Where it stands, [Recruits|recruits] join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} [Food|food] a day to spare", -2, Icon.Recruits));
             Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
+            if (_campaign.HeldAgainst(county, me) is { } held)
+                rows.Add(($"Storm {held.Name}: {(army.Storms ? "on" : "off")}", $"{held.Watch:0} militia", () => _campaign.SetStorm(army, !army.Storms),
+                    $"{held.Owner!.Name} holds part of this city with a [Watch|watch] of its own. Your army keeps to its own streets until you order it in; then it fights for one zone after another", -2, Icon.Rifle));
         }
 
         var font = HudFont.Size17;
@@ -358,7 +361,7 @@ public sealed partial class CaravanGame
             ?
             [
                 "1. Everyone is at war with you from the first day. Your garrisons hold the state: click one, and send it where the enemy comes.",
-                "2. Keep an army in Nashville. The Communist Party is next door.",
+                "2. The Communist Party holds the east of Nashville itself. Your army keeps to its side until you order it to storm theirs.",
                 "3. Recruit at your bases from the Troops badge while the stores are full. Regulars are slow to train.",
             ]
             :

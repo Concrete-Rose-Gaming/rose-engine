@@ -280,7 +280,11 @@ public sealed partial class Campaign
             .Select(f => plain ? f : f with { Doctrine = Doctrine.Of(f.Id) })
             .Select(f => classic ? f with { Start = [f.Capital], Doctrine = f.Doctrine with { Garrisons = [] } } : f).ToArray();
         var campaign = new Campaign(map, factions, works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
-        if (!classic) campaign.OpenWith(ProvinceMap.Resource("tennessee.diplomacy"));
+        if (!classic)
+        {
+            campaign.OpenWith(ProvinceMap.Resource("tennessee.diplomacy"));
+            campaign.SplitWith(ProvinceMap.Resource("tennessee.fronts"));
+        }
         return campaign;
     }
 
@@ -313,6 +317,29 @@ public sealed partial class Campaign
                 (r.Stance, r.TruceUntil, r.Since) = (stance, 0, 0);
                 (_opinions[a.Index, b.Index], _opinions[b.Index, a.Index]) = (opinion, opinion);
             }
+        }
+    }
+
+    /// <summary>
+    /// Cities that start divided, from lines like "murfreesboro | Davidson | Madison, Antioch": the faction holds those
+    /// zones of a county someone else owns, each with a watch of its own.
+    /// </summary>
+    public void SplitWith(string text)
+    {
+        foreach (var line in ProvinceMap.Lines(text))
+        {
+            var f = line.Split('|', StringSplitOptions.TrimEntries);
+            if (f.Length != 3) throw new InvalidDataException($"Bad front line '{line}': write faction | county | zones");
+            var faction = _factions.FirstOrDefault(x => x.Id == f[0]) ?? throw new InvalidDataException($"No faction '{f[0]}' in front line '{line}'");
+            var c = CountyOf(Map.Find(f[1]) ?? throw new InvalidDataException($"No county '{f[1]}' in front line '{line}'"));
+            if (c.Owner is not { } owner || owner == faction) throw new InvalidDataException($"{f[1]} has to belong to another faction for '{line}'");
+            foreach (var name in f[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var z = c.Zones.FirstOrDefault(x => x.Name == name) ?? throw new InvalidDataException($"No zone '{name}' in {f[1]} for '{line}'");
+                if (z.Index == 0) throw new InvalidDataException($"The middle of {f[1]} goes with the county, so '{name}' cannot be split off");
+                (z.Owner, z.Watch) = (faction, GuestWatch(z, faction));
+            }
+            c.Influence[faction.Index] = Math.Max(c.Influence[faction.Index], 50);
         }
     }
 

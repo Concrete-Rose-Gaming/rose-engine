@@ -1,0 +1,5 @@
+# Cities split between two factions on the first day: faction | county | the zones it holds there.
+# The county's owner keeps the rest, the middle included. A zone held this way has its own watch, which stands until
+# an army beats it.
+# Nashville: the Communist Party holds the east bank of the Cumberland and the south, the Board downtown and the west.
+murfreesboro | Davidson | Madison, East Nashville, Hermitage, Antioch, Green Hills

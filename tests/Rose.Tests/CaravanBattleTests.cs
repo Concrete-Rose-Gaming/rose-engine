@@ -763,6 +763,43 @@ public class CaravanBattleTests
     // --- Zones of control, and using the ground.
 
     [Fact]
+    public void NashvilleStartsSplitAndStaysSoUntilStormed()
+    {
+        var c = Campaign.StartTennessee();
+        c.Events = false;
+        var (board, reds) = (c.Factions.First(f => f.Id == "nashville"), c.Factions.First(f => f.Id == "murfreesboro"));
+        var davidson = c.CountyOf(c.Map.Find("Davidson")!);
+        Assert.Equal(board, davidson.Owner);
+        Assert.Equal(board, davidson.Zones[0].Owner); // downtown stays with the county
+        string[] east = ["Madison", "East Nashville", "Hermitage", "Antioch", "Green Hills"];
+        Assert.All(davidson.Zones, z => Assert.Equal(east.Contains(z.Name) ? reds : board, z.Owner));
+        Assert.All(davidson.Zones.Where(z => z.Owner == reds), z => Assert.True(z.Watch >= 100, $"{z.Name} has a watch of {z.Watch}"));
+
+        // Nobody storms the other's streets by accident: the Board's army sits downtown, and the line holds.
+        c.Advance(20);
+        Assert.Equal(5, davidson.Zones.Count(z => z.Owner == reds));
+        Assert.DoesNotContain(c.Battles, b => b.Province == davidson.Province);
+        var guard = c.Armies.First(a => a.Faction == board && a.Province == davidson.Province);
+        Assert.Equal(reds, c.HeldAgainst(davidson, board)?.Owner);
+
+        // Ordered in, it fights for them zone by zone.
+        c.SetStorm(guard, true);
+        c.Advance(3);
+        Assert.Contains(c.Battles, b => b.Province == davidson.Province && b.Zone.Owner == reds);
+        c.Advance(60);
+        Assert.True(davidson.Zones.Count(z => z.Owner == reds) < 5, "the Board took nothing back");
+    }
+
+    [Fact]
+    public void AFrontMustSplitSomeoneElsesCounty()
+    {
+        var c = Campaign.StartTennessee();
+        Assert.Throws<InvalidDataException>(() => c.SplitWith("murfreesboro | Rutherford | Smyrna"));
+        Assert.Throws<InvalidDataException>(() => c.SplitWith("murfreesboro | Davidson | Downtown Nashville"));
+        Assert.Throws<InvalidDataException>(() => c.SplitWith("murfreesboro | Davidson | Brooklyn"));
+    }
+
+    [Fact]
     public void BigCountiesAreSplitIntoZones()
     {
         var c = Campaign.StartTennessee(plain: true, classic: true);
