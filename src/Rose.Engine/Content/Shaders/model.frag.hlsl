@@ -1,22 +1,23 @@
-// Models: base colour texture times vertex colour, then the same toon light and haze as meshes (mesh.frag.hlsl).
-// Binding rules: fragment samplers are t#/s# in space2, uniforms b# in space3.
+// Models: base colour texture times vertex colour. The toon look uses only that; the realistic look adds the
+// normal, metal/roughness, occlusion and emissive maps (glTF's material model), all lit by lighting.hlsli.
+// Binding rules: fragment samplers are t#/s# in space2, uniforms b# in space3. Slot 0 is the shadow map.
+#include "lighting.hlsli"
 
-Texture2D<float4> BaseColor : register(t0, space2);
-SamplerState BaseSampler : register(s0, space2);
+Texture2D<float4> BaseColor : register(t1, space2);
+SamplerState BaseSampler : register(s1, space2);
+Texture2D<float4> NormalMap : register(t2, space2);
+SamplerState NormalSampler : register(s2, space2);
+Texture2D<float4> MetalRough : register(t3, space2);
+SamplerState MetalRoughSampler : register(s3, space2);
+Texture2D<float4> Occlusion : register(t4, space2);
+SamplerState OcclusionSampler : register(s4, space2);
+Texture2D<float4> Emission : register(t5, space2);
+SamplerState EmissionSampler : register(s5, space2);
 
-cbuffer Lighting : register(b0, space3) // the same data the mesh pass pushes
+cbuffer Material : register(b1, space3) // keep in sync with Rose.Render.MaterialUniforms
 {
-    float4 ToLight;
-    float4 ShadowTint;
-    float4 MiddleTint;
-    float4 HazeColor;
-    float4 EyeAndHaze;
-    float4 HazeRange;
-};
-
-cbuffer Material : register(b1, space3)
-{
-    float4 MaterialParams; // x: alpha cutoff (0 = opaque)
+    float4 MaterialParams; // x: alpha cutoff (0 = opaque), y: normal scale (0 = no normal map), z: metallic, w: roughness
+    float4 MaterialMore;   // x: occlusion strength, yzw: emissive (linear)
 };
 
 struct PSInput
@@ -25,6 +26,7 @@ struct PSInput
     float4 Color : TEXCOORD1;
     float4 WorldAndUnlit : TEXCOORD2;
     float2 Uv : TEXCOORD3;
+    float4 Tangent : TEXCOORD4;
     bool Front : SV_IsFrontFace;
 };
 
@@ -34,14 +36,29 @@ float4 main(PSInput input) : SV_Target0
     if (texel.a < MaterialParams.x) discard;
 
     float3 n = normalize(input.Normal);
-    if (!input.Front) n = -n; // double-sided surfaces: the back is lit as its own front
-    float light = dot(n, ToLight.xyz);
-    float w = max(fwidth(light), 1e-4);
-    float3 tint = lerp(ShadowTint.rgb, MiddleTint.rgb, smoothstep(0.05 - w, 0.05 + w, light));
-    tint = lerp(tint, float3(1, 1, 1), smoothstep(0.55 - w, 0.55 + w, light));
-    float3 color = texel.rgb * input.Color.rgb * lerp(tint, float3(1, 1, 1), input.WorldAndUnlit.w);
+    float sideSign = input.Front ? 1.0 : -1.0; // double-sided surfaces: the back is lit as its own front
+    n *= sideSign;
+    float3 world = input.WorldAndUnlit.xyz;
+    float unlit = input.WorldAndUnlit.w;
+    if (ToLight.w < 0.5) return float4(Toon(texel.rgb * input.Color.rgb, n, world, unlit), 1.0);
 
-    float distance = length(input.WorldAndUnlit.xyz - EyeAndHaze.xyz);
-    float haze = saturate((distance - EyeAndHaze.w) * HazeRange.x);
-    return float4(lerp(color, HazeColor.rgb, haze * haze), 1.0);
+    if (MaterialParams.y != 0)
+    {
+        float3 t = input.Tangent.xyz - n * dot(n, input.Tangent.xyz);
+        float tl = length(t);
+        if (tl > 1e-5)
+        {
+            t /= tl;
+            float3 b = cross(n, t) * input.Tangent.w * sideSign;
+            float3 m = NormalMap.Sample(NormalSampler, input.Uv).xyz * 2.0 - 1.0;
+            m.xy *= MaterialParams.y;
+            n = normalize(t * m.x + b * m.y + n * max(m.z, 1e-3));
+        }
+    }
+    float4 mr = MetalRough.Sample(MetalRoughSampler, input.Uv);
+    float occlusion = lerp(1.0, Occlusion.Sample(OcclusionSampler, input.Uv).r, MaterialMore.x);
+    float3 emissive = ToLinear(Emission.Sample(EmissionSampler, input.Uv).rgb) * MaterialMore.yzw;
+    // Colour textures and vertex colours hold screen values: light works on linear ones.
+    float3 albedo = ToLinear(texel.rgb * input.Color.rgb);
+    return float4(Realistic(albedo, n, world, MaterialParams.w * mr.g, MaterialParams.z * mr.b, occlusion, emissive, unlit), 1.0);
 }

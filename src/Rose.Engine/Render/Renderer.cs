@@ -34,8 +34,8 @@ public sealed unsafe class Renderer : IDisposable
     public ModelBatch Models { get; }
     /// <summary>Pictures on cloth in the wind, drawn with the meshes.</summary>
     public FlagRenderer Flags { get; }
-    /// <summary>The light and distance haze that <see cref="Meshes"/> are shaded with.</summary>
-    public ToonLighting Lighting { get; } = new();
+    /// <summary>The light, its look (toon or realistic) and the distance haze that meshes and models are shaded with.</summary>
+    public SceneLighting Lighting { get; } = new();
     /// <summary>Sprites in the world, seen through <see cref="Camera"/>, over the meshes.</summary>
     public SpriteBatch Sprites { get; } = new();
     /// <summary>Sprites on the screen: one unit is one pixel, (0,0) is the bottom-left corner, +y is up.</summary>

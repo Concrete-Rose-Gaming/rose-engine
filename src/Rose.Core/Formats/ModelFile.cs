@@ -4,11 +4,12 @@ using System.Runtime.InteropServices;
 namespace Rose.Formats;
 
 /// <summary>
-/// One model vertex, 44 bytes. Keep in sync with the vertex attributes in ModelRenderer and model.vert.hlsl.
-/// Every vertex is skinned: a rigid part simply has one bone at weight 255.
+/// One model vertex, 60 bytes. Keep in sync with the vertex attributes in ModelRenderer and model.vert.hlsl.
+/// Every vertex is skinned: a rigid part simply has one bone at weight 255. <paramref name="Tangent"/> runs along
+/// the texture's u; its w (+1 or -1) says which way v runs: bitangent = cross(normal, tangent.xyz) * w.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
-public readonly record struct ModelVertex(Vector3 Position, Vector3 Normal, Vector2 Uv, uint Color, uint Bones, uint Weights)
+public readonly record struct ModelVertex(Vector3 Position, Vector3 Normal, Vector4 Tangent, Vector2 Uv, uint Color, uint Bones, uint Weights)
 {
     /// <summary>Four bone indices, one per byte, the first in the low byte.</summary>
     public int Bone(int i) => (int)(Bones >> (8 * i)) & 0xFF;
@@ -25,13 +26,65 @@ public sealed record ModelNode(string Name, int Parent, Vector3 Translation, Qua
 /// </summary>
 public readonly record struct ModelBone(int Node, Matrix4x4 InverseBind);
 
-/// <summary>How a surface is drawn. Colours are already baked into the vertices.</summary>
-/// <param name="Texture">Index into <see cref="ModelFile.Textures"/>, or -1 for none.</param>
+/// <summary>
+/// How a surface is drawn. The base colour factor is already baked into the vertex colours. Texture fields index
+/// <see cref="ModelFile.Textures"/> (-1 for none). The toon look uses only the base colour; the realistic look uses
+/// everything (glTF's metal/roughness model).
+/// </summary>
+/// <param name="Texture">Base colour texture (sRGB).</param>
 /// <param name="AlphaCutoff">Pixels whose texture alpha is below this are not drawn (0 = opaque).</param>
-public sealed record ModelMaterial(string Name, int Texture, bool DoubleSided, float AlphaCutoff);
+public sealed record ModelMaterial(string Name, int Texture, bool DoubleSided, float AlphaCutoff)
+{
+    /// <summary>Tangent-space normal map (linear, +y up as in glTF).</summary>
+    public int NormalTexture { get; init; } = -1;
+    public float NormalScale { get; init; } = 1f;
+    /// <summary>glTF metal/roughness texture: roughness in green, metalness in blue, multiplied by the factors.</summary>
+    public int MetalRoughTexture { get; init; } = -1;
+    public float Metallic { get; init; } = 1f;
+    public float Roughness { get; init; } = 1f;
+    /// <summary>Ambient occlusion in red.</summary>
+    public int OcclusionTexture { get; init; } = -1;
+    public float OcclusionStrength { get; init; } = 1f;
+    /// <summary>Light the surface gives off itself (sRGB texture times the linear factor).</summary>
+    public int EmissiveTexture { get; init; } = -1;
+    public Vector3 Emissive { get; init; }
 
-/// <summary>Triangles that share a material. Indices are clockwise seen from the front, like all engine meshes.</summary>
-public sealed record ModelPrimitive(ModelVertex[] Vertices, uint[] Indices, int Material);
+    /// <summary>Does texture <paramref name="index"/> hold colours (sampled as sRGB) rather than data?</summary>
+    public bool IsColor(int index) => index >= 0 && (index == Texture || index == EmissiveTexture);
+}
+
+/// <summary>
+/// Triangles that share a material. Indices are clockwise seen from the front, like all engine meshes.
+/// <paramref name="Lod"/> is the level of detail it belongs to: 0 is the full model; a model may carry simpler
+/// copies (1, 2, ...) for far away, and the renderer draws one level per instance.
+/// </summary>
+public sealed record ModelPrimitive(ModelVertex[] Vertices, uint[] Indices, int Material, int Lod = 0);
+
+public enum ModelImageFormat : byte { Png = 1, Jpeg = 2, Rgba8 = 3 }
+
+/// <summary>
+/// A texture as stored: still compressed (PNG or JPEG, decoded when the model loads) or raw RGBA8.
+/// Identical images in different models have identical bytes, so a renderer can share them.
+/// </summary>
+public sealed record ModelImage(ModelImageFormat Format, int Width, int Height, byte[] Bytes)
+{
+    public static ModelImage FromRgba(int width, int height, byte[] rgba) => new(ModelImageFormat.Rgba8, width, height, rgba);
+
+    /// <summary>The image as RGBA8 with its full mip chain (straight alpha).</summary>
+    public TextureFile Decode(string nameForErrors = "texture")
+    {
+        var (w, h, rgba) = Format switch
+        {
+            ModelImageFormat.Png => Png.Decode(Bytes, nameForErrors),
+            ModelImageFormat.Jpeg => Jpeg.Decode(Bytes, nameForErrors),
+            ModelImageFormat.Rgba8 => (Width, Height, Bytes),
+            _ => throw new InvalidDataException($"{nameForErrors}: unknown image format {Format}"),
+        };
+        if (w != Width || h != Height) throw new InvalidDataException($"{nameForErrors}: {w}x{h}, but the model says {Width}x{Height}");
+        if (rgba.Length != w * h * 4) throw new InvalidDataException($"{nameForErrors}: {rgba.Length} bytes for {w}x{h}");
+        return new TextureFile { Format = TexturePixelFormat.Rgba8Straight, Width = w, Height = h, Mips = Png.Mips(w, h, rgba) };
+    }
+}
 
 public enum ModelChannelPath : byte { Translation = 0, Rotation = 1, Scale = 2 }
 public enum ModelInterpolation : byte { Linear = 0, Step = 1 }
@@ -54,7 +107,7 @@ public sealed record ModelClip(string Name, float Duration, ModelChannel[] Chann
 public sealed class ModelFile
 {
     public const uint Magic = 0x4C444D52; // "RMDL"
-    public const uint Version = 1;
+    public const uint Version = 3;
     /// <summary>Bone indices are bytes.</summary>
     public const int MaxBones = 256;
     public const int MaxNodes = 65535;
@@ -62,14 +115,17 @@ public sealed class ModelFile
     public required IReadOnlyList<ModelNode> Nodes { get; init; }
     public required IReadOnlyList<ModelBone> Bones { get; init; }
     public required IReadOnlyList<ModelMaterial> Materials { get; init; }
-    public required IReadOnlyList<TextureFile> Textures { get; init; }
+    public required IReadOnlyList<ModelImage> Textures { get; init; }
     public required IReadOnlyList<ModelPrimitive> Primitives { get; init; }
     public required IReadOnlyList<ModelClip> Clips { get; init; }
     /// <summary>Box around the model in its rest pose.</summary>
     public Vector3 BoundsMin { get; init; }
     public Vector3 BoundsMax { get; init; }
 
-    public int TriangleCount => Primitives.Sum(p => p.Indices.Length / 3);
+    /// <summary>Triangles in the full model (level of detail 0).</summary>
+    public int TriangleCount => Primitives.Where(p => p.Lod == 0).Sum(p => p.Indices.Length / 3);
+    /// <summary>How many levels of detail the model has (1 when it has only the full one).</summary>
+    public int LodCount => Primitives.Count == 0 ? 0 : Primitives.Max(p => p.Lod) + 1;
 
     /// <summary>The node with this name, or -1.</summary>
     public int FindNode(string name)
@@ -77,6 +133,21 @@ public sealed class ModelFile
         for (var i = 0; i < Nodes.Count; i++)
             if (Nodes[i].Name == name) return i;
         return -1;
+    }
+
+    /// <summary>
+    /// A clip made for another model with the same skeleton (say a shared animation library), with its channels
+    /// pointed at this model's nodes by name. Channels for nodes this model lacks are dropped.
+    /// </summary>
+    public ModelClip Rebind(ModelClip clip, ModelFile from)
+    {
+        var channels = new List<ModelChannel>(clip.Channels.Length);
+        foreach (var ch in clip.Channels)
+        {
+            var node = (uint)ch.Node < (uint)from.Nodes.Count ? FindNode(from.Nodes[ch.Node].Name) : -1;
+            if (node >= 0) channels.Add(ch with { Node = node });
+        }
+        return new ModelClip(clip.Name, clip.Duration, channels.ToArray());
     }
 
     /// <summary>The clip with this name (case is ignored), or null.</summary>
@@ -111,19 +182,25 @@ public sealed class ModelFile
             w.Write(m.Texture);
             w.Write((byte)(m.DoubleSided ? 1 : 0));
             w.Write(m.AlphaCutoff);
+            w.Write(m.NormalTexture); w.Write(m.NormalScale);
+            w.Write(m.MetalRoughTexture); w.Write(m.Metallic); w.Write(m.Roughness);
+            w.Write(m.OcclusionTexture); w.Write(m.OcclusionStrength);
+            w.Write(m.EmissiveTexture); V3(w, m.Emissive);
         }
         w.Write((uint)Textures.Count);
         foreach (var t in Textures)
         {
-            using var ms = new MemoryStream();
-            t.Write(ms);
-            w.Write((uint)ms.Length);
-            w.Write(ms.GetBuffer(), 0, (int)ms.Length);
+            w.Write((byte)t.Format);
+            w.Write((uint)t.Width);
+            w.Write((uint)t.Height);
+            w.Write((uint)t.Bytes.Length);
+            w.Write(t.Bytes);
         }
         w.Write((uint)Primitives.Count);
         foreach (var p in Primitives)
         {
             w.Write(p.Material);
+            w.Write((byte)p.Lod);
             w.Write((uint)p.Vertices.Length);
             w.Write(MemoryMarshal.AsBytes(p.Vertices.AsSpan()));
             w.Write((uint)p.Indices.Length);
@@ -159,7 +236,8 @@ public sealed class ModelFile
         foreach (var b in Bones)
             if ((uint)b.Node >= (uint)Nodes.Count) throw new InvalidDataException($"A bone follows node {b.Node} of {Nodes.Count}");
         foreach (var m in Materials)
-            if (m.Texture < -1 || m.Texture >= Textures.Count) throw new InvalidDataException($"Material '{m.Name}' uses texture {m.Texture} of {Textures.Count}");
+            foreach (var t in new[] { m.Texture, m.NormalTexture, m.MetalRoughTexture, m.OcclusionTexture, m.EmissiveTexture })
+                if (t < -1 || t >= Textures.Count) throw new InvalidDataException($"Material '{m.Name}' uses texture {t} of {Textures.Count}");
         foreach (var p in Primitives)
         {
             if ((uint)p.Material >= (uint)Materials.Count) throw new InvalidDataException($"A primitive uses material {p.Material} of {Materials.Count}");
@@ -198,22 +276,36 @@ public sealed class ModelFile
                 r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
             bones[i] = new ModelBone(node, m);
         }
-        var materials = new ModelMaterial[Count(ref r, 13)];
+        var materials = new ModelMaterial[Count(ref r, 13 + 48)];
         for (var i = 0; i < materials.Length; i++)
-            materials[i] = new ModelMaterial(r.Utf8(), (int)r.U32(), r.U8() != 0, r.F32());
-        var textures = new TextureFile[Count(ref r, 4)];
+            materials[i] = new ModelMaterial(r.Utf8(), (int)r.U32(), r.U8() != 0, r.F32())
+            {
+                NormalTexture = (int)r.U32(), NormalScale = r.F32(),
+                MetalRoughTexture = (int)r.U32(), Metallic = r.F32(), Roughness = r.F32(),
+                OcclusionTexture = (int)r.U32(), OcclusionStrength = r.F32(),
+                EmissiveTexture = (int)r.U32(), Emissive = V3(ref r),
+            };
+        var textures = new ModelImage[Count(ref r, 13)];
         for (var i = 0; i < textures.Length; i++)
-            textures[i] = TextureFile.Read(r.Bytes(r.Length()));
-        var primitives = new ModelPrimitive[Count(ref r, 12)];
+        {
+            var format = (ModelImageFormat)r.U8();
+            if (format is < ModelImageFormat.Png or > ModelImageFormat.Rgba8) throw new InvalidDataException($"Unknown image format {(byte)format}");
+            var width = (int)r.U32();
+            var height = (int)r.U32();
+            if (width <= 0 || height <= 0 || width > TextureFile.MaxDimension || height > TextureFile.MaxDimension) throw new InvalidDataException($"Bad texture size {width}x{height}");
+            textures[i] = new ModelImage(format, width, height, r.Bytes(r.Length()).ToArray());
+        }
+        var primitives = new ModelPrimitive[Count(ref r, 13)];
         var vertexSize = Marshal.SizeOf<ModelVertex>();
         for (var i = 0; i < primitives.Length; i++)
         {
             var material = (int)r.U32();
+            var lod = r.U8();
             var vertexCount = Count(ref r, vertexSize);
             var vertices = MemoryMarshal.Cast<byte, ModelVertex>(r.Bytes(vertexCount * vertexSize)).ToArray();
             var indexCount = Count(ref r, 4);
             var indices = MemoryMarshal.Cast<byte, uint>(r.Bytes(indexCount * 4)).ToArray();
-            primitives[i] = new ModelPrimitive(vertices, indices, material);
+            primitives[i] = new ModelPrimitive(vertices, indices, material, lod);
         }
         var clips = new ModelClip[Count(ref r, 12)];
         for (var i = 0; i < clips.Length; i++)

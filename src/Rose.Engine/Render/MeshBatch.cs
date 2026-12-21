@@ -65,14 +65,14 @@ public struct MeshInstance
     public Vector4 Tint;
     public Vector4 Params;
 
-    public static MeshInstance From(in Matrix4x4 m, Vector4 tint, float unlit) => new()
+    public static MeshInstance From(in Matrix4x4 m, Vector4 tint, float unlit, float roughness = 0f, float metallic = 0f) => new()
     {
         // System.Numerics is row-vector (p' = p * M), so each world axis reads a column.
         AxisX = new(m.M11, m.M21, m.M31, m.M41),
         AxisY = new(m.M12, m.M22, m.M32, m.M42),
         AxisZ = new(m.M13, m.M23, m.M33, m.M43),
         Tint = tint,
-        Params = new(unlit, 0, 0, 0),
+        Params = new(unlit, roughness, metallic, 0),
     };
 }
 
@@ -123,13 +123,14 @@ public sealed class MeshBatch
 
     /// <summary>
     /// Draw a mesh. <paramref name="tint"/> multiplies its colours. <paramref name="unlit"/> 1 ignores
-    /// the light (markers, highlights), 0 shades it fully.
+    /// the light (markers, highlights), 0 shades it fully. In the realistic look <paramref name="roughness"/>
+    /// (0 means the default, 0.85: dull) and <paramref name="metallic"/> say what the surface is made of.
     /// </summary>
-    public void Draw(Handle<Mesh> mesh, in Matrix4x4 world, Vector4? tint = null, float unlit = 0f)
+    public void Draw(Handle<Mesh> mesh, in Matrix4x4 world, Vector4? tint = null, float unlit = 0f, float roughness = 0f, float metallic = 0f)
     {
         if (!_meshes.Contains(mesh)) throw new ArgumentException($"Stale or invalid mesh handle {mesh}", nameof(mesh));
         if (_count == _entries.Length) Array.Resize(ref _entries, _entries.Length * 2);
-        _entries[_count++] = (mesh, MeshInstance.From(world, tint ?? Vector4.One, unlit));
+        _entries[_count++] = (mesh, MeshInstance.From(world, tint ?? Vector4.One, unlit, roughness, metallic));
     }
 
     public void Draw(Handle<Mesh> mesh, Vector3 position, Vector4? tint = null, float unlit = 0f) =>

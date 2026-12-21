@@ -10,9 +10,11 @@ struct ModelInstance // keep in sync with Rose.Render.ModelInstance (80 bytes)
     float4 Tint;
     float Unlit;
     uint BoneBase; // index of the instance's first bone
-    uint Pad0;
-    uint Pad1;
+    uint Skin;     // RGBA8 for vertices whose alpha marks skin (< 0.25)
+    uint Paint;    // RGBA8 for vertices whose alpha marks paint (0.25 .. 0.75)
 };
+
+float4 Unpack(uint c) { return float4(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF, c >> 24) / 255.0; }
 
 StructuredBuffer<ModelInstance> Instances : register(t0, space0);
 StructuredBuffer<float4> Bones : register(t1, space0);
@@ -27,10 +29,11 @@ struct VSInput
 {
     float3 Position : TEXCOORD0;
     float3 Normal : TEXCOORD1;
-    float2 Uv : TEXCOORD2;
-    float4 Color : TEXCOORD3;
-    uint4 Joints : TEXCOORD4;
-    float4 Weights : TEXCOORD5;
+    float4 Tangent : TEXCOORD2;
+    float2 Uv : TEXCOORD3;
+    float4 Color : TEXCOORD4;
+    uint4 Joints : TEXCOORD5;
+    float4 Weights : TEXCOORD6;
 };
 
 struct VSOutput
@@ -39,6 +42,7 @@ struct VSOutput
     float4 Color : TEXCOORD1;
     float4 WorldAndUnlit : TEXCOORD2;
     float2 Uv : TEXCOORD3;
+    float4 Tangent : TEXCOORD4; // xyz in world space, w: which way the bitangent runs
     float4 Position : SV_Position;
 };
 
@@ -60,6 +64,7 @@ VSOutput main(VSInput v, uint instanceId : SV_InstanceID)
     float4 posed = float4(dot(r0, local), dot(r1, local), dot(r2, local), 1.0);
     float3 bentNormal = float3(dot(r0.xyz, v.Normal), dot(r1.xyz, v.Normal), dot(r2.xyz, v.Normal));
     float3 world = float3(dot(m.AxisX, posed), dot(m.AxisY, posed), dot(m.AxisZ, posed));
+    float3 bentTangent = float3(dot(r0.xyz, v.Tangent.xyz), dot(r1.xyz, v.Tangent.xyz), dot(r2.xyz, v.Tangent.xyz));
 
     VSOutput o;
     o.Position = mul(ViewProj, float4(world, 1.0));
@@ -67,8 +72,12 @@ VSOutput main(VSInput v, uint instanceId : SV_InstanceID)
         dot(cross(m.AxisY.xyz, m.AxisZ.xyz), bentNormal),
         dot(cross(m.AxisZ.xyz, m.AxisX.xyz), bentNormal),
         dot(cross(m.AxisX.xyz, m.AxisY.xyz), bentNormal));
-    o.Color = v.Color * m.Tint;
+    // Vertex alpha marks what the instance recolours: skin, a faction's paint, or nothing.
+    float4 recolour = v.Color.a < 0.25 ? Unpack(m.Skin) : (v.Color.a < 0.75 ? Unpack(m.Paint) : float4(1, 1, 1, 1));
+    o.Color = float4(v.Color.rgb * recolour.rgb, 1.0) * m.Tint;
     o.WorldAndUnlit = float4(world, m.Unlit);
     o.Uv = v.Uv;
+    // Tangents run along the surface, so they move like points (no cofactor needed).
+    o.Tangent = float4(dot(m.AxisX.xyz, bentTangent), dot(m.AxisY.xyz, bentTangent), dot(m.AxisZ.xyz, bentTangent), v.Tangent.w);
     return o;
 }

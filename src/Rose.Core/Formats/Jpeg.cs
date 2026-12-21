@@ -1,4 +1,4 @@
-namespace Rose.Forge;
+namespace Rose.Formats;
 
 /// <summary>
 /// A small baseline JPEG decoder for textures inside glTF files (SDL has no JPEG loader without SDL_image).

@@ -15,7 +15,7 @@ namespace Rose.Forge;
 public sealed class GltfImporter : IImporter
 {
     public string Name => "gltf";
-    public int Version => 1;
+    public int Version => 3;
     public AssetKind Kind => AssetKind.Model;
 
     public bool Handles(string path) =>
@@ -125,6 +125,46 @@ public static class GltfReader
         return (bones, weights);
     }
 
+    /// <summary>
+    /// Tangents from the texture layout, for files that have UVs but no TANGENT. The tangent follows increasing u;
+    /// w is chosen so cross(normal, tangent) * w points up the picture (decreasing v), the way glTF normal maps
+    /// expect (+y green is up).
+    /// </summary>
+    internal static void ComputeTangents(ModelVertex[] vertices, uint[] indices)
+    {
+        var tan = new Vector3[vertices.Length];
+        var bit = new Vector3[vertices.Length];
+        for (var t = 0; t + 2 < indices.Length; t += 3)
+        {
+            var (a, b, c) = (vertices[indices[t]], vertices[indices[t + 1]], vertices[indices[t + 2]]);
+            var (e1, e2) = (b.Position - a.Position, c.Position - a.Position);
+            var (d1, d2) = (b.Uv - a.Uv, c.Uv - a.Uv);
+            var det = d1.X * d2.Y - d2.X * d1.Y;
+            if (MathF.Abs(det) < 1e-12f) continue;
+            var r = 1f / det;
+            var tu = (e1 * d2.Y - e2 * d1.Y) * r;
+            var tv = (e2 * d1.X - e1 * d2.X) * r;
+            for (var k = 0; k < 3; k++)
+            {
+                tan[indices[t + k]] += tu;
+                bit[indices[t + k]] += tv;
+            }
+        }
+        for (var v = 0; v < vertices.Length; v++)
+        {
+            var n = vertices[v].Normal;
+            var t = tan[v] - n * Vector3.Dot(n, tan[v]);
+            if (t.LengthSquared() < 1e-16f)
+            {
+                // No usable layout: any direction across the normal will do.
+                t = Vector3.Cross(MathF.Abs(n.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX, n);
+            }
+            t = Vector3.Normalize(t);
+            var w = Vector3.Dot(Vector3.Cross(n, t), -bit[v]) < 0f ? -1f : 1f;
+            vertices[v] = vertices[v] with { Tangent = new Vector4(t, w) };
+        }
+    }
+
     private sealed class Builder(JsonElement root, byte[]? glb, string dir, float scale, bool keepClips)
     {
         private readonly Dictionary<int, byte[]> _buffers = new();
@@ -135,7 +175,7 @@ public static class GltfReader
         private readonly List<ModelPrimitive> _primitives = new();
         private readonly List<ModelMaterial> _materials = new();
         private readonly Dictionary<int, int> _materialOf = new();
-        private readonly List<TextureFile> _textures = new();
+        private readonly List<ModelImage> _textures = new();
         private readonly Dictionary<int, int> _textureOf = new(); // glTF image -> our texture
 
         private static JsonElement Arr(JsonElement e, string name) =>
@@ -172,8 +212,9 @@ public static class GltfReader
                 var mesh = Item("meshes", meshIndex.GetInt32());
                 int[]? skinBones = null;
                 if (n.TryGetProperty("skin", out var skinIndex)) skinBones = SkinBones(skinIndex.GetInt32());
+                var lod = LodOf(_nodes[node].Name);
                 foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())
-                    AddPrimitive(prim, node, skinBones);
+                    AddPrimitive(prim, node, skinBones, lod);
             }
             if (_bones.Count > ModelFile.MaxBones) throw new InvalidDataException($"{_bones.Count} bones; at most {ModelFile.MaxBones}");
             if (_primitives.Count == 0) throw new InvalidDataException("no triangles in the scene");
@@ -191,7 +232,7 @@ public static class GltfReader
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);
             var boneMatrices = _bones.Select(b => b.InverseBind * worldRest[b.Node]).ToArray();
-            foreach (var p in _primitives)
+            foreach (var p in _primitives.Where(p => p.Lod == 0))
             foreach (var vert in p.Vertices)
             {
                 var pos = Vector3.Zero;
@@ -329,7 +370,14 @@ public static class GltfReader
 
         // ---- Primitives.
 
-        private void AddPrimitive(JsonElement prim, int node, int[]? skinBones)
+        /// <summary>Meshes on nodes named "..._lod1", "..._LOD2" are simpler copies for far away.</summary>
+        private static int LodOf(string name)
+        {
+            var i = name.LastIndexOf("_lod", StringComparison.OrdinalIgnoreCase);
+            return i >= 0 && int.TryParse(name.AsSpan(i + 4), out var lod) && lod is > 0 and < 8 ? lod : 0;
+        }
+
+        private void AddPrimitive(JsonElement prim, int node, int[]? skinBones, int lod)
         {
             var mode = prim.TryGetProperty("mode", out var m) ? m.GetInt32() : 4;
             if (mode is not (4 or 5 or 6)) return; // points and lines have no surface to draw
@@ -338,6 +386,7 @@ public static class GltfReader
             var count = positions.Length / 3;
             var normals = ReadVec(attrs, "NORMAL", 3);
             var uvs = ReadVec(attrs, "TEXCOORD_0", 2);
+            var tangents = normals is null ? null : ReadVec(attrs, "TANGENT", 4);
             var colors = ReadColors(attrs, count);
             var (material, factor, uvTransform) = Material(prim);
 
@@ -382,16 +431,20 @@ public static class GltfReader
                 var uv = uvs is null ? Vector2.Zero : Vector2.Transform(new Vector2(uvs[v * 2], uvs[v * 2 + 1]), uvTransform);
                 var color = factor;
                 if (colors is not null) color *= colors[v];
+                // Mirroring flips the tangent basis's handedness, so w changes sign along with x.
+                var tangent = tangents is null ? new Vector4(1, 0, 0, 1)
+                    : new Vector4(Direction(new Vector3(tangents[v * 4], tangents[v * 4 + 1], tangents[v * 4 + 2])), tangents[v * 4 + 3] < 0 ? 1f : -1f);
                 vertices[v] = new ModelVertex(
                     Point(new Vector3(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2])),
                     normals is null ? Vector3.UnitY : SafeNormal(Direction(new Vector3(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]))),
-                    uv, Rose.Geometry.MeshBuilder.Pack(ToSrgb(color)), bones[v], weights[v]);
+                    tangent, uv, Rose.Geometry.MeshBuilder.Pack(ToSrgb(color)), bones[v], weights[v]);
             }
             // Mirroring keeps what the eye sees, so glTF's front faces still look counter-clockwise; the engine
             // draws faces that look clockwise, so each triangle is reversed.
             for (var t = 0; t < indices.Length; t += 3) (indices[t + 1], indices[t + 2]) = (indices[t + 2], indices[t + 1]);
             if (normals is null) (vertices, indices) = FlatNormals(vertices, indices);
-            _primitives.Add(new ModelPrimitive(vertices, indices, material));
+            if (tangents is null && uvs is not null) GltfReader.ComputeTangents(vertices, indices);
+            _primitives.Add(new ModelPrimitive(vertices, indices, material, lod));
         }
 
         private static int Joint(int[] skinBones, float joint)
@@ -471,7 +524,8 @@ public static class GltfReader
             {
                 if (!_materialOf.TryGetValue(-1, out var plain))
                 {
-                    _materials.Add(new ModelMaterial("default", -1, false, 0f));
+                    // glTF's default material is fully metallic; a plain matte surface is what anyone means by "no material".
+                    _materials.Add(new ModelMaterial("default", -1, false, 0f) { Metallic = 0f, Roughness = 0.8f });
                     _materialOf[-1] = plain = _materials.Count - 1;
                 }
                 return (plain, factor, uv);
@@ -486,14 +540,19 @@ public static class GltfReader
                     uv = TextureTransform(tt);
             }
             if (_materialOf.TryGetValue(index, out var known)) return (known, factor, uv);
-            var texture = -1;
-            if (mat.TryGetProperty("pbrMetallicRoughness", out pbr) && pbr.TryGetProperty("baseColorTexture", out var t)
-                && t.TryGetProperty("index", out var ti))
+            // A map read from another UV set than TEXCOORD_0 is left out (occlusion often uses TEXCOORD_1).
+            int Map(JsonElement owner, string name, out JsonElement info)
             {
-                if (t.TryGetProperty("texCoord", out var set) && set.GetInt32() != 0)
-                    throw new InvalidDataException($"material {index} draws its colour from TEXCOORD_{set.GetInt32()}; only TEXCOORD_0 is read");
-                texture = Texture(ti.GetInt32());
+                if (!owner.TryGetProperty(name, out info) || !info.TryGetProperty("index", out var ti)) return -1;
+                if (info.TryGetProperty("texCoord", out var set) && set.GetInt32() != 0) return -1;
+                return Texture(ti.GetInt32());
             }
+            var hasPbr = mat.TryGetProperty("pbrMetallicRoughness", out pbr);
+            var texture = hasPbr ? Map(pbr, "baseColorTexture", out _) : -1;
+            var metalRough = hasPbr ? Map(pbr, "metallicRoughnessTexture", out _) : -1;
+            var normal = Map(mat, "normalTexture", out var normalInfo);
+            var occlusion = Map(mat, "occlusionTexture", out var occlusionInfo);
+            var emissive = Map(mat, "emissiveTexture", out _);
             var alphaMode = mat.TryGetProperty("alphaMode", out var am) ? am.GetString() : "OPAQUE";
             var cutoff = alphaMode switch
             {
@@ -503,7 +562,22 @@ public static class GltfReader
             };
             var doubleSided = mat.TryGetProperty("doubleSided", out var ds) && ds.GetBoolean();
             var name = mat.TryGetProperty("name", out var nm) ? nm.GetString() ?? $"material{index}" : $"material{index}";
-            _materials.Add(new ModelMaterial(name, texture, doubleSided, cutoff));
+            var emissiveFactor = mat.TryGetProperty("emissiveFactor", out var ef) ? V3(ef) : Vector3.Zero;
+            if (mat.TryGetProperty("extensions", out var exts) && exts.TryGetProperty("KHR_materials_emissive_strength", out var es)
+                && es.TryGetProperty("emissiveStrength", out var strength))
+                emissiveFactor *= F(strength);
+            _materials.Add(new ModelMaterial(name, texture, doubleSided, cutoff)
+            {
+                NormalTexture = normal,
+                NormalScale = normal >= 0 && normalInfo.TryGetProperty("scale", out var ns) ? F(ns) : 1f,
+                MetalRoughTexture = metalRough,
+                Metallic = hasPbr && pbr.TryGetProperty("metallicFactor", out var mf) ? F(mf) : 1f,
+                Roughness = hasPbr && pbr.TryGetProperty("roughnessFactor", out var rf) ? F(rf) : 1f,
+                OcclusionTexture = occlusion,
+                OcclusionStrength = occlusion >= 0 && occlusionInfo.TryGetProperty("strength", out var os) ? F(os) : 1f,
+                EmissiveTexture = emissive,
+                Emissive = emissiveFactor,
+            });
             return (_materialOf[index] = _materials.Count - 1, factor, uv);
         }
 
@@ -538,39 +612,21 @@ public static class GltfReader
                 var uri = img.GetProperty("uri").GetString() ?? throw new InvalidDataException($"image {image} has no uri");
                 (bytes, label) = Uri(uri, $"image {image}");
             }
-            int w, h;
-            byte[] rgba;
-            if (Jpeg.IsJpeg(bytes)) (w, h, rgba) = Jpeg.Decode(bytes, label);
-            else
+            // Kept compressed; decoded once here so a broken image fails the build, not the game.
+            ModelImage decoded;
+            if (Jpeg.IsJpeg(bytes))
             {
-                TextureImporter.CheckPngHeader(bytes, label);
-                (w, h, rgba) = TextureImporter.DecodePng(bytes, label);
+                var (w, h, _) = Jpeg.Decode(bytes, label);
+                decoded = new ModelImage(ModelImageFormat.Jpeg, w, h, bytes);
             }
-            _textures.Add(new TextureFile { Format = TexturePixelFormat.Rgba8Straight, Width = w, Height = h, Mips = Mips(w, h, rgba) });
+            else if (Png.IsPng(bytes))
+            {
+                var (w, h, _) = Png.Decode(bytes, label);
+                decoded = new ModelImage(ModelImageFormat.Png, w, h, bytes);
+            }
+            else throw new InvalidDataException($"{label} is neither PNG nor JPEG (WebP and KTX2 are not read)");
+            _textures.Add(decoded);
             return _textureOf[image] = _textures.Count - 1;
-        }
-
-        /// <summary>The full mip chain, each level a 2x2 box filter of the one above, so crowds far away don't shimmer.</summary>
-        internal static byte[][] Mips(int w, int h, byte[] top)
-        {
-            var levels = new List<byte[]> { top };
-            while (w > 1 || h > 1)
-            {
-                int nw = Math.Max(1, w >> 1), nh = Math.Max(1, h >> 1);
-                var src = levels[^1];
-                var dst = new byte[nw * nh * 4];
-                for (var y = 0; y < nh; y++)
-                for (var x = 0; x < nw; x++)
-                for (var c = 0; c < 4; c++)
-                {
-                    int x0 = Math.Min(x * 2, w - 1), x1 = Math.Min(x * 2 + 1, w - 1), y0 = Math.Min(y * 2, h - 1), y1 = Math.Min(y * 2 + 1, h - 1);
-                    var sum = src[(y0 * w + x0) * 4 + c] + src[(y0 * w + x1) * 4 + c] + src[(y1 * w + x0) * 4 + c] + src[(y1 * w + x1) * 4 + c];
-                    dst[(y * nw + x) * 4 + c] = (byte)((sum + 2) / 4);
-                }
-                levels.Add(dst);
-                (w, h) = (nw, nh);
-            }
-            return levels.ToArray();
         }
 
         // ---- Buffers and accessors.

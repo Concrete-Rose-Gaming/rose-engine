@@ -272,7 +272,8 @@ public sealed class GltfImportTests
             var model = ModelFile.Read(File.ReadAllBytes(Path.Combine(dir, "Built", entry.File)));
             Assert.Equal(["static", "idle", "walk", "jump"], model.Clips.Select(c => c.Name));
             Assert.Equal(512, Assert.Single(model.Textures).Width);
-            Assert.Equal(10, model.Textures[0].Mips.Length);
+            Assert.Equal(ModelImageFormat.Png, model.Textures[0].Format);
+            Assert.Equal(10, model.Textures[0].Decode().Mips.Length);
             Assert.True(model.Materials[0].DoubleSided);
             Assert.InRange(model.BoundsMax.Y - model.BoundsMin.Y, 1.0f, 1.2f);
             // Every part rides on its node: the arms swing in the walk.
@@ -295,7 +296,7 @@ public sealed class ModelPoseTests
         Bones = [new ModelBone(0, Matrix4x4.Identity)],
         Materials = [new ModelMaterial("m", -1, false, 0)],
         Textures = [],
-        Primitives = [new ModelPrimitive([new ModelVertex(Vector3.Zero, Vector3.UnitY, Vector2.Zero, ~0u, 0, 255)], [0, 0, 0], 0)],
+        Primitives = [new ModelPrimitive([new ModelVertex(Vector3.Zero, Vector3.UnitY, new Vector4(1, 0, 0, 1), Vector2.Zero, ~0u, 0, 255)], [0, 0, 0], 0)],
         Clips = [new ModelClip("slide", 2f, [new ModelChannel(0, ModelChannelPath.Translation, interpolation, [0f, 1f, 2f], [0, 0, 0, 10, 0, 0, 20, 0, 0])])],
     };
 
