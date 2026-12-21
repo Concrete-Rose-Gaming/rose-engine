@@ -178,7 +178,7 @@ def main():
         if not line or line[0] == '#':
             continue
         code, name, rest = [s.strip() for s in line.split('|')]
-        names = [name] + [s.strip().rsplit(' ', 1)[0] for s in rest.split(',')]
+        names = [name] + [s.strip().rsplit(' ', 1)[0].removesuffix(' near') for s in rest.split(',')]
         for zone, town in enumerate(names):
             file = pictures / f'{code}-{zone}.jpg'
             if not file.exists():

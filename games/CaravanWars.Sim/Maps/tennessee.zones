@@ -1,8 +1,9 @@
 # Zones of control: FIPS | the middle | the others, each with its direction from the middle
-# How many a county gets follows its 2019 population: over 500,000 five, over 300,000 four, over 150,000 three,
-# over 60,000 two. A county that is not listed is one zone.
-47157 | Downtown Memphis | Bartlett NE, Germantown SE, Whitehaven S, Frayser N
-47037 | Downtown Nashville | Madison NE, Antioch SE, Bellevue SW, Joelton NW
+# How many a county gets follows its 2019 population: over 300,000 four, over 150,000 three, over 60,000 two, and
+# Memphis and Nashville, the two big cities, eleven. A county that is not listed is one zone. "near" puts a zone on an
+# inner ring, half way to the middle, so a city can have two in one direction.
+47157 | Downtown Memphis | Bartlett NE, Germantown SE, Whitehaven S, Frayser N, Midtown near E, Cordova E, Orange Mound near SE, South Memphis near S, Raleigh near NE, Westwood SW
+47037 | Downtown Nashville | Madison NE, Antioch SE, Bellevue SW, Joelton NW, East Nashville near E, Hermitage E, Green Hills near S, The Nations near W, North Nashville near N, Whites Creek N
 47093 | Downtown Knoxville | Farragut SW, Powell NW, Mascot NE
 47065 | Downtown Chattanooga | Hixson NW, Ooltewah E, Soddy-Daisy N
 47149 | Downtown Murfreesboro | Smyrna NW, Lascassas NE, Eagleville SW

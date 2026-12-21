@@ -475,45 +475,139 @@ public sealed partial class CaravanGame : IGame
     }
 
     /// <summary>The county under the pointer or selected, in a banner at the bottom left.</summary>
+    /// <summary>
+    /// The county panel, bottom left: its name, who holds it and the land, then the numbers as icons (hover any of
+    /// them for the long story), the zones as dots, the army and the buildings. Only the map mode's own details come as
+    /// lines of text.
+    /// </summary>
     private void DrawHud(Renderer renderer, int w, int h)
     {
         var small = HudFont.Size17;
-        var shown = _selected ?? _hovered;
-        var name = shown is null ? "Tennessee" : $"{shown.Name} County";
-        var (facts, note) = shown is null ? ([$"{_map.Provinces.Count} counties", "Click one to select it"], "") : About(shown);
-        const float pad = 18, width = 340;
-        var lines = facts.SelectMany(f => Wrap(small, f, width - pad * 2)).ToArray();
-        var borders = note.Length == 0 ? [] : Wrap(small, note, width - pad * 2);
         var title = HudFont.Display26;
-        var titleLines = Wrap(title, name.ToUpperInvariant(), width - pad * 2);
-        var height = 14 + titleLines.Count * title.Height + 6 + (lines.Length + borders.Count) * (small.Height + 2) + (borders.Count > 0 ? 8 : 0) + 10;
+        var shown = _selected ?? _hovered;
+        const float pad = 18, width = 380, inner = width - pad * 2;
+        var county = shown is null ? null : _campaign.CountyOf(shown);
+        var steps = new List<(float Height, Action<float> Draw)>();
+        void Text(string text, Vector4 color, float gap = 0)
+        {
+            foreach (var line in Wrap(small, text, inner)) steps.Add((small.Height + 2, y => small.Draw(renderer, _font, line, new Vector2(16 + pad, y), color)));
+            if (gap > 0) steps.Add((gap, _ => { }));
+        }
+
+        var name = (shown is null ? "Tennessee" : $"{shown.Name} County").ToUpperInvariant();
+        foreach (var t in Wrap(title, name, inner - 30))
+            steps.Add((title.Height, y => title.Draw(renderer, _font, t, new Vector2(16 + pad, y), Paper, layer: 1)));
+        if (shown is null || county is null)
+        {
+            Text($"{_map.Provinces.Count} counties. Click one to see it.", Faded);
+        }
+        else
+        {
+            var holder = county.Owner is { } owner ? (_campaign.StateOf(owner).Capital == shown ? $"Capital of {owner.Name}" : $"Held by {owner.Name}{(county.SelfRule ? ", rules itself" : "")}") : "Free land";
+            Text($"{holder}. {Capital(Describe(shown.Terrain))}, {shown.Region} Tennessee", Faded, gap: 8);
+
+            // The numbers, as icons in a row.
+            var chips = new List<(Icon Icon, string Text, string Tip)>();
+            if (county.Owner is not null)
+            {
+                var y = _campaign.YieldOf(shown);
+                chips.Add((Icon.Food, One(y.Food), $"[Food] this county gives each day, after its own people have eaten."));
+                chips.Add((Icon.Fuel, One(y.Fuel), $"[Fuel] this county gives each day."));
+                chips.Add((Icon.Scrap, One(y.Scrap), $"[Scrap] this county gives each day."));
+            }
+            chips.Add((Icon.People, Short(county.People), $"{Count(county.People)} people live here, with a living standard of {county.Life:0}."));
+            chips.Add((Icon.Happiness, $"{county.Happiness:0}", $"[Happiness] {county.Happiness:0}. Below {Rules.RestlessHappiness:0} people grow restless; see [Anger]."));
+            Row(chips, 28);
+
+            if (county.Zones.Count > 1)
+            {
+                var zones = county.Zones;
+                var watch = zones.Sum(z => z.Watch);
+                var tip = $"{HeldZones(county)}: " + string.Join(", ", zones.Select(z => z.Owner == county.Owner ? z.Name : $"{z.Name} ({z.Owner?.Name ?? "nobody"})")) + "."
+                    + (county.Owner is not null && watch >= 1 ? $" Town watches: {watch:0} militia. See [Watch]." : "");
+                steps.Add((24, y =>
+                {
+                    small.Draw(renderer, _font, "Zones", new Vector2(16 + pad, y + 1), Faded);
+                    var x = 16 + pad + small.Measure("Zones") + 12;
+                    foreach (var z in zones)
+                    {
+                        var color = z.Owner is { } o ? MapView.ColorOf(o) : new Vector4(0.55f, 0.57f, 0.6f, 1);
+                        DrawIcon(renderer, Icon.Disc, new Vector2(x, y + 2), new Vector2(18), Paper, layer: 1);
+                        DrawIcon(renderer, Icon.Disc, new Vector2(x + 2, y + 4), new Vector2(14), color, layer: 2);
+                        x += 21;
+                    }
+                    Tip(new Vector2(16 + pad, y), new Vector2(x - 16 - pad, 22), tip);
+                }));
+                steps.Add((6, _ => { }));
+            }
+
+            var things = new List<(Icon, string, string)>();
+            if (ArmyIn(shown) is { } army)
+            {
+                var units = string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k) / (Rules.Of(k).Flies ? Rules.Of(k).Crew : 1)} {Plain(Rules.Of(k).Name)}"));
+                things.Add((Icon.Rifle, $"{army.Troops}", $"{army.Name}: {units}. [Supply|Supplies] {army.Supply:0}%{(army.IsCutOff ? ", cut off" : "")}."));
+            }
+            foreach (var b in county.Buildings) things.Add((BuildingIcon(b), "", $"{Rules.Of(b).Name}: {Rules.Of(b).Effect}."));
+            if (county.Project is { } job) things.Add((Icon.Restore, $"{job.Done * 100:0}%", $"{(job.Kind == ProjectKind.Building ? "Building" : "Repairing")} {job.Name}: {job.Done * 100:0}% done, {Hours(job.DaysLeft)} left."));
+            if (things.Count > 0) Row(things, 28);
+
+            // What only this map mode adds.
+            var (lines, note) = _mode == MapMode.Infrastructure ? Condition(shown, "") : MapView.ShowsPeople(_mode) ? AboutPeople(county, "") : ([], _mode switch
+            {
+                MapMode.Terrain => "Borders " + string.Join(", ", shown.Neighbors.Select(i => _map.Provinces[i].Name).Order()),
+                MapMode.Influence => "Influence: " + string.Join(", ", _campaign.Factions.Where(f => county.InfluenceOf(f) >= 1).OrderByDescending(county.InfluenceOf).Select(f => $"{f.Name} {county.InfluenceOf(f):0}").DefaultIfEmpty("nobody")),
+                _ => "",
+            });
+            var details = lines.Skip(1).Where(l => l.Length > 0).ToArray();
+            if (details.Length > 0 || note.Length > 0) steps.Add((4, _ => { }));
+            foreach (var l in details) Text(l, Paper);
+            if (note.Length > 0) Text(note, Faded);
+        }
+
+        var height = 12 + steps.Sum(s => s.Height) + 12;
         var corner = new Vector2(16, h - 16 - 28 - height);
         Banner(renderer, corner, new Vector2(width, height), null);
-        if (shown is not null && _campaign.OwnerOf(shown) is { } owner)
-            HudFont.Panel(renderer, _font, corner, new Vector2(width, 5), MapView.ColorOf(owner), layer: 1);
-        var y = corner.Y + 12;
-        foreach (var t in titleLines)
+        if (county?.Owner is { } holderFaction) HudFont.Panel(renderer, _font, corner, new Vector2(width, 5), MapView.ColorOf(holderFaction), layer: 1);
+        var at = corner.Y + 12;
+        foreach (var (stepHeight, draw) in steps)
         {
-            title.Draw(renderer, _font, t, new Vector2(MathF.Round(corner.X + (width - title.Measure(t)) / 2), y), Paper, layer: 1);
-            y += title.Height;
-        }
-        y += 6;
-        foreach (var line in lines)
-        {
-            small.Draw(renderer, _font, line, new Vector2(corner.X + pad, y), Paper);
-            y += small.Height + 2;
-        }
-        y += 8;
-        foreach (var line in borders)
-        {
-            small.Draw(renderer, _font, line, new Vector2(corner.X + pad, y), Faded);
-            y += small.Height + 2;
+            draw(at);
+            at += stepHeight;
         }
         // How to move about, where it does not get in the way.
-        var info = new Vector2(corner.X + width - 34, corner.Y + 8);
+        var info = new Vector2(corner.X + width - 34, corner.Y + 10);
         DrawIcon(renderer, Icon.Info, info, 26);
         Tip(info, new Vector2(26), "Right-click: march the selected army. Right-drag or WASD: move. Wheel: zoom. Q and E: turn. Space: the whole map. 1 to 0 and M: map modes. + and -: speed. P: pause.");
+
+        // Icons with a number beside each, on blue discs, wrapping when the row is full; each explains itself on hover.
+        void Row(List<(Icon Icon, string Text, string Tip)> items, float size)
+        {
+            var rows = new List<List<(Icon Icon, string Text, string Tip, float X)>> { new() };
+            var x = 0f;
+            foreach (var item in items)
+            {
+                var wide = size + (item.Text.Length > 0 ? 5 + small.Measure(item.Text) : 0);
+                if (x > 0 && x + wide > inner) { rows.Add([]); x = 0; }
+                rows[^1].Add((item.Icon, item.Text, item.Tip, x));
+                x += wide + 11;
+            }
+            foreach (var row in rows)
+                steps.Add((size + 6, y =>
+                {
+                    foreach (var (icon, text, tip, left) in row)
+                    {
+                        var at = new Vector2(16 + pad + left, y);
+                        DrawIcon(renderer, Icon.Disc, at, new Vector2(size), FlagBlue, layer: 1);
+                        DrawIcon(renderer, icon, at + new Vector2(size * 0.14f), new Vector2(size * 0.72f), Vector4.One, layer: 2);
+                        if (text.Length > 0) small.Draw(renderer, _font, text, new Vector2(at.X + size + 5, at.Y + (size - small.Height) / 2), Paper, layer: 1);
+                        Tip(at, new Vector2(size + (text.Length > 0 ? 5 + small.Measure(text) : 0), size), tip);
+                    }
+                }));
+        }
     }
+
+    /// <summary>A big number made short: 29k, 1.2M.</summary>
+    private static string Short(float n) => n >= 1e6f ? (n / 1e6f).ToString("0.#", CultureInfo.InvariantCulture) + "M" : n >= 1e4f ? (n / 1e3f).ToString("0", CultureInfo.InvariantCulture) + "k" : n.ToString("N0", CultureInfo.InvariantCulture);
 
     private static string Describe(Terrain terrain) => terrain switch
     {

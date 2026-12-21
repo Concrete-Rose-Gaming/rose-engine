@@ -767,8 +767,8 @@ public class CaravanBattleTests
     {
         var c = Campaign.StartTennessee(plain: true, classic: true);
         Zone[] Of(string county) => c.CountyOf(c.Map.Find(county)!).Zones.ToArray();
-        Assert.Equal(5, Of("Shelby").Length);
-        Assert.Equal(5, Of("Davidson").Length);
+        Assert.Equal(11, Of("Shelby").Length); // the two big cities
+        Assert.Equal(11, Of("Davidson").Length);
         Assert.Equal(4, Of("Knox").Length);
         Assert.Equal(2, Of("Wilson").Length);
         Assert.Single(Of("Pickett"));
@@ -1066,7 +1066,7 @@ public class CaravanBattleTests
     {
         var c = Campaign.StartTennessee(plain: true, classic: true);
         var towns = c.Map.Provinces.Where(p => p.TownPlans.Count > 0).SelectMany(p => c.CountyOf(p).Zones.Select((z, i) => (Zone: z, p.Fips, Plan: i))).ToArray();
-        Assert.Equal(62, towns.Length);
+        Assert.Equal(74, towns.Length);
         var n = 0;
         foreach (var (zone, fips, plan) in towns)
         {

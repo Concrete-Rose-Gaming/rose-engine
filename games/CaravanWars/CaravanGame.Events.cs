@@ -26,46 +26,49 @@ public sealed partial class CaravanGame
     };
 
     /// <returns>True if a card is up: other notices wait behind it.</returns>
+    /// <remarks>
+    /// As in CK3: who and where in small capitals, the title, the story, then one button per answer. What an answer
+    /// does is in its tooltip, not printed under it; an answer that cannot be taken now is greyed out and says why.
+    /// </remarks>
     private bool DrawEvent(Renderer renderer, int w, int h)
     {
         if (_campaign.Player is null || _campaign.Pending.FirstOrDefault(x => x.Faction == _campaign.Player) is not { } e) return false;
-        var font = HudFont.Size17;
-        var line = font.Height + 2;
-        var wide = Math.Min(640f, w - 40f);
-        var inner = wide - 40;
+        var font = HudFont.Plain18;
+        var line = font.Height + 3;
+        var wide = Math.Min(560f, w - 40f);
+        const float pad = 28, button = 34;
+        var inner = wide - pad * 2;
+        var big = HudFont.Display40;
+        var title = e.Title.ToUpperInvariant();
+        if (big.Measure(title) > inner) big = HudFont.Display26;
         var text = Wrap(font, e.Text, inner);
-        var answers = e.Choices.Select(c => (c, Lines: Wrap(font, c.Cannot is { } why ? $"{why}. " + string.Join(", ", c.Effects) : string.Join(", ", c.Effects), inner - 16))).ToArray();
-        var height = 20 + line + 6 + HudFont.Display40.Height + 8 + text.Count * line + 14 + answers.Sum(a => 34 + a.Lines.Count * line + 10) + 10;
-        var corner = new Vector2(MathF.Round((w - wide) / 2), MathF.Round(Math.Max(70, (h - height) / 2 - 40)));
+        var height = 20 + HudFont.Size17.Height + 4 + big.Height + 12 + text.Count * line + 22 + e.Choices.Count * (button + 8) + 14;
+        var corner = new Vector2(MathF.Round((w - wide) / 2), MathF.Round(Math.Max(70, (h - height) / 2 - 60)));
         Banner(renderer, corner, new Vector2(wide, height), null);
         HudFont.Panel(renderer, _font, corner, new Vector2(wide, 6), KindColor(e), layer: 1);
-        var y = corner.Y + 16;
+        var y = corner.Y + 20;
         var where = e.County is { } county ? $", {county.Province.Name} County" : "";
-        font.Draw(renderer, _font, $"{KindName(e)}{where}, day {(int)e.Day + 1}".ToUpperInvariant(), new Vector2(corner.X + 20, y), Faded, layer: 1);
-        y += line + 6;
-        var title = e.Title.ToUpperInvariant();
-        HudFont.Display40.Draw(renderer, _font, title, new Vector2(MathF.Round(corner.X + (wide - HudFont.Display40.Measure(title)) / 2), y), Paper, layer: 1);
-        y += HudFont.Display40.Height + 8;
+        var header = $"{KindName(e)}{where}".ToUpperInvariant();
+        HudFont.Size17.Draw(renderer, _font, header, new Vector2(MathF.Round(corner.X + (wide - HudFont.Size17.Measure(header)) / 2), y), Faded, layer: 1);
+        y += HudFont.Size17.Height + 4;
+        big.Draw(renderer, _font, title, new Vector2(MathF.Round(corner.X + (wide - big.Measure(title)) / 2), y), Paper, layer: 1);
+        y += big.Height + 12;
         foreach (var l in text)
         {
-            font.Draw(renderer, _font, l, new Vector2(corner.X + 20, y), Paper, layer: 1);
+            font.Draw(renderer, _font, l, new Vector2(corner.X + pad, y), Paper, layer: 1);
             y += line;
         }
-        y += 14;
-        for (var i = 0; i < answers.Length; i++)
+        y += 10;
+        HudFont.Panel(renderer, _font, new Vector2(corner.X + pad, y), new Vector2(inner, 2), Band, layer: 1);
+        y += 12;
+        for (var i = 0; i < e.Choices.Count; i++)
         {
-            var (choice, lines) = answers[i];
+            var choice = e.Choices[i];
             var index = i;
-            var key = $"{i + 1}";
-            Button(renderer, new Vector2(corner.X + 20, y), new Vector2(inner, 30), choice.Label, choice.Cannot is null ? () => Choose(e, index) : null, right: key,
-                tip: choice.Cannot is { } why ? $"Not now: {why}." : "What it does: " + string.Join(", ", choice.Effects) + ". [Event|About events]");
-            y += 34;
-            foreach (var l in lines)
-            {
-                font.Draw(renderer, _font, l, new Vector2(corner.X + 36, y), choice.Cannot is null ? Faded : Rust, layer: 1);
-                y += line;
-            }
-            y += 10;
+            var does = string.Join(", ", choice.Effects);
+            Button(renderer, new Vector2(corner.X + pad, y), new Vector2(inner, button), $"{i + 1}.  {choice.Label}", choice.Cannot is null ? () => Choose(e, index) : null,
+                tip: "\u0001" + choice.Label + "\u0002" + (choice.Cannot is { } why ? $"Not now: {why}. It would: {does}." : $"{Capital(does)}. [Event|About events]"));
+            y += button + 8;
         }
         return true;
     }

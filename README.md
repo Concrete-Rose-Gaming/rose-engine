@@ -204,7 +204,11 @@ play button, or + and -) run 2, 4, 8, 16 and 48 hours a second. Armies move at r
 eight to ten hours, a column of vehicles in about an hour on a good road, helicopters faster still. The strip at the top
 left shows food, fuel and scrap (green while they grow, red while they shrink) and recruits ready to sign up, with the
 pool they come from in brackets. The map modes are the round badges at the bottom; the small button beside them opens the
-rest. Hover anything to have it explained, CK3-style: words in blue in a tooltip open their own tooltip, so you can follow
+rest. Each kind of order lives in the map mode it belongs to: recruiting and the army in a county under Troops, buildings,
+restoration and road repair under Infrastructure, relief and self-rule under Population and Happiness, and diplomacy or
+envoys for a county that is not yours under Factions. A red dot on a mode's badge says it holds orders for the selected
+county. The county panel shows its numbers as icons, its zones as dots in their holders' colours, and its army and
+buildings, each explained on hover; event answers show what they do on hover, as in CK3. Hover anything to have it explained, CK3-style: words in blue in a tooltip open their own tooltip, so you can follow
 a term down (`Glossary.cs` holds them). The icons are stand-ins drawn by `tools/ui/draw_icons.py`; replace
 `Content/Ui/icons.png` with real art in the same 64-pixel cells and nothing else changes.
 
@@ -284,8 +288,9 @@ carry the retargeted motion. `build.py OUT` writes every soldier and clip librar
 - The computer sets out when it expects to win, with about twice the enemy's strength for a city. It leaves rather than attack
   with less than 0.7 times what it needs.
 
-**Zones of control.** The 23 most populated counties are split into two to five zones, named after real places in them;
-the rest are one. A county changes hands only when its owner has no zone left, and its middle goes last.
+**Zones of control.** The 23 most populated counties are split into two to four zones, named after real places in them,
+and the two big cities, Memphis and Nashville, into eleven each (an inner and an outer ring of neighbourhoods); the rest
+are one. A county changes hands only when its owner has no zone left, and its middle goes last.
 
 - Each fight is for one zone. The loser falls back to the next one if it still holds any and is not too badly beaten, and both
   sides take two days to regroup. Then whoever won the last fight attacks the next zone, so it can swing back. An owner only

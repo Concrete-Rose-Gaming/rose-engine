@@ -161,6 +161,7 @@ public sealed partial class CaravanGame
 
     private void DrawActions(Renderer renderer, int w, int h)
     {
+        _ordersIn.Clear();
         if (_selected is not { } p || _campaign.StateOf(_campaign.Player!).IsOut) return;
         var me = _campaign.Player!;
         var county = _campaign.CountyOf(p);
@@ -174,11 +175,17 @@ public sealed partial class CaravanGame
             next = null;
         }
         void Progress(string text, float done, float days) => rows.Add((text, Hours(days), null, null, Math.Clamp(done, 0, 1), null));
+        // Each kind of order lives in the map mode it belongs to; the others only mark their badges.
+        bool In(params MapMode[] modes)
+        {
+            _ordersIn.UnionWith(modes);
+            return modes.Contains(_mode);
+        }
 
         if (county.Owner == me)
         {
             var recruits = me.Doctrine.Roster.Where(k => county.Has(Rules.Of(k).Flies ? BuildingKind.Airfield : BuildingKind.Barracks)).ToArray();
-            if (recruits.Length > 0)
+            if (recruits.Length > 0 && In(MapMode.Troops))
             {
                 // Progress takes the title's place, and refused orders stay listed: if rows vanished, the next click would hit something else.
                 if (county.Recruiting is { } unit) Progress($"Training {Plain(Rules.Of(unit).Name)}", 1 - county.RecruitDaysLeft / Rules.Of(unit).Days, county.RecruitDaysLeft);
@@ -190,9 +197,11 @@ public sealed partial class CaravanGame
                     Order($"{rule.Men / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), rule.Cost.ToString(), $"{rule.Effect}. {rule.Days:0.#} days, then uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}", () => _campaign.Recruit(me, p, kind));
                 }
             }
-            if (county.Project is { } job) Progress((job.Kind == ProjectKind.Building ? "Building " : "Repairing ") + job.Name, job.Done, job.DaysLeft);
+            var building = In(MapMode.Infrastructure);
+            if (!building) { }
+            else if (county.Project is { } job) Progress((job.Kind == ProjectKind.Building ? "Building " : "Repairing ") + job.Name, job.Done, job.DaysLeft);
             else Title($"Build ({county.Buildings.Count} of {_campaign.SlotsIn(p)} places used)");
-            if (county.Buildings.Count < _campaign.SlotsIn(p))
+            if (building && county.Buildings.Count < _campaign.SlotsIn(p))
                 foreach (var kind in Enum.GetValues<BuildingKind>().Where(k => !county.Has(k)))
                 {
                     next = BuildingIcon(kind);
@@ -200,12 +209,17 @@ public sealed partial class CaravanGame
                 }
             var ruins = _campaign.Infrastructure.SitesIn(p).Where(s => !county.IsRestored(s)).ToArray();
             var road = _campaign.Infrastructure.InterstatesIn(p).Count > 0 && !county.RoadRepaired;
+            if (In(MapMode.Population, MapMode.Happiness))
+            {
             next = Icon.Relief;
             Order("Send relief", _campaign.CannotSendRelief(me, p), Rules.ReliefCost.ToString(), $"Up to +{Rules.ReliefHappiness:0} happiness here, fading over a few weeks. Also softens the anger of a conquered county", () => _campaign.SendRelief(me, p));
             if (county.SelfRule) Order("End self-rule", null, "", "Full taxes again, and people who will not forget it soon", () => _campaign.EndSelfRule(me, p));
             else if (p != _campaign.StateOf(me).Capital)
                 Order("Grant self-rule", _campaign.CannotGrantSelfRule(me, p), $"-{(1 - Rules.SelfRuleShare) * 100:0}% taxes", "They run their own affairs. Nobody minds being ruled by strangers or from far away any more", () => _campaign.GrantSelfRule(me, p));
-            if (ruins.Length > 0 || road) Title("Restore");
+            }
+            if ((ruins.Length > 0 || road) && In(MapMode.Infrastructure))
+            {
+            Title("Restore");
             foreach (var site in ruins)
             {
                 next = Icon.Restore;
@@ -213,8 +227,9 @@ public sealed partial class CaravanGame
             }
             next = Icon.Roads;
             if (road) Order(string.Join(", ", _campaign.Infrastructure.InterstatesIn(p).Take(3)), _campaign.CannotRepairRoad(me, p), Rules.RoadCost.ToString(), $"Faster marching between repaired counties, {Rules.RoadYield.Gain()}. {Rules.RoadDays:0} days", () => _campaign.RepairRoad(me, p));
+            }
         }
-        else if (county.Owner is { } them)
+        else if (county.Owner is { } them && In(MapMode.Factions, MapMode.Diplomacy))
         {
             var r = _campaign.Between(me, them);
             var truce = r.Stance == Stance.Peace && r.TruceUntil > _campaign.Days;
@@ -229,7 +244,7 @@ public sealed partial class CaravanGame
                 Order("Declare war", _campaign.CannotDeclareWar(me, them), "", r.Stance == Stance.Alliance ? "Betrayal: every faction will hold it against you" : "Opens their land to your armies. The others will think less of you", () => _campaign.DeclareWar(me, them));
             }
         }
-        else
+        else if (county.Owner is null && In(MapMode.Factions, MapMode.Influence))
         {
             Title($"Your influence: {county.InfluenceOf(me):0}");
             Order("Send envoys", _campaign.CannotSendEnvoy(me, p), _campaign.EnvoyCostFor(me).ToString(), $"+{Rules.EnvoyInfluence:0} influence, every {Rules.EnvoyWait:0} days", () => _campaign.SendEnvoy(me, p));
@@ -238,7 +253,7 @@ public sealed partial class CaravanGame
         }
 
         // The army goes last, so its rows do not push the others around when it comes or goes.
-        if (ArmyIn(p) is { } army && army.Faction == me)
+        if (ArmyIn(p) is { } army && army.Faction == me && In(MapMode.Troops))
         {
             Title($"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
@@ -249,7 +264,14 @@ public sealed partial class CaravanGame
 
         var font = HudFont.Size17;
         const float width = 380, pad = 14;
-        var title = county.Owner == me ? "Orders" : county.Owner is { } owner ? owner.Name : "Free land";
+        if (rows.Count == 0) return;
+        var title = _mode switch
+        {
+            MapMode.Troops => "Army",
+            MapMode.Infrastructure => "Build and restore",
+            MapMode.Population or MapMode.Happiness => "People",
+            _ => county.Owner is { } owner ? owner.Name : "Free land",
+        };
         // Long lists squeeze a little to keep clear of the bottom of a small window.
         var rowHeight = Math.Clamp(MathF.Floor((h - _actionsTop - 110) / Math.Max(1, rows.Count)), 24, 32);
         var size = new Vector2(width, rows.Count * rowHeight + pad + HudFont.Display26.Height + 16);
@@ -300,6 +322,9 @@ public sealed partial class CaravanGame
     /// <summary>How far down the orders reach in this frame.</summary>
     private float _ordersEnd;
 
+    /// <summary>The map modes that hold orders for the selected county, so their badges can say so.</summary>
+    private readonly HashSet<MapMode> _ordersIn = [];
+
     /// <summary>The latest news that concerns the player or everyone, as pills above the map modes.</summary>
     private void DrawNews(Renderer renderer, int w, int h)
     {
@@ -334,16 +359,16 @@ public sealed partial class CaravanGame
             [
                 "1. Everyone is at war with you from the first day. Your garrisons hold the state: click one, and send it where the enemy comes.",
                 "2. Keep an army in Nashville. The Communist Party is next door.",
-                "3. Recruit at your bases while the stores are full. Regulars are slow to train.",
+                "3. Recruit at your bases from the Troops badge while the stores are full. Regulars are slow to train.",
             ]
             :
             [
-                "1. You are at war with the Board of Security, and at peace with everyone else. Click your capital and recruit, before its troops arrive.",
+                "1. You are at war with the Board of Security, and at peace with everyone else. Click your capital, open the Troops badge below and recruit, before its troops arrive.",
                 "2. Click another faction's county to offer trade, or an alliance: the Board is too big to fight alone.",
-                "3. Build a farm. Armies eat a lot.",
+                "3. Build a farm from the Infrastructure badge. Armies eat a lot.",
             ];
         List<string> lines = [.. steps.SelectMany(x => Wrap(font, x, wide - 32))];
-        var corner = new Vector2(286, LegendTop);
+        var corner = new Vector2(_mode is MapMode.Factions or MapMode.Influence ? 16 : 286, LegendTop);
         var size = new Vector2(wide, 90 + lines.Count * (font.Height + 2));
         Block(renderer, corner, size);
         HudFont.Panel(renderer, _font, corner, new Vector2(wide, 3), Rust, layer: 1);

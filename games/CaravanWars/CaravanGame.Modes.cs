@@ -49,7 +49,7 @@ public sealed partial class CaravanGame
     private float _underModes = 54;
 
     /// <summary>The map modes in the bar; the rest open from its small button.</summary>
-    private static readonly MapMode[] MainModes = [MapMode.Terrain, MapMode.Infrastructure, MapMode.Factions, MapMode.Population, MapMode.Trade];
+    private static readonly MapMode[] MainModes = [MapMode.Terrain, MapMode.Infrastructure, MapMode.Factions, MapMode.Troops, MapMode.Population, MapMode.Trade];
     private bool _moreModes;
 
     private static Icon IconOf(MapMode mode) => mode switch
@@ -59,7 +59,7 @@ public sealed partial class CaravanGame
         MapMode.Factions => Icon.Factions,
         MapMode.Population => Icon.People,
         MapMode.Trade => Icon.Trade,
-        MapMode.Troops => Icon.Recruits,
+        MapMode.Troops => Icon.Rifle,
         MapMode.Influence => Icon.Influence,
         MapMode.Diplomacy => Icon.Diplomacy,
         MapMode.Wealth => Icon.Wealth,
@@ -113,8 +113,9 @@ public sealed partial class CaravanGame
         DrawIcon(renderer, Icon.Disc, more - new Vector2(16), new Vector2(32), Rust, layer: 1);
         DrawIcon(renderer, Icon.Disc, more - new Vector2(11), new Vector2(22), hot || _moreModes ? new Vector4(1, 1, 1, 1) : FlagBlue, layer: 2);
         DrawIcon(renderer, Icon.Dots, more - new Vector2(10), new Vector2(20), hot || _moreModes ? Paper : Vector4.One, layer: 3);
-        Tip(moreBox.Item1, moreBox.Item2, "More map modes: troops, influence, diplomacy, wealth, cultures and happiness.");
         var others = Modes.Except(MainModes).ToArray();
+        if (!_moreModes && others.Any(_ordersIn.Contains)) Marker(renderer, more + new Vector2(8, -14), layer: 4);
+        Tip(moreBox.Item1, moreBox.Item2, "More map modes: influence, diplomacy, wealth, cultures and happiness.");
         if (_moreModes || others.Contains(_mode))
         {
             const float small = 25, step = 66;
@@ -139,7 +140,16 @@ public sealed partial class CaravanGame
         var hot = _input.HasPointer && Inside(box, _input.Pointer);
         _buttons.Add(new UiButton(box, () => SetMode(mode)));
         Badge(renderer, centre, r, IconOf(mode), on: mode == _mode, hot: hot);
-        Tip(box.Item1, box.Item2, "\u0001" + $"{mode} ({KeyOf(mode)})" + "\u0002" + Explain(mode));
+        var orders = _ordersIn.Contains(mode);
+        if (orders && mode != _mode) Marker(renderer, centre + new Vector2(r * 0.72f, -r * 0.72f), layer: 3);
+        Tip(box.Item1, box.Item2, "\u0001" + $"{mode} ({KeyOf(mode)})" + "\u0002" + Explain(mode) + (orders ? " The dot: orders for the selected county are here." : ""));
+    }
+
+    /// <summary>A small dot on a badge that holds orders for the selected county.</summary>
+    private void Marker(Renderer renderer, Vector2 centre, int layer)
+    {
+        DrawIcon(renderer, Icon.Disc, centre - new Vector2(9), new Vector2(18), Vector4.One, layer);
+        DrawIcon(renderer, Icon.Disc, centre - new Vector2(5), new Vector2(10), Rust, layer + 1);
     }
 
     private void DrawLegend(Renderer renderer)
@@ -162,11 +172,12 @@ public sealed partial class CaravanGame
                 (MapView.OwnColor, "You", ""), (MapView.AllyColor, "Ally", ""), (MapView.TradeColor, "Trading", ""), (MapView.PeaceColor, "Peace", ""), (MapView.WarColor, "War", ""),
             ],
             MapMode.Troops => _campaign.FactionsNow.Select(f => (MapView.ColorOf(f), f.Name, _campaign.TroopsOf(f).ToString("N0", CultureInfo.InvariantCulture))).ToArray(),
-            _ => _campaign.FactionsNow.Select(f => (MapView.ColorOf(f), f.Name, _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture))).ToArray(),
+            _ => [], // the map already shows who holds what
         };
+        if (rows.Length == 0) return;
         var font = HudFont.Size17;
         var row = font.Height + 7;
-        var title = _mode switch { MapMode.Factions => "Counties held", MapMode.Influence => "Counties held", MapMode.Troops => "Troops", _ => _mode.ToString() };
+        var title = _mode == MapMode.Troops ? "Troops" : _mode.ToString();
         var corner = new Vector2(16, LegendTop);
         var size = new Vector2(250, rows.Length * row + HudFont.Display26.Height + 22);
         var y = Banner(renderer, corner, size, title) + 4;

@@ -145,10 +145,18 @@ public sealed class ProvinceMap
                 var wind = cut < 0 ? -1 : Array.IndexOf(winds, part[(cut + 1)..]);
                 if (wind < 0) throw new InvalidDataException($"'{part}' needs a name and a direction, like 'Bartlett NE'");
                 var (sin, cos) = MathF.SinCos(wind * MathF.PI / 4);
-                // As far out as the county allows, but not so far that the towns lose touch.
+                // As far out as the county allows, but not so far that the towns lose touch. "near" is the inner ring of a
+                // big city, a little turned so it does not line up with the outer one.
+                var name = part[..cut];
+                var near = name.EndsWith(" near", StringComparison.Ordinal);
+                if (near)
+                {
+                    name = name[..^5];
+                    (sin, cos) = MathF.SinCos((wind + 0.35f) * MathF.PI / 4);
+                }
                 var far = 14f;
                 while (far > 6 && !p.Contains(p.Center + new Vector2(sin, cos) * (far + 3))) far -= 0.5f;
-                all.Add(new(part[..cut], p.Center + new Vector2(sin, cos) * far));
+                all.Add(new(name, p.Center + new Vector2(sin, cos) * (near ? far * 0.5f : far)));
             }
             p.ZoneSites = all;
         }
