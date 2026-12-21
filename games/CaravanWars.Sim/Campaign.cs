@@ -28,7 +28,7 @@ public sealed record Message(float Day, string Text, IReadOnlyList<Faction> Abou
 /// </summary>
 public sealed partial class Campaign
 {
-    private const int StepsPerDay = 100;
+    private const int StepsPerDay = 96; // a quarter of an hour each
 
     private readonly County[] _counties;
     private readonly List<Faction> _factions;
@@ -100,6 +100,12 @@ public sealed partial class Campaign
     public IReadOnlyList<Army> Armies => _armies;
     /// <summary>Days since the start.</summary>
     public double Days => _steps / (double)StepsPerDay;
+
+    /// <summary>The game begins at noon on the first of January, 2080.</summary>
+    public static readonly DateTime Start = new(2080, 1, 1, 12, 0, 0, DateTimeKind.Unspecified);
+
+    /// <summary>The date and hour now.</summary>
+    public DateTime Date => Start.AddMinutes(Math.Round(Days * 24 * 60));
     /// <summary>The faction a person is playing, if any.</summary>
     public Faction? Player { get; set; }
     /// <summary>Let the computer run every faction but the player's.</summary>
@@ -139,16 +145,18 @@ public sealed partial class Campaign
         OwnerOf(p) is not { } owner || owner == f || Between(f, owner).Stance != Stance.Peace;
 
     /// <summary>Days an army needs from the middle of one province to the middle of the next.</summary>
-    public float MarchDays(Province from, Province to, float speed = 1f)
+    /// <param name="drives">Vehicles alone, which go much faster, above all on a good road.</param>
+    public float MarchDays(Province from, Province to, float speed = 1f, bool drives = false)
     {
-        var road = !Infrastructure.RoadBetween(from, to) ? Rules.MarchSpeed
-            : CountyOf(from).RoadRepaired && CountyOf(to).RoadRepaired ? Rules.RoadSpeed : Rules.BrokenRoadSpeed;
+        var road = !Infrastructure.RoadBetween(from, to) ? (drives ? Rules.DriveSpeed : Rules.MarchSpeed)
+            : CountyOf(from).RoadRepaired && CountyOf(to).RoadRepaired ? (drives ? Rules.GoodDriveSpeed : Rules.RoadSpeed)
+            : drives ? Rules.BrokenDriveSpeed : Rules.BrokenRoadSpeed;
         return Vector2.Distance(from.Center, to.Center) / (road * speed);
     }
 
-    /// <summary>The same for an army, which does not need roads if all of it flies.</summary>
+    /// <summary>The same for an army: as fast as its slowest, on foot, driving, or flying over everything.</summary>
     private float LegDays(Army army, Province from, Province to) =>
-        army.HasGroundTroops ? MarchDays(from, to, army.Speed) : Vector2.Distance(from.Center, to.Center) / (Rules.MarchSpeed * army.Speed);
+        army.HasGroundTroops ? MarchDays(from, to, army.Speed, army.Drives) : Vector2.Distance(from.Center, to.Center) / (Rules.FlySpeed * army.Speed);
 
     /// <summary>The quickest way between two provinces, without the starting one. Empty if they are the same or there is no way.</summary>
     /// <param name="f">Keep out of land this faction may not enter. Null goes anywhere.</param>

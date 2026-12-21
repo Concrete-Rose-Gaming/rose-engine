@@ -83,8 +83,15 @@ public static class Rules
     public const int StartingMilitia = 100;
     public const int BuildingSlots = 3, CapitalSlots = 5;
 
-    /// <summary>Km a day across country, along a ruined interstate, and along a repaired one.</summary>
-    public const float MarchSpeed = 30f, BrokenRoadSpeed = 42f, RoadSpeed = 70f;
+    /// <summary>
+    /// Km a day on foot across country, along a ruined interstate, and along a repaired one: soldiers cross a county
+    /// in eight to ten hours. Times a unit's speed.
+    /// </summary>
+    public const float MarchSpeed = 95f, BrokenRoadSpeed = 110f, RoadSpeed = 125f;
+    /// <summary>The same for a column of vehicles alone: gun trucks drive across a county in about an hour on a good road.</summary>
+    public const float DriveSpeed = 190f, BrokenDriveSpeed = 320f, GoodDriveSpeed = 505f;
+    /// <summary>Km a day in the air, times the aircraft's speed: helicopters fly about 140 km an hour.</summary>
+    public const float FlySpeed = 1000f;
     public static readonly Goods RoadCost = new(0, 0, 25), RoadYield = new(0, 0, 1);
     public const float RoadDays = 4f;
 
@@ -260,6 +267,8 @@ public static class Rules
     /// <summary>Days without another rising after one is over, twice as long each time it happens again, and days rebels hold out before they join the neighbour they rose for.</summary>
     public const float QuietDays = 60, HeldDays = 12;
     public const int MostRisings = 6;
+    /// <summary>The share of people who could be asked to fight.</summary>
+    public const float FightingAge = 0.04f;
     /// <summary>Days between one event and the next for a faction, on average.</summary>
     public const float EventEvery = 32f;
     /// <summary>Influence a faction starts with in its counties more than two steps from its capital.</summary>
@@ -279,7 +288,7 @@ public static class Rules
     /// <summary>Share of a kind of household that leaves each day, by how much it goes without.</summary>
     public static float Leaving(float unmet) => Math.Clamp((unmet - InNeed) * 0.04f, 0, 0.03f);
     public const int GatherDays = 4;
-    public const float SmallestGroup = 40, FamilySpeed = 0.8f, FarthestWalk = 9;
+    public const float SmallestGroup = 40, FamilySpeed = 0.26f, FarthestWalk = 9; // families walk about 25 km a day
 
     /// <summary>Locals join an army only where its side is this well liked, and only while there is food to spare.</summary>
     public const float SignUpInfluence = 20, SignUpFood = 60, SignUpSpare = 2, SignUpScrap = 10;

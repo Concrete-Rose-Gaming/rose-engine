@@ -28,6 +28,8 @@ public sealed class Army
     /// <summary>Fighting strength on open ground: one militiaman is 1.</summary>
     public float Power => Enum.GetValues<UnitKind>().Sum(k => Men[(int)k] * Rules.Of(k).Power);
     /// <summary>Somebody to take and hold land. Aircraft alone cannot.</summary>
+    /// <summary>Its ground troops are all vehicles, so it drives.</summary>
+    public bool Drives => Enum.GetValues<UnitKind>().Where(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies).All(k => Rules.Of(k).IsVehicle) && HasGroundTroops;
     public bool HasGroundTroops => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies);
     public bool HasAircraft => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && Rules.Of(k).Flies);
     /// <summary>It moves as fast as its slowest unit.</summary>

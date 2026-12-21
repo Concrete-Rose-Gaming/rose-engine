@@ -27,9 +27,88 @@ public static partial class Assets
         /// <summary>Texture: Game/Flags/nashville_small</summary>
         public static readonly global::Rose.AssetId NashvilleSmall = new(new global::System.Guid("b3dc92e57b81429594753274a5b42436"));
     }
+    public static partial class Models
+    {
+        public static partial class Soldiers
+        {
+            /// <summary>Model: Game/Models/Soldiers/anims_man_ak</summary>
+            public static readonly global::Rose.AssetId AnimsManAk = new(new global::System.Guid("10eb7acc6dc645e28d6e0d0f469dca0e"));
+            /// <summary>Model: Game/Models/Soldiers/anims_man_carbine</summary>
+            public static readonly global::Rose.AssetId AnimsManCarbine = new(new global::System.Guid("737546b205b4417d99965fda9ccd2579"));
+            /// <summary>Model: Game/Models/Soldiers/anims_man_hunting</summary>
+            public static readonly global::Rose.AssetId AnimsManHunting = new(new global::System.Guid("2bde4f22edef4a63a004318b924633e0"));
+            /// <summary>Model: Game/Models/Soldiers/anims_woman_ak</summary>
+            public static readonly global::Rose.AssetId AnimsWomanAk = new(new global::System.Guid("5e9bf1c884804fd7a252bc76afb0db91"));
+            /// <summary>Model: Game/Models/Soldiers/anims_woman_carbine</summary>
+            public static readonly global::Rose.AssetId AnimsWomanCarbine = new(new global::System.Guid("c322d2ed9de1486286227ebe669e529a"));
+            /// <summary>Model: Game/Models/Soldiers/anims_woman_hunting</summary>
+            public static readonly global::Rose.AssetId AnimsWomanHunting = new(new global::System.Guid("953a7def03e642d1a0b669f3c4f6beb6"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_blockguard_man</summary>
+            public static readonly global::Rose.AssetId SoldierBlockguardMan = new(new global::System.Guid("b06c1a36571344c1a5401075a10a17e5"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_blockguard_woman</summary>
+            public static readonly global::Rose.AssetId SoldierBlockguardWoman = new(new global::System.Guid("7725f1b85f154b6dae0a58cd07e8b53a"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_bluffguard_man</summary>
+            public static readonly global::Rose.AssetId SoldierBluffguardMan = new(new global::System.Guid("9dcb4954377e403caee174c2fab5ca45"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_bluffguard_woman</summary>
+            public static readonly global::Rose.AssetId SoldierBluffguardWoman = new(new global::System.Guid("9410cda590fc485aa068a4c593e0c284"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_commandos_man</summary>
+            public static readonly global::Rose.AssetId SoldierCommandosMan = new(new global::System.Guid("e5985931d5f34893aa8aa071eccadd68"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_commandos_woman</summary>
+            public static readonly global::Rose.AssetId SoldierCommandosWoman = new(new global::System.Guid("6edbcf0a88f244aca629cb985754e6d4"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_faithful_man</summary>
+            public static readonly global::Rose.AssetId SoldierFaithfulMan = new(new global::System.Guid("2ff1b4cc4e1b4983a1c5de9e87dca6c7"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_faithful_woman</summary>
+            public static readonly global::Rose.AssetId SoldierFaithfulWoman = new(new global::System.Guid("81688dcd228d469c862b3cb30ad16a04"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_militia_man</summary>
+            public static readonly global::Rose.AssetId SoldierMilitiaMan = new(new global::System.Guid("f3b1dce2bd5c425ea8ab9dc0fe86dd12"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_militia_woman</summary>
+            public static readonly global::Rose.AssetId SoldierMilitiaWoman = new(new global::System.Guid("d8cffdd1639e4253aeb6a6a30b0838f5"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_mountaineers_man</summary>
+            public static readonly global::Rose.AssetId SoldierMountaineersMan = new(new global::System.Guid("a1249a9414174d8e8123f3ce737e07de"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_mountaineers_woman</summary>
+            public static readonly global::Rose.AssetId SoldierMountaineersWoman = new(new global::System.Guid("53d4b293a1b846859efe146d3065bfcb"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_partisans_man</summary>
+            public static readonly global::Rose.AssetId SoldierPartisansMan = new(new global::System.Guid("bac2b523ac2949aebb04e15494461431"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_partisans_woman</summary>
+            public static readonly global::Rose.AssetId SoldierPartisansWoman = new(new global::System.Guid("1871bcc5658c43d1bfec7344d9f159b5"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_rangers_man</summary>
+            public static readonly global::Rose.AssetId SoldierRangersMan = new(new global::System.Guid("3cc6285866f54d26840808482e8a3490"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_rangers_woman</summary>
+            public static readonly global::Rose.AssetId SoldierRangersWoman = new(new global::System.Guid("2f5e37594421445e94d635a45a655577"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_redguards_man</summary>
+            public static readonly global::Rose.AssetId SoldierRedguardsMan = new(new global::System.Guid("bd1d7929659e47d5be2173ce6370bd34"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_redguards_woman</summary>
+            public static readonly global::Rose.AssetId SoldierRedguardsWoman = new(new global::System.Guid("9c5076a158bc4b5c9ac1b5e66273c8df"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_regulars_man</summary>
+            public static readonly global::Rose.AssetId SoldierRegularsMan = new(new global::System.Guid("b7a57f84b4424278a9ac14d1c9c12bcd"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_regulars_woman</summary>
+            public static readonly global::Rose.AssetId SoldierRegularsWoman = new(new global::System.Guid("bf431bdacb44455882e737eea0d1d768"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_troopers_man</summary>
+            public static readonly global::Rose.AssetId SoldierTroopersMan = new(new global::System.Guid("e9597db51edf4966b6b73a97ef4ee78d"));
+            /// <summary>Model: Game/Models/Soldiers/soldier_troopers_woman</summary>
+            public static readonly global::Rose.AssetId SoldierTroopersWoman = new(new global::System.Guid("f2c4b8021ba14f28881462c2df7b6c58"));
+        }
+        public static partial class Vehicles
+        {
+            /// <summary>Model: Game/Models/Vehicles/vehicle_armored_car</summary>
+            public static readonly global::Rose.AssetId VehicleArmoredCar = new(new global::System.Guid("d2dc467332f1437796c47656b4c48a6b"));
+            /// <summary>Model: Game/Models/Vehicles/vehicle_chopper</summary>
+            public static readonly global::Rose.AssetId VehicleChopper = new(new global::System.Guid("684b21cc360b49a0879a3aa5a7652789"));
+            /// <summary>Model: Game/Models/Vehicles/vehicle_crop_duster</summary>
+            public static readonly global::Rose.AssetId VehicleCropDuster = new(new global::System.Guid("223165fd52c547299eb93860a7a578ea"));
+            /// <summary>Model: Game/Models/Vehicles/vehicle_gunship</summary>
+            public static readonly global::Rose.AssetId VehicleGunship = new(new global::System.Guid("cb7a781d006a426f857e624f0d714024"));
+            /// <summary>Model: Game/Models/Vehicles/vehicle_tank</summary>
+            public static readonly global::Rose.AssetId VehicleTank = new(new global::System.Guid("065439c9a2de479a861fd5a0d6ff28c1"));
+            /// <summary>Model: Game/Models/Vehicles/vehicle_technical</summary>
+            public static readonly global::Rose.AssetId VehicleTechnical = new(new global::System.Guid("2ac3a0c39e424b3687a184ba7a63b752"));
+        }
+    }
     public static partial class Ui
     {
         /// <summary>Texture: Game/Ui/font</summary>
         public static readonly global::Rose.AssetId Font = new(new global::System.Guid("88e714c8a26f46828b325635177ca64a"));
+        /// <summary>Texture: Game/Ui/icons</summary>
+        public static readonly global::Rose.AssetId Icons = new(new global::System.Guid("670f8584b5914b97b5ecc7c6ce91d2ea"));
     }
 }

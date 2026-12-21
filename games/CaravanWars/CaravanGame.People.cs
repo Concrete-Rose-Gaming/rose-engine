@@ -59,11 +59,8 @@ public sealed partial class CaravanGame
         };
         var picks = _mode == MapMode.Trade;
         var (levies, creeds) = (_mode != MapMode.Cultures, _mode is MapMode.Cultures or MapMode.Happiness);
-        var height = 20 + row * (1 + keys.Length + totals.Length) + (totals.Length > 0 ? 8 : 0) + (picks ? 62 : 0) + (me is null ? 0 : (levies ? 32 + row : 0) + (creeds ? 32 + row : 0));
-        Block(renderer, new Vector2(left, 20), new Vector2(width, height));
-        var y = 30f;
-        font.Draw(renderer, _font, _mode switch { MapMode.Wealth => "Savings", MapMode.Cultures => "Largest culture", MapMode.Happiness => "Happiness", MapMode.Trade => _view.Traded is { } shown ? $"Price of {shown.ToString().ToLowerInvariant()}" : "Goods on the road", _ => "Population" }, new Vector2(left + pad, y), Faded);
-        y += row;
+        var height = 24 + row * (1 + keys.Length + totals.Length) + (totals.Length > 0 ? 8 : 0) + (picks ? 62 : 0) + (me is null ? 0 : (levies ? 32 + row : 0) + (creeds ? 32 + row : 0)) + 8;
+        var y = Banner(renderer, new Vector2(left, LegendTop), new Vector2(width, height), _mode switch { MapMode.Wealth => "Savings", MapMode.Cultures => "Largest culture", MapMode.Happiness => "Happiness", MapMode.Trade => _view.Traded is { } shown ? $"Price of {shown.ToString().ToLowerInvariant()}" : "Goods on the road", _ => "Population" }) + 4;
         if (picks)
         {
             (string, Good?)[] choices = [("All", null), ("Food", Good.Food), ("Fuel", Good.Fuel), ("Scrap", Good.Scrap), ("Wares", Good.Wares)];
@@ -81,7 +78,7 @@ public sealed partial class CaravanGame
         }
         foreach (var (color, text) in keys)
         {
-            HudFont.Panel(renderer, _font, new Vector2(left + pad, y + 3), new Vector2(14, 14), color, layer: 1);
+            DrawIcon(renderer, Icon.Disc, new Vector2(left + pad, y + 2), new Vector2(16), color, layer: 1);
             font.Draw(renderer, _font, text, new Vector2(left + pad + 24, y), Paper);
             y += row;
         }
@@ -97,8 +94,8 @@ public sealed partial class CaravanGame
         if (creeds) DrawCreeds();
         if (!_hintInLegend) return;
         var lines = Wrap(font, _hint!, width - pad * 2);
-        Block(renderer, new Vector2(left, 24 + height), new Vector2(width, lines.Count * (font.Height + 2) + 12));
-        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], new Vector2(left + pad, 30 + height + i * (font.Height + 2)), Paper, layer: 1);
+        Block(renderer, new Vector2(left, LegendTop + height + 34), new Vector2(width, lines.Count * (font.Height + 2) + 12));
+        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], new Vector2(left + pad, LegendTop + height + 40 + i * (font.Height + 2)), Paper, layer: 1);
 
         void DrawLevies()
         {

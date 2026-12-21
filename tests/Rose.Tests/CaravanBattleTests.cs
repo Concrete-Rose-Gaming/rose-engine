@@ -252,7 +252,8 @@ public class CaravanBattleTests
             c.Settle(c.Battles[0]);
             return c.TroopsOf(c.Player!);
         }
-        Assert.True(Left(Resolve.Careful) > Left(Resolve.Steady));
+        var (careful, steady) = (Left(Resolve.Careful), Left(Resolve.Steady));
+        Assert.True(careful > steady, $"careful {careful}, steady {steady}");
     }
 
     [Fact]
@@ -671,7 +672,7 @@ public class CaravanBattleTests
         while (c.Battles.Contains(b)) c.Advance(0.01);
         Assert.Equal(1, me);
         Assert.Equal(0, b.Winner);
-        Assert.InRange(c.Days - b.StartDay, b.Skirmish.MostQuiet / Campaign.FightSeconds, 4);
+        Assert.InRange(c.Days - b.StartDay, b.Skirmish.MostQuiet / Campaign.FightSeconds - 1e-4, 4);
         Assert.Contains("calls off", b.Outcome!);
         Assert.Equal(b.Sides[0], b.Victor);
     }

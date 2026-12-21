@@ -199,6 +199,15 @@ estimates taken from the Johns Hopkins CSSE county lookup table (CC BY 4.0); `Ru
 
 The game opens on a start scene of its own: look at the five factions, one home at a time, and pick one; their flags are the pictures in `games/CaravanWars/Content/Flags`, big for the pole and `_small` for the list; the computer runs the rest. The map then starts paused, with a short list of what to do first. Select a county to see what you can do there.
 
+The clock starts at noon on January 1, 2080, and the world moves an hour at a time: speeds 1 to 5 (the button beside the
+play button, or + and -) run 2, 4, 8, 16 and 48 hours a second. Armies move at real speeds: foot soldiers cross a county in
+eight to ten hours, a column of vehicles in about an hour on a good road, helicopters faster still. The strip at the top
+left shows food, fuel and scrap (green while they grow, red while they shrink) and recruits ready to sign up, with the
+pool they come from in brackets. The map modes are the round badges at the bottom; the small button beside them opens the
+rest. Hover anything to have it explained, CK3-style: words in blue in a tooltip open their own tooltip, so you can follow
+a term down (`Glossary.cs` holds them). The icons are stand-ins drawn by `tools/ui/draw_icons.py`; replace
+`Content/Ui/icons.png` with real art in the same 64-pixel cells and nothing else changes.
+
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Factions** differ in what they recruit and how they rule; the start screen lists it. New Egypt raises its neighborhoods quickly and
   defends its own ground hard, the Board of Security few and costly professionals (and the only tanks), the Communist Party masses of Red Guards, the

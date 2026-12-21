@@ -16,11 +16,19 @@ namespace CaravanWars;
 /// </summary>
 public sealed partial class CaravanGame : IGame
 {
+    // The interface: steel-grey panels with dark type, in the Tennessee flag's red and blue.
     private static readonly Vector4 Ink = new(0.13f, 0.09f, 0.07f, 1f);
-    private static readonly Vector4 Paper = new(0.97f, 0.92f, 0.82f, 1f);
-    private static readonly Vector4 Faded = new(0.80f, 0.71f, 0.59f, 1f);
-    private static readonly Vector4 PanelColor = new(0.13f, 0.09f, 0.07f, 0.95f);
-    private static readonly Vector4 Rust = new(0.80f, 0.36f, 0.18f, 1f);
+    /// <summary>Text on panels.</summary>
+    private static readonly Vector4 Paper = new(0.086f, 0.098f, 0.114f, 1f);
+    /// <summary>Quieter text on panels.</summary>
+    private static readonly Vector4 Faded = new(0.30f, 0.33f, 0.37f, 1f);
+    /// <summary>Light text, for names on the map.</summary>
+    private static readonly Vector4 Light = new(0.97f, 0.92f, 0.82f, 1f);
+    private static readonly Vector4 PanelColor = new(0.784f, 0.816f, 0.851f, 0.97f);
+    /// <summary>The red of selected and busy things.</summary>
+    private static readonly Vector4 Rust = new(0.784f, 0.125f, 0.165f, 1f);
+    /// <summary>The blue of the flag's disc.</summary>
+    private static readonly Vector4 FlagBlue = new(0.255f, 0.40f, 0.86f, 1f);
     /// <summary>The US map grid leans here, because Tennessee is east of its centre line. Turn the view so north is up.</summary>
     private const float NorthUp = -0.105f;
     private const float ClickSlop = 5f;
@@ -38,7 +46,7 @@ public sealed partial class CaravanGame : IGame
     private bool _wasSelecting;
     private Province? _selected, _hovered;
     private (int Width, int Height) _window = (1280, 720);
-    private InputButton _pause = null!;
+    private InputButton _pause = null!, _faster = null!, _slower = null!;
     private bool _paused, _wasGrabbing;
     /// <summary>The army last given an order: selecting follows it from county to county.</summary>
     private Army? _ordered;
@@ -55,6 +63,7 @@ public sealed partial class CaravanGame : IGame
         _view = new MapView(_campaign, _renderer.Meshes);
         _battles = new BattleView(_renderer.Meshes, _renderer.Models, context.Assets);
         _font = context.Assets.LoadTexture(Assets.Ui.Font);
+        _icons = context.Assets.LoadTexture(Assets.Ui.Icons);
         LoadFlags(context.Assets);
         Log.Info($"Map: {_map.Provinces.Count} provinces, {_map.Provinces.Sum(p => p.Neighbors.Count) / 2} borders, {_campaign.Factions.Count} factions");
 
@@ -66,6 +75,8 @@ public sealed partial class CaravanGame : IGame
         _right = _input.Button("TurnRight").Bind(Key.E);
         _home = _input.Button("Home").Bind(Key.Space);
         _pause = _input.Button("Pause").Bind(Key.P);
+        _faster = _input.Button("Faster").Bind(Key.Equals).Bind(Key.KeypadPlus);
+        _slower = _input.Button("Slower").Bind(Key.Minus).Bind(Key.KeypadMinus);
         Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9, Key.D0, Key.M];
         for (var i = 0; i < Modes.Length; i++) _modeKeys[i] = _input.Button($"Mode{i + 1}").Bind(digits[i]);
 
@@ -139,15 +150,31 @@ public sealed partial class CaravanGame : IGame
         }
     }
 
-    /// <summary>How many days pass in one real second, at normal speed.</summary>
-    private const float DaysPerSecond = 0.25f;
-    /// <summary>A battle takes days; the player wants to see it.</summary>
-    private const float SlowWhileFighting = 0.2f;
+    /// <summary>Game hours in one real second at each speed, 1 to 5. The world moves in whole hours: one tick is an hour.</summary>
+    private static readonly float[] HoursPerSecond = [2, 4, 8, 16, 48];
+    /// <summary>A battle takes hours of fighting; the player wants to see it, so it goes smoothly and slower.</summary>
+    private const float SlowWhileFighting = 0.6f;
     private int _speed = 1;
+    private double _hours;
 
     public void FixedUpdate(in Time time)
     {
-        if (!_paused && (_campaign.Player is not null || _watching)) _campaign.Advance(time.Delta * DaysPerSecond * _speed * (MyBattle is not null || _visiting is not null ? SlowWhileFighting : 1));
+        if (!_paused && (_campaign.Player is not null || _watching))
+        {
+            var hours = time.Delta * HoursPerSecond[Math.Clamp(_speed, 1, HoursPerSecond.Length) - 1];
+            if (MyBattle is not null || _visiting is not null) _campaign.Advance(hours * SlowWhileFighting / 24);
+            else
+            {
+                // Whole hours only: the clock ticks, the world moves an hour at a time.
+                _hours += hours;
+                var whole = Math.Floor(_hours);
+                if (whole >= 1)
+                {
+                    _hours -= whole;
+                    _campaign.Advance(whole / 24);
+                }
+            }
+        }
         Follow();
     }
 
@@ -193,6 +220,8 @@ public sealed partial class CaravanGame : IGame
         }
         else for (var i = 0; i < Modes.Length; i++) if (_modeKeys[i].TakePress()) SetMode(Modes[i]);
         if (_pause.TakePress()) TogglePause();
+        if (_faster.TakePress()) _speed = Math.Min(HoursPerSecond.Length, _speed + 1);
+        if (_slower.TakePress()) _speed = Math.Max(1, _speed - 1);
 
         // Right button: a drag moves the map, a click gives an order.
         if (_wasGrabbing && !_grab.IsDown && !OverPanel(_input.Pointer) && Vector2.Distance(_grab.PressedAt, _input.Pointer) <= ClickSlop) RightClick(_input.Pointer, w, h);
@@ -273,6 +302,13 @@ public sealed partial class CaravanGame : IGame
 
     public void Render(in Time time, Renderer renderer)
     {
+        RenderScene(renderer);
+        var (w, h) = renderer.Viewport;
+        if (w > 0 && !IsChoosing) DrawTips(renderer, w, h, time.Delta);
+    }
+
+    private void RenderScene(Renderer renderer)
+    {
         var (w, h) = renderer.Viewport;
         LightScene();
         if (IsChoosing)
@@ -306,7 +342,7 @@ public sealed partial class CaravanGame : IGame
         DrawNames(renderer, w, h); // last, so they can keep clear of the tags
         if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
         DrawLegend(renderer);
-        DrawModeBar(renderer, w);
+        DrawModeBar(renderer, w, h);
         if (_watching)
         {
             RenderWatch(renderer, w, h);
@@ -314,6 +350,7 @@ public sealed partial class CaravanGame : IGame
         }
         DrawHud(renderer, w, h);
         DrawStores(renderer, w);
+        DrawClock(renderer, w);
         DrawActions(renderer, w, h);
         DrawNews(renderer, w, h);
         DrawBattleNote(renderer, w);
@@ -369,8 +406,8 @@ public sealed partial class CaravanGame : IGame
             if (Covered(corner, new Vector2(width, font.Height))) continue;
             if (_mode == MapMode.Infrastructure) _tags.Add((corner, new Vector2(width, font.Height - 3)));
             var dark = p.Terrain == Terrain.Mountain;
-            font.Draw(renderer, _font, label, corner + Vector2.One, dark ? Ink : Paper with { W = 0.55f }, layer: -2);
-            font.Draw(renderer, _font, label, corner, dark ? Paper : Ink, layer: -1);
+            font.Draw(renderer, _font, label, corner + Vector2.One, dark ? Ink : Light with { W = 0.55f }, layer: -2);
+            font.Draw(renderer, _font, label, corner, dark ? Light : Ink, layer: -1);
         }
     }
 
@@ -409,8 +446,8 @@ public sealed partial class CaravanGame : IGame
                 _tags.Add((corner, size));
                 // Dark like the county names on bare land, light on a faction's colour.
                 var bare = zone.Owner is null;
-                font.Draw(renderer, _font, zone.Name, corner + Vector2.One, bare ? Paper with { W = 0.4f } : Ink, layer: -2);
-                font.Draw(renderer, _font, zone.Name, corner, bare ? Ink with { W = 0.75f } : Paper, layer: -1);
+                font.Draw(renderer, _font, zone.Name, corner + Vector2.One, bare ? Light with { W = 0.4f } : Ink, layer: -2);
+                font.Draw(renderer, _font, zone.Name, corner, bare ? Ink with { W = 0.75f } : Light, layer: -1);
             }
         }
     }
@@ -437,43 +474,45 @@ public sealed partial class CaravanGame : IGame
         }
     }
 
+    /// <summary>The county under the pointer or selected, in a banner at the bottom left.</summary>
     private void DrawHud(Renderer renderer, int w, int h)
     {
-        var big = HudFont.Size32;
         var small = HudFont.Size17;
         var shown = _selected ?? _hovered;
-
         var name = shown is null ? "Tennessee" : $"{shown.Name} County";
-        var (lines, note) = shown is null ? ([$"{_map.Provinces.Count} counties", "Click one to select it"], "") : About(shown);
-        var borders = note.Length == 0 ? [] : Wrap(small, note, 300);
-
-        const float pad = 16;
-        var size = new Vector2(
-            Math.Max(332, Math.Max(big.Measure(name), lines.Max(small.Measure)) + pad * 2 + 6),
-            pad * 2 + big.Height + (lines.Length + borders.Count) * (small.Height + 2) + (borders.Count > 0 ? 8 : 0));
-        var corner = new Vector2(20, h - 20 - size.Y);
-        Block(renderer, corner, size);
-        HudFont.Panel(renderer, _font, corner, new Vector2(4, size.Y), shown is null ? Faded : Rust, layer: 1);
-        var y = corner.Y + pad - 4;
-        big.Draw(renderer, _font, name, new Vector2(corner.X + pad + 4, y), Paper);
-        y += big.Height + 4;
+        var (facts, note) = shown is null ? ([$"{_map.Provinces.Count} counties", "Click one to select it"], "") : About(shown);
+        const float pad = 18, width = 340;
+        var lines = facts.SelectMany(f => Wrap(small, f, width - pad * 2)).ToArray();
+        var borders = note.Length == 0 ? [] : Wrap(small, note, width - pad * 2);
+        var title = HudFont.Display26;
+        var titleLines = Wrap(title, name.ToUpperInvariant(), width - pad * 2);
+        var height = 14 + titleLines.Count * title.Height + 6 + (lines.Length + borders.Count) * (small.Height + 2) + (borders.Count > 0 ? 8 : 0) + 10;
+        var corner = new Vector2(16, h - 16 - 28 - height);
+        Banner(renderer, corner, new Vector2(width, height), null);
+        if (shown is not null && _campaign.OwnerOf(shown) is { } owner)
+            HudFont.Panel(renderer, _font, corner, new Vector2(width, 5), MapView.ColorOf(owner), layer: 1);
+        var y = corner.Y + 12;
+        foreach (var t in titleLines)
+        {
+            title.Draw(renderer, _font, t, new Vector2(MathF.Round(corner.X + (width - title.Measure(t)) / 2), y), Paper, layer: 1);
+            y += title.Height;
+        }
+        y += 6;
         foreach (var line in lines)
         {
-            small.Draw(renderer, _font, line, new Vector2(corner.X + pad + 4, y), Paper);
+            small.Draw(renderer, _font, line, new Vector2(corner.X + pad, y), Paper);
             y += small.Height + 2;
         }
         y += 8;
         foreach (var line in borders)
         {
-            small.Draw(renderer, _font, line, new Vector2(corner.X + pad + 4, y), Faded);
+            small.Draw(renderer, _font, line, new Vector2(corner.X + pad, y), Faded);
             y += small.Height + 2;
         }
-
-        const string help = "Right-click: march    Right-drag or WASD: move    Wheel: zoom    Q / E: turn    Space: whole map    0-9, M: map mode    P: pause";
-        var helpWidth = small.Measure(help);
-        if (helpWidth + size.X + 80 > w) return;
-        HudFont.Panel(renderer, _font, new Vector2(w - helpWidth - 44, h - 20 - small.Height - 12), new Vector2(helpWidth + 24, small.Height + 12), PanelColor);
-        small.Draw(renderer, _font, help, new Vector2(w - helpWidth - 32, h - 14 - small.Height - 12), Faded);
+        // How to move about, where it does not get in the way.
+        var info = new Vector2(corner.X + width - 34, corner.Y + 8);
+        DrawIcon(renderer, Icon.Info, info, 26);
+        Tip(info, new Vector2(26), "Right-click: march the selected army. Right-drag or WASD: move. Wheel: zoom. Q and E: turn. Space: the whole map. 1 to 0 and M: map modes. + and -: speed. P: pause.");
     }
 
     private static string Describe(Terrain terrain) => terrain switch

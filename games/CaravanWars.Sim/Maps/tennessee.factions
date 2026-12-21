@@ -3,7 +3,7 @@
 # Write a county as its name, or as 'Knox, TN' or its FIPS code when another state on the map has one too.
 # One faction may end its list with '*': it also starts in every county nobody else does.
 memphis      | New Egypt            | Memphis      | 2F62B5 | Shelby, Tipton, Fayette, Lauderdale, Haywood, Hardeman, Crockett | Far from the Board's heart, with the refinery and two great bridges | Independent Board of New Egypt
-nashville    | Board of Security    | Nashville    | 7B4BB3 | Davidson, * | Holds most of the state and two dams at home, and everyone else wants it gone | Tennessee State Board of Security
-murfreesboro | Communist Party      | Murfreesboro | C42F55 | Rutherford, Cannon, Wilson, Bedford, Williamson, Coffee, Marshall | On the road between Nashville and Chattanooga, with good farmland | Tennessee Communist Party
-knoxville    | Neo-Confederacy      | Knoxville    | F08A1C | Knox, Anderson, Blount, Union, Sevier, Loudon, Jefferson | Behind the mountains, close to Oak Ridge and the eastern dams | Neo-Confederacy
+nashville    | Board of Security    | Nashville    | C8202A | Davidson, * | Holds most of the state and two dams at home, and everyone else wants it gone | Tennessee State Board of Security
+murfreesboro | Communist Party      | Murfreesboro | EEC21E | Rutherford, Cannon, Wilson, Bedford, Williamson, Coffee, Marshall | On the road between Nashville and Chattanooga, with good farmland | Tennessee Communist Party
+knoxville    | Neo-Confederacy      | Knoxville    | F2F1EC | Knox, Anderson, Blount, Union, Sevier, Loudon, Jefferson | Behind the mountains, close to Oak Ridge and the eastern dams | Neo-Confederacy
 chattanooga  | Revolutionary Church | Chattanooga  | 149A78 | Hamilton, Bradley, Sequatchie, Marion, Bledsoe, Meigs, Rhea | Guards the south, with a nuclear plant and a dam at home | Revolutionary Christian Church

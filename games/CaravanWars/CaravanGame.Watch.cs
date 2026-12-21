@@ -64,7 +64,7 @@ public sealed partial class CaravanGame
 
     private void DrawVisit(Renderer renderer, Battle b, int w)
     {
-        var big = HudFont.Size32;
+        var big = HudFont.Display26;
         var font = HudFont.Size17;
         var title = $"The battle for {b.Zone.Name}";
         string Side(int side) => $"{b.Sides[side].Name} {b.MenOf(side).ToString("N0", CultureInfo.InvariantCulture)}";

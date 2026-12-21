@@ -194,6 +194,22 @@ public sealed partial class Campaign
         return Math.Min(Math.Min(willing * 0.2f, 2f + army.Troops * 0.03f), 8f) * c.Influence[army.Faction.Index] / 100f * Math.Clamp(0.25f + c.Happiness / 66f, 0.3f, 1.4f) * army.Faction.Doctrine.Volunteers;
     }
 
+    /// <summary>
+    /// Recruits a faction could find on its own land: ready are those who would join an army today (people without
+    /// work, or badly off, who trust it); the pool is everyone of fighting age there who trusts it enough to be asked.
+    /// </summary>
+    public (int Ready, int Pool) RecruitsOf(Faction f)
+    {
+        float ready = 0, pool = 0;
+        foreach (var c in _counties.Where(c => c.Owner == f))
+        {
+            var trust = c.Influence[f.Index] / 100f;
+            for (var j = 0; j < WorkKinds; j++) ready += WillingIn(c, j) * trust;
+            pool += c.People * Rules.FightingAge * trust;
+        }
+        return ((int)MathF.Round(ready * f.Doctrine.Volunteers), (int)MathF.Round(pool));
+    }
+
     private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > Rules.InNeed ? 0.01f * c.Unmet[j] : 0f);
 
     /// <summary>Why nobody is joining this army where it is, or null if they are.</summary>

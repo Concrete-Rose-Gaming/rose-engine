@@ -39,7 +39,7 @@ public class CaravanCampaignTests
         Assert.True(c.March(army, target));
         Assert.Same(target, army.Destination);
         var promised = c.DaysLeft(army);
-        Assert.InRange(promised, 5f, 12f); // about 310 km, mostly ruined interstate
+        Assert.InRange(promised, 2f, 4.5f); // about 310 km on foot, mostly ruined interstate
         for (var i = 0; i < 400 && army.IsMarching; i++)
         {
             var before = army.Position;
@@ -130,10 +130,10 @@ public class CaravanCampaignTests
         var (c, f, _) = Pair();
         var wilson = At(c, "Wilson");
         c.SetOwner(wilson, f);
-        var before = c.MarchDays(f.Capital, wilson);
+        var before = c.MarchDays(f.Capital, wilson, drives: true);
         Assert.True(c.RepairRoad(f, wilson));
         c.Advance(4.1);
-        Assert.True(c.MarchDays(f.Capital, wilson) < before * 0.7f);
+        Assert.True(c.MarchDays(f.Capital, wilson, drives: true) < before * 0.7f);
         var dam = c.Infrastructure.SitesIn(f.Capital).First();
         Assert.False(c.CountyOf(f.Capital).IsRestored(dam));
         Assert.True(c.Restore(f, dam));

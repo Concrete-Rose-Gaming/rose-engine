@@ -1,22 +1,31 @@
 #!/usr/bin/env python3
-"""Bake printable ASCII from a TrueType font into one white-on-clear PNG plus C# metrics for HudText.
+"""Bake printable ASCII from TrueType fonts into one white-on-clear PNG plus C# metrics for HudFont.
 
-    tools/font/bake_font.py FONT.ttf --axes 700,75 --sizes 17,30 --png games/CaravanWars/Content/Ui/font.png \\
-        --cs games/CaravanWars/HudFont.g.cs --namespace CaravanWars
+    tools/font/bake_font.py --png games/CaravanWars/Content/Ui/font.png --cs games/CaravanWars/HudFont.g.cs \\
+        --namespace CaravanWars \\
+        --face "Size17=Roboto[wdth,wght].ttf@650,75:17" --face "Size32=Roboto[wdth,wght].ttf@650,75:32" \\
+        --face "Plain18=Roboto[wdth,wght].ttf@450,100:18" --face "Display20=tools/font/Anton-Regular.ttf:20" \\
+        --face "Display26=tools/font/Anton-Regular.ttf:26" --face "Display40=tools/font/Anton-Regular.ttf:40"
 
-Needs Pillow. The first 4x4 pixels are solid white, for drawing panels with the same texture.
+
+Each --face is NAME=FONT[@AXES]:SIZE; AXES are variable-font axis values in the font's order. Needs Pillow.
+The first 4x4 pixels are solid white, for drawing panels with the same texture.
 """
 import argparse
 from PIL import Image, ImageDraw, ImageFont
-ap = argparse.ArgumentParser(); ap.add_argument('font')
-for o in ('--sizes', '--png', '--cs', '--namespace'): ap.add_argument(o, required=True)
-ap.add_argument('--axes', help='variable font axis values, in the font\'s order'); a = ap.parse_args()
-W, x, y, row = 512, 6, 0, 8
-img = Image.new('RGBA', (W, 512), (255, 255, 255, 0)); img.paste((255, 255, 255, 255), (0, 0, 4, 4))
+ap = argparse.ArgumentParser()
+for o in ('--png', '--cs', '--namespace'): ap.add_argument(o, required=True)
+ap.add_argument('--face', action='append', required=True); a = ap.parse_args()
+W, x, y, row = 1024, 6, 0, 8
+img = Image.new('RGBA', (W, 1024), (255, 255, 255, 0)); img.paste((255, 255, 255, 255), (0, 0, 4, 4))
 out = []
-for size in map(int, a.sizes.split(',')):
-    f = ImageFont.truetype(a.font, size)
-    if a.axes: f.set_variation_by_axes([float(v) for v in a.axes.split(',')])
+for face in a.face:
+    name, rest = face.split('=', 1)
+    path, size = rest.rsplit(':', 1); size = int(size)
+    axes = None
+    if '@' in path: path, axes = path.rsplit('@', 1)
+    f = ImageFont.truetype(path, size)
+    if axes: f.set_variation_by_axes([float(v) for v in axes.split(',')])
     asc, desc = f.getmetrics(); h = asc + desc; glyphs = []
     for code in range(32, 127):
         ch = chr(code); adv = f.getlength(ch); w = int(adv + 0.999) + 2  # 1 px bearing either side
@@ -24,7 +33,7 @@ for size in map(int, a.sizes.split(',')):
         mask = Image.new('L', (w, h), 0); ImageDraw.Draw(mask).text((1, 0), ch, font=f, fill=255)
         white = Image.new('RGBA', (w, h), (255, 255, 255, 0)); white.putalpha(mask); img.paste(white, (x, y))
         glyphs.append(f'new({x}, {y}, {w}, {adv:.2f}f)'); x += w + 1; row = max(row, h)
-    out.append(f'    public static readonly HudFont Size{size} = new({h}, [\n        ' + ',\n        '.join(', '.join(glyphs[i:i + 5]) for i in range(0, 95, 5)) + ']);')
+    out.append(f'    public static readonly HudFont {name} = new({h}, [\n        ' + ',\n        '.join(', '.join(glyphs[i:i + 5]) for i in range(0, 95, 5)) + ']);')
 H = 1
 while H < y + row: H *= 2
 img.crop((0, 0, W, H)).save(a.png)

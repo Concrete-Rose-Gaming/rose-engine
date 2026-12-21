@@ -14,10 +14,12 @@ public sealed partial class CaravanGame
 {
     private sealed record UiButton((Vector2 Corner, Vector2 Size) Box, Action? Press);
 
-    private static readonly Vector4 Bright = new(0.26f, 0.19f, 0.15f, 0.95f);
-    private static readonly Vector4 Dim = new(0.58f, 0.50f, 0.43f, 1f);
-    private static readonly Vector4 Gain = new(0.62f, 0.80f, 0.46f, 1f);
-    private static readonly Vector4 Bad = new(0.95f, 0.52f, 0.38f, 1f);
+    /// <summary>A row or button on a panel, and the same under the pointer.</summary>
+    private static readonly Vector4 Bright = new(0.725f, 0.757f, 0.796f, 1f), Hot = new(0.655f, 0.694f, 0.741f, 1f);
+    /// <summary>Text of what cannot be done now.</summary>
+    private static readonly Vector4 Dim = new(0.50f, 0.54f, 0.59f, 1f);
+    private static readonly Vector4 Gain = new(0.10f, 0.52f, 0.36f, 1f);
+    private static readonly Vector4 Bad = new(0.75f, 0.14f, 0.16f, 1f);
 
     private readonly List<(Vector2 Corner, Vector2 Size)> _blocks = new();
     private readonly List<UiButton> _buttons = new();
@@ -48,58 +50,95 @@ public sealed partial class CaravanGame
         HudFont.Panel(renderer, _font, corner, size, PanelColor);
     }
 
-    private bool Button(Renderer renderer, Vector2 corner, Vector2 size, string text, Action? press, bool on = false, string? right = null)
+    private bool Button(Renderer renderer, Vector2 corner, Vector2 size, string text, Action? press, bool on = false, string? right = null, string? tip = null, Icon? icon = null)
     {
         var hot = _input.HasPointer && Inside((corner, size), _input.Pointer);
         _blocks.Add((corner, size));
         _buttons.Add(new UiButton((corner, size), press));
-        HudFont.Panel(renderer, _font, corner, size, on ? Rust : hot && press is not null ? Bright with { X = 0.42f, Y = 0.28f, Z = 0.20f } : Bright, layer: 1);
+        PointedRow(renderer, corner, size, on ? Rust : hot && press is not null ? Hot : Bright);
+        var ink = on ? Vector4.One : press is null ? Dim : Paper;
         var font = HudFont.Size17;
-        var y = corner.Y + (size.Y - font.Height) / 2;
-        var indent = right is null ? (size.X - font.Measure(text)) / 2 : 10;
-        font.Draw(renderer, _font, text, new Vector2(corner.X + indent, y), press is null ? Dim : Paper, layer: 2);
-        if (right is not null) font.Draw(renderer, _font, right, new Vector2(corner.X + size.X - 10 - font.Measure(right), y), press is null ? Dim : Faded, layer: 2);
+        var y = MathF.Round(corner.Y + (size.Y - font.Height) / 2);
+        var left = corner.X + 12;
+        if (icon is { } picture)
+        {
+            var d = size.Y - 4;
+            DrawIcon(renderer, Icon.Disc, new Vector2(left - 2, corner.Y + 2), new Vector2(d), new Vector4(0.95f, 0.96f, 0.98f, 1), layer: 2);
+            DrawIcon(renderer, picture, new Vector2(left - 2 + d * 0.14f, corner.Y + 2 + d * 0.14f), new Vector2(d * 0.72f), press is null ? new Vector4(1, 1, 1, 0.55f) : Vector4.One, layer: 3);
+            left += d + 4;
+        }
+        var indent = right is null && icon is null ? (size.X - font.Measure(text)) / 2 : left - corner.X;
+        font.Draw(renderer, _font, text, new Vector2(corner.X + indent, y), ink, layer: 2);
+        if (right is not null) font.Draw(renderer, _font, right, new Vector2(corner.X + size.X - 14 - font.Measure(right), y), on ? Vector4.One : press is null ? Dim : Faded, layer: 2);
+        Tip(corner, size, tip);
         return hot;
     }
 
+    /// <summary>The strip at the top left: what is in store, and recruits. Green while it grows, red while it shrinks.</summary>
     private void DrawStores(Renderer renderer, int w)
     {
-        var font = HudFont.Size17;
-        List<(string Text, Vector4 Color)> parts = [($"Day {(int)_campaign.Days + 1}", Paper)];
-        if (_campaign.Player is { } me)
+        _actionsTop = 128;
+        if (_campaign.Player is not { } me) return;
+        var (stock, income) = (_campaign.StateOf(me).Stock, _campaign.IncomeOf(me));
+        var (ready, pool) = _campaign.RecruitsOf(me);
+        var font = HudFont.Display26;
+        var items = new (Icon Icon, string Text, Vector4 Color, string Tip)[]
         {
-            var (stock, income) = (_campaign.StateOf(me).Stock, _campaign.IncomeOf(me));
-            parts.AddRange([.. Pair("Food", stock.Food, income.Food), .. Pair("Fuel", stock.Fuel, income.Fuel), .. Pair("Scrap", stock.Scrap, income.Scrap)]);
-        }
-        const float gap = 9;
-        var width = parts.Sum(p => font.Measure(p.Text) + gap) + 18;
-        // Beside the mode buttons if there is room, otherwise under them.
-        var bar = _buttons.Where(b => b.Box.Corner.Y < 100 && b.Box.Corner.X > 250).ToArray();
-        var y = w - 20 - width > bar.Select(b => b.Box.Corner.X + b.Box.Size.X).DefaultIfEmpty(0).Max() + 10 ? 16f : bar.Max(b => b.Box.Corner.Y + b.Box.Size.Y) + 8;
-        Block(renderer, new Vector2(w - 20 - width, y), new Vector2(width, font.Height + 14));
-        var x = w - 20 - width + 12;
-        foreach (var (text, color) in parts)
+            (Icon.Food, $"{stock.Food:0}", income.Food < 0 ? Bad : Gain, $"Food: {stock.Food:0} in store, {Signed(income.Food)} a day. [Food] feeds your people and your armies."),
+            (Icon.Fuel, $"{stock.Fuel:0}", income.Fuel < 0 ? Bad : Gain, $"Fuel: {stock.Fuel:0} in store, {Signed(income.Fuel)} a day. [Fuel] runs vehicles and aircraft."),
+            (Icon.Scrap, $"{stock.Scrap:0}", income.Scrap < 0 ? Bad : Gain, $"Scrap: {stock.Scrap:0} in store, {Signed(income.Scrap)} a day. [Scrap] pays for buildings and repairs."),
+            (Icon.Recruits, $"{ready}({pool})", ready > 0 ? Gain : Bad, $"[Recruits]: {ready} ready to sign up today, out of {pool} who could fight for you. Armies on your land take them on as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}."),
+        };
+        const float h = 40, icon = 34;
+        var width = 14 + items.Sum(i => icon + 6 + font.Measure(i.Text) + 18);
+        _blocks.Add((Vector2.Zero, new Vector2(width, h + 10)));
+        HudFont.Panel(renderer, _font, Vector2.Zero, new Vector2(width, h), PanelColor);
+        DrawIcon(renderer, Icon.Slant, new Vector2(0, h), new Vector2(width, 14), PanelColor, layer: 0);
+        var x = 14f;
+        foreach (var (pic, text, color, tip) in items)
         {
-            font.Draw(renderer, _font, text, new Vector2(x, y + 7), color, layer: 1);
-            x += font.Measure(text) + gap;
+            var start = x;
+            DrawIcon(renderer, pic, new Vector2(x, 3), icon);
+            x += icon + 6;
+            font.Draw(renderer, _font, text, new Vector2(x, MathF.Round((h - font.Height) / 2) + 2), color, layer: 1);
+            x += font.Measure(text) + 18;
+            Tip(new Vector2(start, 0), new Vector2(x - start, h), tip);
         }
 
-        y += font.Height + 18;
-        x = w - 20;
-        foreach (var (label, on, press) in new (string, bool, Action)[]
-        {
-            ("4x", !_paused && _campaign.Planning is null && _speed == 4, () => Run(4)), ("2x", !_paused && _campaign.Planning is null && _speed == 2, () => Run(2)), ("1x", !_paused && _campaign.Planning is null && _speed == 1, () => Run(1)), ("Pause", _paused || _campaign.Planning is not null, TogglePause),
-        })
-        {
-            var size = new Vector2(font.Measure(label) + 22, font.Height + 10);
-            x -= size.X;
-            Button(renderer, new Vector2(x, y), size, label, press, on);
-            x -= 4;
-        }
-        _actionsTop = y + font.Height + 18;
+        static string Signed(float v) => v.ToString("+0.0;-0.0", CultureInfo.InvariantCulture);
+    }
 
-        static (string, Vector4)[] Pair(string name, float stock, float change) =>
-            [($"  {name} {stock:0}", Paper), (change.ToString("+0.0;-0.0", CultureInfo.InvariantCulture), change < 0 ? Bad : Gain)];
+    /// <summary>Top right: the date and hour, and the play button and speed.</summary>
+    private void DrawClock(Renderer renderer, int w)
+    {
+        var font = HudFont.Plain18;
+        var date = _campaign.Date.ToString("MMM d, HH:mm yyyy", CultureInfo.InvariantCulture);
+        var size = new Vector2(Math.Max(216, font.Measure(date) + 60), 52);
+        var corner = new Vector2(w - 16 - size.X, 8);
+        _blocks.Add((corner, size));
+        Pill(renderer, corner, size, PanelColor);
+        font.Draw(renderer, _font, date, new Vector2(MathF.Round(corner.X + (size.X - font.Measure(date)) / 2), corner.Y + (size.Y - font.Height) / 2), Paper, layer: 1);
+        Tip(corner, size, $"Day {(int)_campaign.Days + 1} of the campaign. The world moves an hour at a time: see [Ticks].");
+
+        var running = !_paused && _campaign.Planning is null && _campaign.Pending.All(e => e.Faction != _campaign.Player);
+        var button = new Vector2(50, 40);
+        var speedText = $"{_speed}X";
+        var big = HudFont.Display26;
+        var speedSize = new Vector2(big.Measure(speedText) + 16, 40);
+        var playAt = new Vector2(corner.X + size.X / 2 - (button.X + 8 + speedSize.X) / 2, corner.Y + size.Y + 10);
+        var hot = _input.HasPointer && Inside((playAt, button), _input.Pointer);
+        _blocks.Add((playAt, button));
+        _buttons.Add(new UiButton((playAt, button), TogglePause));
+        HudFont.Panel(renderer, _font, playAt, button, hot ? Hot : PanelColor, layer: 0);
+        DrawIcon(renderer, running ? Icon.Pause : Icon.Play, playAt + new Vector2((button.X - button.Y) / 2, 0), new Vector2(button.Y), Paper, layer: 1);
+        Tip(playAt, button, running ? "Pause (P)" : "Play (P)");
+        var speedAt = new Vector2(playAt.X + button.X + 8, playAt.Y);
+        var speedHot = _input.HasPointer && Inside((speedAt, speedSize), _input.Pointer);
+        _blocks.Add((speedAt, speedSize));
+        _buttons.Add(new UiButton((speedAt, speedSize), () => Run(_speed % HoursPerSecond.Length + 1)));
+        big.Draw(renderer, _font, speedText, new Vector2(speedAt.X + 8, speedAt.Y + (speedSize.Y - big.Height) / 2 + 2), speedHot ? Rust : Paper, layer: 1);
+        Tip(speedAt, speedSize, $"Speed {_speed} of {HoursPerSecond.Length}: {HoursPerSecond[_speed - 1]:0} hours a second. Click for the next speed, or press + and -. [Ticks]");
+        _actionsTop = playAt.Y + button.Y + 14;
     }
 
     private float _actionsTop;
@@ -125,11 +164,16 @@ public sealed partial class CaravanGame
         if (_selected is not { } p || _campaign.StateOf(_campaign.Player!).IsOut) return;
         var me = _campaign.Player!;
         var county = _campaign.CountyOf(p);
-        var rows = new List<(string Text, string Right, Action? Press, string? Hint, float Bar)>();
+        var rows = new List<(string Text, string Right, Action? Press, string? Hint, float Bar, Icon? Icon)>();
+        Icon? next = null;
 
-        void Title(string text) => rows.Add((text, "", null, null, -1));
-        void Order(string text, string? why, string price, string hint, Action act) => rows.Add((text, why ?? price, why is null ? act : null, hint, -2));
-        void Progress(string text, float done, float days) => rows.Add((text, $"{MathF.Ceiling(Math.Max(0, days)):0} days", null, null, Math.Clamp(done, 0, 1)));
+        void Title(string text) => rows.Add((text, "", null, null, -1, null));
+        void Order(string text, string? why, string price, string hint, Action act)
+        {
+            rows.Add((text, why ?? price, why is null ? act : null, why is null ? hint : $"{hint}. Not now: {why}", -2, next));
+            next = null;
+        }
+        void Progress(string text, float done, float days) => rows.Add((text, Hours(days), null, null, Math.Clamp(done, 0, 1), null));
 
         if (county.Owner == me)
         {
@@ -142,6 +186,7 @@ public sealed partial class CaravanGame
                 foreach (var kind in recruits)
                 {
                     var rule = Rules.Of(kind);
+                    next = UnitIcon(kind);
                     Order($"{rule.Men / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), rule.Cost.ToString(), $"{rule.Effect}. {rule.Days:0.#} days, then uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}", () => _campaign.Recruit(me, p, kind));
                 }
             }
@@ -149,16 +194,24 @@ public sealed partial class CaravanGame
             else Title($"Build ({county.Buildings.Count} of {_campaign.SlotsIn(p)} places used)");
             if (county.Buildings.Count < _campaign.SlotsIn(p))
                 foreach (var kind in Enum.GetValues<BuildingKind>().Where(k => !county.Has(k)))
+                {
+                    next = BuildingIcon(kind);
                     Order(Rules.Of(kind).Name, _campaign.CannotBuild(me, p, kind), Rules.Of(kind).Cost.ToString(), $"{Rules.Of(kind).Effect}. {Rules.Of(kind).Days:0} days", () => _campaign.Build(me, p, kind));
+                }
             var ruins = _campaign.Infrastructure.SitesIn(p).Where(s => !county.IsRestored(s)).ToArray();
             var road = _campaign.Infrastructure.InterstatesIn(p).Count > 0 && !county.RoadRepaired;
+            next = Icon.Relief;
             Order("Send relief", _campaign.CannotSendRelief(me, p), Rules.ReliefCost.ToString(), $"Up to +{Rules.ReliefHappiness:0} happiness here, fading over a few weeks. Also softens the anger of a conquered county", () => _campaign.SendRelief(me, p));
             if (county.SelfRule) Order("End self-rule", null, "", "Full taxes again, and people who will not forget it soon", () => _campaign.EndSelfRule(me, p));
             else if (p != _campaign.StateOf(me).Capital)
                 Order("Grant self-rule", _campaign.CannotGrantSelfRule(me, p), $"-{(1 - Rules.SelfRuleShare) * 100:0}% taxes", "They run their own affairs. Nobody minds being ruled by strangers or from far away any more", () => _campaign.GrantSelfRule(me, p));
             if (ruins.Length > 0 || road) Title("Restore");
             foreach (var site in ruins)
+            {
+                next = Icon.Restore;
                 Order(site.Name, _campaign.CannotRestore(me, site), Rules.Of(site.Kind).Cost.ToString(), $"{Rules.Of(site.Kind).Effect}. {Rules.Of(site.Kind).Days:0} days", () => _campaign.Restore(me, site));
+            }
+            next = Icon.Roads;
             if (road) Order(string.Join(", ", _campaign.Infrastructure.InterstatesIn(p).Take(3)), _campaign.CannotRepairRoad(me, p), Rules.RoadCost.ToString(), $"Faster marching between repaired counties, {Rules.RoadYield.Gain()}. {Rules.RoadDays:0} days", () => _campaign.RepairRoad(me, p));
         }
         else if (county.Owner is { } them)
@@ -190,62 +243,80 @@ public sealed partial class CaravanGame
             Title($"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
-                $"Where it stands, people without work or in need join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} food a day to spare", -2));
+                $"Where it stands, [Recruits|recruits] join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} [Food|food] a day to spare", -2, Icon.Recruits));
             Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
         }
 
         var font = HudFont.Size17;
-        const float width = 350, pad = 10;
-        // Long lists squeeze a little to keep clear of the help line in a small window.
-        var rowHeight = Math.Clamp(MathF.Floor((h - _actionsTop - 120) / Math.Max(1, rows.Count)), 22, 28);
-        var size = new Vector2(width, rows.Count * rowHeight + pad * 2);
-        var corner = new Vector2(w - 20 - width, _actionsTop);
-        Block(renderer, corner, size);
-        _ordersEnd = corner.Y + size.Y;
-        var y = corner.Y + pad;
+        const float width = 380, pad = 14;
+        var title = county.Owner == me ? "Orders" : county.Owner is { } owner ? owner.Name : "Free land";
+        // Long lists squeeze a little to keep clear of the bottom of a small window.
+        var rowHeight = Math.Clamp(MathF.Floor((h - _actionsTop - 110) / Math.Max(1, rows.Count)), 24, 32);
+        var size = new Vector2(width, rows.Count * rowHeight + pad + HudFont.Display26.Height + 16);
+        var corner = new Vector2(w - 16 - width, _actionsTop);
+        var y = Banner(renderer, corner, size, title);
+        _ordersEnd = corner.Y + size.Y + 28;
         foreach (var row in rows)
         {
             var box = new Vector2(corner.X + pad, y);
-            var rowSize = new Vector2(width - pad * 2, rowHeight - 3);
-            if (row.Bar == -1) font.Draw(renderer, _font, row.Text, box + new Vector2(0, 3), Faded, layer: 1);
+            var rowSize = new Vector2(width - pad * 2, rowHeight - 4);
+            if (row.Bar == -1) Heading(renderer, row.Text, box + new Vector2(0, (rowHeight - HudFont.Display20.Height) / 2), rowSize.X, centred: true);
             else if (row.Bar >= 0)
             {
-                HudFont.Panel(renderer, _font, box, rowSize, Bright, layer: 1);
-                HudFont.Panel(renderer, _font, box, rowSize with { X = rowSize.X * row.Bar }, Rust, layer: 1);
-                font.Draw(renderer, _font, row.Text, box + new Vector2(10, 2), Paper, layer: 2);
-                font.Draw(renderer, _font, row.Right, box + new Vector2(rowSize.X - 10 - font.Measure(row.Right), 2), Paper, layer: 2);
+                PointedRow(renderer, box, rowSize, Bright);
+                PointedRow(renderer, box, rowSize with { X = Math.Max(rowSize.Y, rowSize.X * row.Bar) }, Rust, layer: 1);
+                var ty = MathF.Round(box.Y + (rowSize.Y - font.Height) / 2);
+                font.Draw(renderer, _font, row.Text, new Vector2(box.X + 14, ty), Paper, layer: 2);
+                font.Draw(renderer, _font, row.Right, new Vector2(box.X + rowSize.X - 14 - font.Measure(row.Right), ty), Paper, layer: 2);
             }
-            else if (Button(renderer, box, rowSize, row.Text, row.Press, right: row.Right)) _hint = row.Hint;
+            else Button(renderer, box, rowSize, row.Text, row.Press, right: row.Right, tip: row.Hint, icon: row.Icon);
             y += rowHeight;
         }
-        if (_hint is null || _hintInLegend) return;
-        var lines = Wrap(font, _hint, width - pad * 2);
-        var hintSize = new Vector2(width, lines.Count * (font.Height + 2) + 12);
-        Block(renderer, new Vector2(corner.X, corner.Y + size.Y + 4), hintSize);
-        for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], new Vector2(corner.X + pad, corner.Y + size.Y + 10 + i * (font.Height + 2)), Paper, layer: 1);
     }
+
+    /// <summary>A time left, in hours while it is short and days after that.</summary>
+    private static string Hours(float days) => days < 2 ? $"{MathF.Ceiling(Math.Max(0, days) * 24):0} hours" : $"{MathF.Ceiling(days):0} days";
+
+    private static Icon UnitIcon(UnitKind kind) => Rules.Of(kind) switch
+    {
+        { Role: Role.Air, Circles: true } => Icon.Plane,
+        { Role: Role.Air } => Icon.Helicopter,
+        _ when kind == UnitKind.Tanks => Icon.Tank,
+        { IsVehicle: true } => Icon.Truck,
+        _ => Icon.Rifle,
+    };
+
+    private static Icon BuildingIcon(BuildingKind kind) => kind switch
+    {
+        BuildingKind.Farm => Icon.Farm,
+        BuildingKind.Fort or BuildingKind.Barracks => Icon.Fort,
+        BuildingKind.RadioTower => Icon.Tower,
+        BuildingKind.Airfield => Icon.Plane,
+        BuildingKind.TradingPost => Icon.Trade,
+        BuildingKind.Still => Icon.Fuel,
+        _ => Icon.Factory,
+    };
 
     /// <summary>How far down the orders reach in this frame.</summary>
     private float _ordersEnd;
 
-    /// <summary>The latest news that concerns the player or everyone, above the help line.</summary>
+    /// <summary>The latest news that concerns the player or everyone, as pills above the map modes.</summary>
     private void DrawNews(Renderer renderer, int w, int h)
     {
         var font = HudFont.Size17;
         var me = _campaign.Player;
         bool Mine(Message m) => me is null || m.About.Contains(me);
-        var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 8 && (m.Major || (me is not null && Mine(m)))).TakeLast(5).Select(m => (m.Text, Color: Mine(m) ? Paper : Faded)).ToList();
+        var news = _campaign.Log.Where(m => _campaign.Days - m.Day < 3 && (m.Major || (me is not null && Mine(m)))).TakeLast(4).Select(m => (m.Text, Color: Mine(m) ? Paper : Faded)).ToList();
         if (_toast is not null && _seconds < _toastUntil) news.Add((_toast, Bad));
         else _toast = null;
-        var y = h - 64f - news.Count * (font.Height + 4);
-        var right = _ordersEnd > y ? w - 378f : w - 20f; // beside a long list of orders, not over it
+        var y = _underModes - 10 - news.Count * (font.Height + 8);
         _ordersEnd = 0;
         foreach (var (text, color) in news)
         {
-            var width = font.Measure(text);
-            HudFont.Panel(renderer, _font, new Vector2(right - width - 16, y), new Vector2(width + 16, font.Height + 3), PanelColor);
-            font.Draw(renderer, _font, text, new Vector2(right - 8 - width, y + 1), color, layer: 1);
-            y += font.Height + 4;
+            var width = font.Measure(text) + 28;
+            Pill(renderer, new Vector2(MathF.Round((w - width) / 2), y), new Vector2(width, font.Height + 4), PanelColor with { W = 0.92f });
+            font.Draw(renderer, _font, text, new Vector2(MathF.Round((w - width) / 2) + 14, y + 2), color, layer: 1);
+            y += font.Height + 8;
         }
     }
 
@@ -272,11 +343,11 @@ public sealed partial class CaravanGame
                 "3. Build a farm. Armies eat a lot.",
             ];
         List<string> lines = [.. steps.SelectMany(x => Wrap(font, x, wide - 32))];
-        var corner = new Vector2(284, _underModes + 12);
+        var corner = new Vector2(286, LegendTop);
         var size = new Vector2(wide, 90 + lines.Count * (font.Height + 2));
         Block(renderer, corner, size);
         HudFont.Panel(renderer, _font, corner, new Vector2(wide, 3), Rust, layer: 1);
-        HudFont.Size32.Draw(renderer, _font, "What to do first", corner + new Vector2(16, 4), Paper);
+        HudFont.Display26.Draw(renderer, _font, "WHAT TO DO FIRST", corner + new Vector2(16, 8), Paper);
         for (var i = 0; i < lines.Count; i++) font.Draw(renderer, _font, lines[i], corner + new Vector2(16, 46 + i * (font.Height + 2)), Paper);
         if (_paused) font.Draw(renderer, _font, "The game is paused. Press 1x to start", corner + new Vector2(16, size.Y - 33), Faded);
         Button(renderer, corner + size - new Vector2(106, 38), new Vector2(90, 28), "Got it", () => _firstStepsSeen = true);

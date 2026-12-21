@@ -148,7 +148,7 @@ public sealed partial class CaravanGame
     private void DrawResult(Renderer renderer, int w)
     {
         if (_result is not var (title, color, lines)) return;
-        var big = HudFont.Size32;
+        var big = HudFont.Display26;
         var font = HudFont.Size17;
         var size = new Vector2(Math.Max(460, big.Measure(title) + 40), 100 + lines.Count * (font.Height + 2));
         var corner = new Vector2(MathF.Round((w - size.X) / 2), 110);
@@ -225,14 +225,14 @@ public sealed partial class CaravanGame
     /// <summary>Names, strength and a tug-of-war bar across the top.</summary>
     private void DrawSides(Renderer renderer, Battle b, int w)
     {
-        var big = HudFont.Size32;
+        var big = HudFont.Display26;
         var font = HudFont.Size17;
         var wide = Math.Max(400f, Math.Min(700f, w - 880f));
         // Room for both names side by side, or a smaller hand if the window has none.
         var names = big.Measure(b.Sides[0].Name) + big.Measure(b.Sides[1].Name) + 64;
         wide = Math.Max(wide, Math.Min(names, w - 760f));
         if (names > wide) big = font;
-        var corner = new Vector2(MathF.Round((w - wide) / 2) - 40, 16);
+        var corner = new Vector2(MathF.Round((w - wide) / 2), 58); // under the resource strip
         Block(renderer, corner, new Vector2(wide, 78));
         var me = b.SideOf(_campaign.Player!);
         for (var k = 0; k < 2; k++)

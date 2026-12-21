@@ -38,10 +38,10 @@ checks = {
     'the frame is 1280x720': (w, h) == (1280, 720),
     'haze fills the sky': near(px(640, 12), (219, 196, 163)),
     'the selected county wears the Memphis blue': count(lambda c: c[2] > 150 and c[2] > c[0] + 70 and c[2] > c[1] + 40) > 800,
-    'the faction list is drawn': max(px(140, 24)) < 90 and count(lambda c: near(c, (47, 98, 181), 4)) > 20,
+    'the resource strip is drawn (steel)': near(px(300, 4), (200, 208, 217), 12) and count(lambda c: near(c, (47, 98, 181), 4)) > 20,
     'its outline is drawn (cream)': count(lambda c: near(c, (255, 242, 204), 6)) > 150,
     'its neighbours are outlined (rust)': count(lambda c: near(c, (204, 92, 46), 10)) > 100,
-    'the info panel is drawn over the map': max(px(34, 660)) < 90,
+    'the info panel is drawn over the map (steel)': near(px(30, 660), (200, 208, 217), 12),
 }
 for name, ok in checks.items(): print(('PASS ' if ok else 'FAIL ') + name)
 sys.exit(0 if all(checks.values()) else 1)

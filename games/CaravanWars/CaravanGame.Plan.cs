@@ -68,7 +68,7 @@ public sealed partial class CaravanGame
     private void DrawPlanning(Renderer renderer, Battle b, Skirmish fight, int me, int w, int h)
     {
         var font = HudFont.Size17;
-        var big = HudFont.Size32;
+        var big = HudFont.Display26;
         var line = font.Height + 4;
         const float wide = PlanPanel, pad = 14;
 

@@ -10,7 +10,7 @@ public sealed partial class Campaign
     private readonly int _founders;
     private int _risings;
 
-    private static readonly uint[] RebelColors = [0xE3C93B, 0x8C5A2B, 0xE58FB0, 0x5E6B78, 0xA9D05A, 0xF4EBDD];
+    private static readonly uint[] RebelColors = [0x8C5A2B, 0xE58FB0, 0x5E6B78, 0xA9D05A, 0x8E62C0, 0x4FA3C4];
 
     /// <summary>How many would take up arms here if it came to it.</summary>
     public int RebelsIn(County c) => (int)Math.Clamp(c.People * (0.012f + 0.0015f * Math.Max(0, Rules.RestlessHappiness - c.Happiness)), 30, 160);

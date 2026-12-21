@@ -45,7 +45,7 @@ public sealed class Battle
 public sealed partial class Campaign
 {
     /// <summary>Seconds of squad fighting in a day on the map.</summary>
-    public const float FightSeconds = 24;
+    public const float FightSeconds = 0.24f * StepsPerDay;
     /// <summary>Every fight moves in steps this long, watched or not: other steps would give another winner.</summary>
     public const float FightStep = FightSeconds / StepsPerDay;
 

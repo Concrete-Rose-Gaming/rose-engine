@@ -48,24 +48,98 @@ public sealed partial class CaravanGame
     /// <summary>Where the tabs of the map modes end.</summary>
     private float _underModes = 54;
 
-    private void DrawModeBar(Renderer renderer, int w)
+    /// <summary>The map modes in the bar; the rest open from its small button.</summary>
+    private static readonly MapMode[] MainModes = [MapMode.Terrain, MapMode.Infrastructure, MapMode.Factions, MapMode.Population, MapMode.Trade];
+    private bool _moreModes;
+
+    private static Icon IconOf(MapMode mode) => mode switch
     {
-        var font = HudFont.Size17;
-        static string Key(int i) => i < 9 ? (i + 1).ToString(CultureInfo.InvariantCulture) : i == 9 ? "0" : "M";
-        var widths = Modes.Select((m, i) => font.Measure($"{Key(i)}  {m}") + 24).ToArray();
-        var all = widths.Sum() + 4 * (Modes.Length - 1);
-        var first = MathF.Round(Math.Max(280f, (w - all) / 2));
-        var (x, y) = (first, 20f);
-        for (var i = 0; i < Modes.Length; i++)
+        MapMode.Terrain => Icon.Terrain,
+        MapMode.Infrastructure => Icon.Roads,
+        MapMode.Factions => Icon.Factions,
+        MapMode.Population => Icon.People,
+        MapMode.Trade => Icon.Trade,
+        MapMode.Troops => Icon.Recruits,
+        MapMode.Influence => Icon.Influence,
+        MapMode.Diplomacy => Icon.Diplomacy,
+        MapMode.Wealth => Icon.Wealth,
+        MapMode.Cultures => Icon.Cultures,
+        MapMode.Happiness => Icon.Happiness,
+        _ => Icon.Info,
+    };
+
+    private static string KeyOf(MapMode mode)
+    {
+        var i = Array.IndexOf(Modes, mode);
+        return i < 9 ? (i + 1).ToString(CultureInfo.InvariantCulture) : i == 9 ? "0" : "M";
+    }
+
+    private static string Explain(MapMode mode) => mode switch
+    {
+        MapMode.Terrain => "The land: river bottoms, basin, plateau, ridges and mountains. Woods hide ambushers; mountains slow armies.",
+        MapMode.Infrastructure => "Interstates, railroads, rivers, dams and plants: what works and what is ruined. Repaired roads speed up vehicles.",
+        MapMode.Factions => "Who holds each county, and the capitals.",
+        MapMode.Population => "How many people live where, and the families on the road looking for something better.",
+        MapMode.Trade => "Goods on the move between counties, and the prices of each good.",
+        MapMode.Troops => "Every army and how strong it is.",
+        MapMode.Influence => "Who people trust, county by county. See [Influence].",
+        MapMode.Diplomacy => "Who you are at war with, at peace with, trading with and allied to. See [Opinion].",
+        MapMode.Wealth => "What people have saved.",
+        MapMode.Cultures => "The peoples of Tennessee, county by county, and what each wants.",
+        MapMode.Happiness => "How content people are. Below 35 they grow restless; see [Happiness] and [Anger].",
+        _ => "",
+    };
+
+    /// <summary>The round map-mode badges at the bottom, in a bar of their own.</summary>
+    private void DrawModeBar(Renderer renderer, int w, int h)
+    {
+        const float r = 33, gap = 92, height = 74;
+        var size = new Vector2(MainModes.Length * gap + 26, height);
+        var corner = new Vector2(MathF.Round((w - size.X) / 2), h - 14 - size.Y);
+        _blocks.Add((corner, size));
+        Pill(renderer, corner, size, PanelColor);
+        var x = corner.X + 13 + gap / 2;
+        foreach (var mode in MainModes)
         {
-            // Two rows in a narrow window.
-            if (x + widths[i] > w - 20) (x, y) = (first, y + font.Height + 18);
-            var box = (Corner: new Vector2(x, y), Size: new Vector2(widths[i], font.Height + 14));
-            var mode = Modes[i];
-            Button(renderer, box.Corner, box.Size, $"{Key(i)}  {mode}", () => SetMode(mode), on: mode == _mode);
-            x += widths[i] + 4;
+            ModeBadge(renderer, mode, new Vector2(x, corner.Y + height / 2), r);
+            x += gap;
         }
-        _underModes = y + font.Height + 14;
+        // The small button opens the other modes above the bar.
+        var more = new Vector2(corner.X + size.X - 2, corner.Y - 4);
+        var moreBox = (more - new Vector2(16), new Vector2(32));
+        var hot = _input.HasPointer && Inside(moreBox, _input.Pointer);
+        _blocks.Add(moreBox);
+        _buttons.Add(new UiButton(moreBox, () => _moreModes = !_moreModes));
+        DrawIcon(renderer, Icon.Disc, more - new Vector2(16), new Vector2(32), Rust, layer: 1);
+        DrawIcon(renderer, Icon.Disc, more - new Vector2(11), new Vector2(22), hot || _moreModes ? new Vector4(1, 1, 1, 1) : FlagBlue, layer: 2);
+        DrawIcon(renderer, Icon.Dots, more - new Vector2(10), new Vector2(20), hot || _moreModes ? Paper : Vector4.One, layer: 3);
+        Tip(moreBox.Item1, moreBox.Item2, "More map modes: troops, influence, diplomacy, wealth, cultures and happiness.");
+        var others = Modes.Except(MainModes).ToArray();
+        if (_moreModes || others.Contains(_mode))
+        {
+            const float small = 25, step = 66;
+            var row = new Vector2(others.Length * step + 18, 60);
+            var at = new Vector2(MathF.Round((w - row.X) / 2), corner.Y - 12 - row.Y);
+            _blocks.Add((at, row));
+            Pill(renderer, at, row, PanelColor);
+            var cx = at.X + 9 + step / 2;
+            foreach (var mode in others)
+            {
+                ModeBadge(renderer, mode, new Vector2(cx, at.Y + row.Y / 2), small);
+                cx += step;
+            }
+            _underModes = at.Y;
+        }
+        else _underModes = corner.Y;
+    }
+
+    private void ModeBadge(Renderer renderer, MapMode mode, Vector2 centre, float r)
+    {
+        var box = (centre - new Vector2(r), new Vector2(r * 2));
+        var hot = _input.HasPointer && Inside(box, _input.Pointer);
+        _buttons.Add(new UiButton(box, () => SetMode(mode)));
+        Badge(renderer, centre, r, IconOf(mode), on: mode == _mode, hot: hot);
+        Tip(box.Item1, box.Item2, "\u0001" + $"{mode} ({KeyOf(mode)})" + "\u0002" + Explain(mode));
     }
 
     private void DrawLegend(Renderer renderer)
@@ -91,20 +165,22 @@ public sealed partial class CaravanGame
             _ => _campaign.FactionsNow.Select(f => (MapView.ColorOf(f), f.Name, _campaign.CountProvinces(f).ToString(CultureInfo.InvariantCulture))).ToArray(),
         };
         var font = HudFont.Size17;
-        var row = font.Height + 6;
-        var size = new Vector2(250, (rows.Length + 1) * row + 18);
-        Block(renderer, new Vector2(20, 20), size);
+        var row = font.Height + 7;
         var title = _mode switch { MapMode.Factions => "Counties held", MapMode.Influence => "Counties held", MapMode.Troops => "Troops", _ => _mode.ToString() };
-        font.Draw(renderer, _font, title, new Vector2(34, 30), Faded);
-        var y = 30f + row;
+        var corner = new Vector2(16, LegendTop);
+        var size = new Vector2(250, rows.Length * row + HudFont.Display26.Height + 22);
+        var y = Banner(renderer, corner, size, title) + 4;
         foreach (var (color, name, value) in rows)
         {
-            HudFont.Panel(renderer, _font, new Vector2(34, y + 3), new Vector2(14, 14), color, layer: 1);
-            font.Draw(renderer, _font, name, new Vector2(58, y), Paper);
-            font.Draw(renderer, _font, value, new Vector2(256 - font.Measure(value), y), Faded);
+            DrawIcon(renderer, Icon.Disc, new Vector2(corner.X + 16, y + 2), new Vector2(16), color, layer: 1);
+            font.Draw(renderer, _font, name, new Vector2(corner.X + 40, y), Paper);
+            font.Draw(renderer, _font, value, new Vector2(corner.X + size.X - 16 - font.Measure(value), y), Faded);
             y += row;
         }
     }
+
+    /// <summary>Under the resource strip.</summary>
+    private const float LegendTop = 66;
 
     private static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
 
@@ -155,7 +231,7 @@ public sealed partial class CaravanGame
                 y += font.Height - 2;
                 if (size.X > room * 1.1f || Covered(corner, size with { Y = size.Y - 3 })) continue;
                 _tags.Add((corner, size with { Y = size.Y - 3 }));
-                font.Draw(renderer, _font, text, corner + Vector2.One, Paper with { W = 0.6f }, layer: -2);
+                font.Draw(renderer, _font, text, corner + Vector2.One, Light with { W = 0.6f }, layer: -2);
                 font.Draw(renderer, _font, text, corner, color, layer: -1);
             }
         }
@@ -170,7 +246,7 @@ public sealed partial class CaravanGame
             var county = _campaign.CountyOf(site.Province);
             var (text, color, ink) = county.IsRestored(site) ? (site.Name, MapView.WorkingColor * new Vector4(0.72f, 0.72f, 0.72f, 1), Vector4.One)
                 : county.Project is { Kind: ProjectKind.Site } job && job.Site == site ? ($"{site.Name} {job.Done * 100:0}%", Rust, Vector4.One)
-                : ($"{site.Name}, ruined", MapView.RuinedColor * new Vector4(0.62f, 0.62f, 0.62f, 1), Paper);
+                : ($"{site.Name}, ruined", MapView.RuinedColor * new Vector4(0.62f, 0.62f, 0.62f, 1), Light);
             DrawTag(renderer, _view.OnLand(site.Position) + new Vector3(0, 9f, 0), text, color, ink, w, h);
         }
     }

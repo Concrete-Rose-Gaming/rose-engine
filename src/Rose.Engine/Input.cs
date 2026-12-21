@@ -16,7 +16,7 @@ public enum Key : ushort
     D1 = SDL.Scancode.Alpha1, D2 = SDL.Scancode.Alpha2, D3 = SDL.Scancode.Alpha3, D4 = SDL.Scancode.Alpha4, D5 = SDL.Scancode.Alpha5,
     D6 = SDL.Scancode.Alpha6, D7 = SDL.Scancode.Alpha7, D8 = SDL.Scancode.Alpha8, D9 = SDL.Scancode.Alpha9, D0 = SDL.Scancode.Alpha0,
     Enter = SDL.Scancode.Return, Escape = SDL.Scancode.Escape, Backspace = SDL.Scancode.Backspace, Tab = SDL.Scancode.Tab,
-    Space = SDL.Scancode.Space,
+    Space = SDL.Scancode.Space, Minus = SDL.Scancode.Minus, Equals = SDL.Scancode.Equals, KeypadMinus = SDL.Scancode.KpMinus, KeypadPlus = SDL.Scancode.KpPlus,
     F1 = SDL.Scancode.F1, F2 = SDL.Scancode.F2, F3 = SDL.Scancode.F3, F4 = SDL.Scancode.F4, F5 = SDL.Scancode.F5, F6 = SDL.Scancode.F6,
     F7 = SDL.Scancode.F7, F8 = SDL.Scancode.F8, F9 = SDL.Scancode.F9, F10 = SDL.Scancode.F10, F11 = SDL.Scancode.F11, F12 = SDL.Scancode.F12,
     Right = SDL.Scancode.Right, Left = SDL.Scancode.Left, Down = SDL.Scancode.Down, Up = SDL.Scancode.Up,
