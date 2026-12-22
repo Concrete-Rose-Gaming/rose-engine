@@ -210,8 +210,14 @@ public class CaravanCampaignTests
         var c = Campaign.StartTennessee();
         var board = c.Faction("nashville");
         var others = c.Factions.Where(f => f != board).ToArray();
-        Assert.InRange(c.CountProvinces(board), 60, 70);
-        Assert.All(others, f => Assert.InRange(c.CountProvinces(f), 5, 9));
+        Assert.InRange(c.CountProvinces(board), 65, 75);
+        var egypt = c.Faction("memphis");
+        Assert.All(others.Where(f => f != egypt), f => Assert.InRange(c.CountProvinces(f), 5, 9));
+        // New Egypt holds only the old city of Memphis; the Board has the suburbs.
+        Assert.Equal(1, c.CountProvinces(egypt));
+        var shelby = c.CountyOf(c.Map.Find("Shelby")!);
+        Assert.Equal(egypt, shelby.Zones[0].Owner);
+        Assert.Equal(5, shelby.Zones.Count(z => z.Owner == board));
         Assert.All(c.Map.Provinces, p => Assert.NotNull(c.OwnerOf(p)));
         Assert.All(others, f => Assert.True(c.AtWar(board, f)));
         Assert.All(others, f => Assert.True(c.Opinion(f, board) < -40));
