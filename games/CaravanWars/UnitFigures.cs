@@ -84,6 +84,39 @@ internal static class UnitFigures
             case UnitKind.Choppers: Chopper(b, t); break;
             case UnitKind.Gunships: Gunship(b, t); break;
             case UnitKind.CropDusters: Plane(b, t); break;
+            // Drones are drawn about half as big again as life, or nobody would see them.
+            case UnitKind.ScoutQuads: Quad(b, t, 0.9f); Works.Round(b, 0, 0.32f, 0.13f, -0.08f, 0.14f, Glass); break;
+            case UnitKind.GrenadeQuads: Quad(b, t, 1.0f); foreach (var x in new[] { -0.14f, 0.14f }) Works.Round(b, x, 0, 0.1f, -0.38f, -0.12f, Olive); break;
+            case UnitKind.TurretDrones:
+                Quad(b, t, 1.5f);
+                Works.Box(b, 0, 0, 0.22f, 0.3f, -0.42f, -0.12f, Dark); // the turret, slung underneath
+                Works.Box(b, 0, 0.62f, 0.05f, 0.42f, -0.32f, -0.22f, Black);
+                break;
+            case UnitKind.SuicideDrones: // a dart with a delta wing and a red warhead
+                Works.Box(t, 0, 0, 0.16f, 1.1f, 0, 0.26f, Vector4.One);
+                Works.Box(b, 0, 1.2f, 0.12f, 0.14f, 0.02f, 0.24f, Red);
+                foreach (var (z, half) in new[] { (-0.7f, 1.05f), (-0.3f, 0.75f), (0.1f, 0.42f) }) Works.Box(t, 0, z, half, 0.2f, 0.08f, 0.13f, Vector4.One);
+                foreach (var x in new[] { -1.0f, 1.0f }) Works.Box(b, x, -0.75f, 0.03f, 0.18f, 0.13f, 0.42f, Dark);
+                break;
+            case UnitKind.BomberDrones: // a long thin wing, twin booms, bombs underneath
+                Works.Box(t, 0, 0.2f, 0.22f, 1.3f, 0, 0.36f, Vector4.One);
+                Works.Box(t, 0, 0.3f, 2.6f, 0.28f, 0.24f, 0.32f, Vector4.One);
+                foreach (var x in new[] { -0.7f, 0.7f })
+                {
+                    Works.Box(b, x, -0.9f, 0.05f, 1.0f, 0.2f, 0.3f, Steel);
+                    Works.Round(b, x, 0.2f, 0.1f, -0.24f, 0.2f, Olive);
+                }
+                Works.Box(t, 0, -1.85f, 0.75f, 0.14f, 0.22f, 0.28f, Vector4.One);
+                Works.Box(b, 0, 1.5f, 0.12f, 0.2f, 0.12f, 0.3f, Glass);
+                break;
+            case UnitKind.RobotDogs: // four legs, a body, and a gun on its back
+                foreach (var x in new[] { -0.28f, 0.28f }) foreach (var z in new[] { -0.55f, 0.55f }) Works.Box(b, x, z, 0.07f, 0.08f, 0, 0.62f, Black);
+                Works.Box(t, 0, 0, 0.34f, 0.78f, 0.58f, 0.92f, Vector4.One);
+                Works.Box(b, 0, 0.88f, 0.2f, 0.16f, 0.66f, 0.88f, Dark); // the head, all sensors
+                Works.Box(b, 0, 0.98f, 0.14f, 0.04f, 0.72f, 0.8f, Glass);
+                Works.Box(b, 0, -0.05f, 0.2f, 0.26f, 0.92f, 1.12f, Steel); // the turret
+                Works.Box(b, 0, 0.55f, 0.04f, 0.45f, 1.0f, 1.07f, Black);
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No model for it");
         }
         return (t.Build(), b.Build());
@@ -179,6 +212,22 @@ internal static class UnitFigures
         Works.Box(b, 0, 3.1f, 0.08f, 0.8f, 0.5f, 0.7f, Dark);
     }
 
+    /// <summary>A quadcopter: a body in the side's colour, four arms, and a motor at the end of each. <paramref name="span"/> is arm to arm.</summary>
+    private static void Quad(MeshBuilder b, MeshBuilder t, float span)
+    {
+        Works.Box(t, 0, 0, span * 0.2f, span * 0.28f, -0.1f, 0.16f, Vector4.One);
+        foreach (var (x, z) in Corners(span))
+        {
+            Works.Box(b, x / 2, z / 2, MathF.Max(0.04f, MathF.Abs(x) / 2), MathF.Max(0.04f, MathF.Abs(z) / 2), 0.02f, 0.08f, Dark);
+            Works.Round(b, x, z, 0.07f * span, 0.02f, 0.18f, Black);
+        }
+    }
+
+    /// <summary>Where a quadcopter's motors are.</summary>
+    private static (float X, float Z)[] Corners(float span) => [(-span * 0.5f, -span * 0.5f), (span * 0.5f, -span * 0.5f), (-span * 0.5f, span * 0.5f), (span * 0.5f, span * 0.5f)];
+
+    private static float SpanOf(UnitKind kind) => kind switch { UnitKind.ScoutQuads => 0.9f, UnitKind.GrenadeQuads => 1.0f, _ => 1.5f };
+
     private static void Plane(MeshBuilder b, MeshBuilder t)
     {
         var yellow = new Vector4(0.95f, 0.76f, 0.22f, 1);
@@ -208,7 +257,16 @@ internal static class UnitFigures
     public static void DrawAircraft(MeshBatch meshes, Figure[] figures, Handle<Mesh> rotor, UnitKind kind, in Matrix4x4 world, Vector4 tint, float time)
     {
         Draw(meshes, figures[(int)kind], world, tint);
-        if (kind == UnitKind.CropDusters)
+        if (kind is UnitKind.ScoutQuads or UnitKind.GrenadeQuads or UnitKind.TurretDrones)
+        {
+            // Four little rotors, a blur at the end of each arm.
+            var span = SpanOf(kind);
+            foreach (var (x, z) in Corners(span))
+                meshes.Draw(rotor, Matrix4x4.CreateScale(0.06f * span) * Matrix4x4.CreateRotationY(time * 41 + x) * Matrix4x4.CreateTranslation(x, 0.2f, z) * world);
+        }
+        else if (kind is UnitKind.SuicideDrones or UnitKind.BomberDrones)
+            meshes.Draw(rotor, Matrix4x4.CreateScale(kind == UnitKind.BomberDrones ? 0.12f : 0.08f) * Matrix4x4.CreateRotationY(time * 31) * Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0.18f, kind == UnitKind.BomberDrones ? -1.4f : -1.15f) * world);
+        else if (kind == UnitKind.CropDusters)
             meshes.Draw(rotor, Matrix4x4.CreateScale(0.36f) * Matrix4x4.CreateRotationY(time * 31) * Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 1.35f, 3.35f) * world);
         else meshes.Draw(rotor, Matrix4x4.CreateRotationY(time * 23) * Matrix4x4.CreateTranslation(0, 3.2f, 0) * world);
     }

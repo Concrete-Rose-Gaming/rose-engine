@@ -25,7 +25,7 @@ public class CaravanDoctrineTests
             Assert.NotEmpty(f.Doctrine.Weak);
             c.Grant(f, new Goods(300, 300, 300));
             foreach (var kind in Enum.GetValues<UnitKind>())
-                Assert.Equal(!f.Doctrine.Roster.Contains(kind) ? "Not one of your units" : Rules.Of(kind).Flies ? "Needs an airfield" : null, c.CannotRecruit(f, f.Capital, kind));
+                Assert.Equal(Rules.Of(kind).IsDrone ? "Needs drone works" : !f.Doctrine.Roster.Contains(kind) ? "Not one of your units" : Rules.Of(kind).Flies ? "Needs an airfield" : null, c.CannotRecruit(f, f.Capital, kind));
         }
         Assert.Equal(5, c.Factions.Select(f => f.Doctrine.Roster[0]).Distinct().Count());
         foreach (var other in c.Factions.Where(f => f.Id != "nashville"))

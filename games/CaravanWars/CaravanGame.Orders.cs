@@ -92,6 +92,7 @@ public sealed partial class CaravanGame
         const float h = 40, icon = 34;
         var width = 14 + items.Sum(i => icon + 6 + font.Measure(i.Text) + 18);
         _blocks.Add((Vector2.Zero, new Vector2(width, h + 10)));
+        _stripRight = width;
         HudFont.Panel(renderer, _font, Vector2.Zero, new Vector2(width, h), PanelColor);
         DrawIcon(renderer, Icon.Slant, new Vector2(0, h), new Vector2(width, 14), PanelColor, layer: 0);
         var x = 14f;
@@ -184,7 +185,7 @@ public sealed partial class CaravanGame
 
         if (county.Owner == me)
         {
-            var recruits = me.Doctrine.Roster.Where(k => county.Has(Rules.Of(k).Flies ? BuildingKind.Airfield : BuildingKind.Barracks)).ToArray();
+            var recruits = Enum.GetValues<UnitKind>().Where(k => me.Doctrine.CanRaise(k) && county.Has(Rules.Of(k).Workshop)).ToArray();
             if (recruits.Length > 0 && In(MapMode.Troops))
             {
                 // Progress takes the title's place, and refused orders stay listed: if rows vanished, the next click would hit something else.
@@ -198,18 +199,7 @@ public sealed partial class CaravanGame
                 {
                     var rule = Rules.Of(kind);
                     next = UnitIcon(kind);
-                    Order($"{rule.Men * batch / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), (rule.Cost * batch).ToString(), $"{rule.Effect}. {Campaign.BatchDays(kind, batch, me.Doctrine):0.#} days{(me.Doctrine.RecruitTraining > 0 ? $", and they come out [Training|trained]" : "")}, then each squad uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}. The men come out of your [Manpower|manpower]", () => _campaign.Recruit(me, p, kind));
-                }
-            }
-            if (county.Has(BuildingKind.Barracks) && In(MapMode.Troops))
-            {
-                Title("Battalions");
-                foreach (var plan in Campaign.PlansFor(me.Doctrine))
-                {
-                    var first = Rules.Of(plan.Parts[0].Kind);
-                    next = UnitIcon(plan.Parts[^1].Kind);
-                    Order(plan.Name, _campaign.CannotForm(me, p, plan), first.Cost.ToString(),
-                        $"{Capital(plan.Describe())}: {plan.Men} men. It starts with one squad and fills itself from your [Manpower|manpower] wherever it stands on your land in supply, as fast as each squad trains, paying for every man as he comes", () => _campaign.Form(me, p, plan));
+                    Order($"{rule.Men * batch / (rule.Flies && !rule.IsDrone ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), (rule.Cost * batch).ToString(), $"{rule.Effect}. {Campaign.BatchDays(kind, batch, me.Doctrine):0.#} days{(me.Doctrine.RecruitTraining > 0 ? $", and they come out [Training|trained]" : "")}, then each squad uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}. {(rule.IsDrone ? $"{rule.Men * rule.Operators * batch:0} operators" : "The men")} come out of your [Manpower|manpower]", () => _campaign.Recruit(me, p, kind));
                 }
             }
             var building = In(MapMode.Infrastructure);
@@ -322,6 +312,8 @@ public sealed partial class CaravanGame
 
     private static Icon UnitIcon(UnitKind kind) => Rules.Of(kind) switch
     {
+        { IsDrone: true, Flies: false } => Icon.RobotDog,
+        { IsDrone: true } => Icon.Drone,
         { Role: Role.Air, Circles: true } => Icon.Plane,
         { Role: Role.Air } => Icon.Helicopter,
         _ when kind == UnitKind.Tanks => Icon.Tank,
@@ -335,6 +327,7 @@ public sealed partial class CaravanGame
         BuildingKind.Fort or BuildingKind.Barracks => Icon.Fort,
         BuildingKind.RadioTower => Icon.Tower,
         BuildingKind.Airfield => Icon.Plane,
+        BuildingKind.DroneWorks => Icon.Drone,
         BuildingKind.TradingPost => Icon.Trade,
         BuildingKind.Still => Icon.Fuel,
         _ => Icon.Factory,

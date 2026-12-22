@@ -148,10 +148,10 @@ public sealed partial class Campaign
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
         if (HeldShare(c) == 0) return "Enemies hold all of it";
-        if (!f.Doctrine.Roster.Contains(kind)) return "Not one of your units";
-        if (Rules.Of(kind).Flies ? !c.Has(BuildingKind.Airfield) : !c.Has(BuildingKind.Barracks)) return Rules.Of(kind).Flies ? "Needs an airfield" : "Needs a barracks";
+        if (!f.Doctrine.CanRaise(kind)) return "Not one of your units";
+        if (!c.Has(Rules.Of(kind).Workshop)) return Rules.Of(kind).Workshop switch { BuildingKind.Airfield => "Needs an airfield", BuildingKind.DroneWorks => "Needs drone works", _ => "Needs a barracks" };
         if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
-        if (ManpowerOf(f) < Rules.Of(kind).Men * squads) return "Not enough manpower";
+        if (ManpowerOf(f) < Rules.Of(kind).Men * Rules.Of(kind).Operators * squads) return "Not enough manpower";
         return StateOf(f).Stock.Covers(Rules.Of(kind).Cost * squads) ? null : "Cannot afford it";
     }
 
@@ -163,7 +163,7 @@ public sealed partial class Campaign
         if (CannotRecruit(f, p, kind, squads) is not null || !Pay(f, Rules.Of(kind).Cost * squads)) return false;
         var c = CountyOf(p);
         (c.Recruiting, c.RecruitDaysLeft, c.RecruitSquads) = (kind, BatchDays(kind, squads, f.Doctrine), squads);
-        DrawMen(f, Rules.Of(kind).Men * squads);
+        DrawMen(f, Rules.Of(kind).Men * Rules.Of(kind).Operators * squads);
         return true;
     }
 

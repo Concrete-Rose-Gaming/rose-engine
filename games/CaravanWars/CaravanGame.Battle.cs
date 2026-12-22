@@ -22,12 +22,12 @@ public sealed partial class CaravanGame
     /// <summary>The player's battle when the camera is close to it, or while it is being planned. Then the screen is about nothing else.</summary>
     private Battle? Viewing => MyBattle is { } b && (b == _campaign.Planning || (_camera.Distance < 60 && Vector2.Distance(_camera.Focus, b.Zone.Center) < b.Skirmish.Field.Half.X * b.Scale + 4)) ? b : null;
 
-    private void TryBattle(bool inCity)
+    private void TryBattle(bool inCity, bool drones = false)
     {
         Lead(_campaign.Factions.First(f => f.Id == "nashville"));
         _firstStepsSeen = true;
-        _campaign.StageBattle(_campaign.Player!, inCity);
-        _campaign.Advance(0.01);
+        _campaign.StageBattle(_campaign.Player!, inCity, drones);
+        _campaign.Advance(0.03); // a step or two, for the fight to start
         _selected = _campaign.Planning?.Province;
     }
 

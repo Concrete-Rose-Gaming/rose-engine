@@ -28,7 +28,7 @@ public readonly record struct Goods(float Food, float Fuel, float Scrap)
     }
 }
 
-public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, Workshop, TradingPost, Airfield }
+public enum BuildingKind { Farm, Scrapyard, Still, Barracks, RadioTower, Fort, Workshop, TradingPost, Airfield, DroneWorks }
 public enum UnitKind
 {
     Militia, Rangers, Trucks,
@@ -36,6 +36,8 @@ public enum UnitKind
     Regulars, Commandos, ArmoredCars, Gunships,
     RedGuards, Partisans, Mountaineers, Faithful, Troopers, Choppers,
     Tanks,
+    // Drones, which anyone with drone works can build.
+    ScoutQuads, GrenadeQuads, SuicideDrones, BomberDrones, TurretDrones, RobotDogs,
 }
 
 /// <summary>The place of a unit in a formation, whoever it belongs to.</summary>
@@ -67,6 +69,21 @@ public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, floa
     public bool Woodsman { get; init; }
     /// <summary>How many militia each one counts for when it comes to keeping a county quiet, beside its strength.</summary>
     public float Order { get; init; } = 1;
+    /// <summary>A machine: built at drone works by any faction, flown or driven by a few operators, and never afraid.</summary>
+    public bool IsDrone { get; init; }
+    /// <summary>People it takes to run one: what it draws from manpower.</summary>
+    public float Operators { get; init; } = 1;
+    /// <summary>How much it takes to destroy one, as against how hard it hits: most are as tough as they are strong.</summary>
+    public float? Armor { get; init; }
+    public float Toughness => Armor ?? Power;
+    /// <summary>Attacks from straight above: walls, trenches and woods do not help against it.</summary>
+    public bool Plunges { get; init; }
+    /// <summary>Each one strikes once and is gone.</summary>
+    public bool Expends { get; init; }
+    /// <summary>Carries no weapon. It finds the hidden for its side, and lets its side shoot further.</summary>
+    public bool Spots { get; init; }
+    /// <summary>The building it is made in.</summary>
+    public BuildingKind Workshop => IsDrone ? BuildingKind.DroneWorks : Flies ? BuildingKind.Airfield : BuildingKind.Barracks;
 }
 public sealed record SiteRule(Goods Cost, float Days, Goods Yield, string Effect)
 {
@@ -117,6 +134,7 @@ public static class Rules
         BuildingKind.Workshop => new("Workshop", new(0, 0, 45), 5, default, "Turns scrap into wares, which people want once they are fed. Many jobs"),
         BuildingKind.TradingPost => new("Trading post", new(0, 0, 40), 4, default, "Much more trade with the counties around"),
         BuildingKind.Airfield => new("Airfield", new(0, 15, 80), 8, default, "Recruit aircraft here"),
+        BuildingKind.DroneWorks => new("Drone works", new(0, 20, 70), 6, default, "Build drones here: quadcopters, bombers, suicide drones, turret drones and robot dogs"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -144,6 +162,13 @@ public static class Rules
         UnitKind.Mountaineers => new("Mountaineers", 20, new(30, 0, 18), 4, 8.8f, 1.35f, new(2.4f, 0, 0), "Long range, and deadly from the woods", Range: 185, Pace: 15, MostSquads: 10) { Role = Role.Rifles, Woodsman = true },
         UnitKind.Faithful => new("The Faithful", 20, new(20, 0, 5), 2, 5.2f, 1.0f, new(2, 0, 0), "Militia that rarely run", Range: 130, Pace: 13, MostSquads: 16) { Nerve = 0.5f },
         UnitKind.Troopers => new("Troopers", 20, new(28, 0, 18), 4, 8.4f, 1.1f, new(2.4f, 0, 0), "Former police. They keep a restless county quiet", Range: 130, Pace: 15, MostSquads: 10) { Role = Role.Rifles, Digs = 1.3f, Order = 2.5f },
+        // Drones: cheap in people, fragile, and fearless. Men here are the machines; Operators the people behind them.
+        UnitKind.ScoutQuads => new("Scout quads", 6, new(4, 6, 20), 2, 1f, 3.0f, new(0.3f, 0.5f, 0.1f), "Unarmed. Find the hidden for your whole side, and let it shoot further", Range: 260, Pace: 30, MostSquads: 2, IsVehicle: true) { Role = Role.Air, IsDrone = true, Spots = true, Operators = 0.34f, Armor = 3, Nerve = 0 },
+        UnitKind.GrenadeQuads => new("Grenade quads", 8, new(6, 8, 30), 3, 9f, 2.8f, new(0.4f, 0.6f, 0.2f), "Drop grenades straight down: walls, trenches and woods do not help", Range: 90, Pace: 26, MostSquads: 4, IsVehicle: true) { Role = Role.Air, IsDrone = true, Plunges = true, Operators = 0.25f, Armor = 3, Nerve = 0 },
+        UnitKind.SuicideDrones => new("Suicide drones", 10, new(4, 10, 30), 3, 200f, 3.4f, new(0.3f, 0.6f, 0.2f), "Strike from far off and from above, once each", Range: 280, Pace: 45, MostSquads: 3, IsVehicle: true) { Role = Role.Air, IsDrone = true, Plunges = true, Expends = true, Operators = 0.2f, Armor = 3, Nerve = 0 },
+        UnitKind.BomberDrones => new("Bomber drones", 3, new(6, 20, 70), 7, 60f, 3.6f, new(0.5f, 1.4f, 0.4f), "Heavy bombs from above, pass after pass. Fragile", Range: 150, Pace: 40, MostSquads: 3, IsVehicle: true) { Role = Role.Air, IsDrone = true, Circles = true, Plunges = true, Operators = 0.67f, Armor = 14, Nerve = 0 },
+        UnitKind.TurretDrones => new("Turret drones", 4, new(6, 16, 60), 6, 28f, 2.6f, new(0.4f, 1.2f, 0.4f), "A machine gun that flies and hovers", Range: 170, Pace: 24, MostSquads: 3, IsVehicle: true) { Role = Role.Air, IsDrone = true, Operators = 0.5f, Armor = 12, Nerve = 0 },
+        UnitKind.RobotDogs => new("Robot dogs", 6, new(8, 10, 60), 6, 18f, 1.4f, new(0.4f, 1.0f, 0.5f), "Turrets on four legs: go where wheels cannot, and never panic", Range: 140, Pace: 14, MostSquads: 4, IsVehicle: true) { IsDrone = true, Operators = 0.34f, Armor = 16, Nerve = 0 },
         UnitKind.Choppers => new("Helicopters", 4, new(20, 35, 70), 8, 45f, 3.2f, new(1, 1.6f, 0), "Salvaged, with guns in the doors", Range: 145, Pace: 38, MostSquads: 5, IsVehicle: true, Crew: 2) { Role = Role.Air },
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -288,6 +313,12 @@ public static class Rules
     public const float TruceSpirit = 0.5f;
     /// <summary>How much better fully trained soldiers fight than raw recruits.</summary>
     public const float VeteranEdge = 0.5f;
+    /// <summary>Of a squad of suicide drones, the share that dives each second it has a target.</summary>
+    public const float DroneDives = 0.18f;
+    /// <summary>Days of upkeep in store at which a faction's armies are fully effective.</summary>
+    public const float StoresDays = 10f;
+    /// <summary>Scout quadcopters: how much further (squared) they see the hidden, and how much further their side shoots.</summary>
+    public const float ScoutSight = 9f, ScoutRange = 1.15f;
     /// <summary>What a won battle teaches the winners, and a lost one the survivors.</summary>
     public const float WonTraining = 0.08f, LostTraining = 0.03f;
     /// <summary>How long a truce offered to the Board in the first days holds.</summary>

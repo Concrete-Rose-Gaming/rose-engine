@@ -113,6 +113,14 @@ internal static class Works
                 Box(b, 1.5f, 1.3f, 0.35f, 0.35f, 0, 2.2f, Concrete);
                 Box(b, 1.5f, 1.3f, 0.55f, 0.55f, 2.2f, 2.8f, Glass);
                 break;
+            case BuildingKind.DroneWorks: // a workshop with a launch pad and a drone on it
+                Box(b, -0.6f, 0, 1.2f, 1.4f, 0, 1.4f, Concrete);
+                Box(b, -0.6f, 0, 1.3f, 1.5f, 1.4f, 1.55f, Steel);
+                Box(b, 1.7f, 0, 0.8f, 0.8f, 0, 0.1f, new(0.36f, 0.34f, 0.34f, 1));
+                Box(b, 1.7f, 0, 0.3f, 0.3f, 0.1f, 0.35f, new(0.80f, 0.13f, 0.11f, 1));
+                foreach (var (x, z) in new[] { (1.35f, -0.35f), (2.05f, -0.35f), (1.35f, 0.35f), (2.05f, 0.35f) }) Box(b, x, z, 0.16f, 0.16f, 0.3f, 0.36f, Steel);
+                Box(b, -0.6f, 1.2f, 0.08f, 0.08f, 1.55f, 2.8f, Steel); // antenna
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(kind), kind, "No model for it");
         }
         return b.Build();

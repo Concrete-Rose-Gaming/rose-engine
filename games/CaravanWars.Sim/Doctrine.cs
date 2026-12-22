@@ -6,7 +6,10 @@ namespace CaravanWars.Sim;
 /// </summary>
 public sealed record Doctrine(string Id)
 {
-    /// <summary>What it recruits: troops of the line, specialists, vehicles, aircraft.</summary>
+    /// <summary>Its own kinds of unit, and the drones anyone can build.</summary>
+    public bool CanRaise(UnitKind kind) => Roster.Contains(kind) || Rules.Of(kind).IsDrone;
+
+    /// <summary>What it recruits: troops of the line, specialists, vehicles, aircraft. Drones come on top (see <see cref="CanRaise"/>).</summary>
     public UnitKind[] Roster { get; init; } = [UnitKind.Militia, UnitKind.Rangers, UnitKind.Trucks, UnitKind.Choppers];
     public (UnitKind Kind, int Men)[] Start { get; init; } = [(UnitKind.Militia, Rules.StartingMilitia)];
     /// <summary>Troops it starts with away from the capital, by county name: where a big faction keeps order.</summary>

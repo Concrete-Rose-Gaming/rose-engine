@@ -300,10 +300,11 @@ public sealed partial class Skirmish
         }
         var hits = new float[_squads.Count];
         var shock = new float[_squads.Count];
+        var spent = new float[_squads.Count];
         foreach (var s in _squads)
         {
             s.Target = null;
-            if (!s.IsActive) { LowerGuns(s); continue; }
+            if (!s.IsActive || Rules.Of(s.Kind).Spots) { LowerGuns(s); continue; } // scouts carry nothing to shoot with
             var hidden = s.IsHidden;
             var range = RangeFor(s) * (hidden ? 0.75f : 1f); // let them come close first
             Squad? best = null;
@@ -346,11 +347,14 @@ public sealed partial class Skirmish
             var from = MathF.Abs(MathF.IEEERemainder(MathF.Atan2(-to.X, -to.Y) - best.Facing, MathF.Tau));
             var flank = best.Flies ? 1f : best.IsRouting ? 1.2f : best.Block >= 0 ? 1f : from > 2.2f ? 2f : from > 1.15f ? 1.5f : 1f;
             // Walls stop most of it, until someone is at the door.
-            var walls = best.Flies ? s.IsVehicle ? 1f : Rules.AirCover : best.Block < 0 ? CoverAt(best.Position) * RunningCover(best) : Gap(s, best) < (Plans[s.Side] == BattlePlan.Assault ? StormDistance * 1.5f : StormDistance) ? 1.1f : 1.1f + 0.8f * best.Living.Count(m => m.IsIndoors) / Math.Max(1, best.Living.Count());
-            var cover = walls * (flank == 1f ? 1f + (Plans[best.Side] == BattlePlan.Hold ? 1.1f : 0.5f) * best.DugIn * Rules.Of(best.Kind).Digs : 1f) * PlanCover(best) * (best.Side == 0 ? _homeCover : 1f);
+            var plunges = Rules.Of(s.Kind).Plunges;
+            var walls = plunges ? 1f : best.Flies ? s.IsVehicle ? 1f : Rules.AirCover : best.Block < 0 ? CoverAt(best.Position) * RunningCover(best) : Gap(s, best) < (Plans[s.Side] == BattlePlan.Assault ? StormDistance * 1.5f : StormDistance) ? 1.1f : 1.1f + 0.8f * best.Living.Count(m => m.IsIndoors) / Math.Max(1, best.Living.Count());
+            var cover = plunges ? PlanCover(best) : walls * (flank == 1f ? 1f + (Plans[best.Side] == BattlePlan.Hold ? 1.1f : 0.5f) * best.DugIn * Rules.Of(best.Kind).Digs : 1f) * PlanCover(best) * (best.Side == 0 ? _homeCover : 1f);
             var power = s.Men * Math.Min(1, s.Firing * 1.15f) * Rules.Of(s.Kind).Power * 0.0105f * (strength?.Invoke(s.Army) ?? 1f) * (s.IsMoving ? 0.6f : 1f) * (0.55f + 0.45f * s.Morale / 100f) * PlanPower(s) * (s.IsAmbushing ? Rules.Of(s.Kind).Woodsman ? 2.4f : 1.9f : 1f);
             var i = _squads.IndexOf(best);
-            var lost = power * flank / cover / Rules.Of(best.Kind).Power * seconds;
+            var lost = power * flank / cover / Rules.Of(best.Kind).Toughness * seconds;
+            // A suicide drone strikes once.
+            if (Rules.Of(s.Kind).Expends) spent[_squads.IndexOf(s)] += s.Men * Math.Min(1, s.Firing) * Rules.DroneDives * seconds;
             hits[i] += lost;
             shock[i] += lost / best.StartMen * 100f * (flank == 1f ? 1.25f : flank * 1.5f) * (Plans[best.Side] == BattlePlan.Assault ? 1.15f : 1f) * (s.IsAmbushing ? 1.4f : 1f) * (best.Block >= 0 ? 0.8f : 1f) * Rules.Of(best.Kind).Nerve;
             if (flank > 1.3f) best.IsFlanked = true;
@@ -358,6 +362,11 @@ public sealed partial class Skirmish
         for (var i = 0; i < _squads.Count; i++)
         {
             var s = _squads[i];
+            if (spent[i] > 0)
+            {
+                s.Men -= Math.Min(s.Men, spent[i]);
+                Count(s);
+            }
             if (hits[i] <= 0) continue;
             s.SinceHit = 0;
             s.Men -= Math.Min(s.Men, hits[i]);

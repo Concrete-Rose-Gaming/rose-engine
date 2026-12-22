@@ -404,6 +404,28 @@ def _(c):
     c.move_to(18, 10); c.line_to(50, 18); c.line_to(18, 28); c.close_path(); fill(c, '#ffffff', lambda: None)
 
 
+@icon('Drone')
+def _(c):
+    # A quadcopter from above, rotors at the corners.
+    for x, y in ((14, 14), (50, 14), (14, 50), (50, 50)):
+        c.move_to(32, 32); c.line_to(x, y); outline(c, 4, '#2a2f36'); c.stroke()
+        c.arc(x, y, 10, 0, 2 * math.pi); fill(c, (0.75, 0.78, 0.82, 0.75), lambda: None)
+        c.arc(x, y, 3, 0, 2 * math.pi); fill(c, '#2a2f36', lambda: None)
+    rounded(c, 23, 23, 18, 18, 5); fill(c, '#c94a3a', lambda: None)
+    c.arc(32, 32, 4, 0, 2 * math.pi); fill(c, '#d7eaf5', lambda: None)
+
+
+@icon('RobotDog')
+def _(c):
+    for x in (16, 24, 40, 48):
+        c.move_to(x, 38); c.line_to(x + (3 if x < 32 else -3), 56); outline(c, 4, '#2a2f36'); c.stroke()
+    rounded(c, 10, 28, 42, 13, 5); fill(c, '#5c6a72', lambda: None)
+    rounded(c, 48, 22, 12, 11, 3); fill(c, '#2a2f36', lambda: None)
+    c.rectangle(55, 25, 4, 3); fill(c, '#7fd3ff', lambda: None)
+    rounded(c, 22, 18, 16, 11, 3); fill(c, '#c94a3a', lambda: None)
+    c.rectangle(36, 21, 20, 3); fill(c, '#2a2f36', lambda: None)
+
+
 @icon('Info')
 def _(c):
     c.arc(32, 32, 26, 0, 2 * math.pi); fill(c, '#ffffff', lambda: None)

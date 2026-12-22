@@ -260,6 +260,7 @@ public sealed partial class Campaign
         Reinforce(1);
         KeepZones();
         RunEconomy();
+        CountStores();
         FeelDay();
         Collect();
         SignUp();

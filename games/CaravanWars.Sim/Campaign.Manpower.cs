@@ -30,6 +30,11 @@ public sealed partial class Campaign
         return t.Manpower;
     }
 
+    private void CountStores()
+    {
+        foreach (var f in Factions) StateOf(f).Stores = StoresOf(f);
+    }
+
     /// <summary>Once a day the ready refill, a share of the pool at a time; losing land loses its people.</summary>
     private void RefillManpower()
     {
@@ -90,19 +95,31 @@ public sealed partial class Campaign
         if (HeldShare(c) == 0) return "Enemies hold all of it";
         if (!c.Has(BuildingKind.Barracks)) return "Needs a barracks";
         if (IsBattlefield(c)) return "There is a battle here";
+        if (plan.Parts.Count == 0 || plan.Parts.All(p => p.Squads <= 0)) return "Add some squads first";
+        foreach (var (kind, _) in plan.Parts)
+        {
+            if (!f.Doctrine.CanRaise(kind)) return $"{Rules.Of(kind).Name} are not one of your units";
+            if (!HasWorkshop(f, kind)) return $"{Rules.Of(kind).Name} need {Article(Rules.Of(Rules.Of(kind).Workshop).Name)} somewhere on your land";
+        }
         var first = Rules.Of(plan.Parts[0].Kind);
-        if (ManpowerOf(f) < first.Men) return "Not enough manpower";
+        if (ManpowerOf(f) < first.Men * first.Operators) return "Not enough manpower";
         return StateOf(f).Stock.Covers(first.Cost) ? null : "Cannot afford it";
     }
+
+    /// <summary>Whether the faction has, anywhere, the building that makes this kind: battalions fill from any of them.</summary>
+    public bool HasWorkshop(Faction f, UnitKind kind) => _counties.Any(c => c.Owner == f && c.Has(Rules.Of(kind).Workshop));
+
+    private static string Article(string name) => ("aeiou".Contains(char.ToLowerInvariant(name[0])) ? "an " : "a ") + name.ToLowerInvariant();
 
     public Army? Form(Faction f, Province p, BattalionPlan plan)
     {
         if (CannotForm(f, p, plan) is not null) return null;
         var (kind, rule) = (plan.Parts[0].Kind, Rules.Of(plan.Parts[0].Kind));
         if (!Pay(f, rule.Cost)) return null;
-        DrawMen(f, rule.Men);
+        DrawMen(f, rule.Men * rule.Operators);
         var count = _armies.Count(a => a.Faction == f && a.Plan is not null) + 1;
-        var army = new Army(_nextArmy++, f, $"{Ordinal(count)} {f.City} {plan.Name.Split(' ')[0]}s", p) { Plan = plan, SignsUp = false }; // it fills itself to plan, not with whoever turns up
+        while (_armies.Any(a => a.Faction == f && a.Name == $"{Ordinal(count)} {f.City} Battalion")) count++;
+        var army = new Army(_nextArmy++, f, $"{Ordinal(count)} {f.City} Battalion", p) { Plan = plan, SignsUp = false }; // it fills itself to plan, not with whoever turns up
         army.Men[(int)kind] = rule.Men;
         army.Training = f.Doctrine.RecruitTraining;
         _armies.Add(army);
@@ -138,10 +155,10 @@ public sealed partial class Campaign
             {
                 var rule = Rules.Of(kind);
                 var shortBy = squads * rule.Men - a.Men[(int)kind];
-                if (shortBy < 0.01f) continue;
-                var men = Math.Min(Math.Min(shortBy, rule.Men / (rule.Days * a.Faction.Doctrine.TrainingDays) * days), ManpowerOf(a.Faction));
+                if (shortBy < 0.01f || !HasWorkshop(a.Faction, kind)) continue;
+                var men = Math.Min(Math.Min(shortBy, rule.Men / (rule.Days * a.Faction.Doctrine.TrainingDays) * days), ManpowerOf(a.Faction) / rule.Operators);
                 if (men <= 0 || !Pay(a.Faction, rule.Cost * (men / rule.Men))) continue;
-                DrawMen(a.Faction, men);
+                DrawMen(a.Faction, men * rule.Operators);
                 a.Add(kind, men, a.Faction.Doctrine.RecruitTraining);
             }
         }
@@ -155,6 +172,22 @@ public sealed partial class Campaign
     /// </summary>
     private static float UpkeepFactor(Army a, List<Province>? line, Func<Province, bool> ours) =>
         line is null ? Rules.CutOffUpkeep : 1 + Rules.AbroadUpkeep * line.Count(p => !ours(p));
+
+    /// <summary>
+    /// How well a faction's stores keep its armies in the field, 0.7 to 1: full with ten days of upkeep put by, less
+    /// as they run down, whatever the supply line.
+    /// </summary>
+    public float StoresOf(Faction f)
+    {
+        var need = new Goods();
+        foreach (var a in _armies) if (a.Faction == f && !a.IsWatch) need += UpkeepOf(a);
+        var stock = StateOf(f).Stock;
+        var days = Math.Min(need.Food > 0.01f ? stock.Food / need.Food : 99, need.Fuel > 0.01f ? stock.Fuel / need.Fuel : 99);
+        return 0.7f + 0.3f * Math.Clamp(days / Rules.StoresDays, 0, 1);
+    }
+
+    /// <summary>How much of its strength an army can bring to bear, from its supply line, its side's stores, and hunger.</summary>
+    public float EffectivenessOf(Army a) => (0.45f + 0.55f * a.Supply / 100f) * StateOf(a.Faction).Stores * (StateOf(a.Faction).Starving ? 0.8f : 1f);
 
     /// <summary>How much better trained soldiers fight: veterans by this share.</summary>
     public static float TrainingEdge(Army a) => 1 + Rules.VeteranEdge * a.Training;

@@ -44,6 +44,8 @@ public enum Icon
     Relief,
     Restore,
     Army,
+    Drone,
+    RobotDog,
     Info,
 }
 

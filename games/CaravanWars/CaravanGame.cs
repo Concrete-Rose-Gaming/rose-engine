@@ -46,7 +46,7 @@ public sealed partial class CaravanGame : IGame
     private bool _wasSelecting;
     private Province? _selected, _hovered;
     private (int Width, int Height) _window = (1280, 720);
-    private InputButton _pause = null!, _faster = null!, _slower = null!;
+    private InputButton _pause = null!, _faster = null!, _slower = null!, _battalionsKey = null!;
     private bool _paused, _wasGrabbing;
     /// <summary>The army last given an order: selecting follows it from county to county.</summary>
     private Army? _ordered;
@@ -77,6 +77,7 @@ public sealed partial class CaravanGame : IGame
         _pause = _input.Button("Pause").Bind(Key.P);
         _faster = _input.Button("Faster").Bind(Key.Equals).Bind(Key.KeypadPlus);
         _slower = _input.Button("Slower").Bind(Key.Minus).Bind(Key.KeypadMinus);
+        _battalionsKey = _input.Button("Battalions").Bind(Key.B);
         Key[] digits = [Key.D1, Key.D2, Key.D3, Key.D4, Key.D5, Key.D6, Key.D7, Key.D8, Key.D9, Key.D0, Key.M];
         for (var i = 0; i < Modes.Length; i++) _modeKeys[i] = _input.Button($"Mode{i + 1}").Bind(digits[i]);
 
@@ -124,7 +125,7 @@ public sealed partial class CaravanGame : IGame
     {
         for (var i = 0; i + 1 < args.Count; i++)
         {
-            if (args[i] == "--try" && args[i + 1] is "battle" or "city") TryBattle(args[i + 1] == "city");
+            if (args[i] == "--try" && args[i + 1] is "battle" or "city" or "drones") TryBattle(args[i + 1] == "city", args[i + 1] == "drones");
             if (args[i] == "--watch") WatchGame(int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seed) ? seed : throw new ArgumentException($"--watch wants the number of a game, 0 for the usual start, got '{args[i + 1]}'"));
             if (args[i] == "--play") Lead(_campaign.Factions.FirstOrDefault(f => f.Id == args[i + 1]) ?? throw new ArgumentException($"--play is one of {string.Join(", ", _campaign.Factions.Select(f => f.Id))}, got '{args[i + 1]}'"));
             if (args[i] == "--select")
@@ -222,6 +223,7 @@ public sealed partial class CaravanGame : IGame
         if (_pause.TakePress()) TogglePause();
         if (_faster.TakePress()) _speed = Math.Min(HoursPerSecond.Length, _speed + 1);
         if (_slower.TakePress()) _speed = Math.Max(1, _speed - 1);
+        if (_battalionsKey.TakePress() && _campaign.Player is not null) ToggleBattalions();
 
         // Right button: a drag moves the map, a click gives an order.
         if (_wasGrabbing && !_grab.IsDown && !OverPanel(_input.Pointer) && Vector2.Distance(_grab.PressedAt, _input.Pointer) <= ClickSlop) RightClick(_input.Pointer, w, h);
@@ -341,20 +343,22 @@ public sealed partial class CaravanGame : IGame
         DrawZoneNames(renderer, w, h);
         DrawNames(renderer, w, h); // last, so they can keep clear of the tags
         if (_mode == MapMode.Infrastructure) DrawWorks(renderer, w, h);
-        DrawLegend(renderer);
+        if (!_battalionsOpen) DrawLegend(renderer);
         DrawModeBar(renderer, w, h);
         if (_watching)
         {
             RenderWatch(renderer, w, h);
             return;
         }
-        DrawHud(renderer, w, h);
+        if (!_battalionsOpen) DrawHud(renderer, w, h);
         DrawStores(renderer, w);
+        DrawBattalionsButton(renderer);
+        DrawBattalions(renderer, w, h);
         DrawClock(renderer, w);
         DrawActions(renderer, w, h);
         DrawNews(renderer, w, h);
         DrawBattleNote(renderer, w);
-        DrawFirstSteps(renderer);
+        if (!_battalionsOpen) DrawFirstSteps(renderer);
         if (!DrawEvent(renderer, w, h)) DrawOffers(renderer, w, h);
     }
 

@@ -82,7 +82,7 @@ public sealed partial class Skirmish
             s.IsHidden = false;
             if (!s.IsActive || !IsInfantry(s) || s.IsMoving || s.SinceFired < 10 || s.SinceHit < 6 || !In(PatchKind.Woods, s.Position)) continue;
             var seen = false;
-            foreach (var e in _squads) if (e.Side != s.Side && e.IsOnField && Vector2.DistanceSquared(e.Position, s.Position) is var d && d < SpotDistance * SpotDistance * (Rules.Of(s.Kind).Woodsman ? 0.5f : 1) * (e.Flies ? 2.2f : 1)) { seen = true; break; }
+            foreach (var e in _squads) if (e.Side != s.Side && e.IsOnField && Vector2.DistanceSquared(e.Position, s.Position) is var d && d < SpotDistance * SpotDistance * (Rules.Of(s.Kind).Woodsman ? 0.5f : 1) * (Rules.Of(e.Kind).Spots ? Rules.ScoutSight : e.Flies ? 2.2f : 1)) { seen = true; break; }
             s.IsHidden = !seen;
         }
     }

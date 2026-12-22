@@ -152,6 +152,8 @@ public sealed class Treasury
     public float Manpower { get; internal set; } = -1;
     /// <summary>Squads a recruit order trains at once.</summary>
     public int Batch { get; internal set; } = 1;
+    /// <summary>How well its stores keep its armies going, counted once a day (see <see cref="Campaign.StoresOf"/>).</summary>
+    public float Stores { get; internal set; } = 1;
     /// <summary>The day until which its troops fight with broken morale.</summary>
     public float ShakenUntil { get; internal set; }
 }

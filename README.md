@@ -204,7 +204,19 @@ play button, or + and -) run 2, 4, 8, 16 and 48 hours a second. Armies move at r
 eight to ten hours, a column of vehicles in about an hour on a good road, helicopters faster still. The strip at the top
 left shows food, fuel and scrap (green while they grow, red while they shrink) and recruits ready to sign up, with the
 pool they come from in brackets. The map modes are the round badges at the bottom; the small button beside them opens the
-rest. **Manpower and battalions.** A faction's pool is everyone of fighting age on its land who trusts it; 30% of it is
+rest. **Drones.** Anyone with drone works can build them, whatever their doctrine: scout quads (unarmed; they find the
+hidden for their whole side and let it shoot 15% further), grenade quads and bomber drones (bombs from straight above,
+so walls, trenches and woods do not help), suicide drones (long reach, each strikes once), turret drones (a hovering
+machine gun) and robot dogs (turrets on four legs, which can hold ground). They are fragile, cheap in people (only their
+operators come out of manpower), and never panic. `--try drones` stages a battle with a squad of each.
+
+**The battalions menu** (B, or the button beside the stores) lists your battalions with their strength and
+effectiveness, and designs new ones: start from a rifle, motor or armored plan or from nothing, add or take away squads
+of any unit you can raise, and raise it at the selected county (or the capital) if it has a barracks. Every kind in it
+needs its own workshop somewhere on your land (barracks, airfield or drone works). How well any army fights depends on
+its supply line, your stores (full with ten days of upkeep put by, down to 70% with none) and hunger.
+
+**Manpower and battalions.** A faction's pool is everyone of fighting age on its land who trusts it; 30% of it is
 ready to serve at the start, and 1.5% more becomes ready each day (times the doctrine's volunteers), up to the pool.
 Every soldier recruited, signed up or sent to a battalion comes out of the ready, and out of the counties they lived in.
 Recruit orders train a batch of one, two or four squads at a time (same price a squad, a quarter longer for each squad

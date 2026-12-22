@@ -305,7 +305,7 @@ public sealed partial class Campaign
     // --- Supply lines: armies cut off from their capital weaken.
 
     /// <summary>How well an army fights for what it carries.</summary>
-    private float StrengthOf(Army a) => TrainingEdge(a) * (OwnerOf(a.Province) == a.Faction ? a.Faction.Doctrine.AtHome : 1) * (Rules.IsHigh(a.Province.Terrain) ? a.Faction.Doctrine.InHills : 1) * (0.45f + 0.55f * a.Supply / 100f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
+    private float StrengthOf(Army a) => TrainingEdge(a) * (OwnerOf(a.Province) == a.Faction ? a.Faction.Doctrine.AtHome : 1) * (Rules.IsHigh(a.Province.Terrain) ? a.Faction.Doctrine.InHills : 1) * EffectivenessOf(a);
 
     /// <summary>The way supplies travel from the capital to an army, or null if it is cut off.</summary>
     public List<Province>? SupplyLine(Army army)
@@ -358,11 +358,13 @@ public sealed partial class Campaign
     }
 
     /// <summary>Set up a battle at once, for trying it out: this faction attacks its nearest rival in the county between them, or in its city.</summary>
-    public void StageBattle(Faction attacker, bool inCity = false)
+    /// <param name="drones">Give the attacker a squad of every kind of drone too, to see them fight.</param>
+    public void StageBattle(Faction attacker, bool inCity = false, bool drones = false)
     {
         var rival = Factions.Where(f => f != attacker && !StateOf(f).IsOut).OrderBy(f => Vector2.Distance(f.Capital.Center, attacker.Capital.Center)).First();
-        var place = inCity ? rival.Capital : attacker.Capital.Neighbors.Select(n => Map.Provinces[n]).Where(p => OwnerOf(p) is null)
-            .OrderBy(p => p.Neighbors.Contains(rival.Capital.Index) ? 0 : 1).ThenBy(p => Vector2.Distance(p.Center, rival.Capital.Center)).First();
+        // Free land beside the capital if there is any, as in the classic start; otherwise any county beside it.
+        var place = inCity ? rival.Capital : attacker.Capital.Neighbors.Select(n => Map.Provinces[n]).OrderBy(p => OwnerOf(p) is null ? 0 : 1)
+            .ThenBy(p => p.Neighbors.Contains(rival.Capital.Index) ? 0 : 1).ThenBy(p => Vector2.Distance(p.Center, rival.Capital.Center)).First();
         if (!inCity) Take(CountyOf(place), rival);
         else foreach (var z in CountyOf(place).Zones.Skip(1)) (z.Owner, z.Watch) = (attacker, 0); // straight to the middle of it
         var r = Between(attacker, rival);
@@ -380,6 +382,8 @@ public sealed partial class Campaign
                 army.Men[(int)f.Doctrine.Roster[i]] = MathF.Max(rule.Crew, MathF.Round(parts[i] * like.Power / rule.Power / rule.Crew) * rule.Crew);
             }
             army.SignsUp = false;
+            if (drones && f == attacker)
+                foreach (var kind in Enum.GetValues<UnitKind>().Where(k => Rules.Of(k).IsDrone)) army.Men[(int)kind] = Rules.Of(kind).Men;
             army.Path.Clear();
             (army.Progress, army.CameFrom, army.Province) = (0, f.Capital, f == rival ? place : army.Province);
         }

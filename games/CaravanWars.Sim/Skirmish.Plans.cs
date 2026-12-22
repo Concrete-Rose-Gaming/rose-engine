@@ -334,7 +334,8 @@ public sealed partial class Skirmish
         s.Goal = Inside(prey.Position + Spin(away, 0.45f * s.Hand) * range * 0.78f);
     }
 
-    private static float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? Rules.SpotterRange : 1f) * (s.Block >= 0 ? 1.1f : 1f);
+    private float RangeFor(Squad s) => RangeOf(s.Kind) * (s.Bonds.HasFlag(Bond.Spotters) ? Rules.SpotterRange : 1f) * (s.Block >= 0 ? 1.1f : 1f)
+        * (!Rules.Of(s.Kind).Spots && _squads.Any(x => x.Side == s.Side && x.IsActive && Rules.Of(x.Kind).Spots) ? Rules.ScoutRange : 1f);
 
     private float PlanPower(Squad s) => (s.Bonds.HasFlag(Bond.Overwatch) ? Rules.OverwatchPower : 1f) * (Plans[s.Side] == BattlePlan.Assault ? Rules.AssaultPower : 1f);
     private float RunningCover(Squad s) => !s.IsMoving || s.IsRouting || s.IsVehicle ? 1f : Plans[s.Side] == BattlePlan.Assault ? Rules.AssaultCover : Rules.MovingCover;
