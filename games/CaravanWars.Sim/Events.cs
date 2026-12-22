@@ -303,6 +303,13 @@ public sealed class EventContext
         return Line($"Peace with {with.Name}, and a truce for {days:0} days");
     }
 
+    /// <summary>Troops who hate the deal: they fight with broken morale for so many days.</summary>
+    public EventContext Shaken(float days)
+    {
+        if (Doing) StateOf.ShakenUntil = Math.Max(StateOf.ShakenUntil, (float)_c.Days + days);
+        return Line($"Your soldiers call it a betrayal: {Rules.Percent(1 - Rules.TruceSpirit)} less morale in battle for {days:0} days");
+    }
+
     public EventContext Alliance(Faction? with)
     {
         if (with is null) return this;

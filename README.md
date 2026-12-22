@@ -204,7 +204,16 @@ play button, or + and -) run 2, 4, 8, 16 and 48 hours a second. Armies move at r
 eight to ten hours, a column of vehicles in about an hour on a good road, helicopters faster still. The strip at the top
 left shows food, fuel and scrap (green while they grow, red while they shrink) and recruits ready to sign up, with the
 pool they come from in brackets. The map modes are the round badges at the bottom; the small button beside them opens the
-rest. Each kind of order lives in the map mode it belongs to: recruiting and the army in a county under Troops, buildings,
+rest. **Manpower and battalions.** A faction's pool is everyone of fighting age on its land who trusts it; 30% of it is
+ready to serve at the start, and 1.5% more becomes ready each day (times the doctrine's volunteers), up to the pool.
+Every soldier recruited, signed up or sent to a battalion comes out of the ready, and out of the counties they lived in.
+Recruit orders train a batch of one, two or four squads at a time (same price a squad, a quarter longer for each squad
+past the first). A battalion (rifle, motor, or for the Board armored) starts as one squad and fills itself up to its plan
+wherever it stands on its own land in supply, as fast as each squad trains, paying as the men come; losses are made good
+the same way. An army costs a fifth more to keep for every county its supplies cross that is not its own, and double once
+cut off; when the stores run dry, those far from home desert first.
+
+Each kind of order lives in the map mode it belongs to: recruiting and the army in a county under Troops, buildings,
 restoration and road repair under Infrastructure, relief and self-rule under Population and Happiness, and diplomacy or
 envoys for a county that is not yours under Factions. A red dot on a mode's badge says it holds orders for the selected
 county. The county panel shows its numbers as icons, its zones as dots in their holders' colours, and its army and

@@ -87,7 +87,7 @@ public sealed partial class CaravanGame
             (Icon.Food, $"{stock.Food:0}", income.Food < 0 ? Bad : Gain, $"Food: {stock.Food:0} in store, {Signed(income.Food)} a day. [Food] feeds your people and your armies."),
             (Icon.Fuel, $"{stock.Fuel:0}", income.Fuel < 0 ? Bad : Gain, $"Fuel: {stock.Fuel:0} in store, {Signed(income.Fuel)} a day. [Fuel] runs vehicles and aircraft."),
             (Icon.Scrap, $"{stock.Scrap:0}", income.Scrap < 0 ? Bad : Gain, $"Scrap: {stock.Scrap:0} in store, {Signed(income.Scrap)} a day. [Scrap] pays for buildings and repairs."),
-            (Icon.Recruits, $"{ready}({pool})", ready > 0 ? Gain : Bad, $"[Recruits]: {ready} ready to sign up today, out of {pool} who could fight for you. Armies on your land take them on as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}."),
+            (Icon.Recruits, $"{ready}({pool})", ready > 0 ? Gain : Bad, $"[Manpower]: {ready} ready to serve now, out of a pool of {pool} who could fight for you. About {pool * Rules.ManpowerRefill * me.Doctrine.Volunteers:0} more become ready each day. Every soldier you recruit, sign up or send to a [Battalion|battalion] comes out of it."),
         };
         const float h = 40, icon = 34;
         var width = 14 + items.Sum(i => icon + 6 + font.Measure(i.Text) + 18);
@@ -188,13 +188,28 @@ public sealed partial class CaravanGame
             if (recruits.Length > 0 && In(MapMode.Troops))
             {
                 // Progress takes the title's place, and refused orders stay listed: if rows vanished, the next click would hit something else.
-                if (county.Recruiting is { } unit) Progress($"Training {Plain(Rules.Of(unit).Name)}", 1 - county.RecruitDaysLeft / Rules.Of(unit).Days, county.RecruitDaysLeft);
+                if (county.Recruiting is { } unit) Progress($"Training {Plain(Rules.Of(unit).Name)}", 1 - county.RecruitDaysLeft / Campaign.BatchDays(unit, county.RecruitSquads), county.RecruitDaysLeft);
                 else Title("Recruit");
+                var batch = _campaign.BatchOf(me);
+                var more = Rules.Batches[(Array.IndexOf(Rules.Batches, batch) + 1) % Rules.Batches.Length];
+                rows.Add(($"Batch: {batch} squad{(batch == 1 ? "" : "s")}", "", () => _campaign.SetBatch(me, more),
+                    $"Train one, two or four squads at once. Each costs the same; a batch of {Rules.Batches[^1]} takes {Rules.Percent(Rules.BatchTime * (Rules.Batches[^1] - 1))} longer than one squad", -2, Icon.Recruits));
                 foreach (var kind in recruits)
                 {
                     var rule = Rules.Of(kind);
                     next = UnitIcon(kind);
-                    Order($"{rule.Men / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), rule.Cost.ToString(), $"{rule.Effect}. {rule.Days:0.#} days, then uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}", () => _campaign.Recruit(me, p, kind));
+                    Order($"{rule.Men * batch / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), (rule.Cost * batch).ToString(), $"{rule.Effect}. {Campaign.BatchDays(kind, batch):0.#} days, then each squad uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}. The men come out of your [Manpower|manpower]", () => _campaign.Recruit(me, p, kind));
+                }
+            }
+            if (county.Has(BuildingKind.Barracks) && In(MapMode.Troops))
+            {
+                Title("Battalions");
+                foreach (var plan in Campaign.PlansFor(me.Doctrine))
+                {
+                    var first = Rules.Of(plan.Parts[0].Kind);
+                    next = UnitIcon(plan.Parts[^1].Kind);
+                    Order($"Form {("aeiou".Contains(plan.Name.ToLowerInvariant()[0]) ? "an" : "a")} {plan.Name.ToLowerInvariant()}", _campaign.CannotForm(me, p, plan), first.Cost.ToString(),
+                        $"{Capital(plan.Describe())}: {plan.Men} men. It starts with one squad and fills itself from your [Manpower|manpower] wherever it stands on your land in supply, as fast as each squad trains, paying for every man as he comes", () => _campaign.Form(me, p, plan));
                 }
             }
             var building = In(MapMode.Infrastructure);
@@ -258,8 +273,11 @@ public sealed partial class CaravanGame
             Title($"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
             rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
-                $"Where it stands, [Recruits|recruits] join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} [Food|food] a day to spare", -2, Icon.Recruits));
+                $"Where it stands, [Manpower|recruits] join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} [Food|food] a day to spare", -2, Icon.Recruits));
             Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
+            if (army.Plan is { } plan)
+                rows.Add(($"Reinforce: {(army.Reinforces ? "on" : "off")}", $"{army.Troops} of {plan.Men}", () => _campaign.SetReinforce(army, !army.Reinforces),
+                    $"A {plan.Name.ToLowerInvariant()}: {plan.Describe()}. " + (army.IsFull ? "It is at full strength." : _campaign.CannotReinforce(army) is { } stop ? $"Not filling up now: {stop}." : "It is filling up from your [Manpower|manpower].") + " It costs more to keep the further it is from your land", -2, Icon.Recruits));
             if (_campaign.HeldAgainst(county, me) is { } held)
                 rows.Add(($"Storm {held.Name}: {(army.Storms ? "on" : "off")}", $"{held.Watch:0} militia", () => _campaign.SetStorm(army, !army.Storms),
                     $"{held.Owner!.Name} holds part of this city with a [Watch|watch] of its own. Your army keeps to its own streets until you order it in; then it fights for one zone after another", -2, Icon.Rifle));

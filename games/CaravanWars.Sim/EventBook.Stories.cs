@@ -19,6 +19,8 @@ public static partial class EventBook
     {
         // ---- The Board of Security: three chances at peace in the first days ----
         // New Egypt and the Church each offer a truce, and men for the Board's other fronts, if it will leave them be.
+        // The soldiers call any deal with rebels a betrayal, and fight with broken morale while it holds, so the Board
+        // seldom takes one.
         // Whatever it answers, a last offer comes later for whichever of them it is still at war with. Never on the
         // player's behalf: if the player is New Egypt or the Church, its offer does not come.
         yield return new EventDef
@@ -28,8 +30,8 @@ public static partial class EventBook
             Text = e => "A riverboat flying New Egypt's flag ties up at the Nashville wharf. The Council's envoy is plain: Memphis has no wish to die on the Board's guns. Leave the west in peace, and New Egypt will send men up the river to fight wherever else the Board has to.",
             Choices =
             [
-                new("Accept the truce", e => e.Truce(Them(e, "memphis"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "memphis"), 30)) { Ai = _ => 2 },
-                new("No deals with rebels", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "memphis"), -10)) { Ai = _ => 1 },
+                new("Accept the truce", e => e.Truce(Them(e, "memphis"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "memphis"), 30).Shaken(Rules.OfferedTruce)) { Ai = _ => 0.35f },
+                new("No deals with rebels", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "memphis"), -10)) { Ai = _ => 2 },
             ],
         };
         yield return new EventDef
@@ -39,8 +41,8 @@ public static partial class EventBook
             Text = e => "A bishop of the Revolutionary Church walks into Nashville under a white flag, two deacons at his back. The Church will not march north, he says, if the Board will not march south, and its faithful in the Board's counties will take up arms for the Board against the godless.",
             Choices =
             [
-                new("Accept the truce", e => e.Truce(Them(e, "chattanooga"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "chattanooga"), 30)) { Ai = _ => 2 },
-                new("Send him back", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "chattanooga"), -10)) { Ai = _ => 1 },
+                new("Accept the truce", e => e.Truce(Them(e, "chattanooga"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "chattanooga"), 30).Shaken(Rules.OfferedTruce)) { Ai = _ => 0.35f },
+                new("Send him back", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "chattanooga"), -10)) { Ai = _ => 2 },
             ],
         };
         yield return new EventDef
@@ -54,9 +56,9 @@ public static partial class EventBook
                 {
                     var them = Still(e).ToArray(); // before the truces change who that is
                     foreach (var f in them) e.Truce(f, Rules.OfferedTruce).Opinion(f, 20);
-                    e.Troops(UnitKind.Regulars, 30 * them.Length);
-                }) { Ai = _ => 2 },
-                new("Let them wait", e => e.Mood(2, "The Board bows to no one")) { Ai = _ => 1 },
+                    e.Troops(UnitKind.Regulars, 30 * them.Length).Shaken(Rules.OfferedTruce);
+                }) { Ai = _ => 0.35f },
+                new("Let them wait", e => e.Mood(2, "The Board bows to no one")) { Ai = _ => 2 },
             ],
         };
 

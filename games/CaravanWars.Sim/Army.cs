@@ -23,6 +23,11 @@ public sealed class Army
     public bool SignsUp { get; internal set; } = true;
     /// <summary>Ordered to storm the part of its own city an enemy holds. Without the order it keeps to its side.</summary>
     public bool Storms { get; internal set; }
+    /// <summary>For a battalion: what it is meant to be, which it fills itself up to.</summary>
+    public BattalionPlan? Plan { get; internal init; }
+    public bool Reinforces { get; internal set; } = true;
+    /// <summary>What it costs to keep, times the usual: more far from home, double cut off.</summary>
+    public float Upkeep { get; internal set; } = 1;
     /// <summary>Locals who joined at the last count.</summary>
     public float Joined { get; internal set; }
     public int Troops => (int)MathF.Round(Men.Sum());
@@ -31,6 +36,7 @@ public sealed class Army
     public float Power => Enum.GetValues<UnitKind>().Sum(k => Men[(int)k] * Rules.Of(k).Power);
     /// <summary>Somebody to take and hold land. Aircraft alone cannot.</summary>
     /// <summary>Its ground troops are all vehicles, so it drives.</summary>
+    public bool IsFull => Plan is null || Plan.Parts.All(p => Men[(int)p.Kind] >= p.Squads * Rules.Of(p.Kind).Men - 0.5f);
     public bool Drives => Enum.GetValues<UnitKind>().Where(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies).All(k => Rules.Of(k).IsVehicle) && HasGroundTroops;
     public bool HasGroundTroops => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies);
     public bool HasAircraft => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && Rules.Of(k).Flies);

@@ -46,7 +46,7 @@ public sealed partial class Campaign
     {
         var total = default(Goods);
         foreach (var k in Enum.GetValues<UnitKind>()) total += Rules.Of(k).Upkeep * (army.Men[(int)k] / Rules.Of(k).Men);
-        return total;
+        return total * army.Upkeep;
     }
 
     /// <summary>What a faction gains or loses each day.</summary>
@@ -71,13 +71,15 @@ public sealed partial class Campaign
             if (short_)
             {
                 if (!t.Starving) Say($"{f.Name} is out of {(next.Food < 0 ? "food" : "fuel")}: troops are deserting", f);
+                // Those furthest from home, who cost the most, go first.
                 foreach (var a in _armies.Where(a => a.Faction == f))
                     for (var k = 0; k < a.Men.Length; k++)
                         if (next.Food < 0 || Rules.Of((UnitKind)k).Upkeep.Fuel > 0)
                         {
                             // Deserters blend in with the people around them.
-                            Settle(CountyOf(a.Province), a.Men[k] * 0.05f, 0);
-                            a.Men[k] *= 0.95f;
+                            var going = Math.Min(0.5f, Rules.ShortDesertion * a.Upkeep);
+                            Settle(CountyOf(a.Province), a.Men[k] * going, 0);
+                            a.Men[k] *= 1 - going;
                         }
             }
             t.Starving = short_;
@@ -139,7 +141,9 @@ public sealed partial class Campaign
         return true;
     }
 
-    public string? CannotRecruit(Faction f, Province p, UnitKind kind)
+    public string? CannotRecruit(Faction f, Province p, UnitKind kind) => CannotRecruit(f, p, kind, BatchOf(f));
+
+    public string? CannotRecruit(Faction f, Province p, UnitKind kind, int squads)
     {
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
@@ -147,16 +151,19 @@ public sealed partial class Campaign
         if (!f.Doctrine.Roster.Contains(kind)) return "Not one of your units";
         if (Rules.Of(kind).Flies ? !c.Has(BuildingKind.Airfield) : !c.Has(BuildingKind.Barracks)) return Rules.Of(kind).Flies ? "Needs an airfield" : "Needs a barracks";
         if (c.Recruiting is { } busy) return $"Training {Rules.Of(busy).Name.ToLowerInvariant()}";
-        if (c.People < Rules.Of(kind).Men * 40) return "Too few people left";
-        return StateOf(f).Stock.Covers(Rules.Of(kind).Cost) ? null : "Cannot afford it";
+        if (ManpowerOf(f) < Rules.Of(kind).Men * squads) return "Not enough manpower";
+        return StateOf(f).Stock.Covers(Rules.Of(kind).Cost * squads) ? null : "Cannot afford it";
     }
 
-    public bool Recruit(Faction f, Province p, UnitKind kind)
+    public bool Recruit(Faction f, Province p, UnitKind kind) => Recruit(f, p, kind, BatchOf(f));
+
+    /// <summary>Train a batch of squads of one kind here, paid at once; the men come out of the faction's manpower.</summary>
+    public bool Recruit(Faction f, Province p, UnitKind kind, int squads)
     {
-        if (CannotRecruit(f, p, kind) is not null || !Pay(f, Rules.Of(kind).Cost)) return false;
-        (CountyOf(p).Recruiting, CountyOf(p).RecruitDaysLeft) = (kind, Rules.Of(kind).Days);
-        Draft(CountyOf(p), Rules.Of(kind).Men);
-        Leave(CountyOf(p), Rules.Of(kind).Men);
+        if (CannotRecruit(f, p, kind, squads) is not null || !Pay(f, Rules.Of(kind).Cost * squads)) return false;
+        var c = CountyOf(p);
+        (c.Recruiting, c.RecruitDaysLeft, c.RecruitSquads) = (kind, BatchDays(kind, squads), squads);
+        DrawMen(f, Rules.Of(kind).Men * squads);
         return true;
     }
 
@@ -190,8 +197,9 @@ public sealed partial class Campaign
             if (c.Recruiting is { } unit && (c.RecruitDaysLeft -= days) <= 0)
             {
                 c.Recruiting = null;
-                Raise(f, c.Province, unit, Rules.Of(unit).Men);
-                if (f == Player) Say($"{Rules.Of(unit).Men} {Rules.Of(unit).Name.ToLowerInvariant()} ready in {c.Province.Name}", f);
+                var men = Rules.Of(unit).Men * Math.Max(1, c.RecruitSquads);
+                Raise(f, c.Province, unit, men);
+                if (f == Player) Say($"{men} {Rules.Of(unit).Name.ToLowerInvariant()} ready in {c.Province.Name}", f);
             }
             if (c.Project is not { } job || IsBattlefield(c) || (job.DaysLeft -= days) > 0) continue;
             c.Project = null;

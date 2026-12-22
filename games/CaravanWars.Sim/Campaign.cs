@@ -256,6 +256,8 @@ public sealed partial class Campaign
         Walk(days);
         if (_steps % StepsPerDay != 0) return;
         Supply();
+        RefillManpower();
+        Reinforce(1);
         KeepZones();
         RunEconomy();
         FeelDay();

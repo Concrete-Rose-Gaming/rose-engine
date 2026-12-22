@@ -156,6 +156,8 @@ public sealed partial class Campaign
                 b.SideArmies[side].Add(a);
                 b.StartMen[side] += a.Men.Sum();
                 b.Skirmish.Deploy(side, a);
+                var spirit = SpiritOf(a.Faction);
+                if (spirit < 1) foreach (var s in b.Skirmish.Squads) if (s.Army == a) (s.Spirit, s.Morale) = (spirit, 100 * spirit);
                 b.Strength[a] = StrengthOf(a);
                 a.IsFighting = true;
             }
@@ -341,7 +343,9 @@ public sealed partial class Campaign
         foreach (var a in _armies)
         {
             var was = a.IsCutOff;
-            a.IsCutOff = SupplyLine(a) is null;
+            var line = SupplyLine(a);
+            a.IsCutOff = line is null;
+            a.Upkeep = a.IsWatch ? 1 : UpkeepFactor(a, line, p => _counties[p.Index].Owner is { } o && (o == a.Faction || Between(o, a.Faction).Stance == Stance.Alliance));
             a.Supply = Math.Clamp(a.Supply + (a.IsCutOff ? -14 : 25), 0, 100);
             if (a.IsCutOff && !was) Say($"{a.Name} is cut off from its supplies in {a.Province.Name}", a.Faction);
             if (a.Supply <= 0) for (var k = 0; k < a.Men.Length; k++) a.Men[k] *= 0.96f;

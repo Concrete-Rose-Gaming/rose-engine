@@ -46,6 +46,8 @@ public sealed class County
     public Project? Project { get; internal set; }
     public UnitKind? Recruiting { get; internal set; }
     public float RecruitDaysLeft { get; internal set; }
+    /// <summary>How many squads the batch in training holds.</summary>
+    public int RecruitSquads { get; internal set; } = 1;
     public Faction? Capturer { get; internal set; }
     /// <summary>Its zones of control, the middle first. The county falls when one side has them all.</summary>
     public IReadOnlyList<Zone> Zones { get; internal set; } = [];
@@ -146,4 +148,10 @@ public sealed class Treasury
     public Dictionary<string, float> Flags { get; } = new();
     /// <summary>Out of food or fuel at the last count: troops are deserting.</summary>
     public bool Starving { get; internal set; }
+    /// <summary>People ready to serve; less than zero until first asked (see <see cref="Campaign.ManpowerOf"/>).</summary>
+    public float Manpower { get; internal set; } = -1;
+    /// <summary>Squads a recruit order trains at once.</summary>
+    public int Batch { get; internal set; } = 1;
+    /// <summary>The day until which its troops fight with broken morale.</summary>
+    public float ShakenUntil { get; internal set; }
 }

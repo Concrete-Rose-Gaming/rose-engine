@@ -28,6 +28,8 @@ public sealed class Squad
     public float StartMen { get; internal set; }
     /// <summary>0 to 100. They run when it gets low.</summary>
     public float Morale { get; internal set; } = 100;
+    /// <summary>1 normally; less while its side's heart is not in the fight. Its morale never climbs above this share.</summary>
+    public float Spirit { get; internal set; } = 1;
     public Vector2 Position { get; internal set; }
     /// <summary>Radians clockwise from +y.</summary>
     public float Facing { get; internal set; }
@@ -376,7 +378,7 @@ public sealed partial class Skirmish
             s.IsGone = true;
             return;
         }
-        if (s.SinceHit > 4) s.Morale = Math.Min(40 + 60 * s.Men / s.StartMen, s.Morale + 2f * seconds);
+        if (s.SinceHit > 4) s.Morale = Math.Min((40 + 60 * s.Men / s.StartMen) * s.Spirit, s.Morale + 2f * seconds);
         if (!s.IsRouting && s.Morale < 15)
         {
             s.IsRouting = true;

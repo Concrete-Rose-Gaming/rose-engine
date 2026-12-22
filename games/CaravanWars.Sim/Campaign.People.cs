@@ -200,14 +200,7 @@ public sealed partial class Campaign
     /// </summary>
     public (int Ready, int Pool) RecruitsOf(Faction f)
     {
-        float ready = 0, pool = 0;
-        foreach (var c in _counties.Where(c => c.Owner == f))
-        {
-            var trust = c.Influence[f.Index] / 100f;
-            for (var j = 0; j < WorkKinds; j++) ready += WillingIn(c, j) * trust;
-            pool += c.People * Rules.FightingAge * trust;
-        }
-        return ((int)MathF.Round(ready * f.Doctrine.Volunteers), (int)MathF.Round(pool));
+        return ((int)MathF.Round(ManpowerOf(f)), (int)MathF.Round(PoolOf(f)));
     }
 
     private static float WillingIn(County c, int j) => c.Folk[j] * (j == Jobless ? 0.02f : c.Unmet[j] > Rules.InNeed ? 0.01f * c.Unmet[j] : 0f);
@@ -237,7 +230,9 @@ public sealed partial class Campaign
             army.Joined = 0;
             if (!army.SignsUp || CannotSignUp(army) is not null) continue;
             var c = CountyOf(army.Province);
-            var men = VolunteersFor(army);
+            var men = Math.Min(VolunteersFor(army), ManpowerOf(army.Faction));
+            if (men < 0.2f) continue;
+            StateOf(army.Faction).Manpower -= men;
             var kind = army.Faction.Doctrine.Volunteer;
             var rule = Rules.Of(kind);
             if (!Pay(army.Faction, rule.Cost * (men / rule.Men))) continue;

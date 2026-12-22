@@ -275,6 +275,17 @@ public static class Rules
     public const float FarInfluence = 65f;
     /// <summary>Days after the start before any computer faction will declare a war: the land rebuilds first.</summary>
     public const float OpeningPeace = 90f;
+    /// <summary>Of the pool, the share ready at the start, and the share that becomes ready each day (times the doctrine's volunteers).</summary>
+    public const float StartingManpower = 0.3f, ManpowerRefill = 0.015f;
+    /// <summary>Squads a recruit order can train at once; each squad past the first adds this share to the time.</summary>
+    public static readonly int[] Batches = [1, 2, 4];
+    public const float BatchTime = 0.25f;
+    /// <summary>Upkeep: added for each county the supplies cross that is not one's own, and the whole when cut off.</summary>
+    public const float AbroadUpkeep = 0.2f, CutOffUpkeep = 2f;
+    /// <summary>Share of an army that deserts each day its faction is out of food, times its upkeep.</summary>
+    public const float ShortDesertion = 0.025f;
+    /// <summary>Morale in battle while a truce the soldiers despise holds: they start shaken and never steady.</summary>
+    public const float TruceSpirit = 0.5f;
     /// <summary>How long a truce offered to the Board in the first days holds.</summary>
     public const float OfferedTruce = 180f;
     /// <summary>With this many counties a free state starts to act like the others.</summary>
