@@ -229,6 +229,39 @@ public static partial class EventBook
                 new("Buy seed from traders", e => e.Pay(new(0, 20, 30)).Gain(Food(-15))) { Ai = e => e.Stock.Scrap > 80 ? 2 : 0.2f },
             ],
         };
+        // ---- Commanders and bands ----
+        yield return new EventDef
+        {
+            Id = "commander-breaks", Kind = EventKind.Politics, Title = "An officer has had enough", Weight = 0,
+            When = e => e.Breaking is not null,
+            Text = e => e.Breaking is not { } c ? "One of your officers has had enough." : $"{c.Title}{(c.Leads is { } a ? $", who leads {a.Name}," : "")} has had enough. " + c.Personality switch
+            {
+                Personality.Ambitious => "They want a command worth having, and the credit that goes with it.",
+                Personality.Honorable => "They say the soldiers have been let down, and they will not lie to them about it.",
+                Personality.Ruthless => "They say you are soft, and that they could do better.",
+                _ when c.Care > 60 => "Too many of their soldiers have died for too little.",
+                _ => "The rations are short, the pay is late, and they are tired of both.",
+            } + (c.Ambition >= Rules.WarlordAmbition && c.Leads is not null ? " Their soldiers are theirs before they are yours." : ""),
+            Choices =
+            [
+                new("Pay what they ask", e => e.Pay(new(30, 0, 40)).Appease(45)) { Ai = e => e.Stock.Scrap > 80 ? 2 : 0.3f },
+                new("Praise them before the troops", e => e.Appease(e.Breaking is { Ambition: > 60 } ? 12 : 30)) { Ai = _ => 1 },
+                new("Let them go", e => e.LetGo()) { Ai = e => e.Breaking is { Leads: null } ? 1.5f : 0.3f },
+            ],
+        };
+        yield return new EventDef
+        {
+            Id = "clan-offers", Kind = EventKind.Choice, Title = "A clan offers its fighters", Weight = 0.7f,
+            When = e => e.AtWar,
+            Where = e => e.Mine.Where(c => c.Province != e.StateOf.Capital),
+            Text = e => $"Men and women from the hollows around {e.Place} came down under their own flag. They have heard who {e.Name} is fighting, and they have their own scores to settle. They will fight beside you, under their own chief, for as long as it suits them.",
+            Choices =
+            [
+                new("Welcome them", e => e.Band(60)) { Ai = _ => 2 },
+                new("Feast them first", e => e.Pay(new(30, 0, 0)).Band(60, 20)) { Ai = e => e.Stock.Food > 120 ? 1 : 0.2f },
+                new("Send them home", e => e.Note("They go back up the hollow")) { Ai = _ => 0.3f },
+            ],
+        };
         yield return new EventDef
         {
             Id = "harvest", Kind = EventKind.Windfall, Title = "A good harvest",

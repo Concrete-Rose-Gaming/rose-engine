@@ -47,7 +47,7 @@ public class CaravanManpowerTests
     }
 
     [Fact]
-    public void ABattalionStartsAsOneSquadAndFillsItselfOnItsOwnLand()
+    public void ABrigadeStartsAsOneSquadAndFillsItselfOnItsOwnLand()
     {
         var (c, f) = New();
         var plan = Campaign.PlansFor(f.Doctrine).First();

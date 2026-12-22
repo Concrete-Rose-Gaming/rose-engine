@@ -58,7 +58,7 @@ public sealed partial class Campaign
         Feel(on, by, -50);
         // Computer allies of the attacked side answer the call.
         foreach (var f in Factions)
-            if (f != by && f != on && f != Player && !StateOf(f).IsOut && Between(f, on).Stance == Stance.Alliance && Between(f, by).Stance == Stance.Peace)
+            if (f != by && f != on && !IsHuman(f) && !StateOf(f).IsOut && Between(f, on).Stance == Stance.Alliance && Between(f, by).Stance == Stance.Peace)
             {
                 GoToWar(f, by);
                 Announce($"{f.Name} joins the war to defend {on.Name}", f, by);
@@ -84,7 +84,7 @@ public sealed partial class Campaign
         {
             case OfferKind.Peace:
                 if (r.Stance != Stance.War) return "Not at war";
-                if (to != Player && WantsItAll(to, from)) return "They want the whole state";
+                if (!IsHuman(to) && WantsItAll(to, from)) return "They want the whole state";
                 // Tired of it, losing, or both. Days count from the declaration.
                 // Hatred makes a war last: deep enough and it takes months more.
                 var mood = ((float)Days - r.Since) * 0.7f + (PowerOf(from) / Math.Max(1f, PowerOf(to)) - 1f) * 40f + Math.Min(0, opinion + 30) * 0.6f;
@@ -113,6 +113,9 @@ public sealed partial class Campaign
         Agree(from, to, kind);
         return true;
     }
+
+    /// <summary>What the computer would answer if it were the player.</summary>
+    public bool WouldAccept(Offer offer) => Player is { } me && WhyRefuse(offer.From, me, offer.Kind) is null;
 
     public void Answer(Offer offer, bool accept)
     {

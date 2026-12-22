@@ -303,6 +303,42 @@ public sealed class EventContext
         return Line($"Peace with {with.Name}, and a truce for {days:0} days");
     }
 
+    /// <summary>The commander whose loyalty has run out (see <see cref="Campaign.KeepCommanders"/>).</summary>
+    public Commander? Breaking => StateOf.Breaking;
+
+    /// <summary>Win the breaking commander back, for now.</summary>
+    public EventContext Appease(float loyalty)
+    {
+        if (_mode == Mode.Check && Breaking is null) Cannot = "Nobody to talk to";
+        if (Doing && Breaking is { } c)
+        {
+            c.Loyalty = Math.Clamp(Math.Max(c.Loyalty, Rules.BreakingLoyalty) + loyalty, 0, 100);
+            StateOf.Breaking = null;
+        }
+        return Line($"{Breaking?.Title ?? "They"} stays: loyalty +{loyalty:0}");
+    }
+
+    /// <summary>Let the breaking commander go: alone, or with their brigade if their own ambition comes first.</summary>
+    public EventContext LetGo()
+    {
+        var c = Breaking;
+        if (Doing && c is not null)
+        {
+            StateOf.Breaking = null;
+            _c.Leave(c, Faction);
+        }
+        return Line(c is { Leads: { } a } && c.Ambition >= Rules.WarlordAmbition ? $"{c.Title} leaves, and {a.Name} goes with them" : $"{c?.Title ?? "They"} leaves");
+    }
+
+    /// <summary>A band joins as allies under its own chief, more content for a warm welcome.</summary>
+    public EventContext Band(int men, float welcome = 0)
+    {
+        var at = County ?? Mine.FirstOrDefault();
+        if (_mode == Mode.Check && at is null) Cannot = "Nowhere for them to camp";
+        if (Doing && at is not null && _c.Tribe(Faction, at, men).Commander is { } chief) chief.Loyalty = Math.Min(100, chief.Loyalty + welcome);
+        return Line($"A band of {men} joins you as allies: they follow their own chief, not your orders");
+    }
+
     /// <summary>Troops who hate the deal: they fight with broken morale for so many days.</summary>
     public EventContext Shaken(float days)
     {
@@ -473,24 +509,31 @@ public sealed partial class Campaign
             _pending.Add(h);
             return true;
         }
-        // A computer faction takes the answer it likes best, and some luck.
-        // Its own dice for choosing, so that what it picks says nothing about its luck afterwards.
-        var ctx = new EventContext(this, f, county, other, Mix(seed ^ 0xA5A5A5A5u));
-        var weights = e.Choices.Select((ch, i) => h.Choices[i].Cannot is null ? Math.Max(0, ch.Ai(ctx)) : 0).ToArray();
-        var total = weights.Sum();
-        var pick = 0;
-        if (total <= 0)
+        if (ComputerChoice(h) is not { } pick)
         {
             Say($"{f.Name}: {e.Title} (nothing it could do)", f);
             return true;
         }
-        {
-            var roll = ctx.Roll() * total;
-            for (pick = 0; pick < weights.Length - 1 && (roll -= weights[pick]) > 0; pick++) { }
-            while (weights[pick] <= 0) pick++;
-        }
         Carry(h, pick);
         return true;
+    }
+
+    /// <summary>
+    /// The answer the computer would take: the one it likes best, and some luck; null if it can take none. Its own
+    /// dice for choosing, so that what it picks says nothing about its luck afterwards.
+    /// </summary>
+    public int? ComputerChoice(Happening h)
+    {
+        var e = h.Def;
+        var ctx = new EventContext(this, h.Faction, h.County, h.Other, Mix(h.Seed ^ 0xA5A5A5A5u));
+        var weights = e.Choices.Select((ch, i) => h.Choices[i].Cannot is null ? Math.Max(0, ch.Ai(ctx)) : 0).ToArray();
+        var total = weights.Sum();
+        if (total <= 0) return null;
+        var pick = 0;
+        var roll = ctx.Roll() * total;
+        for (; pick < weights.Length - 1 && (roll -= weights[pick]) > 0; pick++) { }
+        while (weights[pick] <= 0) pick++;
+        return pick;
     }
 
     /// <summary>How an event would look for a faction, without it happening.</summary>

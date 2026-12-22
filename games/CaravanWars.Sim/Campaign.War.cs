@@ -33,7 +33,8 @@ public sealed partial class Campaign
     /// <summary>Join the friendly army already standing here.</summary>
     private void Merge(Army army)
     {
-        var other = _armies.FirstOrDefault(a => a != army && a.Faction == army.Faction && a.Province == army.Province && a.IsPresent && !a.IsMarching);
+        if (army.IsTribal) return; // a band keeps to itself
+        var other = _armies.FirstOrDefault(a => a != army && a.Faction == army.Faction && a.Province == army.Province && a.IsPresent && !a.IsMarching && !a.IsTribal);
         if (other is null) return;
         // A battle goes on around the army that is in it.
         var (into, from) = !other.IsFighting && army.Id < other.Id ? (army, other) : (other, army);
@@ -41,6 +42,13 @@ public sealed partial class Campaign
         if (had + joining > 0) into.Training = (into.Training * had + from.Training * joining) / (had + joining);
         for (var k = 0; k < into.Men.Length; k++) into.Men[k] += from.Men[k];
         into.SignsUp |= from.SignsUp;
+        // Two commanders: the one already in charge keeps it, the other is free for another command.
+        if (from.Commander is { } spare)
+        {
+            if (into.Commander is null) (into.Commander, spare.Leads) = (spare, into);
+            else spare.Leads = null;
+            from.Commander = null;
+        }
         _armies.Remove(from);
     }
 
@@ -49,6 +57,7 @@ public sealed partial class Campaign
 
     private void Destroy(Army army)
     {
+        Fallen(army);
         _armies.Remove(army);
         Say($"{army.Name} is destroyed in {army.Province.Name}", army.Faction);
     }

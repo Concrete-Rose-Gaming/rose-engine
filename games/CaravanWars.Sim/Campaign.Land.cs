@@ -45,8 +45,9 @@ public sealed partial class Campaign
     public Goods UpkeepOf(Army army)
     {
         var total = default(Goods);
+        if (army.IsTribal) return default; // a band lives off the land
         foreach (var k in Enum.GetValues<UnitKind>()) total += Rules.Of(k).Upkeep * (army.Men[(int)k] / Rules.Of(k).Men);
-        return total * army.Upkeep;
+        return total * (army.Upkeep / SupplyEdge(army));
     }
 
     /// <summary>What a faction gains or loses each day.</summary>
@@ -86,6 +87,7 @@ public sealed partial class Campaign
             var most = Rules.Storage(CountProvinces(f));
             t.Stock = new Goods(Math.Clamp(next.Food, 0, most), Math.Clamp(next.Fuel, 0, most), Math.Clamp(next.Scrap, 0, most));
         }
+        foreach (var gone in _armies.Where(a => a.Troops < 2).ToArray()) Fallen(gone);
         _armies.RemoveAll(a => a.Troops < 2);
     }
 
@@ -170,7 +172,7 @@ public sealed partial class Campaign
     /// <summary>New troops join the army standing here, or form one.</summary>
     private void Raise(Faction f, Province p, UnitKind kind, float men, float? training = null)
     {
-        var army = _armies.FirstOrDefault(a => a.Faction == f && a.Province == p && a.IsPresent && !a.IsMarching);
+        var army = _armies.FirstOrDefault(a => a.Faction == f && a.Province == p && a.IsPresent && !a.IsMarching && !a.IsTribal);
         if (army is null)
         {
             _armies.Add(army = new Army(_nextArmy++, f, NewName(f), p) { SignsUp = f.Doctrine.SignUps });

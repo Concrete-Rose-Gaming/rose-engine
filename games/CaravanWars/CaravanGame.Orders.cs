@@ -87,7 +87,7 @@ public sealed partial class CaravanGame
             (Icon.Food, $"{stock.Food:0}", income.Food < 0 ? Bad : Gain, $"Food: {stock.Food:0} in store, {Signed(income.Food)} a day. [Food] feeds your people and your armies."),
             (Icon.Fuel, $"{stock.Fuel:0}", income.Fuel < 0 ? Bad : Gain, $"Fuel: {stock.Fuel:0} in store, {Signed(income.Fuel)} a day. [Fuel] runs vehicles and aircraft."),
             (Icon.Scrap, $"{stock.Scrap:0}", income.Scrap < 0 ? Bad : Gain, $"Scrap: {stock.Scrap:0} in store, {Signed(income.Scrap)} a day. [Scrap] pays for buildings and repairs."),
-            (Icon.Recruits, $"{ready}({pool})", ready > 0 ? Gain : Bad, $"[Manpower]: {ready} ready to serve now, out of a pool of {pool} who could fight for you. About {pool * Rules.ManpowerRefill * me.Doctrine.Volunteers:0} more become ready each day. Every soldier you recruit, sign up or send to a [Battalion|battalion] comes out of it."),
+            (Icon.Recruits, $"{ready}({pool})", ready > 0 ? Gain : Bad, $"[Manpower]: {ready} ready to serve now, out of a pool of {pool} who could fight for you. About {pool * Rules.ManpowerRefill * me.Doctrine.Volunteers:0} more become ready each day. Every soldier you recruit, sign up or send to a [Brigade|brigade] comes out of it."),
         };
         const float h = 40, icon = 34;
         var width = 14 + items.Sum(i => icon + 6 + font.Measure(i.Text) + 18);
@@ -265,6 +265,8 @@ public sealed partial class CaravanGame
             if (me.Doctrine.SignUps) rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
                 $"Where it stands, [Manpower|recruits] join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} [Food|food] a day to spare", -2, Icon.Recruits));
             Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
+            rows.Add((army.Commander is { } boss ? boss.Title : "No commander", "", () => (_brigadesOpen, _brigade) = (true, army),
+                army.Commander is { } who ? $"{who.Describe()} Click to open the [Brigade|brigades] menu." : "Open the [Brigade|brigades] menu to give it a [Commander|commander].", -2, Icon.Rifle));
             if (army.Plan is { } plan)
                 rows.Add(($"Reinforce: {(army.Reinforces ? "on" : "off")}", $"{army.Troops} of {plan.Men}", () => _campaign.SetReinforce(army, !army.Reinforces),
                     $"A {plan.Name.ToLowerInvariant()}: {plan.Describe()}. " + (army.IsFull ? "It is at full strength." : _campaign.CannotReinforce(army) is { } stop ? $"Not filling up now: {stop}." : "It is filling up from your [Manpower|manpower].") + " It costs more to keep the further it is from your land", -2, Icon.Recruits));
@@ -425,9 +427,9 @@ public sealed partial class CaravanGame
         HudFont.Panel(renderer, _font, corner, new Vector2(size.X, 3), Rust, layer: 1);
         font.Draw(renderer, _font, text, corner + new Vector2((size.X - font.Measure(text)) / 2, 18), Paper, layer: 1);
         var x = corner.X + (size.X - answers.Length * 130 + 10) / 2;
-        foreach (var (label, press) in answers)
+        for (var i = 0; i < answers.Length; i++)
         {
-            Button(renderer, new Vector2(x, corner.Y + 50), new Vector2(120, 28), label, press);
+            Button(renderer, new Vector2(x, corner.Y + 50), new Vector2(120, 28), answers[i].Label, answers[i].Press, on: _autopilot && _autoPick == i);
             x += 130;
         }
     }

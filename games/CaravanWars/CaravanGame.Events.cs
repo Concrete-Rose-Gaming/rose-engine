@@ -66,7 +66,7 @@ public sealed partial class CaravanGame
             var choice = e.Choices[i];
             var index = i;
             var does = string.Join(", ", choice.Effects);
-            Button(renderer, new Vector2(corner.X + pad, y), new Vector2(inner, button), $"{i + 1}.  {choice.Label}", choice.Cannot is null ? () => Choose(e, index) : null,
+            Button(renderer, new Vector2(corner.X + pad, y), new Vector2(inner, button), $"{i + 1}.  {choice.Label}", choice.Cannot is null ? () => Choose(e, index) : null, on: _autopilot && _autoPick == i,
                 tip: "\u0001" + choice.Label + "\u0002" + (choice.Cannot is { } why ? $"Not now: {why}. It would: {does}." : $"{Capital(does)}. [Event|About events]"));
             y += button + 8;
         }

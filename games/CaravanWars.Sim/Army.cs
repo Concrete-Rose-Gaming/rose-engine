@@ -23,8 +23,12 @@ public sealed class Army
     public bool SignsUp { get; internal set; } = true;
     /// <summary>Ordered to storm the part of its own city an enemy holds. Without the order it keeps to its side.</summary>
     public bool Storms { get; internal set; }
-    /// <summary>For a battalion: what it is meant to be, which it fills itself up to.</summary>
-    public BattalionPlan? Plan { get; internal init; }
+    /// <summary>Its commander, or the chief of a tribal band.</summary>
+    public Commander? Commander { get; internal set; }
+    /// <summary>A tribal band: it fights beside its faction as an ally, under its own chief, and takes nobody's orders.</summary>
+    public bool IsTribal { get; internal init; }
+    /// <summary>For a brigade: what it is meant to be, which it fills itself up to.</summary>
+    public BrigadePlan? Plan { get; internal init; }
     public bool Reinforces { get; internal set; } = true;
     /// <summary>What it costs to keep, times the usual: more far from home, double cut off.</summary>
     public float Upkeep { get; internal set; } = 1;

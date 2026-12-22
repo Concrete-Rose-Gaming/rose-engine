@@ -156,9 +156,9 @@ public sealed partial class Campaign
                 b.SideArmies[side].Add(a);
                 b.StartMen[side] += a.Men.Sum();
                 b.Skirmish.Deploy(side, a);
-                var spirit = SpiritOf(a.Faction);
-                if (spirit < 1) foreach (var s in b.Skirmish.Squads) if (s.Army == a) (s.Spirit, s.Morale) = (spirit, 100 * spirit);
-                b.Strength[a] = StrengthOf(a);
+                var spirit = SpiritOf(a.Faction) * HeartOf(a);
+                if (spirit != 1) foreach (var s in b.Skirmish.Squads) if (s.Army == a) (s.Spirit, s.Morale) = (spirit, 100 * Math.Min(1, spirit));
+                b.Strength[a] = StrengthOf(a) * CommandOf(a, b, attacking: side == 1);
                 a.IsFighting = true;
             }
             b.Known[a] = (float[])a.Men.Clone();
@@ -195,6 +195,7 @@ public sealed partial class Campaign
     private void End(Battle b, int winner, bool calledOff)
     {
         _battles.Remove(b);
+        Remember(b, winner);
         var (won, lost) = (b.Sides[winner], b.Sides[1 - winner]);
         b.Victor = won;
         var how = calledOff ? $"{lost.Name} calls off the attack on {b.Zone.Name}" : b.Skirmish.FellBack is { } gave ? $"{b.Sides[gave].Name} falls back from {b.Zone.Name}" : $"{won.Name} wins the battle for {b.Zone.Name}";
@@ -220,7 +221,7 @@ public sealed partial class Campaign
             if (!_armies.Contains(a)) continue;
             if (a.Troops < 4) Destroy(a);
             // Who gives up an attack leaves the county: staying to defend its part of it instead would cost nothing.
-            else if ((!calledOff || a.Faction == county.Owner || WayBack(a) is null) && county.Zones.Any(z => z.Owner == a.Faction) && (a.Faction == Player || a.Power > strength * 0.4f))
+            else if ((!calledOff || a.Faction == county.Owner || WayBack(a) is null) && county.Zones.Any(z => z.Owner == a.Faction) && (IsHuman(a.Faction) || a.Power > strength * 0.4f))
             {
                 // There is more of the county to fight for.
                 a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
@@ -235,8 +236,8 @@ public sealed partial class Campaign
     /// <summary>The plan is set: let time run again.</summary>
     public void Begin(Battle b) => b.Skirmish.Begin();
 
-    /// <summary>Skip to the end, with officers sending the reserves.</summary>
-    public void Settle(Battle b)
+    /// <summary>Skip to the end of a battle, officers sending the reserves. Only for tests: players watch every fight.</summary>
+    internal void Settle(Battle b)
     {
         if (!_battles.Contains(b)) return;
         Muster(b); // someone may have joined since the last step

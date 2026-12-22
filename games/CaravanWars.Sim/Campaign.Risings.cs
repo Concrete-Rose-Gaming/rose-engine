@@ -41,6 +41,7 @@ public sealed partial class Campaign
 
     private void Rise(County c, Faction against)
     {
+        BandsFrom(c, against);
         // Those next door who are nearly ready come along.
         var all = new List<County> { c };
         for (var i = 0; i < all.Count && all.Count < 5; i++)

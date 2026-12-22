@@ -204,23 +204,45 @@ play button, or + and -) run 2, 4, 8, 16 and 48 hours a second. Armies move at r
 eight to ten hours, a column of vehicles in about an hour on a good road, helicopters faster still. The strip at the top
 left shows food, fuel and scrap (green while they grow, red while they shrink) and recruits ready to sign up, with the
 pool they come from in brackets. The map modes are the round badges at the bottom; the small button beside them opens the
-rest. **Drones.** Anyone with drone works can build them, whatever their doctrine: scout quads (unarmed; they find the
+rest. **Autoplay.** `--autoplay <faction>` lets the computer play a faction as the player would, at 2x: every decision
+(an event card with its answer lit up, a battle plan, an offer) stays on screen a few seconds before it is taken. Set
+`AUTOPILOT_LOG` to a file to get each decision with its frame number, and `AUTOPILOT_EXIT=1` to quit once the faction
+has won or fallen. For demos, and for seeing how a faction plays.
+
+**Drones.** Anyone with drone works can build them, whatever their doctrine: scout quads (unarmed; they find the
 hidden for their whole side and let it shoot 15% further), grenade quads and bomber drones (bombs from straight above,
 so walls, trenches and woods do not help), suicide drones (long reach, each strikes once), turret drones (a hovering
 machine gun) and robot dogs (turrets on four legs, which can hold ground). They are fragile, cheap in people (only their
 operators come out of manpower), and never panic. `--try drones` stages a battle with a squad of each.
 
-**The battalions menu** (B, or the button beside the stores) lists your battalions with their strength and
+**The brigades menu** (B, or the button beside the stores) lists your brigades with their strength and
 effectiveness, and designs new ones: start from a rifle, motor or armored plan or from nothing, add or take away squads
 of any unit you can raise, and raise it at the selected county (or the capital) if it has a barracks. Every kind in it
 needs its own workshop somewhere on your land (barracks, airfield or drone works). How well any army fights depends on
 its supply line, your stores (full with ten days of upkeep put by, down to 70% with none) and hunger.
 
-**Manpower and battalions.** A faction's pool is everyone of fighting age on its land who trusts it; 30% of it is
+**Brigades and commanders.** Every army of yours is an *enlisted brigade*: under your orders, and yours to design (above)
+and to give a commander. *Tribal brigades* (bands) are allies, not subordinates: fighters under their own chief who go
+where the chief decides, live off the land, take no recruits, and go home when the chief's loyalty runs out (gifts keep
+it up). They come from events (a clan offering its fighters) and from risings: when a county rises from low happiness,
+some of the rebels may come to fight beside the neighbour they trust most (influence 25 or more, at war with the ones
+they rose against).
+
+Commanders are drawn from a pool (`Commanders.cs`): a name, a rank that depends on the faction, a personality
+(cautious, reckless, methodical, charismatic, ruthless, ambitious, honorable, cunning), a speciality (infantry, armor,
+drones, air, street fighting, woods and hills, supply, scouting) and skills in attack, defence and logistics from 1 to
+5. Each is loyal three ways: to you (up with victories, down with defeats, hunger, empty stores, and idleness for the
+ambitious), to themselves (ambition), and to their soldiers (care, which lifts morale and turns to anger when their
+soldiers are wasted). Skills and a fitting speciality make their brigade fight better; logistics makes it cheaper to
+keep and quicker to fill. When loyalty runs out an event asks what to do: pay, praise, or let them go, and a commander
+whose ambition comes first takes the brigade with them. Every faction starts with three officers and gets a new one
+every 45 days while it has fewer than three free; the computer puts its best at the head of its biggest armies.
+
+**Manpower and brigades.** A faction's pool is everyone of fighting age on its land who trusts it; 30% of it is
 ready to serve at the start, and 1.5% more becomes ready each day (times the doctrine's volunteers), up to the pool.
-Every soldier recruited, signed up or sent to a battalion comes out of the ready, and out of the counties they lived in.
+Every soldier recruited, signed up or sent to a brigade comes out of the ready, and out of the counties they lived in.
 Recruit orders train a batch of one, two or four squads at a time (same price a squad, a quarter longer for each squad
-past the first). A battalion (rifle, motor, or for the Board armored) starts as one squad and fills itself up to its plan
+past the first). A brigade (rifle, motor, or for the Board armored) starts as one squad and fills itself up to its plan
 wherever it stands on its own land in supply, as fast as each squad trains, paying as the men come; losses are made good
 the same way. An army costs a fifth more to keep for every county its supplies cross that is not its own, and double once
 cut off; when the stores run dry, those far from home desert first.
@@ -307,7 +329,7 @@ carry the retargeted motion. `build.py OUT` writes every soldier and clip librar
   reserves on the left, center or right, and call a retreat. An army also falls back by itself at the point you chose.
 - Giving up an attack, before or during the fight, means leaving the county, and an enemy who did not have to fight need not
   rest. An attack in which nobody fires for two and a half days counts as given up. Peace ends a battle and nobody takes anything.
-- **Auto-resolve** gives the battle you would have watched, with your plan and officers who send the reserves.
+- **No auto-resolve**: every battle plays out in real time.
 - Woods, ruins and cities give cover, rivers are slow and exposed, roads are fast and cross them. In a county with a fort all
   the owner's squads fight 50% better. Armies cut off from their capital fight worse, by the supplies they joined the battle with.
 - An army in battle takes no marching orders. Nobody marches past an enemy army or a town that has a watch.

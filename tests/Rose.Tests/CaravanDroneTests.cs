@@ -85,15 +85,15 @@ public class CaravanDroneTests
     }
 
     [Fact]
-    public void ABattalionOfAnyDesignNeedsTheWorkshopsForItsKinds()
+    public void ABrigadeOfAnyDesignNeedsTheWorkshopsForItsKinds()
     {
         var c = Campaign.StartTennessee(classic: true);
         var f = c.Faction("nashville");
         c.Grant(f, new Goods(300, 300, 300));
-        var plan = new BattalionPlan("Battalion", [(UnitKind.Regulars, 2), (UnitKind.GrenadeQuads, 1)]);
+        var plan = new BrigadePlan("Brigade", [(UnitKind.Regulars, 2), (UnitKind.GrenadeQuads, 1)]);
         Assert.Equal("Grenade quads need a drone works somewhere on your land", c.CannotForm(f, f.Capital, plan));
-        Assert.Equal("Add some squads first", c.CannotForm(f, f.Capital, new BattalionPlan("Battalion", [])));
-        var b = c.Form(f, f.Capital, new BattalionPlan("Battalion", [(UnitKind.Regulars, 2)]))!;
-        Assert.Equal("1st Nashville Battalion", b.Name);
+        Assert.Equal("Add some squads first", c.CannotForm(f, f.Capital, new BrigadePlan("Brigade", [])));
+        var b = c.Form(f, f.Capital, new BrigadePlan("Brigade", [(UnitKind.Regulars, 2)]))!;
+        Assert.Equal("1st Nashville Brigade", b.Name);
     }
 }

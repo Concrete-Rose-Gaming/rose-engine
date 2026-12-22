@@ -80,6 +80,7 @@ public sealed partial class Campaign
         }
         Settle();
         SettleCultures();
+        FirstCommanders();
         // Factions that begin as neighbours start wary of each other, but with time to settle in.
         foreach (var a in factions)
             foreach (var b in factions)
@@ -110,6 +111,11 @@ public sealed partial class Campaign
     public Faction? Player { get; set; }
     /// <summary>Let the computer run every faction but the player's.</summary>
     public bool ComputerPlays { get; set; }
+    /// <summary>The computer plays the player's faction too: for watching how it would play, decisions and all.</summary>
+    public bool Autopilot { get; set; }
+
+    /// <summary>A faction a person plays: the player's, unless the computer has the controls (see <see cref="Autopilot"/>).</summary>
+    public bool IsHuman(Faction f) => f == Player && !Autopilot;
     /// <summary>What has happened, oldest first. Only the latest hundred are kept.</summary>
     public IReadOnlyList<Message> Log => _log;
 
@@ -195,8 +201,11 @@ public sealed partial class Campaign
     }
 
     /// <summary>Why the army cannot go there, or null if it can.</summary>
-    public string? CannotMarch(Army army, Province to)
+    public string? CannotMarch(Army army, Province to) => CannotMarch(army, to, byComputer: false);
+
+    private string? CannotMarch(Army army, Province to, bool byComputer)
     {
+        if (army.IsTribal && !byComputer && IsHuman(army.Faction)) return "An allied band: its chief decides where it goes";
         if (army.IsRetreating) return "It is retreating";
         if (army.IsFighting) return "It is in battle: call a retreat instead";
         if (!MayEnter(army.Faction, to)) return $"{OwnerOf(to)!.Name} is at peace with you: declare war or ally first";
@@ -206,9 +215,12 @@ public sealed partial class Campaign
 
     /// <summary>Send an army somewhere. One already on the road first reaches the province it is heading into.</summary>
     /// <returns>False if it cannot go.</returns>
-    public bool March(Army army, Province to)
+    public bool March(Army army, Province to) => March(army, to, byComputer: !IsHuman(army.Faction));
+
+    /// <summary>The computer may move any army, a tribal band included; a person may not move a band.</summary>
+    internal bool March(Army army, Province to, bool byComputer)
     {
-        if (CannotMarch(army, to) is not null) return false;
+        if (CannotMarch(army, to, byComputer) is not null) return false;
         var committed = army.IsMarching && army.Progress > 0 ? army.Path[0] : null;
         var route = FindRoute(committed ?? army.Province, to, army.Faction);
         army.Path.Clear();
@@ -267,9 +279,16 @@ public sealed partial class Campaign
         SpreadInfluence();
         DriftOpinions();
         HappenDay();
+        KeepCommanders();
+        NewOfficers();
         if (ComputerPlays)
             foreach (var f in Factions)
-                if (f != Player && !StateOf(f).IsOut) Think(f);
+                if ((f != Player || Autopilot) && !StateOf(f).IsOut)
+                {
+                    Think(f);
+                    Appoint(f);
+                }
+        LeadBands();
     }
 
     /// <param name="plain">Every faction with the same troops and rules.</param>

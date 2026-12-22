@@ -1,16 +1,16 @@
 namespace CaravanWars.Sim;
 
 /// <summary>A standing formation a faction can raise: so many squads of each kind, which it keeps filled by itself.</summary>
-public sealed record BattalionPlan(string Name, IReadOnlyList<(UnitKind Kind, int Squads)> Parts)
+public sealed record BrigadePlan(string Name, IReadOnlyList<(UnitKind Kind, int Squads)> Parts)
 {
     public int Men => Parts.Sum(p => p.Squads * Rules.Of(p.Kind).Men);
     public string Describe() => string.Join(", ", Parts.Select(p => $"{p.Squads * Rules.Of(p.Kind).Men / (Rules.Of(p.Kind).Flies ? Rules.Of(p.Kind).Crew : 1)} {Rules.Of(p.Kind).Name.ToLowerInvariant()}"));
 }
 
 /// <summary>
-/// Manpower, batches and battalions. A faction has a pool of people of fighting age who trust it; of those, so many are
+/// Manpower, batches and brigades. A faction has a pool of people of fighting age who trust it; of those, so many are
 /// ready to serve at any time, and that number refills a little every day. Every soldier raised, by order, by signing
-/// up locals or to fill a battalion, comes out of it, and out of the counties they lived in.
+/// up locals or to fill a brigade, comes out of it, and out of the counties they lived in.
 /// </summary>
 public sealed partial class Campaign
 {
@@ -70,25 +70,25 @@ public sealed partial class Campaign
 
     public static float BatchDays(UnitKind kind, int squads, Doctrine? d = null) => Rules.Of(kind).Days * (d?.TrainingDays ?? 1) * (1 + Rules.BatchTime * (squads - 1));
 
-    // ---- Battalions ----
+    // ---- Brigades ----
 
-    /// <summary>The battalions a faction can raise, from its own kinds of unit.</summary>
-    public static IReadOnlyList<BattalionPlan> PlansFor(Doctrine d)
+    /// <summary>The brigades a faction can raise, from its own kinds of unit.</summary>
+    public static IReadOnlyList<BrigadePlan> PlansFor(Doctrine d)
     {
         var line = d.Roster.FirstOrDefault(k => Rules.Of(k).Role == Role.Line);
         var rifles = d.Roster.Where(k => Rules.Of(k).Role == Role.Rifles).Cast<UnitKind?>().FirstOrDefault();
         var vehicles = d.Roster.Where(k => Rules.Of(k).Role == Role.Vehicles).OrderBy(k => Rules.Of(k).Power).ToArray();
-        var plans = new List<BattalionPlan>
+        var plans = new List<BrigadePlan>
         {
-            new("Rifle battalion", rifles is { } r ? [(line, 3), (r, 2)] : [(line, 5)]),
+            new("Rifle brigade", rifles is { } r ? [(line, 3), (r, 2)] : [(line, 5)]),
         };
-        if (vehicles.Length > 0) plans.Add(new("Motor battalion", [(line, 3), (vehicles[0], 2)]));
-        if (vehicles.Length > 1) plans.Add(new("Armored battalion", [(rifles ?? line, 2), (vehicles[0], 2), (vehicles[^1], 2)]));
+        if (vehicles.Length > 0) plans.Add(new("Motor brigade", [(line, 3), (vehicles[0], 2)]));
+        if (vehicles.Length > 1) plans.Add(new("Armored brigade", [(rifles ?? line, 2), (vehicles[0], 2), (vehicles[^1], 2)]));
         return plans;
     }
 
-    /// <summary>Why this battalion cannot be raised here now, or null. It starts as one squad, paid for at once.</summary>
-    public string? CannotForm(Faction f, Province p, BattalionPlan plan)
+    /// <summary>Why this brigade cannot be raised here now, or null. It starts as one squad, paid for at once.</summary>
+    public string? CannotForm(Faction f, Province p, BrigadePlan plan)
     {
         var c = CountyOf(p);
         if (c.Owner != f) return "Not your county";
@@ -106,20 +106,20 @@ public sealed partial class Campaign
         return StateOf(f).Stock.Covers(first.Cost) ? null : "Cannot afford it";
     }
 
-    /// <summary>Whether the faction has, anywhere, the building that makes this kind: battalions fill from any of them.</summary>
+    /// <summary>Whether the faction has, anywhere, the building that makes this kind: brigades fill from any of them.</summary>
     public bool HasWorkshop(Faction f, UnitKind kind) => _counties.Any(c => c.Owner == f && c.Has(Rules.Of(kind).Workshop));
 
     private static string Article(string name) => ("aeiou".Contains(char.ToLowerInvariant(name[0])) ? "an " : "a ") + name.ToLowerInvariant();
 
-    public Army? Form(Faction f, Province p, BattalionPlan plan)
+    public Army? Form(Faction f, Province p, BrigadePlan plan)
     {
         if (CannotForm(f, p, plan) is not null) return null;
         var (kind, rule) = (plan.Parts[0].Kind, Rules.Of(plan.Parts[0].Kind));
         if (!Pay(f, rule.Cost)) return null;
         DrawMen(f, rule.Men * rule.Operators);
         var count = _armies.Count(a => a.Faction == f && a.Plan is not null) + 1;
-        while (_armies.Any(a => a.Faction == f && a.Name == $"{Ordinal(count)} {f.City} Battalion")) count++;
-        var army = new Army(_nextArmy++, f, $"{Ordinal(count)} {f.City} Battalion", p) { Plan = plan, SignsUp = false }; // it fills itself to plan, not with whoever turns up
+        while (_armies.Any(a => a.Faction == f && a.Name == $"{Ordinal(count)} {f.City} Brigade")) count++;
+        var army = new Army(_nextArmy++, f, $"{Ordinal(count)} {f.City} Brigade", p) { Plan = plan, SignsUp = false }; // it fills itself to plan, not with whoever turns up
         army.Men[(int)kind] = rule.Men;
         army.Training = f.Doctrine.RecruitTraining;
         _armies.Add(army);
@@ -129,10 +129,10 @@ public sealed partial class Campaign
 
     public void SetReinforce(Army army, bool on) => army.Reinforces = on;
 
-    /// <summary>Why a battalion is not filling up now, or null if it is (or is full).</summary>
+    /// <summary>Why a brigade is not filling up now, or null if it is (or is full).</summary>
     public string? CannotReinforce(Army a)
     {
-        if (a.Plan is null) return "Not a battalion";
+        if (a.Plan is null) return "Not a brigade";
         if (!a.Reinforces) return "Told not to";
         if (a.IsFighting) return "In battle";
         if (!a.IsPresent) return "On the march";
@@ -143,7 +143,7 @@ public sealed partial class Campaign
     }
 
     /// <summary>
-    /// Battalions fill themselves: on their own land, in supply and out of battle, each kind short of its squads gets
+    /// Brigades fill themselves: on their own land, in supply and out of battle, each kind short of its squads gets
     /// men at the speed one squad trains, paid for as they come.
     /// </summary>
     private void Reinforce(float days)
@@ -156,7 +156,7 @@ public sealed partial class Campaign
                 var rule = Rules.Of(kind);
                 var shortBy = squads * rule.Men - a.Men[(int)kind];
                 if (shortBy < 0.01f || !HasWorkshop(a.Faction, kind)) continue;
-                var men = Math.Min(Math.Min(shortBy, rule.Men / (rule.Days * a.Faction.Doctrine.TrainingDays) * days), ManpowerOf(a.Faction) / rule.Operators);
+                var men = Math.Min(Math.Min(shortBy, rule.Men / (rule.Days * a.Faction.Doctrine.TrainingDays) * days * SupplyEdge(a)), ManpowerOf(a.Faction) / rule.Operators);
                 if (men <= 0 || !Pay(a.Faction, rule.Cost * (men / rule.Men))) continue;
                 DrawMen(a.Faction, men * rule.Operators);
                 a.Add(kind, men, a.Faction.Doctrine.RecruitTraining);

@@ -317,6 +317,17 @@ public static class Rules
     public const float DroneDives = 0.18f;
     /// <summary>Days of upkeep in store at which a faction's armies are fully effective.</summary>
     public const float StoresDays = 10f;
+    /// <summary>Commanders: how many each faction starts with, and how often a new one turns up (days).</summary>
+    public const int FirstCommanders = 3, OfficerEvery = 45;
+    /// <summary>What a point of skill above the middling 2.5 is worth in battle, and knowing exactly what the fight needs.</summary>
+    public const float SkillEdge = 0.04f, SpecialityEdge = 1.15f;
+    /// <summary>Loyalty: where it breaks, the ambition that takes a brigade along, and a chief's daily drift.</summary>
+    public const float BreakingLoyalty = 10f, WarlordAmbition = 70f, ChiefDrift = 0.12f;
+    /// <summary>A gift that keeps a chief content, and how much.</summary>
+    public static readonly Goods ChiefGift = new(25, 0, 15);
+    public const float ChiefGiftLoyalty = 15f;
+    /// <summary>The influence a neighbour needs in a risen county for some of the rebels to come and fight beside it.</summary>
+    public const float BandInfluence = 25f;
     /// <summary>Scout quadcopters: how much further (squared) they see the hidden, and how much further their side shoots.</summary>
     public const float ScoutSight = 9f, ScoutRange = 1.15f;
     /// <summary>What a won battle teaches the winners, and a lost one the survivors.</summary>

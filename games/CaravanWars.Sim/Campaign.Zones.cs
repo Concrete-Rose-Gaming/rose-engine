@@ -50,7 +50,7 @@ public sealed partial class Campaign
     {
         var c = CountyOf(a.Province);
         if (HeldAgainst(c, a.Faction) is not { } z) return false;
-        if (!ComputerPlays || a.Faction == Player) return !a.Storms;
+        if (!ComputerPlays || IsHuman(a.Faction)) return !a.Storms;
         if (Days < Rules.OpeningPeace) return true;
         var ours = _armies.Where(x => x.Province == c.Province && x.Faction == a.Faction && x.IsPresent).Sum(x => x.Power * StrengthOf(x));
         return ours < StrengthNeeded(a.Faction, c, z) * Rules.GoodOdds;

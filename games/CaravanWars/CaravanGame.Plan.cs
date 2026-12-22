@@ -144,8 +144,8 @@ public sealed partial class CaravanGame
         }
         var right = corner.X + size.X + 8;
         Button(renderer, new Vector2(right, corner.Y), new Vector2(190, 50), "Play", () => Run(_speed), on: true);
-        Button(renderer, new Vector2(right, corner.Y + 56), new Vector2(93, 26), "Auto-resolve", () => _campaign.Settle(b));
-        if (Button(renderer, new Vector2(right + 97, corner.Y + 56), new Vector2(93, 26), "Fall back", () => _campaign.FallBack(b, me))) DrawTip(renderer, GivingUp(b, me), right + 190, corner.Y - 8);
+        // No skipping to the end: the fight plays out in real time.
+        if (Button(renderer, new Vector2(right, corner.Y + 56), new Vector2(190, 26), "Fall back", () => _campaign.FallBack(b, me))) DrawTip(renderer, GivingUp(b, me), right + 190, corner.Y - 8);
         Button(renderer, new Vector2(right, corner.Y + 86), new Vector2(190, 26), "Arrange for this plan", () => { _squads.Clear(); fight.Arrange(me); });
     }
 

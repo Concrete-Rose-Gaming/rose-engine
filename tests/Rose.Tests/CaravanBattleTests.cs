@@ -302,36 +302,6 @@ public class CaravanBattleTests
     }
 
     [Fact]
-    public void AutoResolveGivesTheBattleYouWouldHaveWatched()
-    {
-        (int?, string?) Play(int faction, bool city, BattlePlan plan, bool watch)
-        {
-            var c = Campaign.StartTennessee(plain: true, classic: true);
-            c.Player = c.Factions[faction];
-            c.StageBattle(c.Player, city);
-            c.Advance(0.02);
-            var b = c.Planning!;
-            b.Skirmish.Plans[1] = plan;
-            b.Skirmish.Arrange(1);
-            b.Skirmish.AutoReserves[1] = true;
-            if (watch) c.Begin(b);
-            else c.Settle(b);
-            while (c.Battles.Contains(b))
-            {
-                // Days go by for those who watch: keep everyone fed, or some of them desert.
-                foreach (var f in c.Factions) c.Grant(f, new Goods(100, 100, 0));
-                foreach (var a in c.Armies) a.Supply = 100;
-                c.Advance(0.01);
-            }
-            return (b.Winner, b.Outcome);
-        }
-        for (var f = 0; f < 5; f++)
-            foreach (var city in new[] { false, true })
-                foreach (var plan in new[] { BattlePlan.Advance, BattlePlan.Assault, BattlePlan.FlankLeft })
-                    Assert.Equal(Play(f, city, plan, watch: true), Play(f, city, plan, watch: false));
-    }
-
-    [Fact]
     public void NobodyBuildsOnABattlefield()
     {
         var (c, _, d) = Staged();

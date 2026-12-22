@@ -172,7 +172,7 @@ public sealed partial class Campaign
         var threatened = home.Neighbors.Any(n => _counties[n].Owner is { } o && AtWar(f, o)) || _armies.Any(x => AtWar(f, x.Faction) && (x.Province == home || home.Neighbors.Contains(x.Province.Index)));
         var guard = threatened ? _armies.Where(x => x.Faction == f && x.Province == home && x.IsPresent && !x.IsMarching).MaxBy(x => x.Power) : null;
         var called = threatened && guard is null && !_armies.Any(x => x.Faction == f && x.Path.Count > 0 && x.Path[^1] == home);
-        foreach (var a in _armies.Where(a => a.Faction == f).OrderBy(a => MarchDaysRough(a.Province, home)).ThenBy(a => a.Id).ToArray())
+        foreach (var a in _armies.Where(a => a.Faction == f && !a.IsTribal).OrderBy(a => MarchDaysRough(a.Province, home)).ThenBy(a => a.Id).ToArray())
         {
             if (a.IsMarching || a.IsFighting || !_armies.Contains(a)) continue;
             if (a == guard)
@@ -238,7 +238,7 @@ public sealed partial class Campaign
     /// <summary>Would a computer faction throw its troops away by attacking here? The player decides that alone.</summary>
     private bool IsHopeless(County c, Zone z, Faction by, Faction against)
     {
-        if (!ComputerPlays || by == Player) return false;
+        if (!ComputerPlays || IsHuman(by)) return false;
         var ours = _armies.Where(a => a.Province == c.Province && a.IsPresent && !AtWar(by, a.Faction) && AtWar(a.Faction, against)).Sum(a => a.Power * StrengthOf(a));
         return ours < StrengthNeeded(by, c, z) * Rules.HopelessOdds;
     }

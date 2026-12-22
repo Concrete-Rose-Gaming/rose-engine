@@ -154,6 +154,8 @@ public sealed class Treasury
     public int Batch { get; internal set; } = 1;
     /// <summary>How well its stores keep its armies going, counted once a day (see <see cref="Campaign.StoresOf"/>).</summary>
     public float Stores { get; internal set; } = 1;
+    /// <summary>The commander whose loyalty has run out, while the faction decides what to do about them.</summary>
+    public Commander? Breaking { get; internal set; }
     /// <summary>The day until which its troops fight with broken morale.</summary>
     public float ShakenUntil { get; internal set; }
 }
