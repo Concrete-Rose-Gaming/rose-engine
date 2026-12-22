@@ -210,9 +210,11 @@ public class CaravanCampaignTests
         var c = Campaign.StartTennessee();
         var board = c.Faction("nashville");
         var others = c.Factions.Where(f => f != board).ToArray();
-        Assert.InRange(c.CountProvinces(board), 65, 75);
-        var egypt = c.Faction("memphis");
-        Assert.All(others.Where(f => f != egypt), f => Assert.InRange(c.CountProvinces(f), 5, 9));
+        Assert.InRange(c.CountProvinces(board), 75, 80);
+        var (egypt, reds) = (c.Faction("memphis"), c.Faction("murfreesboro"));
+        Assert.All(others.Where(f => f != egypt && f != reds), f => Assert.InRange(c.CountProvinces(f), 5, 9));
+        // The Communist Party holds only the road from its part of Nashville to Murfreesboro.
+        Assert.Equal(["Bedford", "Rutherford", "Williamson"], c.CountiesOf(reds).Select(x => x.Province.Name).Order());
         // New Egypt holds only the old city of Memphis; the Board has the suburbs.
         Assert.Equal(1, c.CountProvinces(egypt));
         var shelby = c.CountyOf(c.Map.Find("Shelby")!);

@@ -140,6 +140,59 @@ public class CaravanEventTests
     }
 
     [Fact]
+    public void TheBoardIsOfferedPeaceByNewEgyptAndTheChurchInTheFirstDays()
+    {
+        var c = New();
+        var (board, egypt, church) = (c.Faction("nashville"), c.Faction("memphis"), c.Faction("chattanooga"));
+        c.Player = board;
+        c.StateOf(board).NextEvent = 1000;
+        var men = c.TroopsOf(board);
+        c.Advance(3);
+        var pyramid = Assert.Single(c.Pending);
+        Assert.Equal("board-pyramid", pyramid.Def.Id);
+        Assert.True(c.Answer(pyramid, 0));
+        Assert.False(c.AtWar(board, egypt));
+        Assert.Contains("Truce", c.CannotDeclareWar(board, egypt));
+        Assert.True(c.Between(board, egypt).TruceUntil >= c.Days + Rules.OfferedTruce - 1);
+        Assert.True(c.TroopsOf(board) >= men + 40);
+
+        c.Advance(3);
+        var bishop = Assert.Single(c.Pending);
+        Assert.Equal("board-bishop", bishop.Def.Id);
+        Assert.True(c.Answer(bishop, 1)); // sent back
+        Assert.True(c.AtWar(board, church));
+
+        // The last offer is only for the one still at war.
+        // Fights may start meanwhile (a garrison against rebels, say): let each one begin.
+        while (c.Days < 22 && c.Pending.Count == 0)
+        {
+            if (c.Planning is { } fight) c.Begin(fight);
+            c.Advance(0.25);
+        }
+        var last = Assert.Single(c.Pending);
+        Assert.Equal("board-last-offer", last.Def.Id);
+        Assert.DoesNotContain(egypt.Name, last.Text);
+        Assert.Contains(church.Name, last.Text);
+        Assert.True(c.Answer(last, 0));
+        Assert.False(c.AtWar(board, church));
+    }
+
+    [Fact]
+    public void ThePlayerIsNeverMadeToTakeTheBoardsTruce()
+    {
+        var c = New();
+        var (board, egypt) = (c.Faction("nashville"), c.Faction("memphis"));
+        c.Player = egypt;
+        c.ComputerPlays = true;
+        c.StateOf(egypt).NextEvent = 1000;
+        c.Advance(25);
+        while (c.Pending.FirstOrDefault() is { } h) c.Answer(h, h.Choices.Select((x, i) => (x, i)).First(x => x.x.Cannot is null).i);
+        Assert.DoesNotContain("board-pyramid", c.StateOf(board).Seen);
+        Assert.Contains("board-bishop", c.StateOf(board).Seen);
+        Assert.True(c.AtWar(board, egypt));
+    }
+
+    [Fact]
     public void ComputerFactionsHaveEventsAndAnswerThemTheSameWayEveryTime()
     {
         string[] Play(out int events)

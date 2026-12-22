@@ -290,6 +290,19 @@ public sealed class EventContext
         return Line($"Peace with {with.Name}");
     }
 
+    /// <summary>Peace, and a truce that holds for so many days: neither side can declare war again before it runs out.</summary>
+    public EventContext Truce(Faction? with, float days)
+    {
+        if (with is null) return this;
+        if (_mode == Mode.Check && !_c.AtWar(Faction, with)) Cannot = $"Already at peace with {with.Name}";
+        if (Doing)
+        {
+            _c.MakePeace(Faction, with);
+            _c.Between(Faction, with).TruceUntil = (float)_c.Days + days;
+        }
+        return Line($"Peace with {with.Name}, and a truce for {days:0} days");
+    }
+
     public EventContext Alliance(Faction? with)
     {
         if (with is null) return this;

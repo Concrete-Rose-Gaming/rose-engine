@@ -275,6 +275,8 @@ public static class Rules
     public const float FarInfluence = 65f;
     /// <summary>Days after the start before any computer faction will declare a war: the land rebuilds first.</summary>
     public const float OpeningPeace = 90f;
+    /// <summary>How long a truce offered to the Board in the first days holds.</summary>
+    public const float OfferedTruce = 180f;
     /// <summary>With this many counties a free state starts to act like the others.</summary>
     public const int GreatPower = 25;
     public static readonly Goods RebelGoods = new(60, 0, 30);

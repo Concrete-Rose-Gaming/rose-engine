@@ -7,8 +7,59 @@ namespace CaravanWars.Sim;
 /// </summary>
 public static partial class EventBook
 {
+    /// <summary>The faction with this id, if it is still in the game.</summary>
+    private static Faction? Them(EventContext e, string id) => e.Campaign.Factions.FirstOrDefault(f => f.Id == id && !e.Campaign.StateOf(f).IsOut);
+
+    /// <summary>Whether this faction can offer the Board a truce: at war with it, and not the player.</summary>
+    private static bool Offers(EventContext e, string id) => Them(e, id) is { } f && e.Campaign.AtWar(e.Faction, f) && f != e.Campaign.Player;
+
+    private static IEnumerable<Faction> Still(EventContext e) => new[] { "memphis", "chattanooga" }.Where(id => Offers(e, id)).Select(id => Them(e, id)!);
+
     private static IEnumerable<EventDef> Stories()
     {
+        // ---- The Board of Security: three chances at peace in the first days ----
+        // New Egypt and the Church each offer a truce, and men for the Board's other fronts, if it will leave them be.
+        // Whatever it answers, a last offer comes later for whichever of them it is still at war with. Never on the
+        // player's behalf: if the player is New Egypt or the Church, its offer does not come.
+        yield return new EventDef
+        {
+            Id = "board-pyramid", Kind = EventKind.Story, Faction = "nashville", Title = "An envoy from the Pyramid", Delay = 2,
+            When = e => Offers(e, "memphis"),
+            Text = e => "A riverboat flying New Egypt's flag ties up at the Nashville wharf. The Council's envoy is plain: Memphis has no wish to die on the Board's guns. Leave the west in peace, and New Egypt will send men up the river to fight wherever else the Board has to.",
+            Choices =
+            [
+                new("Accept the truce", e => e.Truce(Them(e, "memphis"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "memphis"), 30)) { Ai = _ => 2 },
+                new("No deals with rebels", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "memphis"), -10)) { Ai = _ => 1 },
+            ],
+        };
+        yield return new EventDef
+        {
+            Id = "board-bishop", Kind = EventKind.Story, Faction = "nashville", Title = "The bishop of Chattanooga", Delay = 5,
+            When = e => Offers(e, "chattanooga"),
+            Text = e => "A bishop of the Revolutionary Church walks into Nashville under a white flag, two deacons at his back. The Church will not march north, he says, if the Board will not march south, and its faithful in the Board's counties will take up arms for the Board against the godless.",
+            Choices =
+            [
+                new("Accept the truce", e => e.Truce(Them(e, "chattanooga"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "chattanooga"), 30)) { Ai = _ => 2 },
+                new("Send him back", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "chattanooga"), -10)) { Ai = _ => 1 },
+            ],
+        };
+        yield return new EventDef
+        {
+            Id = "board-last-offer", Kind = EventKind.Story, Faction = "nashville", Title = "The offer stands", Delay = 20,
+            When = e => Offers(e, "memphis") || Offers(e, "chattanooga"),
+            Text = e => $"Word comes again from {string.Join(" and ", Still(e).Select(f => f.Name))}: the offer of a truce stands, for now. The garrisons are thin and the winter is long. It will not be made a third time.",
+            Choices =
+            [
+                new("Make peace", e =>
+                {
+                    var them = Still(e).ToArray(); // before the truces change who that is
+                    foreach (var f in them) e.Truce(f, Rules.OfferedTruce).Opinion(f, 20);
+                    e.Troops(UnitKind.Regulars, 30 * them.Length);
+                }) { Ai = _ => 2 },
+                new("Let them wait", e => e.Mood(2, "The Board bows to no one")) { Ai = _ => 1 },
+            ],
+        };
+
         // ---- The Board of Security: the last orders ----
         yield return new EventDef
         {

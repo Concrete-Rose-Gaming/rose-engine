@@ -16,21 +16,26 @@ public sealed class MapView
     private readonly Campaign _campaign;
     private readonly ProvinceMap _map;
     private readonly Vector4[] _colors;
-    private readonly Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck, _walkers, _rotor;
+    private Handle<Mesh> _city, _rivers, _rails, _dot, _arrow, _banner, _truck, _walkers, _rotor;
     private readonly Figure[] _figures;
     private float _time;
     private readonly Dictionary<SiteKind, Handle<Mesh>> _works;
     private readonly Dictionary<BuildingKind, Handle<Mesh>> _buildings;
     /// <summary>Interstates cut at the county lines, because each county repairs its own stretch. The last entry is out of state.</summary>
-    private readonly Handle<Mesh>?[] _roads;
-    private readonly LandLines _lines;
+    private Handle<Mesh>?[] _roads = [];
+    private LandLines _lines = null!; // set by SetLevel
     private readonly MeshBatch _meshes;
     private readonly Handle<Mesh>[] _land;
     private readonly Handle<Mesh>[] _outlines;
     private readonly Handle<Mesh> _scenery;
     private readonly Handle<Mesh> _peak;
     private readonly List<(int Province, Matrix4x4 Local, Vector4 Tint)> _peaks = new();
-    private readonly float[] _base;
+    /// <summary>Each county's height on the terrain map, and on every other map: all level, so nothing hides behind a plateau.</summary>
+    private readonly float[] _relief, _even;
+    /// <summary>Which of the two the map stands at now (see <see cref="Draw"/>).</summary>
+    private float[] _base;
+    private bool _level0;
+    private const float Level = 4f;
     private readonly float[] _lift;
     private readonly float[] _tops;
 
@@ -46,7 +51,8 @@ public sealed class MapView
         _colors = new Vector4[n];
         _land = new Handle<Mesh>[n];
         _outlines = new Handle<Mesh>[n];
-        _base = new float[n];
+        _relief = _base = new float[n];
+        _even = Enumerable.Repeat(Level, n).ToArray();
         _lift = new float[n];
         _tops = new float[n];
         foreach (var p in map.Provinces)
@@ -65,11 +71,18 @@ public sealed class MapView
         _peak = BuildPeak();
         _city = BuildCity();
 
-        _lines = new LandLines(map, _base);
         var all = campaign.Infrastructure.Lines;
-        _rivers = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, 0.14f);
-        _rails = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, 0.24f);
-        _roads = BuildRoads(all.Where(l => l.Kind == LineKind.Interstate));
+        // Roads, rivers and trails twice: draped over the relief, and lying on the level map.
+        foreach (var level in new[] { false, true })
+        {
+            _lines = new LandLines(map, level ? _even : _relief);
+            _linesOf[level ? 1 : 0] = _lines;
+            _riversOf[level ? 1 : 0] = BuildLines("rivers", all.Where(l => l.Kind is LineKind.River or LineKind.Stream), l => l.Kind == LineKind.River ? 2.4f : 1.1f, RiverColor, 0.14f);
+            _railsOf[level ? 1 : 0] = BuildLines("railroads", all.Where(l => l.Kind == LineKind.Railroad), _ => 0.75f, RailColor, 0.24f);
+            _roadsOf[level ? 1 : 0] = BuildRoads(all.Where(l => l.Kind == LineKind.Interstate));
+            _trailsOf[level ? 1 : 0] = campaign.TradeRoutes.Select(r => _lines.Drape([r.A.Center, r.B.Center], 3f)).ToArray();
+        }
+        SetLevel(true);
         BuildZones();
         _buildings = Works.BuildBuildings(meshes);
         _works = Works.BuildAll(meshes);
@@ -77,7 +90,33 @@ public sealed class MapView
         (_dot, _arrow, _banner, _truck) = (Works.BuildDot(meshes), Works.BuildArrow(meshes), Works.BuildBanner(meshes), Works.BuildTruck(meshes));
         _walkers = Works.BuildWalkers(meshes);
         for (var i = 0; i < campaign.TradeRoutes.Count; i++) _trailOf[(campaign.TradeRoutes[i].A.Index, campaign.TradeRoutes[i].B.Index)] = i;
-        _trails = campaign.TradeRoutes.Select(r => _lines.Drape([r.A.Center, r.B.Center], 3f)).ToArray();
+    }
+
+    private readonly LandLines[] _linesOf = new LandLines[2];
+    private readonly Handle<Mesh>[] _riversOf = new Handle<Mesh>[2], _railsOf = new Handle<Mesh>[2];
+    private readonly Handle<Mesh>?[][] _roadsOf = new Handle<Mesh>?[2][];
+    private readonly List<Vector3>[][] _trailsOf = new List<Vector3>[2][];
+
+    /// <summary>
+    /// Only the terrain map shows the land's heights; every other map is level, so that the colours of who holds what,
+    /// and the armies on them, are never hidden behind a plateau. Everything that stands on the land follows.
+    /// </summary>
+    private void SetLevel(bool level)
+    {
+        if (_roads.Length > 0 && level == _level0) return;
+        _level0 = level;
+        var i = level ? 1 : 0;
+        (_base, _lines, _rivers, _rails, _roads, _trails) = (level ? _even : _relief, _linesOf[i], _riversOf[i], _railsOf[i], _roadsOf[i], _trailsOf[i]);
+        for (var p = 0; p < _tops.Length; p++) _tops[p] = _base[p] + _lift[p];
+    }
+
+    /// <summary>How the land of a county is drawn: squashed from its relief down to the level map when that is shown.</summary>
+    private Matrix4x4 LandAt(int province)
+    {
+        var lift = Matrix4x4.CreateTranslation(0, _lift[province], 0);
+        if (!_level0) return lift;
+        var squash = (Level - Floor) / (_relief[province] - Floor);
+        return Matrix4x4.CreateTranslation(0, -Floor, 0) * Matrix4x4.CreateScale(1, squash, 1) * Matrix4x4.CreateTranslation(0, Floor, 0) * lift;
     }
 
     public static readonly Vector4 RoadColor = new(0.96f, 0.71f, 0.22f, 1), RailColor = new(0.27f, 0.21f, 0.19f, 1), RiverColor = new(0.30f, 0.53f, 0.66f, 1);
@@ -170,7 +209,7 @@ public sealed class MapView
 
     private void Build(Province p, Vector4 color)
     {
-        var top = _base[p.Index];
+        var top = _relief[p.Index];
         var land = new MeshBuilder();
         var outline = new MeshBuilder();
         foreach (var rings in p.Polygons)
@@ -202,7 +241,7 @@ public sealed class MapView
                 fits = p.Contains(at + new Vector2(MathF.Cos(k * MathF.Tau / 8), MathF.Sin(k * MathF.Tau / 8)) * (radius * size + 0.8f));
             if (!fits) continue;
             placed.Add(at);
-            var local = Matrix4x4.CreateScale(radius * size, height * size, radius * size) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(at.X, _base[p.Index], at.Y);
+            var local = Matrix4x4.CreateScale(radius * size, height * size, radius * size) * Matrix4x4.CreateRotationY(turn) * Matrix4x4.CreateTranslation(at.X, _relief[p.Index], at.Y);
             _peaks.Add((p.Index, local, Shade(color, 1.05f)));
         }
     }
@@ -351,13 +390,14 @@ public sealed class MapView
     /// <param name="markScale">Size of armies and their trails; larger when zoomed out, so they stay readable.</param>
     public void Draw(MapMode mode, Province? selected, Province? hovered, float markScale, bool inBattle = false)
     {
+        SetLevel(mode != MapMode.Terrain);
         _meshes.Draw(_scenery, Vector3.Zero, unlit: 1f);
         foreach (var p in _map.Provinces)
         {
             // The terrain colour is baked into the mesh, so divide it out to repaint the land.
             var tint = Paint(p, mode) / _colors[p.Index];
             tint *= p == selected ? 1.14f : p == hovered ? 1.08f : 1f;
-            var at = new Vector3(0, _lift[p.Index], 0);
+            var at = LandAt(p.Index);
             _meshes.Draw(_land[p.Index], at, tint with { W = 1 });
             if (p == selected) _meshes.Draw(_outlines[p.Index], at, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
             else if (ShowsPeople(mode) && _campaign.OwnerOf(p) is { } holder) _meshes.Draw(_outlines[p.Index], at, ColorOf(holder), unlit: 1f); // the land shows figures, so the edge shows whose it is
@@ -367,7 +407,7 @@ public sealed class MapView
         foreach (var f in _campaign.Factions)
             if (_campaign.StateOf(f).Capital is { } seat && !inBattle && !IsFoughtFor(seat)) _meshes.Draw(_city, new Vector3(seat.Center.X, _tops[seat.Index], seat.Center.Y));
         if (!inBattle) foreach (var p in _map.Provinces) DrawBuildings(p);
-        foreach (var (province, local, tint) in _peaks)
+        foreach (var (province, local, tint) in _level0 ? [] : _peaks)
             if (!IsOnBattlefield(local)) _meshes.Draw(_peak, local * Matrix4x4.CreateTranslation(0, _lift[province], 0), tint * (Paint(_map.Provinces[province], mode) / _colors[province]));
 
         if (mode != MapMode.Factions && !inBattle) _meshes.Draw(_rivers, Vector3.Zero, unlit: 1f);
@@ -388,6 +428,7 @@ public sealed class MapView
     /// <summary>One faction's home county and nothing else, for the start scene.</summary>
     public void DrawHome(Faction f)
     {
+        SetLevel(false);
         var p = f.Capital;
         _meshes.Draw(_land[p.Index], Vector3.Zero, (ColorOf(f) / _colors[p.Index]) with { W = 1 });
         _meshes.Draw(_outlines[p.Index], Vector3.Zero, new Vector4(1f, 0.95f, 0.80f, 1), unlit: 1f);
@@ -476,7 +517,7 @@ public sealed class MapView
 
     /// <summary>The goods Trade mode shows; null for everything.</summary>
     public Good? Traded { get; set; }
-    private readonly List<Vector3>[] _trails;
+    private List<Vector3>[] _trails = [];
 
     public static Vector4 ColorOf(Good good) => good switch
     {
