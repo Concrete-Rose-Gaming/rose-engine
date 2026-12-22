@@ -188,7 +188,7 @@ public sealed partial class CaravanGame
             if (recruits.Length > 0 && In(MapMode.Troops))
             {
                 // Progress takes the title's place, and refused orders stay listed: if rows vanished, the next click would hit something else.
-                if (county.Recruiting is { } unit) Progress($"Training {Plain(Rules.Of(unit).Name)}", 1 - county.RecruitDaysLeft / Campaign.BatchDays(unit, county.RecruitSquads), county.RecruitDaysLeft);
+                if (county.Recruiting is { } unit) Progress($"Training {Plain(Rules.Of(unit).Name)}", 1 - county.RecruitDaysLeft / Campaign.BatchDays(unit, county.RecruitSquads, me.Doctrine), county.RecruitDaysLeft);
                 else Title("Recruit");
                 var batch = _campaign.BatchOf(me);
                 var more = Rules.Batches[(Array.IndexOf(Rules.Batches, batch) + 1) % Rules.Batches.Length];
@@ -198,7 +198,7 @@ public sealed partial class CaravanGame
                 {
                     var rule = Rules.Of(kind);
                     next = UnitIcon(kind);
-                    Order($"{rule.Men * batch / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), (rule.Cost * batch).ToString(), $"{rule.Effect}. {Campaign.BatchDays(kind, batch):0.#} days, then each squad uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}. The men come out of your [Manpower|manpower]", () => _campaign.Recruit(me, p, kind));
+                    Order($"{rule.Men * batch / (rule.Flies ? rule.Crew : 1)} {Plain(rule.Name)}", _campaign.CannotRecruit(me, p, kind), (rule.Cost * batch).ToString(), $"{rule.Effect}. {Campaign.BatchDays(kind, batch, me.Doctrine):0.#} days{(me.Doctrine.RecruitTraining > 0 ? $", and they come out [Training|trained]" : "")}, then each squad uses {Daily(rule.Upkeep)} a day{(rule.Flies ? ". Aircraft cannot hold land" : "")}. The men come out of your [Manpower|manpower]", () => _campaign.Recruit(me, p, kind));
                 }
             }
             if (county.Has(BuildingKind.Barracks) && In(MapMode.Troops))
@@ -208,7 +208,7 @@ public sealed partial class CaravanGame
                 {
                     var first = Rules.Of(plan.Parts[0].Kind);
                     next = UnitIcon(plan.Parts[^1].Kind);
-                    Order($"Form {("aeiou".Contains(plan.Name.ToLowerInvariant()[0]) ? "an" : "a")} {plan.Name.ToLowerInvariant()}", _campaign.CannotForm(me, p, plan), first.Cost.ToString(),
+                    Order(plan.Name, _campaign.CannotForm(me, p, plan), first.Cost.ToString(),
                         $"{Capital(plan.Describe())}: {plan.Men} men. It starts with one squad and fills itself from your [Manpower|manpower] wherever it stands on your land in supply, as fast as each squad trains, paying for every man as he comes", () => _campaign.Form(me, p, plan));
                 }
             }
@@ -272,7 +272,7 @@ public sealed partial class CaravanGame
         {
             Title($"{army.Name}: {(army.IsCutOff ? "cut off, " : "")}supplies {army.Supply:0}%");
             var why = _campaign.CannotSignUp(army);
-            rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
+            if (me.Doctrine.SignUps) rows.Add(($"Sign up locals: {(army.SignsUp ? "on" : "off")}", !army.SignsUp ? "" : why ?? $"{_campaign.VolunteersFor(army).ToString("0.#", CultureInfo.InvariantCulture)} a day", () => _campaign.SetSignUp(army, !army.SignsUp),
                 $"Where it stands, [Manpower|recruits] join as {Plain(Rules.Of(me.Doctrine.Volunteer).Name)}, for {Daily(Rules.Of(me.Doctrine.Volunteer).Cost)} per {Rules.Of(me.Doctrine.Volunteer).Men}. They leave the county's population. Stops while you have less than {Rules.SignUpSpare:0} [Food|food] a day to spare", -2, Icon.Recruits));
             Order($"Send {Rules.SentHome} home", _campaign.CannotSendHome(army), "", "They become ordinary people of this county again, militia first. Also stops signing up", () => _campaign.SendHome(army));
             if (army.Plan is { } plan)

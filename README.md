@@ -235,6 +235,11 @@ a term down (`Glossary.cs` holds them). The icons are stand-ins drawn by `tools/
   the other four hold their cities and the counties around them. Everyone is at war with the Board from the first day and
   at peace with each other. The starting counties are in `tennessee.factions` ('*' gives one faction the rest), and the
   first day's wars, peace and opinions in `tennessee.diplomacy`, both plain text to edit.
+- **The Board's army** is small and professional: it starts with a few veteran units (60 regulars, 24 commandos and 8
+  armored cars in Nashville, 20 regulars at each base), takes no volunteers, trains its recruits 60% longer and turns them
+  out trained, and only 35% of its pool will ever serve. The computer Board goes on the attack only after 30 days of
+  mobilizing. Every army has a training level, from raw recruits to veterans who fight 50% better; battles teach those
+  who come through them, winners more, and new men mix in.
 - **Diplomacy**: select another faction's county to trade, ally, send gifts, declare war or make peace. For the first 90
   days (`Rules.OpeningPeace`) the computer starts no new wars, and for 90 days after that it only attacks a neighbour it
   clearly outmatches. Factions that hate each other fight on for longer before they make peace.

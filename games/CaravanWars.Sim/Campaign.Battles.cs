@@ -210,6 +210,11 @@ public sealed partial class Campaign
         if (winner == 1 && winners.Any(a => a.HasGroundTroops) && (b.Zone.Owner is null || b.Zone.Owner == lost)) TakeZone(county, b.Zone, won);
         var strength = b.SideArmies[winner].Sum(a => a.Power);
         if (b.Skirmish.HasBegun) foreach (var a in winners) a.RestUntil = _steps + (int)(RegroupDays * StepsPerDay);
+        // Those who come through a real fight have learned something, winners more.
+        if (b.Skirmish.HasBegun)
+            for (var side = 0; side < 2; side++)
+                foreach (var a in b.SideArmies[side].Where(a => !a.IsWatch))
+                    a.Training = Math.Min(1, a.Training + (side == winner ? Rules.WonTraining : Rules.LostTraining));
         foreach (var a in b.SideArmies[1 - winner].Where(a => !a.IsWatch).ToArray())
         {
             if (!_armies.Contains(a)) continue;
@@ -300,7 +305,7 @@ public sealed partial class Campaign
     // --- Supply lines: armies cut off from their capital weaken.
 
     /// <summary>How well an army fights for what it carries.</summary>
-    private float StrengthOf(Army a) => (OwnerOf(a.Province) == a.Faction ? a.Faction.Doctrine.AtHome : 1) * (Rules.IsHigh(a.Province.Terrain) ? a.Faction.Doctrine.InHills : 1) * (0.45f + 0.55f * a.Supply / 100f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
+    private float StrengthOf(Army a) => TrainingEdge(a) * (OwnerOf(a.Province) == a.Faction ? a.Faction.Doctrine.AtHome : 1) * (Rules.IsHigh(a.Province.Terrain) ? a.Faction.Doctrine.InHills : 1) * (0.45f + 0.55f * a.Supply / 100f) * (StateOf(a.Faction).Starving ? 0.8f : 1f);
 
     /// <summary>The way supplies travel from the capital to an army, or null if it is cut off.</summary>
     public List<Province>? SupplyLine(Army army)

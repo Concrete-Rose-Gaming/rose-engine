@@ -37,6 +37,8 @@ public sealed partial class Campaign
         if (other is null) return;
         // A battle goes on around the army that is in it.
         var (into, from) = !other.IsFighting && army.Id < other.Id ? (army, other) : (other, army);
+        var (had, joining) = (into.Men.Sum(), from.Men.Sum());
+        if (had + joining > 0) into.Training = (into.Training * had + from.Training * joining) / (had + joining);
         for (var k = 0; k < into.Men.Length; k++) into.Men[k] += from.Men[k];
         into.SignsUp |= from.SignsUp;
         _armies.Remove(from);

@@ -19,7 +19,7 @@ public sealed partial class Campaign
     {
         var pool = 0f;
         foreach (var c in _counties) if (c.Owner == f) pool += c.People * Rules.FightingAge * c.Influence[f.Index] / 100f;
-        return pool;
+        return pool * f.Doctrine.ManpowerShare;
     }
 
     /// <summary>Those ready to serve now: what recruiting can draw on.</summary>
@@ -63,7 +63,7 @@ public sealed partial class Campaign
     /// <summary>One squad, two or four at a time: a bigger batch costs as much per squad and takes a little longer.</summary>
     public void SetBatch(Faction f, int squads) => StateOf(f).Batch = Rules.Batches.Contains(squads) ? squads : 1;
 
-    public static float BatchDays(UnitKind kind, int squads) => Rules.Of(kind).Days * (1 + Rules.BatchTime * (squads - 1));
+    public static float BatchDays(UnitKind kind, int squads, Doctrine? d = null) => Rules.Of(kind).Days * (d?.TrainingDays ?? 1) * (1 + Rules.BatchTime * (squads - 1));
 
     // ---- Battalions ----
 
@@ -104,6 +104,7 @@ public sealed partial class Campaign
         var count = _armies.Count(a => a.Faction == f && a.Plan is not null) + 1;
         var army = new Army(_nextArmy++, f, $"{Ordinal(count)} {f.City} {plan.Name.Split(' ')[0]}s", p) { Plan = plan, SignsUp = false }; // it fills itself to plan, not with whoever turns up
         army.Men[(int)kind] = rule.Men;
+        army.Training = f.Doctrine.RecruitTraining;
         _armies.Add(army);
         if (f == Player) Say($"{army.Name} formed in {p.Name}: it fills itself up to {plan.Men} men", f);
         return army;
@@ -138,10 +139,10 @@ public sealed partial class Campaign
                 var rule = Rules.Of(kind);
                 var shortBy = squads * rule.Men - a.Men[(int)kind];
                 if (shortBy < 0.01f) continue;
-                var men = Math.Min(Math.Min(shortBy, rule.Men / rule.Days * days), ManpowerOf(a.Faction));
+                var men = Math.Min(Math.Min(shortBy, rule.Men / (rule.Days * a.Faction.Doctrine.TrainingDays) * days), ManpowerOf(a.Faction));
                 if (men <= 0 || !Pay(a.Faction, rule.Cost * (men / rule.Men))) continue;
                 DrawMen(a.Faction, men);
-                a.Men[(int)kind] += men;
+                a.Add(kind, men, a.Faction.Doctrine.RecruitTraining);
             }
         }
     }
@@ -154,6 +155,9 @@ public sealed partial class Campaign
     /// </summary>
     private static float UpkeepFactor(Army a, List<Province>? line, Func<Province, bool> ours) =>
         line is null ? Rules.CutOffUpkeep : 1 + Rules.AbroadUpkeep * line.Count(p => !ours(p));
+
+    /// <summary>How much better trained soldiers fight: veterans by this share.</summary>
+    public static float TrainingEdge(Army a) => 1 + Rules.VeteranEdge * a.Training;
 
     /// <summary>Morale in battle: whole, or broken while a truce the troops never wanted holds.</summary>
     public float SpiritOf(Faction f) => StateOf(f).ShakenUntil > Days ? Rules.TruceSpirit : 1f;

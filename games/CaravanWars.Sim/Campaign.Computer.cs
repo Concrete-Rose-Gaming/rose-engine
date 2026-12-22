@@ -205,7 +205,8 @@ public sealed partial class Campaign
 
             // Enemy land within reach that this army can expect to win, and that no other is on its way to.
             var taken = _armies.Where(x => x != a && x.Faction == f && !x.IsRetreating).Select(x => x.Path.Count > 0 ? x.Path[^1] : x.Province).ToHashSet();
-            var goals = _counties.Where(c => c.Owner is { } o && AtWar(f, o) && !taken.Contains(c.Province) && c.Province.Neighbors.Any(n => _counties[n].Owner == f || _counties[n].Province == a.Province))
+            // A faction that has to mobilize first goes after nobody but rebels until it has.
+            var goals = _counties.Where(c => c.Owner is { } o && AtWar(f, o) && (o.IsRebel || Days >= f.Doctrine.Mobilizes) && !taken.Contains(c.Province) && c.Province.Neighbors.Any(n => _counties[n].Owner == f || _counties[n].Province == a.Province))
                 .Where(c => Needed(c) * Rules.GoodOdds < strength).OrderBy(c => MarchDaysRough(a.Province, c.Province)).ThenBy(c => c.Province.Index).Take(2).ToArray();
             // Strong enough for two fights at once: part of it goes for the next one.
             if (goals.Length == 2 && a.Troops >= Rules.SplitFrom && goals.All(c => Needed(c) * Rules.GoodOdds < strength / 2)) Detach(a, goals[1].Province);
@@ -222,7 +223,7 @@ public sealed partial class Campaign
     /// <summary>Half of an army sets out on its own.</summary>
     private void Detach(Army army, Province to)
     {
-        var half = new Army(_nextArmy++, army.Faction, NewName(army.Faction), army.Province) { Supply = army.Supply, SignsUp = army.SignsUp, CameFrom = army.CameFrom, ArrivedAt = army.ArrivedAt, RestUntil = army.RestUntil };
+        var half = new Army(_nextArmy++, army.Faction, NewName(army.Faction), army.Province) { Supply = army.Supply, Training = army.Training, SignsUp = army.SignsUp, CameFrom = army.CameFrom, ArrivedAt = army.ArrivedAt, RestUntil = army.RestUntil };
         for (var k = 0; k < army.Men.Length; k++) army.Men[k] -= half.Men[k] = army.Men[k] / 2;
         _armies.Add(half);
         if (!March(half, to)) Merge(half);

@@ -209,6 +209,7 @@ public sealed partial class Campaign
     public string? CannotSignUp(Army army)
     {
         var f = army.Faction;
+        if (!f.Doctrine.SignUps) return $"{f.Name} takes no volunteers";
         if (army.IsFighting) return "In battle";
         if (!army.IsPresent || army.IsMarching) return "On the march";
         var c = CountyOf(army.Province);
@@ -241,7 +242,7 @@ public sealed partial class Campaign
             Draft(c, men * 0.4f); // they chose it themselves
             var share = men / willing;
             for (var j = 0; j < WorkKinds; j++) c.Folk[j] -= WillingIn(c, j) * share; // their savings stay with the family
-            army.Men[(int)kind] += men;
+            army.Add(kind, men, 0); // raw
             army.Joined = men;
         }
     }

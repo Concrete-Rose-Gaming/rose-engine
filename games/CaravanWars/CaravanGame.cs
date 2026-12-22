@@ -545,7 +545,7 @@ public sealed partial class CaravanGame : IGame
             if (ArmyIn(shown) is { } army)
             {
                 var units = string.Join(", ", Enum.GetValues<UnitKind>().Where(k => army.Count(k) > 0).Select(k => $"{army.Count(k) / (Rules.Of(k).Flies ? Rules.Of(k).Crew : 1)} {Plain(Rules.Of(k).Name)}"));
-                things.Add((Icon.Rifle, $"{army.Troops}", $"{army.Name}: {units}. [Supply|Supplies] {army.Supply:0}%{(army.IsCutOff ? ", cut off" : "")}."));
+                things.Add((Icon.Rifle, $"{army.Troops}", $"{army.Name}: {units}. {TrainingWord(army.Training)} ([Training|training] {army.Training * 100:0}%: fights {Rules.Percent(Campaign.TrainingEdge(army) - 1)} better). [Supply|Supplies] {army.Supply:0}%{(army.IsCutOff ? ", cut off" : "")}."));
             }
             foreach (var b in county.Buildings) things.Add((BuildingIcon(b), "", $"{Rules.Of(b).Name}: {Rules.Of(b).Effect}."));
             if (county.Project is { } job) things.Add((Icon.Restore, $"{job.Done * 100:0}%", $"{(job.Kind == ProjectKind.Building ? "Building" : "Repairing")} {job.Name}: {job.Done * 100:0}% done, {Hours(job.DaysLeft)} left."));
@@ -605,6 +605,8 @@ public sealed partial class CaravanGame : IGame
                 }));
         }
     }
+
+    private static string TrainingWord(float t) => t >= 0.85f ? "Veterans" : t >= 0.5f ? "Trained" : t >= 0.2f ? "Blooded" : "Raw recruits";
 
     /// <summary>A big number made short: 29k, 1.2M.</summary>
     private static string Short(float n) => n >= 1e6f ? (n / 1e6f).ToString("0.#", CultureInfo.InvariantCulture) + "M" : n >= 1e4f ? (n / 1e3f).ToString("0", CultureInfo.InvariantCulture) + "k" : n.ToString("N0", CultureInfo.InvariantCulture);

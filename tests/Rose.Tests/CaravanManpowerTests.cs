@@ -26,7 +26,7 @@ public class CaravanManpowerTests
         Assert.True(c.ManpowerOf(f) > ready - Rules.Of(UnitKind.Regulars).Men, "it refills");
         Assert.True(c.ManpowerOf(f) <= c.PoolOf(f));
         // With nobody ready, nobody is recruited.
-        c.Advance(6);
+        c.Advance(Campaign.BatchDays(UnitKind.Regulars, 1, f.Doctrine));
         c.StateOf(f).GetType().GetProperty("Manpower")!.SetValue(c.StateOf(f), 5f);
         Assert.Equal("Not enough manpower", c.CannotRecruit(f, f.Capital, UnitKind.Regulars, 1));
     }
@@ -38,8 +38,8 @@ public class CaravanManpowerTests
         var before = (c.StateOf(f).Stock, c.TroopsOf(f));
         Assert.True(c.Recruit(f, f.Capital, UnitKind.Regulars, 4));
         Assert.Equal(before.Stock - Rules.Of(UnitKind.Regulars).Cost * 4, c.StateOf(f).Stock);
-        var days = Campaign.BatchDays(UnitKind.Regulars, 4);
-        Assert.Equal(Rules.Of(UnitKind.Regulars).Days * (1 + 3 * Rules.BatchTime), days, 3);
+        var days = Campaign.BatchDays(UnitKind.Regulars, 4, f.Doctrine);
+        Assert.Equal(Rules.Of(UnitKind.Regulars).Days * f.Doctrine.TrainingDays * (1 + 3 * Rules.BatchTime), days, 3);
         c.Advance(days - 0.5);
         Assert.Equal(before.Item2, c.TroopsOf(f));
         c.Advance(1);
@@ -55,7 +55,7 @@ public class CaravanManpowerTests
         Assert.NotNull(b);
         Assert.Equal(Rules.Of(plan.Parts[0].Kind).Men, b.Troops);
         Assert.False(b.IsFull);
-        for (var d = 0; d < 15; d++)
+        for (var d = 0; d < 25; d++)
         {
             c.Grant(f, new Goods(60, 0, 20)); // a one-county faction cannot store enough for this
             c.Advance(1);
@@ -69,6 +69,23 @@ public class CaravanManpowerTests
         c.Advance(5);
         Assert.False(b.IsFull);
         Assert.Equal("Told not to", c.CannotReinforce(b));
+    }
+
+    [Fact]
+    public void TheBoardStartsWithFewVeteransAndTrainsItsOwnSlowly()
+    {
+        var c = Campaign.StartTennessee();
+        var board = c.Faction("nashville");
+        var guard = c.Armies.First(a => a.Faction == board && a.Province == board.Capital);
+        Assert.Equal(1, guard.Training);
+        Assert.Equal(1 + Rules.VeteranEdge, Campaign.TrainingEdge(guard), 3);
+        Assert.InRange(c.TroopsOf(board), 200, 320);
+        Assert.Equal("Board of Security takes no volunteers", c.CannotSignUp(guard));
+        Assert.Equal(c.PoolOf(board), c.Map.Provinces.Where(p => c.OwnerOf(p) == board).Sum(p => c.CountyOf(p).People * Rules.FightingAge * c.CountyOf(p).Influence[board.Index] / 100f) * board.Doctrine.ManpowerShare, 0);
+        Assert.True(Campaign.BatchDays(UnitKind.Regulars, 1, board.Doctrine) > Campaign.BatchDays(UnitKind.Regulars, 1, c.Faction("memphis").Doctrine));
+        // A raw recruit joining veterans brings their training down a little.
+        guard.Add(UnitKind.Regulars, guard.Troops, 0);
+        Assert.Equal(0.5f, guard.Training, 3);
     }
 
     [Fact]

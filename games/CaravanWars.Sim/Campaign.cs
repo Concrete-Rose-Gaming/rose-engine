@@ -68,11 +68,11 @@ public sealed partial class Campaign
             }
             _counties[f.Capital.Index].BuildingList.Add(BuildingKind.Barracks);
             _counties[f.Capital.Index].RoadRepaired = Infrastructure.InterstatesIn(f.Capital).Count > 0;
-            foreach (var (kind, men) in f.Doctrine.Start) Raise(f, f.Capital, kind, men);
+            foreach (var (kind, men) in f.Doctrine.Start) Raise(f, f.Capital, kind, men, f.Doctrine.StartTraining);
             foreach (var (county, kind, men) in f.Doctrine.Garrisons)
                 if (map.Find(county) is { } at && OwnerOf(at) == f)
                 {
-                    Raise(f, at, kind, men);
+                    Raise(f, at, kind, men, f.Doctrine.StartTraining);
                     if (f.Doctrine.Bases)
                         foreach (var kind2 in new[] { BuildingKind.Fort, BuildingKind.Barracks })
                             if (!_counties[at.Index].Has(kind2)) _counties[at.Index].BuildingList.Add(kind2);

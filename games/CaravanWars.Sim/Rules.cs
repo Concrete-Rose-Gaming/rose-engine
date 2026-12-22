@@ -286,6 +286,10 @@ public static class Rules
     public const float ShortDesertion = 0.025f;
     /// <summary>Morale in battle while a truce the soldiers despise holds: they start shaken and never steady.</summary>
     public const float TruceSpirit = 0.5f;
+    /// <summary>How much better fully trained soldiers fight than raw recruits.</summary>
+    public const float VeteranEdge = 0.5f;
+    /// <summary>What a won battle teaches the winners, and a lost one the survivors.</summary>
+    public const float WonTraining = 0.08f, LostTraining = 0.03f;
     /// <summary>How long a truce offered to the Board in the first days holds.</summary>
     public const float OfferedTruce = 180f;
     /// <summary>With this many counties a free state starts to act like the others.</summary>

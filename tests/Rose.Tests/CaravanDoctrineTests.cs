@@ -48,7 +48,7 @@ public class CaravanDoctrineTests
         c.Advance(8.1);
         c.Grant(f, new Goods(200, 200, 200));
         Assert.True(c.Recruit(f, f.Capital, UnitKind.Gunships));
-        c.Advance(12.1);
+        c.Advance(Campaign.BatchDays(UnitKind.Gunships, 1, f.Doctrine) + 0.1);
         var army = c.ArmyOf("nashville");
         Assert.Equal(4, army.Count(UnitKind.Gunships));
         Assert.True(army.HasAircraft && army.HasGroundTroops);

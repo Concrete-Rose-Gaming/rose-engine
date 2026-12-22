@@ -162,20 +162,20 @@ public sealed partial class Campaign
     {
         if (CannotRecruit(f, p, kind, squads) is not null || !Pay(f, Rules.Of(kind).Cost * squads)) return false;
         var c = CountyOf(p);
-        (c.Recruiting, c.RecruitDaysLeft, c.RecruitSquads) = (kind, BatchDays(kind, squads), squads);
+        (c.Recruiting, c.RecruitDaysLeft, c.RecruitSquads) = (kind, BatchDays(kind, squads, f.Doctrine), squads);
         DrawMen(f, Rules.Of(kind).Men * squads);
         return true;
     }
 
     /// <summary>New troops join the army standing here, or form one.</summary>
-    private void Raise(Faction f, Province p, UnitKind kind, float men)
+    private void Raise(Faction f, Province p, UnitKind kind, float men, float? training = null)
     {
         var army = _armies.FirstOrDefault(a => a.Faction == f && a.Province == p && a.IsPresent && !a.IsMarching);
         if (army is null)
         {
-            _armies.Add(army = new Army(_nextArmy++, f, NewName(f), p));
+            _armies.Add(army = new Army(_nextArmy++, f, NewName(f), p) { SignsUp = f.Doctrine.SignUps });
         }
-        army.Men[(int)kind] += men;
+        army.Add(kind, men, training ?? f.Doctrine.RecruitTraining);
     }
 
     private string NewName(Faction f)

@@ -15,6 +15,19 @@ public sealed record Doctrine(string Id)
     public float Tax { get; init; } = 1;
     /// <summary>It starts with a fort and barracks wherever it keeps a garrison: bases, not just camps.</summary>
     public bool Bases { get; init; }
+    /// <summary>
+    /// How it gets soldiers. Most take whoever will come: locals sign up with armies, and recruits train in the usual
+    /// time. A professional army takes no volunteers, trains its recruits longer, and turns out trained soldiers.
+    /// </summary>
+    public bool SignUps { get; init; } = true;
+    public float TrainingDays { get; init; } = 1;
+    /// <summary>How trained its new soldiers are, from 0 (raw) to 1 (veterans), and those it starts with.</summary>
+    public float RecruitTraining { get; init; }
+    public float StartTraining { get; init; }
+    /// <summary>The share of its pool that will ever be ready to serve: less where people do not trust it to come back.</summary>
+    public float ManpowerShare { get; init; } = 1;
+    /// <summary>Days before the computer takes it on the attack, beyond its own land and against anyone but rebels.</summary>
+    public float Mobilizes { get; init; }
     /// <summary>What locals become when they sign up with an army.</summary>
     public UnitKind Volunteer { get; init; } = UnitKind.Militia;
     public float Volunteers { get; init; } = 1;
@@ -53,16 +66,18 @@ public sealed record Doctrine(string Id)
         },
         new("nashville")
         {
-            Roster = [UnitKind.Regulars, UnitKind.Commandos, UnitKind.ArmoredCars, UnitKind.Gunships, UnitKind.Tanks], Start = [(UnitKind.Regulars, 120), (UnitKind.ArmoredCars, 12)],
+            // A few highly trained units, not a mass army, and a professional's way of replacing them.
+            Roster = [UnitKind.Regulars, UnitKind.Commandos, UnitKind.ArmoredCars, UnitKind.Gunships, UnitKind.Tanks], Start = [(UnitKind.Regulars, 60), (UnitKind.Commandos, 24), (UnitKind.ArmoredCars, 8)],
             Garrisons =
             [
-                ("Montgomery", UnitKind.Regulars, 40), ("Madison", UnitKind.Regulars, 40), ("Madison", UnitKind.ArmoredCars, 12),
-                ("Maury", UnitKind.Regulars, 40), ("Putnam", UnitKind.Regulars, 40), ("Sumner", UnitKind.Regulars, 40),
-                ("Sullivan", UnitKind.Regulars, 40), ("Washington", UnitKind.Regulars, 40), ("Hamblen", UnitKind.Regulars, 40),
+                ("Montgomery", UnitKind.Regulars, 20), ("Madison", UnitKind.Regulars, 20), ("Madison", UnitKind.ArmoredCars, 8),
+                ("Maury", UnitKind.Regulars, 20), ("Putnam", UnitKind.Regulars, 20), ("Sumner", UnitKind.Regulars, 20),
+                ("Sullivan", UnitKind.Regulars, 20), ("Washington", UnitKind.Regulars, 20), ("Hamblen", UnitKind.Regulars, 20),
             ],
+            SignUps = false, TrainingDays = 1.6f, Mobilizes = 30, RecruitTraining = 0.6f, StartTraining = 1, ManpowerShare = 0.35f,
             Volunteers = 0.8f, AtHome = 1.2f, Watch = 1.8f, Bases = true, Tax = 1.5f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f,
             Strong = ["The best troops in the state", "Real army gunships", $"People trust the uniform: influence spreads {Rules.Percent(0.2f)} faster", $"Disciplined: fights {Rules.Percent(0.2f)} better in its own counties", $"A state that still collects taxes: {Rules.Percent(0.5f)} more from each county", "Bases with forts and barracks across the state, and a strong watch"],
-            Weak = ["Expensive, and slow to train", "Locals who sign up are only militia"],
+            Weak = ["Few soldiers, and slow to train more: nobody signs up, and recruits train for longer", $"People do not trust it with their sons: only {Rules.Percent(0.35f)} of its pool will ever serve"],
         },
         new("murfreesboro")
         {

@@ -36,6 +36,17 @@ public sealed class Army
     public float Power => Enum.GetValues<UnitKind>().Sum(k => Men[(int)k] * Rules.Of(k).Power);
     /// <summary>Somebody to take and hold land. Aircraft alone cannot.</summary>
     /// <summary>Its ground troops are all vehicles, so it drives.</summary>
+    /// <summary>0 for raw recruits, 1 for veterans: how much better they fight (see <see cref="Campaign.TrainingEdge"/>).</summary>
+    public float Training { get; internal set; }
+
+    /// <summary>Men joining: the army's training becomes the average of old hands and new.</summary>
+    internal void Add(UnitKind kind, float men, float training)
+    {
+        var had = Men.Sum();
+        if (had + men > 0) Training = (Training * had + training * men) / (had + men);
+        Men[(int)kind] += men;
+    }
+
     public bool IsFull => Plan is null || Plan.Parts.All(p => Men[(int)p.Kind] >= p.Squads * Rules.Of(p.Kind).Men - 0.5f);
     public bool Drives => Enum.GetValues<UnitKind>().Where(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies).All(k => Rules.Of(k).IsVehicle) && HasGroundTroops;
     public bool HasGroundTroops => Enum.GetValues<UnitKind>().Any(k => Men[(int)k] >= 1 && !Rules.Of(k).Flies);
