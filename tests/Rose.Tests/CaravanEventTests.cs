@@ -156,7 +156,12 @@ public class CaravanEventTests
         Assert.True(c.Between(board, egypt).TruceUntil >= c.Days + Rules.OfferedTruce - 1);
         Assert.True(c.TroopsOf(board) >= men + 40);
 
-        c.Advance(3);
+        // Counties rise against the hated Board from the first days: let each fight begin.
+        while (c.Days < 8 && c.Pending.Count == 0)
+        {
+            if (c.Planning is { } fight) c.Begin(fight);
+            c.Advance(0.25);
+        }
         var bishop = Assert.Single(c.Pending);
         Assert.Equal("board-bishop", bishop.Def.Id);
         Assert.True(c.Answer(bishop, 1)); // sent back

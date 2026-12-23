@@ -27,7 +27,7 @@ public sealed partial class Campaign
         {
             if (c.Owner is not { } o || IsCapital(c) || !IsRestless(c) || c.QuietUntil > Days || IsBattlefield(c))
             {
-                c.Anger = Math.Max(0, c.Anger - 3);
+                c.Anger = Math.Max(0, c.Anger - Calming(c));
                 continue;
             }
             var before = c.Anger;
@@ -38,6 +38,13 @@ public sealed partial class Campaign
         }
         foreach (var f in Factions.Where(f => f.IsRebel && !StateOf(f).IsOut).ToArray()) KeepUp(f);
     }
+
+    /// <summary>
+    /// How fast anger fades once people are content. Under hated rulers it lingers, until they get used to them: one
+    /// bad month tips them over.
+    /// </summary>
+    private static float Calming(County c) => c.Owner is { Doctrine.Resented: > 0 } && !c.SelfRule
+        ? 0.3f + 2.7f * Math.Min(1, c.Ruled / Rules.CustomDays) : 3;
 
     private void Rise(County c, Faction against)
     {

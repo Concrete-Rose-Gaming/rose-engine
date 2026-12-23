@@ -64,6 +64,12 @@ public sealed partial class Campaign
                 _counties[p.Index].Owner = f;
                 _counties[p.Index].Influence[f.Index] = near.Contains(p.Index) ? 100 : Rules.FarInfluence;
                 _counties[p.Index].Ruled = (int)Rules.CustomDays; // they have run it since the war
+                if (f.Doctrine.Resented > 0 && p != f.Capital)
+                {
+                    // Hated rulers: nobody is used to them, and every county is close to rising, some closer than others.
+                    _counties[p.Index].Ruled = 0;
+                    _counties[p.Index].Anger = f.Doctrine.Resented + (p.Index * 7919 % 16);
+                }
                 foreach (var z in _counties[p.Index].Zones) (z.Owner, z.Watch) = (f, Zone.WatchWanted(z.Size) * f.Doctrine.Watch);
             }
             _counties[f.Capital.Index].BuildingList.Add(BuildingKind.Barracks);
