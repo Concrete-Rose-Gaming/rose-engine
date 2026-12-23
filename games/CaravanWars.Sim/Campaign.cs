@@ -66,9 +66,11 @@ public sealed partial class Campaign
                 _counties[p.Index].Ruled = (int)Rules.CustomDays; // they have run it since the war
                 if (f.Doctrine.Resented > 0 && p != f.Capital)
                 {
-                    // Hated rulers: nobody is used to them, and every county is close to rising, some closer than others.
-                    _counties[p.Index].Ruled = 0;
-                    _counties[p.Index].Anger = f.Doctrine.Resented + (p.Index * 7919 % 16);
+                    // Hated rulers, hated most far from their capital: out there nobody is used to them and counties are
+                    // close to rising; near the capital people have lived with them for years.
+                    var far = Outskirts(f.Capital, p);
+                    _counties[p.Index].Ruled = (int)(Rules.CustomDays * Math.Clamp(1 - 2 * far, 0, 1));
+                    _counties[p.Index].Anger = f.Doctrine.Resented * (0.25f + 0.75f * far) + p.Index * 7919 % 9;
                 }
                 foreach (var z in _counties[p.Index].Zones) (z.Owner, z.Watch) = (f, Zone.WatchWanted(z.Size) * f.Doctrine.Watch);
             }

@@ -269,9 +269,11 @@ a term down (`Glossary.cs` holds them). The icons are stand-ins drawn by `tools/
   the other four hold their cities and the counties around them. Everyone is at war with the Board from the first day and
   at peace with each other. The starting counties are in `tennessee.factions` ('*' gives one faction the rest), and the
   first day's wars, peace and opinions in `tennessee.diplomacy`, both plain text to edit.
-- **The Board is hated.** Every county it holds outside Davidson starts close to rising (anger 60 to 75 of the 100 at
-  which a county rises), and nobody there is used to its rule yet. That anger fades only slowly, faster as people get
-  used to the Board over the months, so a bad month can tip a county over. Low levies, garrisons and self-rule keep it down.
+- **The Board is hated, most of all at the edges of the state.** Its counties start angry, more the farther they lie
+  from Nashville: about 20 of the 100 at which a county rises in the ring around the city, about 50 in the middle, and
+  80 in the far east and west. Only the counties near Nashville are used to its rule. Out there the anger fades slowly,
+  faster as people get used to the Board over the months, so a bad month can tip a county over. Low levies, garrisons
+  and self-rule keep it down.
 - **The Board's army** is small and professional: it starts with a few veteran units (60 regulars, 24 commandos and 8
   armored cars in Nashville, 20 regulars at each base), takes no volunteers, trains its recruits 60% longer and turns them
   out trained, and only 35% of its pool will ever serve. The computer Board goes on the attack only after 30 days of

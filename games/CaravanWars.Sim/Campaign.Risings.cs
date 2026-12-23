@@ -46,6 +46,9 @@ public sealed partial class Campaign
     private static float Calming(County c) => c.Owner is { Doctrine.Resented: > 0 } && !c.SelfRule
         ? 0.3f + 2.7f * Math.Min(1, c.Ruled / Rules.CustomDays) : 3;
 
+    /// <summary>How far out a county lies from a capital: 0 next door, 1 at the far edge of the state.</summary>
+    internal static float Outskirts(Province capital, Province p) => Math.Clamp((System.Numerics.Vector2.Distance(capital.Center, p.Center) - 60f) / 260f, 0, 1);
+
     private void Rise(County c, Faction against)
     {
         BandsFrom(c, against);

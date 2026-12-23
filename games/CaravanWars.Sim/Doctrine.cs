@@ -42,8 +42,8 @@ public sealed record Doctrine(string Id)
     /// <summary>How many people stand watch in its towns.</summary>
     public float Watch { get; init; } = 1;
     /// <summary>
-    /// How close its counties are to rising on the first day (anger, of the 100 at which they rise), outside the
-    /// capital. People there have never got used to its rule: that comes only with time, as anywhere it takes.
+    /// How close its farthest counties are to rising on the first day (anger, of the 100 at which they rise). Nearer
+    /// the capital it is less, down to a quarter next door, and people there are more used to its rule.
     /// </summary>
     public float Resented { get; init; }
     /// <summary>Points of happiness for people of other cultures under its rule.</summary>
@@ -83,9 +83,9 @@ public sealed record Doctrine(string Id)
                 ("Sullivan", UnitKind.Regulars, 20), ("Washington", UnitKind.Regulars, 20), ("Hamblen", UnitKind.Regulars, 20),
             ],
             SignUps = false, TrainingDays = 1.6f, Mobilizes = 30, RecruitTraining = 0.6f, StartTraining = 1, ManpowerShare = 0.35f,
-            Volunteers = 0.8f, AtHome = 1.2f, Watch = 1.8f, Bases = true, Tax = 1.5f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f, Resented = 60,
+            Volunteers = 0.8f, AtHome = 1.2f, Watch = 1.8f, Bases = true, Tax = 1.5f, Barracks = 4, Influence = 1.2f, EnvoyCost = 0.8f, Resented = 80,
             Strong = ["The best troops in the state", "Real army gunships", $"People trust the uniform: influence spreads {Rules.Percent(0.2f)} faster", $"Disciplined: fights {Rules.Percent(0.2f)} better in its own counties", $"A state that still collects taxes: {Rules.Percent(0.5f)} more from each county", "Bases with forts and barracks across the state, and a strong watch"],
-            Weak = ["Few soldiers, and slow to train more: nobody signs up, and recruits train for longer", $"People do not trust it with their sons: only {Rules.Percent(0.35f)} of its pool will ever serve", "Hated: every county outside Nashville is close to rising"],
+            Weak = ["Few soldiers, and slow to train more: nobody signs up, and recruits train for longer", $"People do not trust it with their sons: only {Rules.Percent(0.35f)} of its pool will ever serve", "Hated, most of all far from Nashville: the counties at the edges of the state are close to rising"],
         },
         new("murfreesboro")
         {
