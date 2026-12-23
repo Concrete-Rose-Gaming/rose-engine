@@ -19,4 +19,6 @@ public enum AssetKind : byte
     Sprite = 3,
     /// <summary>3D model: meshes, materials and textures, a node tree, skinning and animation clips.</summary>
     Model = 4,
+    /// <summary>Game data: a <see cref="Rose.Data.DataAsset"/> written as JSON, edited in the inspector, like Unity's ScriptableObject.</summary>
+    Data = 5,
 }

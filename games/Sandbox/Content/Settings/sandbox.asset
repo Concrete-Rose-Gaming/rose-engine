@@ -1,0 +1,8 @@
+{
+  "$type": "Sandbox.SandboxSettings",
+  "Movement": { "asset": "Game/Settings/movement" },
+  "Looks": [
+    { "asset": "Game/Looks/rosebud" },
+    { "asset": "Game/Looks/budling" }
+  ]
+}

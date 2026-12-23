@@ -12,8 +12,8 @@ public static class PlayerMovement
 {
     public const float TickRate = 20;
     public const float Step = 1f / TickRate;
-    public const float Speed = 240f;
-    public static readonly Vector2 ArenaHalfSize = new(600f, 330f);
+    /// <summary>Speed and arena size. The game loads them from content; until it does, the defaults.</summary>
+    public static MovementSettings Settings { get; set; } = new();
     private const float Quantum = 1f / 16;
 
     public static Vector2 Apply(Vector2 position, in PlayerInput input)
@@ -22,7 +22,8 @@ public static class PlayerMovement
         if (!float.IsFinite(move.X) || !float.IsFinite(move.Y)) move = Vector2.Zero;
         var length = move.Length();
         if (length > 1f) move /= length;
-        var next = Vector2.Clamp(position + move * (Speed * Step), -ArenaHalfSize, ArenaHalfSize);
+        var half = Settings.ArenaHalfSize;
+        var next = Vector2.Clamp(position + move * (Settings.Speed * Step), -half, half);
         return new Vector2(FieldCodec.QuantizeFloat(next.X, Quantum), FieldCodec.QuantizeFloat(next.Y, Quantum));
     }
 }

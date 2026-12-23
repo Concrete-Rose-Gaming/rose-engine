@@ -20,6 +20,11 @@ public sealed class AssetStore : IDisposable
 
     public Manifest Manifest { get; }
 
+    private Rose.Data.DataStore? _data;
+
+    /// <summary>The game's data assets (<see cref="Rose.Data.DataAsset"/>), loaded on first use and shared.</summary>
+    public Rose.Data.DataStore Data => _data ??= new Rose.Data.DataStore(_root, Manifest);
+
     public AssetStore(GpuDevice device, StagingUploader uploader, string builtDirectory)
     {
         _device = device;

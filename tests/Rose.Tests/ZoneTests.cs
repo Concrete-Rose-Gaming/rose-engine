@@ -125,7 +125,7 @@ public sealed class ZoneTests : IDisposable
         // The server ended exactly where Alice predicted, and Bob sees her there.
         var serverAlice = _zone.World.Get<Transform2D>(_zone.World.TryGetEntity(aliceId, out var sa) ? sa : default).Position;
         Assert.Equal(predicted, serverAlice);
-        Assert.Equal(start.X + 20 * PlayerMovement.Speed * PlayerMovement.Step, serverAlice.X, 3);
+        Assert.Equal(start.X + 20 * PlayerMovement.Settings.Speed * PlayerMovement.Step, serverAlice.X, 3);
         Assert.True(Until(() => bob.World.TryGetEntity(aliceId, out var seen) && bob.World.Get<Transform2D>(seen).Position == predicted));
         Assert.False(bob.World.Has<LocallyOwned>(bob.World.TryGetEntity(aliceId, out var aliceOnBob) ? aliceOnBob : default));
 

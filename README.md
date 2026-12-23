@@ -15,8 +15,8 @@ A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping Conc
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
-| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
-| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders, glTF models (with PNG and JPEG textures); cached, parallel, typed accessors, size report |
+| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
+| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders, glTF models (with PNG and JPEG textures), data assets; cached, parallel, typed accessors, size report |
 | `games/ModelViewer` | Shows every glTF model in its content playing its clips, and crowds of them (`scripts/run-modelviewer.sh`) |
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
@@ -125,11 +125,39 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   `frame_width` / `frame_height` (and `frame_ms`). At runtime `assets.LoadSprite(id)` gives a `SpriteSheet`;
   `sheet.FrameAt(tag, seconds)` picks the frame and `renderer.Sprites.Draw(sheet, frame, position)` draws it
   around its pivot. Playback is a pure function of time (`SpriteAnimation`), so it needs no per-entity state.
+- **Data assets** (like Unity's ScriptableObjects). Game data that lives in content instead of code: unit stats,
+  tuning, settings. Write a class and mark it:
+
+  ```csharp
+  [DataAsset]
+  public sealed partial class UnitDef : DataAsset
+  {
+      [DataTip("Damage per volley")] [DataRange(0, 50)] public float Power = 4;
+      public int Cost = 25;
+      public UnitDef? UpgradesTo;               // another data asset
+      public AssetId Sprite;                    // any asset: a sprite, a model...
+      public List<Bonus> Bonuses = new();       // lists of anything here, [DataStruct] structs
+  }
+  ```
+
+  Then add a `.asset` file (JSON) to content: `{ "$type": "UnitDef", "Power": 6, "UpgradesTo": { "asset":
+  "Game/Units/veterans" } }`. A field the file leaves out keeps the value the class gives it. Forge checks the file,
+  gives references written by name their guid (a reference by guid survives renaming the asset), and adds it to
+  `Assets.g.cs`. At runtime `context.Assets.Data.Load<UnitDef>(Assets.Units.Regulars)` (or `new DataStore(builtDir)`
+  in a headless simulation) gives the asset; everything that loads it gets the same object, references included,
+  and `All<UnitDef>()` loads every one. The source generator writes the code that reads, writes and shows each
+  class, so nothing reflects at runtime. Fields can be numbers, `bool`, `string`, enums (flags too), `Vector2-4`,
+  `AssetId`, data assets, `[DataStruct]` structs and `List<>`s of these; anything else is a compile error unless it
+  is `[DataIgnore]`. In the developer tools, **Windows > Data** lists every data asset by type and edits it live:
+  sliders for `[DataRange]`, tips from `[DataTip]`, menus for enums and references, a colour picker for `Vector4`,
+  add and remove for lists. **Save** (Ctrl+S) writes it back to its `.asset` file, **Revert** reads it from disk
+  again. The Sandbox keeps its movement speed and creature looks this way (`Content/Settings`, `Content/Looks`).
 - **Developer tools.** In Debug builds (`RoseTools=true`) a game calls `DevTools.Attach(context)` under
   `#if ROSE_DEV`, registers its worlds with `AddWorld` and its components with the generated
   `InspectableComponents.Register(tools.Inspectors)`, and gets an entity inspector (edit any field of any
   `[Replicated]` or `[Inspect]` component live; server edits replicate), frame and network stats, an asset
-  browser that previews textures, atlas pages and animated sprites, and `AddPanel` for its own windows.
+  browser that previews textures, atlas pages and animated sprites, a data asset editor (above), and `AddPanel` for
+  its own windows.
   Engine overlays (`IOverlay`) draw after the sprites and see input first. Release builds leave all of it out.
 - **Fixed timestep.** Simulate in `FixedUpdate` with `Time.Fixed`; draw in `Render` and interpolate with `Time.Alpha`.
   The MMO server ticks at 20 Hz (`EngineOptions.TickRate`, `--tick-rate`); `HeadlessLoop` runs a simulation with
