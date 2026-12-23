@@ -1,0 +1,17 @@
+{
+  "$type": "UnitDef",
+  "Kind": "Mountaineers",
+  "Name": "Mountaineers",
+  "Effect": "Long range, and deadly from the woods",
+  "Role": "Rifles",
+  "Men": 20,
+  "Cost": { "Food": 30, "Fuel": 0, "Scrap": 18 },
+  "Days": 4,
+  "Upkeep": { "Food": 2.4, "Fuel": 0, "Scrap": 0 },
+  "Power": 8.8,
+  "Speed": 1.35,
+  "Range": 185,
+  "Pace": 15,
+  "MostSquads": 10,
+  "Woodsman": true
+}

@@ -57,6 +57,8 @@ public sealed partial class CaravanGame : IGame
         _renderer = context.Renderer;
         _input = context.Input;
         _window = (context.Options.Width, context.Options.Height);
+        // Units and doctrines from the content Forge built, so the inspector (F1, Windows, Data) edits what the campaign uses.
+        CaravanData.Use(context.Assets.Data);
         _campaign = Campaign.StartTennessee();
         _campaign.Events = true;
         _map = _campaign.Map;

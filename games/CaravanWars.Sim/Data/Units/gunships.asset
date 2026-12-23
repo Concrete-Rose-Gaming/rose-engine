@@ -1,0 +1,19 @@
+{
+  "$type": "UnitDef",
+  "Kind": "Gunships",
+  "Name": "Gunships",
+  "Effect": "Army attack helicopters. Nothing hits harder",
+  "Role": "Air",
+  "Men": 4,
+  "Cost": { "Food": 30, "Fuel": 50, "Scrap": 130 },
+  "Days": 12,
+  "Upkeep": { "Food": 1, "Fuel": 2.5, "Scrap": 0.8 },
+  "Power": 85,
+  "Speed": 3.6,
+  "Range": 165,
+  "Pace": 42,
+  "MostSquads": 5,
+  "IsVehicle": true,
+  "Crew": 2,
+  "Nerve": 0.8
+}

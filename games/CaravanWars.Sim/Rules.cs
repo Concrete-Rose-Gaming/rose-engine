@@ -1,9 +1,11 @@
 using System.Globalization;
+using Rose.Data;
 
 namespace CaravanWars.Sim;
 
 /// <summary>An amount of each thing a faction can stockpile.</summary>
-public readonly record struct Goods(float Food, float Fuel, float Scrap)
+[DataStruct]
+public partial record struct Goods(float Food, float Fuel, float Scrap)
 {
     public static Goods operator +(Goods a, Goods b) => new(a.Food + b.Food, a.Fuel + b.Fuel, a.Scrap + b.Scrap);
     public static Goods operator -(Goods a, Goods b) => new(a.Food - b.Food, a.Fuel - b.Fuel, a.Scrap - b.Scrap);
@@ -48,40 +50,72 @@ public sealed record BuildingRule(string Name, Goods Cost, float Days, Goods Yie
     /// <summary>One that is there for what it makes.</summary>
     internal BuildingRule(string name, Goods cost, float days, Goods yield) : this(name, cost, days, yield, yield.Gain()) { }
 }
-/// <param name="Men">In the group you recruit, and in a full squad.</param>
-/// <param name="Range">Metres it can shoot in a battle.</param>
-/// <param name="Pace">Metres a second in a battle, on open ground.</param>
-/// <param name="MostSquads">An army fields at most this many squads of the kind; more men make them larger.</param>
-/// <param name="Crew">Men in each vehicle.</param>
-/// <param name="IsVehicle">Drives on roads, shoots on the move, cannot hide, dig in or go indoors.</param>
-public sealed record UnitRule(string Name, int Men, Goods Cost, float Days, float Power, float Speed, Goods Upkeep, string Effect, float Range, float Pace, int MostSquads, bool IsVehicle = false, int Crew = 1)
+/// <summary>
+/// One kind of unit: what it costs, how it fights, what it is good at. A data asset, one file per kind in
+/// <c>Data/Units</c>: change one in the inspector (F1, Windows, Data) and the game changes with it.
+/// </summary>
+[DataAsset]
+public sealed partial class UnitDef : DataAsset
 {
-    public Role Role { get; init; } = IsVehicle ? Role.Vehicles : Role.Line;
+    [DataTip("Which unit this is. Every kind has exactly one file")]
+    public UnitKind Kind;
+    public string Name = "";
+    [DataTip("One line for the recruit menu")]
+    public string Effect = "";
+    [DataTip("Its place in a formation")]
+    public Role Role = Role.Line;
+
+    [DataTip("In the group you recruit, and in a full squad")]
+    public int Men = 20;
+    public Goods Cost;
+    [DataTip("Days to recruit a group")]
+    public float Days = 2;
+    [DataTip("A day, for the whole group")]
+    public Goods Upkeep;
+
+    [DataTip("How hard a group hits, against militia's 5")]
+    public float Power = 5;
+    [DataTip("How fast it marches on the map, against militia's 1")]
+    public float Speed = 1;
+    [DataTip("Metres it can shoot in a battle")]
+    public float Range = 130;
+    [DataTip("Metres a second in a battle, on open ground")]
+    public float Pace = 13;
+    [DataTip("An army fields at most this many squads of the kind; more men make them larger")]
+    public int MostSquads = 10;
+
+    [DataTip("Drives on roads, shoots on the move, cannot hide, dig in or go indoors")]
+    public bool IsVehicle;
+    [DataTip("Men in each vehicle")]
+    public int Crew = 1;
+    [DataTip("An aeroplane: it has to keep moving, so it makes one pass after another")]
+    public bool Circles;
+    [DataTip("How hard losses hit its morale. Less is braver; 0 never runs")]
+    [DataRange(0, 2)]
+    public float Nerve = 1;
+    [DataTip("How much it gets out of digging in")]
+    public float Digs = 1;
+    [DataTip("At home in the woods: moves freely there, hides better, and hits harder from hiding")]
+    public bool Woodsman;
+    [DataTip("How many militia each one counts for when it comes to keeping a county quiet, beside its strength")]
+    public float Order = 1;
+
+    [DataTip("A machine: built at drone works by any faction, run by a few operators, and never afraid")]
+    public bool IsDrone;
+    [DataTip("People it takes to run one: what it draws from manpower")]
+    public float Operators = 1;
+    [DataTip("How much it takes to destroy one. 0: as tough as it is strong (its power)")]
+    public float Armor;
+    [DataTip("Attacks from straight above: walls, trenches and woods do not help against it")]
+    public bool Plunges;
+    [DataTip("Each one strikes once and is gone")]
+    public bool Expends;
+    [DataTip("Carries no weapon. It finds the hidden for its side, and lets its side shoot further")]
+    public bool Spots;
+
     /// <summary>Goes straight over houses, rivers and woods, sees and is seen from everywhere, and cannot hold land.</summary>
     public bool Flies => Role == Role.Air;
-    /// <summary>An aeroplane: it has to keep moving, so it makes one pass after another.</summary>
-    public bool Circles { get; init; }
-    /// <summary>How hard losses hit its morale. Less is braver.</summary>
-    public float Nerve { get; init; } = 1;
-    /// <summary>How much it gets out of digging in.</summary>
-    public float Digs { get; init; } = 1;
-    /// <summary>At home in the woods: moves freely there, hides better, and hits harder from hiding.</summary>
-    public bool Woodsman { get; init; }
-    /// <summary>How many militia each one counts for when it comes to keeping a county quiet, beside its strength.</summary>
-    public float Order { get; init; } = 1;
-    /// <summary>A machine: built at drone works by any faction, flown or driven by a few operators, and never afraid.</summary>
-    public bool IsDrone { get; init; }
-    /// <summary>People it takes to run one: what it draws from manpower.</summary>
-    public float Operators { get; init; } = 1;
-    /// <summary>How much it takes to destroy one, as against how hard it hits: most are as tough as they are strong.</summary>
-    public float? Armor { get; init; }
-    public float Toughness => Armor ?? Power;
-    /// <summary>Attacks from straight above: walls, trenches and woods do not help against it.</summary>
-    public bool Plunges { get; init; }
-    /// <summary>Each one strikes once and is gone.</summary>
-    public bool Expends { get; init; }
-    /// <summary>Carries no weapon. It finds the hidden for its side, and lets its side shoot further.</summary>
-    public bool Spots { get; init; }
+    public float Toughness => Armor > 0 ? Armor : Power;
     /// <summary>The building it is made in.</summary>
     public BuildingKind Workshop => IsDrone ? BuildingKind.DroneWorks : Flies ? BuildingKind.Airfield : BuildingKind.Barracks;
 }
@@ -117,10 +151,10 @@ public static class Rules
 
     // Looked up for every county every day and on every frame, so each rule is made once.
     private static readonly BuildingRule[] Buildings = Enum.GetValues<BuildingKind>().Select(Make).ToArray();
-    private static readonly UnitRule[] Units = Enum.GetValues<UnitKind>().Select(Make).ToArray();
     private static readonly SiteRule[] Sites = Enum.GetValues<SiteKind>().Select(Make).ToArray();
     public static BuildingRule Of(BuildingKind kind) => Buildings[(int)kind];
-    public static UnitRule Of(UnitKind kind) => Units[(int)kind];
+    /// <summary>A kind of unit, from the game's data (see <see cref="CaravanData"/>).</summary>
+    public static UnitDef Of(UnitKind kind) => CaravanData.Units[(int)kind];
     public static SiteRule Of(SiteKind kind) => Sites[(int)kind];
 
     private static BuildingRule Make(BuildingKind kind) => kind switch
@@ -135,41 +169,6 @@ public static class Rules
         BuildingKind.TradingPost => new("Trading post", new(0, 0, 40), 4, default, "Much more trade with the counties around"),
         BuildingKind.Airfield => new("Airfield", new(0, 15, 80), 8, default, "Recruit aircraft here"),
         BuildingKind.DroneWorks => new("Drone works", new(0, 20, 70), 6, default, "Build drones here: quadcopters, bombers, suicide drones, turret drones and robot dogs"),
-        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
-    };
-
-    private static UnitRule Make(UnitKind kind) => kind switch
-    {
-        UnitKind.Militia => new("Militia", 20, new(20, 0, 5), 2, 5f, 1.0f, new(2, 0, 0), "Cheap", Range: 130, Pace: 13, MostSquads: 16),
-        UnitKind.Rangers => new("Rangers", 20, new(30, 0, 20), 4, 8.5f, 1.3f, new(2.4f, 0, 0), "Stronger and faster", Range: 185, Pace: 17, MostSquads: 10) { Role = Role.Rifles },
-        UnitKind.Trucks => new("Gun trucks", 12, new(20, 20, 45), 6, 16.7f, 1.9f, new(1, 1, 0), "Strongest and fastest, burns fuel", Range: 155, Pace: 30, MostSquads: 8, IsVehicle: true, Crew: 3),
-
-        // New Egypt: the city defends itself, block by block.
-        UnitKind.BlockGuard => new("Block Guard", 30, new(18, 0, 4), 1.5f, 4.2f, 1.0f, new(2.2f, 0, 0), "Thirty neighbors at a time, quick and cheap to raise", Range: 125, Pace: 12, MostSquads: 18),
-        UnitKind.BluffGuard => new("Bluff Guard", 20, new(26, 0, 14), 3, 7.5f, 0.9f, new(2.2f, 0, 0), "Hard to move once dug in", Range: 165, Pace: 12, MostSquads: 10) { Role = Role.Rifles, Digs = 1.9f, Nerve = 0.8f },
-        UnitKind.CropDusters => new("Crop dusters", 2, new(10, 25, 45), 5, 70f, 3.2f, new(0.5f, 1.2f, 0), "Fast passes over the enemy. Fragile", Range: 120, Pace: 52, MostSquads: 5, IsVehicle: true) { Role = Role.Air, Circles = true },
-
-        // The Board of Security: what is left of the army.
-        UnitKind.Regulars => new("Regulars", 20, new(52, 0, 30), 5, 13f, 1.2f, new(3, 0, 0.3f), "Professional soldiers. Slow to train", Range: 155, Pace: 15, MostSquads: 12) { Nerve = 0.8f },
-        UnitKind.Commandos => new("Commandos", 12, new(55, 0, 40), 7, 20f, 1.5f, new(2.4f, 0, 0.3f), "The best shots there are. Hide in woods", Range: 185, Pace: 18, MostSquads: 6) { Role = Role.Rifles, Nerve = 0.7f, Woodsman = true },
-        UnitKind.ArmoredCars => new("Armored cars", 12, new(40, 30, 80), 8, 30f, 1.9f, new(1.5f, 1.5f, 0.4f), "Armored, with heavy guns", Range: 155, Pace: 28, MostSquads: 6, IsVehicle: true, Crew: 3) { Nerve = 0.8f },
-        UnitKind.Tanks => new("Tanks", 4, new(60, 60, 150), 12, 95f, 1.4f, new(2, 3, 0.8f), "Heavy armor and a big gun. Thirsty, and slow to build", Range: 230, Pace: 22, MostSquads: 4, IsVehicle: true, Crew: 4) { Nerve = 0.6f },
-        UnitKind.Gunships => new("Gunships", 4, new(30, 50, 130), 12, 85f, 3.6f, new(1, 2.5f, 0.8f), "Army attack helicopters. Nothing hits harder", Range: 165, Pace: 42, MostSquads: 5, IsVehicle: true, Crew: 2) { Role = Role.Air, Nerve = 0.8f },
-
-        // The others: militia, former police and mountain units.
-        UnitKind.RedGuards => new("Red Guards", 40, new(30, 0, 6), 2.5f, 4.4f, 1.0f, new(3.6f, 0, 0), "Workers with rifles, forty at a time", Range: 130, Pace: 14, MostSquads: 18) { Nerve = 0.9f },
-        UnitKind.Partisans => new("Partisans", 20, new(26, 0, 12), 3, 7f, 1.3f, new(2.2f, 0, 0), "Strike from the woods", Range: 160, Pace: 16, MostSquads: 10) { Role = Role.Rifles, Woodsman = true },
-        UnitKind.Mountaineers => new("Mountaineers", 20, new(30, 0, 18), 4, 8.8f, 1.35f, new(2.4f, 0, 0), "Long range, and deadly from the woods", Range: 185, Pace: 15, MostSquads: 10) { Role = Role.Rifles, Woodsman = true },
-        UnitKind.Faithful => new("The Faithful", 20, new(20, 0, 5), 2, 5.2f, 1.0f, new(2, 0, 0), "Militia that rarely run", Range: 130, Pace: 13, MostSquads: 16) { Nerve = 0.5f },
-        UnitKind.Troopers => new("Troopers", 20, new(28, 0, 18), 4, 8.4f, 1.1f, new(2.4f, 0, 0), "Former police. They keep a restless county quiet", Range: 130, Pace: 15, MostSquads: 10) { Role = Role.Rifles, Digs = 1.3f, Order = 2.5f },
-        // Drones: cheap in people, fragile, and fearless. Men here are the machines; Operators the people behind them.
-        UnitKind.ScoutQuads => new("Scout quads", 6, new(4, 6, 20), 2, 1f, 3.0f, new(0.3f, 0.5f, 0.1f), "Unarmed. Find the hidden for your whole side, and let it shoot further", Range: 260, Pace: 30, MostSquads: 2, IsVehicle: true) { Role = Role.Air, IsDrone = true, Spots = true, Operators = 0.34f, Armor = 3, Nerve = 0 },
-        UnitKind.GrenadeQuads => new("Grenade quads", 8, new(6, 8, 30), 3, 9f, 2.8f, new(0.4f, 0.6f, 0.2f), "Drop grenades straight down: walls, trenches and woods do not help", Range: 90, Pace: 26, MostSquads: 4, IsVehicle: true) { Role = Role.Air, IsDrone = true, Plunges = true, Operators = 0.25f, Armor = 3, Nerve = 0 },
-        UnitKind.SuicideDrones => new("Suicide drones", 10, new(4, 10, 30), 3, 200f, 3.4f, new(0.3f, 0.6f, 0.2f), "Strike from far off and from above, once each", Range: 280, Pace: 45, MostSquads: 3, IsVehicle: true) { Role = Role.Air, IsDrone = true, Plunges = true, Expends = true, Operators = 0.2f, Armor = 3, Nerve = 0 },
-        UnitKind.BomberDrones => new("Bomber drones", 3, new(6, 20, 70), 7, 60f, 3.6f, new(0.5f, 1.4f, 0.4f), "Heavy bombs from above, pass after pass. Fragile", Range: 150, Pace: 40, MostSquads: 3, IsVehicle: true) { Role = Role.Air, IsDrone = true, Circles = true, Plunges = true, Operators = 0.67f, Armor = 14, Nerve = 0 },
-        UnitKind.TurretDrones => new("Turret drones", 4, new(6, 16, 60), 6, 28f, 2.6f, new(0.4f, 1.2f, 0.4f), "A machine gun that flies and hovers", Range: 170, Pace: 24, MostSquads: 3, IsVehicle: true) { Role = Role.Air, IsDrone = true, Operators = 0.5f, Armor = 12, Nerve = 0 },
-        UnitKind.RobotDogs => new("Robot dogs", 6, new(8, 10, 60), 6, 18f, 1.4f, new(0.4f, 1.0f, 0.5f), "Turrets on four legs: go where wheels cannot, and never panic", Range: 140, Pace: 14, MostSquads: 4, IsVehicle: true) { IsDrone = true, Operators = 0.34f, Armor = 16, Nerve = 0 },
-        UnitKind.Choppers => new("Helicopters", 4, new(20, 35, 70), 8, 45f, 3.2f, new(1, 1.6f, 0), "Salvaged, with guns in the doors", Range: 145, Pace: 38, MostSquads: 5, IsVehicle: true, Crew: 2) { Role = Role.Air },
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

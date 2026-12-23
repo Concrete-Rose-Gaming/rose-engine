@@ -20,11 +20,12 @@ public static class DataJson
     private static readonly JsonWriterOptions Pretty = new() { Indented = true, IndentSize = 2 };
 
     /// <summary>Fill <paramref name="asset"/> from a JSON object. <paramref name="resolve"/> finds referenced assets.</summary>
-    public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve)
+    public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf = null)
     {
         if (root.ValueKind != JsonValueKind.Object) throw new DataException($"{asset}: the file must hold a JSON object");
-        var reader = new Reader(asset.ToString(), root, resolve);
+        var reader = new Reader(asset.ToString(), root, resolve, idOf);
         asset.VisitData(reader);
+        reader.CheckAllRead(asset.DataTypeName);
     }
 
     /// <summary>The asset as JSON, every field included.</summary>
@@ -100,11 +101,47 @@ public static class DataJson
     /// Reads fields out of the object in hand. For a list item the "object" is the item itself: <see cref="_item"/>
     /// holds it until the item's one visit takes it.
     /// </summary>
-    private sealed class Reader(string asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve) : IDataVisitor
+    private sealed class Reader(string asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf) : IDataVisitor
     {
         private JsonElement _object = root;
         private JsonElement? _item;
         private readonly List<string> _path = new();
+        private HashSet<string> _read = new(StringComparer.Ordinal);
+
+        /// <summary>A property nothing read is a typo or a field that was renamed: say so rather than drop it.</summary>
+        public void CheckAllRead(string type)
+        {
+            foreach (var p in _object.EnumerateObject())
+                if (p.Name is not (TypeKey or SourceKey) && !_read.Contains(p.Name))
+                    throw new DataException($"{Where(p.Name)}: {type[(type.LastIndexOf('.') + 1)..]} has no field called '{p.Name}'"
+                        + (Closest(p.Name) is { } near ? $" (did you mean '{near}'?)" : ""));
+        }
+
+        /// <summary>The field it was most likely meant to be: a word or two out, or a letter or two wrong.</summary>
+        private string? Closest(string name) =>
+            _known.Select(k => (Field: k, Score: k.Contains(name, StringComparison.OrdinalIgnoreCase) || name.Contains(k, StringComparison.OrdinalIgnoreCase)
+                    ? 0 : Distance(k.ToLowerInvariant(), name.ToLowerInvariant())))
+                .Where(x => x.Score <= Math.Max(2, name.Length / 4)).OrderBy(x => x.Score).ThenBy(x => Math.Abs(x.Field.Length - name.Length))
+                .Select(x => x.Field).FirstOrDefault();
+
+        private static int Distance(string a, string b)
+        {
+            var row = new int[b.Length + 1];
+            for (var j = 0; j <= b.Length; j++) row[j] = j;
+            for (var i = 1; i <= a.Length; i++)
+            {
+                var diagonal = row[0];
+                row[0] = i;
+                for (var j = 1; j <= b.Length; j++)
+                {
+                    var next = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
+                    (diagonal, row[j]) = (row[j], next);
+                }
+            }
+            return row[b.Length];
+        }
+
+        private List<string> _known = new();
 
         private string Where(string label) => $"{asset}: {string.Join(".", _path.Append(label)).Replace(".[", "[")}";
 
@@ -116,6 +153,8 @@ public static class DataJson
                 value = item;
                 return true;
             }
+            _read.Add(label);
+            _known.Add(label);
             return _object.TryGetProperty(label, out value);
         }
 
@@ -208,7 +247,7 @@ public static class DataJson
             if (e.ValueKind == JsonValueKind.Null) { value = default; return; }
             if (!IsReference(e)) throw Wrong(label, "an asset: { \"asset\": name, \"guid\": id }", e);
             var (id, name) = ReadReference(e, Where(label));
-            value = id ?? throw new DataException($"{Where(label)}: asset '{name}' has no guid yet (build the content with Forge)");
+            value = id ?? (name is null ? null : idOf?.Invoke(name)) ?? throw new DataException($"{Where(label)}: no asset named '{name}' (or build the content with Forge to give it a guid)");
         }
 
         public void Enum(string label, ref long value, DataEnum info)
@@ -245,14 +284,18 @@ public static class DataJson
         {
             if (!Take(label, out var e)) return;
             if (e.ValueKind != JsonValueKind.Object) throw Wrong(label, "an object", e);
-            var outer = _object;
-            _object = e;
+            var (outer, outerRead, outerKnown) = (_object, _read, _known);
+            (_object, _read, _known) = (e, new HashSet<string>(StringComparer.Ordinal), new List<string>());
             _path.Add(label);
-            try { T.VisitData(ref value, this); }
+            try
+            {
+                T.VisitData(ref value, this);
+                CheckAllRead(typeof(T).Name);
+            }
             finally
             {
                 _path.RemoveAt(_path.Count - 1);
-                _object = outer;
+                (_object, _read, _known) = (outer, outerRead, outerKnown);
             }
         }
 

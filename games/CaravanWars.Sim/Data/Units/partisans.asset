@@ -1,0 +1,17 @@
+{
+  "$type": "UnitDef",
+  "Kind": "Partisans",
+  "Name": "Partisans",
+  "Effect": "Strike from the woods",
+  "Role": "Rifles",
+  "Men": 20,
+  "Cost": { "Food": 26, "Fuel": 0, "Scrap": 12 },
+  "Days": 3,
+  "Upkeep": { "Food": 2.2, "Fuel": 0, "Scrap": 0 },
+  "Power": 7,
+  "Speed": 1.3,
+  "Range": 160,
+  "Pace": 16,
+  "MostSquads": 10,
+  "Woodsman": true
+}

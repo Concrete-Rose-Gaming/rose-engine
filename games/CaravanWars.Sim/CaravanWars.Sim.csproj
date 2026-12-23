@@ -2,11 +2,16 @@
   <!-- Project 4X-2 rules and map data. No SDL, so a headless server or the tests can run it. -->
   <ItemGroup>
     <ProjectReference Include="../../src/Rose.Core/Rose.Core.csproj" />
+    <!-- Writes the code behind the [DataAsset] units and doctrines. Compile time only. -->
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rose.Tests" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Maps/*" LogicalName="%(Filename)%(Extension)" />
+    <!-- Units and doctrines (data assets): the game builds them with Forge and edits them in the inspector; tests and
+         headless runs read these copies (CaravanData). -->
+    <EmbeddedResource Include="Data/**/*.asset;Data/**/*.asset.meta" LogicalName="Data/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

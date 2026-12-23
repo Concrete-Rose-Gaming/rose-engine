@@ -19,10 +19,17 @@ namespace Rose.Data;
 /// </example>
 public sealed class DataStore
 {
-    private readonly string _root;
-    private readonly Dictionary<AssetId, ManifestEntry> _entries = new();
-    private readonly Dictionary<string, ManifestEntry> _byName = new(StringComparer.Ordinal);
+    /// <summary>
+    /// One data asset: how to read it, and where a change is saved. A built asset is saved to its source (named in the
+    /// built file) and to the built file; one read straight from its source, to the source; an embedded one, nowhere.
+    /// </summary>
+    private sealed record Item(ManifestEntry Entry, Func<byte[]> Read, string? BuiltPath, string? SourcePath);
+
+    private readonly string? _root;
+    private readonly Dictionary<AssetId, Item> _items = new();
+    private readonly Dictionary<string, AssetId> _byName = new(StringComparer.Ordinal);
     private readonly Dictionary<AssetId, string> _names = new();
+    private readonly Dictionary<string, AssetId> _ids = new(StringComparer.Ordinal);
     private readonly List<(AssetId Id, string Name, AssetKind Kind)> _all;
     private readonly Dictionary<AssetId, DataAsset> _loaded = new();
     private readonly Dictionary<AssetId, (string Type, string? Source)> _headers = new();
@@ -31,25 +38,113 @@ public sealed class DataStore
     /// <summary>Something changed an asset: the inspector, <see cref="Revert"/> or <see cref="Touch"/>.</summary>
     public event Action<DataAsset>? Changed;
 
+    /// <summary>The data assets in a content folder built by Forge.</summary>
     public DataStore(string builtDirectory)
         : this(builtDirectory, Manifest.Read(File.ReadAllBytes(Path.Combine(builtDirectory, Manifest.FileName))))
     {
     }
 
     public DataStore(string builtDirectory, Manifest manifest)
-    {
-        _root = Path.GetFullPath(builtDirectory);
-        foreach (var e in manifest.Entries) _names[e.Id] = e.Name;
-        _all = manifest.Entries.OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => (e.Id, e.Name, e.Kind)).ToList();
-        foreach (var e in manifest.Entries.Where(e => e.Kind == AssetKind.Data))
+        : this(Path.GetFullPath(builtDirectory), manifest.Entries, manifest.Entries.Where(e => e.Kind == AssetKind.Data).Select(e =>
         {
-            _entries[e.Id] = e;
-            _byName[e.Name] = e;
-        }
+            var path = Path.Combine(Path.GetFullPath(builtDirectory), e.File);
+            return new Item(e, () => File.ReadAllBytes(path), path, null);
+        }))
+    {
     }
 
+    private DataStore(string? root, IEnumerable<ManifestEntry> all, IEnumerable<Item> items)
+    {
+        _root = root;
+        var everything = all.ToList();
+        foreach (var item in items)
+        {
+            if (!_items.TryAdd(item.Entry.Id, item))
+                throw new DataException($"{item.Entry.Name} and {_items[item.Entry.Id].Entry.Name} have the same guid: delete one .meta file");
+            _byName[item.Entry.Name] = item.Entry.Id;
+            if (!everything.Contains(item.Entry)) everything.Add(item.Entry);
+        }
+        foreach (var e in everything) (_names[e.Id], _ids[e.Name]) = (e.Name, e.Id);
+        _all = everything.OrderBy(e => e.Name, StringComparer.Ordinal).Select(e => (e.Id, e.Name, e.Kind)).ToList();
+    }
+
+    /// <summary>
+    /// The <c>.asset</c> files in a content folder, read as they are, without a build: for a server, a tool or a test.
+    /// Names are <c>mount/folder/file</c>, as Forge would give them; ids come from the .meta files beside them (or,
+    /// for a file Forge has not seen yet, from its name). <see cref="Save"/> writes straight back to the files.
+    /// </summary>
+    public static DataStore FromDirectory(string contentDirectory, string mount = "Game")
+    {
+        var root = Path.GetFullPath(contentDirectory);
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException($"No content folder at {root}");
+        var walk = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+        var items = Directory.EnumerateFiles(root, "*" + Extension, walk).Order(StringComparer.Ordinal).Select(path =>
+        {
+            var name = NameFor(mount, Path.GetRelativePath(root, path));
+            var meta = path + ".meta";
+            var id = File.Exists(meta) ? IdFromMeta(File.ReadAllText(meta), meta) : IdFromName(name);
+            return new Item(new ManifestEntry(id, AssetKind.Data, name, path, "", new FileInfo(path).Length), () => File.ReadAllBytes(path), null, path);
+        }).ToList();
+        return new DataStore(null, [], items);
+    }
+
+    /// <summary>
+    /// The <c>.asset</c> files embedded in an assembly whose resource names start with <paramref name="folder"/>
+    /// (embed them with <c>LogicalName="Data/%(RecursiveDir)%(Filename)%(Extension)"</c>, and their .meta files too).
+    /// Read-only: there is no file to save to.
+    /// </summary>
+    public static DataStore FromResources(System.Reflection.Assembly assembly, string folder, string mount = "Game")
+    {
+        var names = assembly.GetManifestResourceNames().Select(n => (Resource: n, Path: n.Replace('\\', '/'))).ToList();
+        string Text(string resource)
+        {
+            using var stream = assembly.GetManifestResourceStream(resource)!;
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        byte[] Bytes(string resource)
+        {
+            using var stream = assembly.GetManifestResourceStream(resource)!;
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
+        }
+        var items = new List<Item>();
+        foreach (var (resource, path) in names.Where(n => n.Path.StartsWith(folder, StringComparison.Ordinal) && n.Path.EndsWith(Extension, StringComparison.Ordinal)).OrderBy(n => n.Path, StringComparer.Ordinal))
+        {
+            var name = NameFor(mount, path[folder.Length..]);
+            var meta = names.FirstOrDefault(n => n.Path == path + ".meta").Resource;
+            var id = meta is null ? IdFromName(name) : IdFromMeta(Text(meta), meta);
+            items.Add(new Item(new ManifestEntry(id, AssetKind.Data, name, path, "", 0), () => Bytes(resource), null, null));
+        }
+        return new DataStore(null, [], items);
+    }
+
+    private const string Extension = ".asset";
+
+    private static string NameFor(string mount, string relative)
+    {
+        var rel = relative.Replace('\\', '/').TrimStart('/');
+        return $"{mount}/{rel[..^Extension.Length]}";
+    }
+
+    private static AssetId IdFromMeta(string text, string where)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            var t = line.Trim();
+            if (!t.StartsWith("guid", StringComparison.Ordinal)) continue;
+            var eq = t.IndexOf('=');
+            if (eq > 0 && t[..eq].Trim() == "guid" && Guid.TryParse(t[(eq + 1)..].Trim(), out var g) && g != Guid.Empty) return new AssetId(g);
+        }
+        throw new DataException($"{where}: no guid");
+    }
+
+    /// <summary>A stable id for a file that has no .meta yet. Forge gives it a real one when it builds.</summary>
+    private static AssetId IdFromName(string name) => new(new Guid(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(name))));
+
     /// <summary>Every data asset in the content, built or not yet loaded.</summary>
-    public IReadOnlyList<ManifestEntry> Entries => _entries.Values.OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
+    public IReadOnlyList<ManifestEntry> Entries => _items.Values.Select(i => i.Entry).OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
 
     /// <summary>The assets loaded so far.</summary>
     public IReadOnlyList<DataAsset> Loaded
@@ -57,7 +152,7 @@ public sealed class DataStore
         get { lock (_gate) return _loaded.Values.OrderBy(a => a.AssetName, StringComparer.Ordinal).ToList(); }
     }
 
-    public bool Contains(AssetId id) => _entries.ContainsKey(id);
+    public bool Contains(AssetId id) => _items.ContainsKey(id);
 
     /// <summary>Every asset in the content, of any kind, by name: what an <see cref="AssetId"/> field can point at.</summary>
     public IReadOnlyList<(AssetId Id, string Name, AssetKind Kind)> AllAssets => _all;
@@ -66,13 +161,15 @@ public sealed class DataStore
     public string? NameOf(AssetId id) => _names.GetValueOrDefault(id);
 
     /// <summary>The C# type an asset is written as, without loading it (the inspector's reference menus use this).</summary>
-    public string TypeNameOf(AssetId id) => Header(Entry(id)).Type;
+    public string TypeNameOf(AssetId id) => Header(ItemOf(id)).Type;
 
-    /// <summary>The file a change to this asset is saved to, or null when the build did not say (content from elsewhere).</summary>
+    /// <summary>The file a change to this asset is saved to, or null when there is none (embedded data, or a build that did not say).</summary>
     public string? SourceOf(DataAsset asset)
     {
-        var source = Header(Entry(asset.Id)).Source;
-        return source is null ? null : Path.GetFullPath(Path.Combine(_root, source));
+        var item = ItemOf(asset.Id);
+        if (item.SourcePath is not null) return item.SourcePath;
+        var source = Header(item).Source;
+        return source is null || _root is null ? null : Path.GetFullPath(Path.Combine(_root, source));
     }
 
     public DataAsset Load(AssetId id)
@@ -88,7 +185,7 @@ public sealed class DataStore
     }
 
     public T Load<T>(string name) where T : DataAsset =>
-        _byName.TryGetValue(name, out var e) ? Load<T>(e.Id) : throw new DataException($"No data asset named '{name}'");
+        _byName.TryGetValue(name, out var id) ? Load<T>(id) : throw new DataException($"No data asset named '{name}'");
 
     /// <summary>Every asset that is a <typeparamref name="T"/> (or derives from it), loaded, by name.</summary>
     public IReadOnlyList<T> All<T>() where T : DataAsset
@@ -96,21 +193,21 @@ public sealed class DataStore
         DataTypes.Ensure(typeof(T));
         var result = new List<T>();
         foreach (var e in Entries)
-            if (DataTypes.TryFind(Header(e).Type, out var type, out _) && typeof(T).IsAssignableFrom(type))
+            if (DataTypes.TryFind(Header(ItemOf(e.Id)).Type, out var type, out _) && typeof(T).IsAssignableFrom(type))
                 result.Add(Load<T>(e.Id));
         return result;
     }
 
-    /// <summary>Read the asset from its built file again, into the same object: anything holding it sees the change.</summary>
+    /// <summary>Read the asset from disk again, into the same object: anything holding it sees the change.</summary>
     public void Revert(DataAsset asset)
     {
         lock (_gate)
         {
-            var entry = Entry(asset.Id);
+            var item = ItemOf(asset.Id);
             _headers.Remove(asset.Id);
-            var fresh = Create(entry);
-            using var doc = Parse(entry);
-            DataJson.Read(fresh, doc.RootElement, ResolveLocked);
+            var fresh = Create(item);
+            using var doc = Parse(item);
+            DataJson.Read(fresh, doc.RootElement, ResolveLocked, IdOf);
             DataCopy.Into(fresh, asset);
         }
         Changed?.Invoke(asset);
@@ -120,39 +217,40 @@ public sealed class DataStore
     public void Touch(DataAsset asset) => Changed?.Invoke(asset);
 
     /// <summary>
-    /// Write the asset to its source file, so the next build keeps the change, and to its built file, so the game
-    /// keeps it the next time it runs before a build. Returns the source file.
+    /// Write the asset to its source file, so the next build keeps the change, and to its built file if it has one, so
+    /// the game keeps it the next time it runs before a build. Returns the source file.
     /// </summary>
     public string Save(DataAsset asset)
     {
-        var entry = Entry(asset.Id);
-        var header = Header(entry);
-        var source = SourceOf(asset) ?? throw new DataException($"{asset}: the build did not record its source file, so it cannot be saved");
+        var item = ItemOf(asset.Id);
+        var source = SourceOf(asset) ?? throw new DataException($"{asset}: there is no source file to save it to (embedded data, or a build that did not record it)");
         // The source keeps references by name and guid; the built file is the same plus where the source is.
         WriteAtomic(source, DataJson.Write(asset, nameOf: NameOf));
-        WriteAtomic(Path.Combine(_root, entry.File), DataJson.Write(asset, header.Source, NameOf));
+        if (item.BuiltPath is not null) WriteAtomic(item.BuiltPath, DataJson.Write(asset, Header(item).Source, NameOf));
         return source;
     }
 
     /// <summary>The asset as it would be saved.</summary>
     public string ToJson(DataAsset asset) => DataJson.Write(asset, nameOf: NameOf);
 
+    private AssetId? IdOf(string name) => _ids.TryGetValue(name, out var id) ? id : null;
+
     private DataAsset LoadLocked(AssetId id)
     {
-        var entry = Entry(id);
+        var item = ItemOf(id);
         if (_loaded.TryGetValue(id, out var known))
         {
             // After the game is reloaded while running its classes are new: load the asset again as the new class.
-            if (!DataTypes.TryFind(Header(entry).Type, out var type, out _) || type == known.GetType()) return known;
+            if (!DataTypes.TryFind(Header(item).Type, out var type, out _) || type == known.GetType()) return known;
             _loaded.Remove(id);
         }
-        var asset = Create(entry);
+        var asset = Create(item);
         // Known before it is read, so assets that refer to each other (or to themselves) load.
         _loaded[id] = asset;
         try
         {
-            using var doc = Parse(entry);
-            DataJson.Read(asset, doc.RootElement, ResolveLocked);
+            using var doc = Parse(item);
+            DataJson.Read(asset, doc.RootElement, ResolveLocked, IdOf);
         }
         catch
         {
@@ -164,45 +262,44 @@ public sealed class DataStore
 
     private DataAsset? ResolveLocked(AssetId id, string? name)
     {
-        if (id != default && _entries.ContainsKey(id)) return LoadLocked(id);
-        if (name is not null && _byName.TryGetValue(name, out var e)) return LoadLocked(e.Id);
+        if (id != default && _items.ContainsKey(id)) return LoadLocked(id);
+        if (name is not null && _byName.TryGetValue(name, out var byName)) return LoadLocked(byName);
         return null;
     }
 
-    private DataAsset Create(ManifestEntry entry)
+    private DataAsset Create(Item item)
     {
-        var type = Header(entry).Type;
+        var type = Header(item).Type;
         if (!DataTypes.TryFind(type, out _, out var create))
-            throw new DataException($"{entry.Name}: no data type '{type}'. Is it a [DataAsset] partial class, and is its assembly loaded?");
+            throw new DataException($"{item.Entry.Name}: no data type '{type}'. Is it a [DataAsset] partial class, and is its assembly loaded?");
         var asset = create();
-        asset.Id = entry.Id;
-        asset.AssetName = entry.Name;
+        asset.Id = item.Entry.Id;
+        asset.AssetName = item.Entry.Name;
         return asset;
     }
 
-    private ManifestEntry Entry(AssetId id) =>
-        _entries.TryGetValue(id, out var e) ? e : throw new DataException($"Data asset {id} is not in the content. Was it deleted? Build again with Forge.");
+    private Item ItemOf(AssetId id) =>
+        _items.TryGetValue(id, out var item) ? item : throw new DataException($"Data asset {id} is not in the content. Was it deleted? Build again with Forge.");
 
-    private (string Type, string? Source) Header(ManifestEntry entry)
+    private (string Type, string? Source) Header(Item item)
     {
         lock (_gate)
         {
-            if (_headers.TryGetValue(entry.Id, out var h)) return h;
-            using var doc = Parse(entry);
+            if (_headers.TryGetValue(item.Entry.Id, out var h)) return h;
+            using var doc = Parse(item);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(DataJson.TypeKey, out var t) || t.ValueKind != JsonValueKind.String)
-                throw new DataException($"{entry.Name}: the built file has no \"{DataJson.TypeKey}\"");
+                throw new DataException($"{item.Entry.Name}: no \"{DataJson.TypeKey}\": the name of its C# class");
             string? source = root.TryGetProperty(DataJson.SourceKey, out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
-            return _headers[entry.Id] = (t.GetString()!, source);
+            return _headers[item.Entry.Id] = (t.GetString()!, source);
         }
     }
 
-    private JsonDocument Parse(ManifestEntry entry)
+    private static JsonDocument Parse(Item item)
     {
-        var path = Path.Combine(_root, entry.File);
-        try { return JsonDocument.Parse(File.ReadAllBytes(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
-        catch (JsonException ex) { throw new DataException($"{entry.Name}: {ex.Message}", ex); }
-        catch (IOException ex) { throw new DataException($"{entry.Name}: cannot read {path}: {ex.Message}", ex); }
+        try { return JsonDocument.Parse(item.Read(), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
+        catch (JsonException ex) { throw new DataException($"{item.Entry.Name}: {ex.Message}", ex); }
+        catch (IOException ex) { throw new DataException($"{item.Entry.Name}: cannot read it: {ex.Message}", ex); }
     }
 
     private static void WriteAtomic(string path, string text)
@@ -216,6 +313,15 @@ public sealed class DataStore
 /// <summary>Copies every field of one asset into another of the same type, through the generated visitors.</summary>
 internal static class DataCopy
 {
+    public static T Clone<T>(T asset) where T : DataAsset
+    {
+        if (!DataTypes.TryFind(asset.DataTypeName, out _, out var create)) throw new DataException($"No data type '{asset.DataTypeName}'");
+        var copy = (T)create();
+        Into(asset, copy);
+        copy.AssetName = asset.AssetName.Length == 0 ? "" : asset.AssetName + " (copy)";
+        return copy;
+    }
+
     public static void Into(DataAsset from, DataAsset to)
     {
         if (from.GetType() != to.GetType()) throw new DataException($"Cannot copy a {from.DataTypeName} into a {to.DataTypeName}");
@@ -240,8 +346,8 @@ internal static class DataCopy
         public void Enum(string label, ref long value, DataEnum info) => Values.Add(value);
         public void Reference<T>(string label, ref T? value) where T : DataAsset => Values.Add(value);
         public void Struct<T>(string label, ref T value) where T : struct, IDataStruct<T> => Values.Add(value);
-        // The fresh object is thrown away, so its list can be handed over as it is.
-        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => Values.Add(list);
+        // A list of its own, so the two objects never share one.
+        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => Values.Add(list is null ? new List<T>() : new List<T>(list));
     }
 
     private sealed class Replayer(List<object?> values) : IDataVisitor

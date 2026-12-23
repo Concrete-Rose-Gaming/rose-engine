@@ -1,0 +1,21 @@
+{
+  "$type": "UnitDef",
+  "Kind": "RobotDogs",
+  "Name": "Robot dogs",
+  "Effect": "Turrets on four legs: go where wheels cannot, and never panic",
+  "Role": "Vehicles",
+  "Men": 6,
+  "Cost": { "Food": 8, "Fuel": 10, "Scrap": 60 },
+  "Days": 6,
+  "Upkeep": { "Food": 0.4, "Fuel": 1, "Scrap": 0.5 },
+  "Power": 18,
+  "Speed": 1.4,
+  "Range": 140,
+  "Pace": 14,
+  "MostSquads": 4,
+  "IsVehicle": true,
+  "Nerve": 0,
+  "IsDrone": true,
+  "Operators": 0.34,
+  "Armor": 16
+}

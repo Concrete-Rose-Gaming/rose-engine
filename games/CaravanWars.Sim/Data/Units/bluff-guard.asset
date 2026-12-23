@@ -1,0 +1,18 @@
+{
+  "$type": "UnitDef",
+  "Kind": "BluffGuard",
+  "Name": "Bluff Guard",
+  "Effect": "Hard to move once dug in",
+  "Role": "Rifles",
+  "Men": 20,
+  "Cost": { "Food": 26, "Fuel": 0, "Scrap": 14 },
+  "Days": 3,
+  "Upkeep": { "Food": 2.2, "Fuel": 0, "Scrap": 0 },
+  "Power": 7.5,
+  "Speed": 0.9,
+  "Range": 165,
+  "Pace": 12,
+  "MostSquads": 10,
+  "Nerve": 0.8,
+  "Digs": 1.9
+}

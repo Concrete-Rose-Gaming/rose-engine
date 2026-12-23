@@ -1,0 +1,18 @@
+{
+  "$type": "UnitDef",
+  "Kind": "CropDusters",
+  "Name": "Crop dusters",
+  "Effect": "Fast passes over the enemy. Fragile",
+  "Role": "Air",
+  "Men": 2,
+  "Cost": { "Food": 10, "Fuel": 25, "Scrap": 45 },
+  "Days": 5,
+  "Upkeep": { "Food": 0.5, "Fuel": 1.2, "Scrap": 0 },
+  "Power": 70,
+  "Speed": 3.2,
+  "Range": 120,
+  "Pace": 52,
+  "MostSquads": 5,
+  "IsVehicle": true,
+  "Circles": true
+}

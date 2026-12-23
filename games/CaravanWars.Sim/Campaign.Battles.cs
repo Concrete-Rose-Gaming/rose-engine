@@ -375,7 +375,7 @@ public sealed partial class Campaign
         {
             var army = _armies.First(a => a.Faction == f);
             Array.Clear(army.Men);
-            for (var i = 0; i < Math.Min(parts.Length, f.Doctrine.Roster.Length); i++)
+            for (var i = 0; i < Math.Min(parts.Length, f.Doctrine.Roster.Count); i++)
             {
                 if (f.Doctrine == Doctrine.Plain && i == 3) continue;
                 var rule = Rules.Of(f.Doctrine.Roster[i]);

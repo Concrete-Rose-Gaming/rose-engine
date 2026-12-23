@@ -67,6 +67,12 @@ public abstract class DataAsset
     public abstract void VisitData(IDataVisitor visitor);
 
     public override string ToString() => AssetName.Length > 0 ? AssetName : $"({DataTypeName})";
+
+    /// <summary>
+    /// A copy that belongs to no store: change it without changing the asset. Its lists are its own; references
+    /// still point at the same assets.
+    /// </summary>
+    public T Copy<T>() where T : DataAsset => this as T is { } self ? DataCopy.Clone(self) : throw new DataException($"{this} is not a {typeof(T).Name}");
 }
 
 /// <summary>Implemented by the generator for <see cref="DataStructAttribute"/> structs.</summary>

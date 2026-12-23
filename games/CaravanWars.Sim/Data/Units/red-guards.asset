@@ -1,0 +1,17 @@
+{
+  "$type": "UnitDef",
+  "Kind": "RedGuards",
+  "Name": "Red Guards",
+  "Effect": "Workers with rifles, forty at a time",
+  "Role": "Line",
+  "Men": 40,
+  "Cost": { "Food": 30, "Fuel": 0, "Scrap": 6 },
+  "Days": 2.5,
+  "Upkeep": { "Food": 3.6, "Fuel": 0, "Scrap": 0 },
+  "Power": 4.4,
+  "Speed": 1,
+  "Range": 130,
+  "Pace": 14,
+  "MostSquads": 18,
+  "Nerve": 0.9
+}

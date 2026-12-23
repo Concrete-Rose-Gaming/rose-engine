@@ -1,0 +1,16 @@
+{
+  "$type": "UnitDef",
+  "Kind": "Militia",
+  "Name": "Militia",
+  "Effect": "Cheap",
+  "Role": "Line",
+  "Men": 20,
+  "Cost": { "Food": 20, "Fuel": 0, "Scrap": 5 },
+  "Days": 2,
+  "Upkeep": { "Food": 2, "Fuel": 0, "Scrap": 0 },
+  "Power": 5,
+  "Speed": 1,
+  "Range": 130,
+  "Pace": 13,
+  "MostSquads": 16
+}

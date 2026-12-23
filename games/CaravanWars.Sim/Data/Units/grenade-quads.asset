@@ -1,0 +1,22 @@
+{
+  "$type": "UnitDef",
+  "Kind": "GrenadeQuads",
+  "Name": "Grenade quads",
+  "Effect": "Drop grenades straight down: walls, trenches and woods do not help",
+  "Role": "Air",
+  "Men": 8,
+  "Cost": { "Food": 6, "Fuel": 8, "Scrap": 30 },
+  "Days": 3,
+  "Upkeep": { "Food": 0.4, "Fuel": 0.6, "Scrap": 0.2 },
+  "Power": 9,
+  "Speed": 2.8,
+  "Range": 90,
+  "Pace": 26,
+  "MostSquads": 4,
+  "IsVehicle": true,
+  "Nerve": 0,
+  "IsDrone": true,
+  "Operators": 0.25,
+  "Armor": 3,
+  "Plunges": true
+}

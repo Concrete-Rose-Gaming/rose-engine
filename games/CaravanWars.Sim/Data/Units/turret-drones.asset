@@ -1,0 +1,21 @@
+{
+  "$type": "UnitDef",
+  "Kind": "TurretDrones",
+  "Name": "Turret drones",
+  "Effect": "A machine gun that flies and hovers",
+  "Role": "Air",
+  "Men": 4,
+  "Cost": { "Food": 6, "Fuel": 16, "Scrap": 60 },
+  "Days": 6,
+  "Upkeep": { "Food": 0.4, "Fuel": 1.2, "Scrap": 0.4 },
+  "Power": 28,
+  "Speed": 2.6,
+  "Range": 170,
+  "Pace": 24,
+  "MostSquads": 3,
+  "IsVehicle": true,
+  "Nerve": 0,
+  "IsDrone": true,
+  "Operators": 0.5,
+  "Armor": 12
+}

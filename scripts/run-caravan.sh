@@ -7,6 +7,7 @@ dotnet build tools/Forge -v q -nologo >/dev/null
 dotnet tools/Forge/bin/Debug/net10.0/forge.dll build \
   --content Engine=src/Rose.Engine/Content \
   --content Game=games/CaravanWars/Content \
+  --content Game=games/CaravanWars.Sim/Data \
   --out games/CaravanWars/Built \
   --codegen-mount Game --codegen games/CaravanWars/Assets.g.cs --namespace CaravanWars \
   --budget-mb 200

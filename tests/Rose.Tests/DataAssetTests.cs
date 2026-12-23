@@ -219,6 +219,10 @@ namespace Rose.Tests
             Assert.Contains("'General' is not one of Private, Sergeant, Captain", Fails("""{ "Rank": "General" }""").Message);
             Assert.Contains("Size: expected a list of 2 numbers", Fails("""{ "Size": [1, 2, 3] }""").Message);
             Assert.Contains("UpgradesTo: no data asset 'Game/Nope'", Fails("""{ "UpgradesTo": { "asset": "Game/Nope" } }""").Message);
+            // A misspelt or renamed field is an error, not a value quietly dropped.
+            Assert.Contains("Powr: TestUnit has no field called 'Powr'", Fails("""{ "Powr": 9 }""").Message);
+            Assert.Contains("Upgrades: TestUnit has no field called 'Upgrades' (did you mean 'UpgradesTo'?)", Fails("""{ "Upgrades": null }""").Message);
+            Assert.Contains("Bonuses[0].Percentage: Bonus has no field called 'Percentage' (did you mean 'Percent'?)", Fails("""{ "Bonuses": [ { "Percentage": 5 } ] }""").Message);
         }
 
         [Fact]
@@ -376,6 +380,97 @@ namespace Rose.Tests
                 var items = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list);
                 for (var i = 0; i < items.Length; i++) item(this, $"[{i}]", ref items[i]);
             }
+        }
+    }
+}
+
+namespace Rose.Tests
+{
+    using CaravanWars.Sim;
+    using Rose.Tests.DataSamples;
+
+    public sealed class DataSourceTests : IDisposable
+    {
+        private readonly string _dir = Directory.CreateTempSubdirectory("data-source-").FullName;
+        public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+        private static string Repo()
+        {
+            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+                if (Directory.Exists(Path.Combine(d.FullName, "games", "CaravanWars.Sim", "Data"))) return d.FullName;
+            throw new DirectoryNotFoundException("repository root");
+        }
+
+        private string CopyOfCaravanData()
+        {
+            var from = Path.Combine(Repo(), "games", "CaravanWars.Sim", "Data");
+            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(_dir, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(file, to);
+            }
+            return _dir;
+        }
+
+        [Fact]
+        public void AFolderOfSourcesLoadsWithoutABuildAndSavesStraightBack()
+        {
+            File.WriteAllText(Path.Combine(_dir, "a.asset"), """{ "$type": "TestUnit", "Power": 3, "UpgradesTo": { "asset": "Game/b" } }""");
+            File.WriteAllText(Path.Combine(_dir, "b.asset"), """{ "$type": "TestUnit", "Power": 5, "UpgradesTo": { "asset": "Game/a" } }""");
+            var store = DataStore.FromDirectory(_dir);
+            var a = store.Load<TestUnit>("Game/a");
+            Assert.Equal(5, a.UpgradesTo!.Power);
+            Assert.Same(a, a.UpgradesTo.UpgradesTo);
+            // No .meta yet: the id comes from the name, the same every time.
+            Assert.Equal(a.Id, DataStore.FromDirectory(_dir).Load<TestUnit>("Game/a").Id);
+
+            a.Power = 8;
+            Assert.Equal(Path.Combine(_dir, "a.asset"), store.Save(a));
+            Assert.Equal(8, DataStore.FromDirectory(_dir).Load<TestUnit>("Game/a").Power);
+        }
+
+        [Fact]
+        public void EmbeddedDataIsReadOnlyButComplete()
+        {
+            var store = CaravanData.Embedded();
+            Assert.Equal(23 + 6, store.Entries.Count);
+            var regulars = store.Load<UnitDef>("Game/Units/regulars");
+            Assert.Equal(UnitKind.Regulars, regulars.Kind);
+            Assert.Null(store.SourceOf(regulars));
+            Assert.Throws<DataException>(() => store.Save(regulars));
+            // Embedded with their .meta files, so the ids are the ones Forge gives them.
+            Assert.Equal(DataStore.FromDirectory(Path.Combine(Repo(), "games", "CaravanWars.Sim", "Data")).Load<UnitDef>("Game/Units/regulars").Id, regulars.Id);
+        }
+
+        [Fact]
+        public void TheGamePlaysWithTheStoreItIsGivenSoTheInspectorEditsWhatItUses()
+        {
+            var store = DataStore.FromDirectory(CopyOfCaravanData());
+            try
+            {
+                CaravanData.Use(store);
+                Assert.Same(store.Load<UnitDef>("Game/Units/regulars"), Rules.Of(UnitKind.Regulars));
+                Assert.Same(store.Load<Doctrine>("Game/Doctrines/nashville"), Doctrine.Of("nashville"));
+                Assert.Same(store.Load<Doctrine>("Game/Doctrines/rebels"), Doctrine.Rebels);
+                var c = Campaign.StartTennessee();
+                Assert.Same(Doctrine.Of("nashville"), c.Factions.First(f => f.Id == "nashville").Doctrine);
+            }
+            finally { CaravanData.Use(CaravanData.Embedded()); }
+        }
+
+        [Fact]
+        public void BrokenDataIsRefusedWithReasonsAndChangesNothing()
+        {
+            var dir = CopyOfCaravanData();
+            var before = Rules.Of(UnitKind.Tanks);
+            File.Delete(Path.Combine(dir, "Units", "tanks.asset"));
+            Assert.Contains("No data for Tanks units", Assert.Throws<DataException>(() => CaravanData.Use(DataStore.FromDirectory(dir))).Message);
+            File.WriteAllText(Path.Combine(dir, "Units", "tanks.asset"), """{ "$type": "UnitDef", "Kind": "Tanks", "Powr": 95 }""");
+            Assert.Contains("UnitDef has no field called 'Powr' (did you mean 'Power'?)", Assert.Throws<DataException>(() => CaravanData.Use(DataStore.FromDirectory(dir))).Message);
+            File.WriteAllText(Path.Combine(dir, "Units", "tanks.asset"), """{ "$type": "UnitDef", "Kind": "Regulars" }""");
+            Assert.Contains("are both Regulars", Assert.Throws<DataException>(() => CaravanData.Use(DataStore.FromDirectory(dir))).Message);
+            Assert.Same(before, Rules.Of(UnitKind.Tanks));
         }
     }
 }

@@ -302,13 +302,22 @@ public sealed partial class Campaign
     /// <param name="plain">Every faction with the same troops and rules.</param>
     /// <param name="classic">Each faction starts in its capital alone, with the rest free and nobody at war: the
     /// small start the rules were first made for, kept for tests that need free land and a quiet first day.</param>
+    /// <summary>A copy of a doctrine with every garrison taken out, for the classic start (everyone in their capital).</summary>
+    private static Doctrine WithoutGarrisons(Doctrine d)
+    {
+        if (d.Garrisons.Count == 0) return d; // nothing to take out: keep the doctrine itself (Doctrine.Plain stays Plain)
+        var copy = d.Copy<Doctrine>();
+        copy.Garrisons.Clear();
+        return copy;
+    }
+
     public static Campaign StartTennessee(bool plain = false, bool classic = false)
     {
         var map = ProvinceMap.LoadTennessee();
         var works = Infrastructure.Parse(map, ProvinceMap.Resource("tennessee.lines"), ProvinceMap.Resource("tennessee.sites"));
         var factions = ParseFactions(map, ProvinceMap.Resource("tennessee.factions"))
             .Select(f => plain ? f : f with { Doctrine = Doctrine.Of(f.Id) })
-            .Select(f => classic ? f with { Start = [f.Capital], Doctrine = f.Doctrine with { Garrisons = [] } } : f).ToArray();
+            .Select(f => classic ? f with { Start = [f.Capital], Doctrine = WithoutGarrisons(f.Doctrine) } : f).ToArray();
         var campaign = new Campaign(map, factions, works, Culture.Parse(map, ProvinceMap.Resource("tennessee.cultures")));
         if (!classic)
         {

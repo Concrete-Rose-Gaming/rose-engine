@@ -1,0 +1,16 @@
+{
+  "$type": "UnitDef",
+  "Kind": "BlockGuard",
+  "Name": "Block Guard",
+  "Effect": "Thirty neighbors at a time, quick and cheap to raise",
+  "Role": "Line",
+  "Men": 30,
+  "Cost": { "Food": 18, "Fuel": 0, "Scrap": 4 },
+  "Days": 1.5,
+  "Upkeep": { "Food": 2.2, "Fuel": 0, "Scrap": 0 },
+  "Power": 4.2,
+  "Speed": 1,
+  "Range": 125,
+  "Pace": 12,
+  "MostSquads": 18
+}

@@ -1,0 +1,19 @@
+{
+  "$type": "UnitDef",
+  "Kind": "ArmoredCars",
+  "Name": "Armored cars",
+  "Effect": "Armored, with heavy guns",
+  "Role": "Vehicles",
+  "Men": 12,
+  "Cost": { "Food": 40, "Fuel": 30, "Scrap": 80 },
+  "Days": 8,
+  "Upkeep": { "Food": 1.5, "Fuel": 1.5, "Scrap": 0.4 },
+  "Power": 30,
+  "Speed": 1.9,
+  "Range": 155,
+  "Pace": 28,
+  "MostSquads": 6,
+  "IsVehicle": true,
+  "Crew": 3,
+  "Nerve": 0.8
+}

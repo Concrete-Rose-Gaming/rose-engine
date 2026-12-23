@@ -4,6 +4,21 @@ namespace CaravanWars;
 
 public static partial class Assets
 {
+    public static partial class Doctrines
+    {
+        /// <summary>Data: Game/Doctrines/chattanooga</summary>
+        public static readonly global::Rose.AssetId Chattanooga = new(new global::System.Guid("b5d423ba81d940608aa383a5c2995c1b"));
+        /// <summary>Data: Game/Doctrines/knoxville</summary>
+        public static readonly global::Rose.AssetId Knoxville = new(new global::System.Guid("a302322385cc445f941c7756d20699dc"));
+        /// <summary>Data: Game/Doctrines/memphis</summary>
+        public static readonly global::Rose.AssetId Memphis = new(new global::System.Guid("80665e0f6d5e4516a12d41893e41ec31"));
+        /// <summary>Data: Game/Doctrines/murfreesboro</summary>
+        public static readonly global::Rose.AssetId Murfreesboro = new(new global::System.Guid("e61885f6fed14cddb179b89d9f40ff33"));
+        /// <summary>Data: Game/Doctrines/nashville</summary>
+        public static readonly global::Rose.AssetId Nashville = new(new global::System.Guid("207c5aab0c624525a3e89f0d8cab0793"));
+        /// <summary>Data: Game/Doctrines/rebels</summary>
+        public static readonly global::Rose.AssetId Rebels = new(new global::System.Guid("68e92a830c59455dafaafcd36a2c245b"));
+    }
     public static partial class Flags
     {
         /// <summary>Texture: Game/Flags/chattanooga</summary>
@@ -110,5 +125,54 @@ public static partial class Assets
         public static readonly global::Rose.AssetId Font = new(new global::System.Guid("88e714c8a26f46828b325635177ca64a"));
         /// <summary>Texture: Game/Ui/icons</summary>
         public static readonly global::Rose.AssetId Icons = new(new global::System.Guid("670f8584b5914b97b5ecc7c6ce91d2ea"));
+    }
+    public static partial class Units
+    {
+        /// <summary>Data: Game/Units/armored-cars</summary>
+        public static readonly global::Rose.AssetId ArmoredCars = new(new global::System.Guid("3d19e4308bf243b6bcc14f343622c1d8"));
+        /// <summary>Data: Game/Units/block-guard</summary>
+        public static readonly global::Rose.AssetId BlockGuard = new(new global::System.Guid("458c8c1f6f144a64af6328445bae05a0"));
+        /// <summary>Data: Game/Units/bluff-guard</summary>
+        public static readonly global::Rose.AssetId BluffGuard = new(new global::System.Guid("6d7be5e4c211467581f19e80f3efdd61"));
+        /// <summary>Data: Game/Units/bomber-drones</summary>
+        public static readonly global::Rose.AssetId BomberDrones = new(new global::System.Guid("e7b889556bd746618b953c30c2a490ea"));
+        /// <summary>Data: Game/Units/choppers</summary>
+        public static readonly global::Rose.AssetId Choppers = new(new global::System.Guid("892ef8826c844b63bffad580e3284b99"));
+        /// <summary>Data: Game/Units/commandos</summary>
+        public static readonly global::Rose.AssetId Commandos = new(new global::System.Guid("4fe6b4821d8142fd83ebbb14f5efb27d"));
+        /// <summary>Data: Game/Units/crop-dusters</summary>
+        public static readonly global::Rose.AssetId CropDusters = new(new global::System.Guid("a97e25dbc20240c1bb7d30bf7f4b4960"));
+        /// <summary>Data: Game/Units/faithful</summary>
+        public static readonly global::Rose.AssetId Faithful = new(new global::System.Guid("4e9d5d6d0326487a947ba99986e2eafd"));
+        /// <summary>Data: Game/Units/grenade-quads</summary>
+        public static readonly global::Rose.AssetId GrenadeQuads = new(new global::System.Guid("979ca99fa25e4078a293e7b63b96eb3d"));
+        /// <summary>Data: Game/Units/gunships</summary>
+        public static readonly global::Rose.AssetId Gunships = new(new global::System.Guid("852f9001e53c43598484f39bd0d60e79"));
+        /// <summary>Data: Game/Units/militia</summary>
+        public static readonly global::Rose.AssetId Militia = new(new global::System.Guid("b6b68caf83a244ccadecddf97e926604"));
+        /// <summary>Data: Game/Units/mountaineers</summary>
+        public static readonly global::Rose.AssetId Mountaineers = new(new global::System.Guid("44b2eadeed814581860afd8f37454ed1"));
+        /// <summary>Data: Game/Units/partisans</summary>
+        public static readonly global::Rose.AssetId Partisans = new(new global::System.Guid("8ecb1e85e4a04f27bd8c5b8ea3a0ff2d"));
+        /// <summary>Data: Game/Units/rangers</summary>
+        public static readonly global::Rose.AssetId Rangers = new(new global::System.Guid("b35b69fc685c46a998413c3821fd6230"));
+        /// <summary>Data: Game/Units/red-guards</summary>
+        public static readonly global::Rose.AssetId RedGuards = new(new global::System.Guid("11dcd57b2691468ab3328e45b06f18fc"));
+        /// <summary>Data: Game/Units/regulars</summary>
+        public static readonly global::Rose.AssetId Regulars = new(new global::System.Guid("33c8727d686a4c79b49cbad6fed69eeb"));
+        /// <summary>Data: Game/Units/robot-dogs</summary>
+        public static readonly global::Rose.AssetId RobotDogs = new(new global::System.Guid("f7faf9f80c924e378188a8168c6178e5"));
+        /// <summary>Data: Game/Units/scout-quads</summary>
+        public static readonly global::Rose.AssetId ScoutQuads = new(new global::System.Guid("bd007352631e4c87809744bb4cda86c7"));
+        /// <summary>Data: Game/Units/suicide-drones</summary>
+        public static readonly global::Rose.AssetId SuicideDrones = new(new global::System.Guid("06a606d883a0497e92fb4ddbf7cf1993"));
+        /// <summary>Data: Game/Units/tanks</summary>
+        public static readonly global::Rose.AssetId Tanks = new(new global::System.Guid("84a74a4b92844e48988043c0cecb1e56"));
+        /// <summary>Data: Game/Units/troopers</summary>
+        public static readonly global::Rose.AssetId Troopers = new(new global::System.Guid("82966146b13b4dbbb7049a6f6fa3f62a"));
+        /// <summary>Data: Game/Units/trucks</summary>
+        public static readonly global::Rose.AssetId Trucks = new(new global::System.Guid("c988e2a6b843455380953ec9e0726d5b"));
+        /// <summary>Data: Game/Units/turret-drones</summary>
+        public static readonly global::Rose.AssetId TurretDrones = new(new global::System.Guid("6537296c33c1473b84cae42911122e22"));
     }
 }

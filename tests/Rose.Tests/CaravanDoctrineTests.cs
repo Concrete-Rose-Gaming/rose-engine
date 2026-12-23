@@ -15,9 +15,9 @@ public class CaravanDoctrineTests
         var c = New();
         foreach (var f in c.Factions)
         {
-            Assert.Equal(f.Id, f.Doctrine.Id);
+            Assert.Equal(f.Id, f.Doctrine.FactionId);
             Assert.Equal([Role.Line, Role.Rifles, Role.Vehicles, Role.Air], f.Doctrine.Roster.Take(4).Select(k => Rules.Of(k).Role));
-            Assert.Equal(f.Doctrine.Id == "nashville" ? [UnitKind.Tanks] : [], f.Doctrine.Roster.Skip(4));
+            Assert.Equal(f.Doctrine.FactionId == "nashville" ? [UnitKind.Tanks] : [], f.Doctrine.Roster.Skip(4));
             // The Board starts with a real army; the others with a few companies.
             if (f.Id == "nashville") Assert.InRange(c.PowerOf(f), 1500, 2400);
             else Assert.InRange(c.PowerOf(f), 480, 800);

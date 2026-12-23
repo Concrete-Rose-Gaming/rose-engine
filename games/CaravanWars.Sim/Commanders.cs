@@ -175,7 +175,7 @@ public sealed partial class Campaign
         var edge = 1 + Rules.SkillEdge * ((attacking ? c.Attack : c.Defence) - 2.5f);
         if (b is null) edge = 1 + Rules.SkillEdge * ((c.Attack + c.Defence) / 2f - 2.5f);
         var power = a.Power;
-        float Share(Func<UnitRule, bool> which) => power <= 0 ? 0 : Enum.GetValues<UnitKind>().Where(k => which(Rules.Of(k))).Sum(k => a.Men[(int)k] * Rules.Of(k).Power) / power;
+        float Share(Func<UnitDef, bool> which) => power <= 0 ? 0 : Enum.GetValues<UnitKind>().Where(k => which(Rules.Of(k))).Sum(k => a.Men[(int)k] * Rules.Of(k).Power) / power;
         var fits = c.Speciality switch
         {
             Speciality.Infantry => Share(r => !r.IsVehicle) > 0.5f,

@@ -151,7 +151,11 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   is `[DataIgnore]`. In the developer tools, **Windows > Data** lists every data asset by type and edits it live:
   sliders for `[DataRange]`, tips from `[DataTip]`, menus for enums and references, a colour picker for `Vector4`,
   add and remove for lists. **Save** (Ctrl+S) writes it back to its `.asset` file, **Revert** reads it from disk
-  again. The Sandbox keeps its movement speed and creature looks this way (`Content/Settings`, `Content/Looks`).
+  again. A field in the file that the class does not have is an error (with a guess at what was meant), not a value
+  quietly dropped. Without a build, `DataStore.FromDirectory(folder)` reads the `.asset` files as they are (and saves
+  straight back to them) and `DataStore.FromResources(assembly, "Data/")` reads copies embedded in an assembly.
+  `asset.Copy<T>()` gives a copy that belongs to no store. The Sandbox keeps its movement speed and creature looks
+  this way (`Content/Settings`, `Content/Looks`), and Project 4X-2 its units and doctrines.
 - **Developer tools.** In Debug builds (`RoseTools=true`) a game calls `DevTools.Attach(context)` under
   `#if ROSE_DEV`, registers its worlds with `AddWorld` and its components with the generated
   `InspectableComponents.Register(tools.Inspectors)`, and gets an entity inspector (edit any field of any
@@ -286,8 +290,9 @@ a term down (`Glossary.cs` holds them). The icons are stand-ins drawn by `tools/
 - **Build** farms, scrapyards, stills, barracks, radio towers, forts, workshops and trading posts. **Restore** dams, plants, bridges and interstates.
 - **Factions** differ in what they recruit and how they rule; the start screen lists it. New Egypt raises its neighborhoods quickly and
   defends its own ground hard, the Board of Security few and costly professionals (and the only tanks), the Communist Party masses of Red Guards, the
-  Neo-Confederacy mountaineers and unhappy subjects, the Revolutionary Church former police and preachers. All of it is in
-  `games/CaravanWars.Sim/Doctrine.cs`, and every number of every unit in `Rules.cs`.
+  Neo-Confederacy mountaineers and unhappy subjects, the Revolutionary Church former police and preachers. Each faction's
+  ways are a data asset in `games/CaravanWars.Sim/Data/Doctrines`, and every number of every unit is one in `Data/Units`
+  (see **Tuning** below).
 - **Recruit** troops of the line, specialists and vehicles where you have a barracks, and aircraft where you have an airfield.
   Aircraft cross anything, see over houses and beat vehicles and crowds, but long rifles bring them down and they cannot hold land.
   Right-click sends the selected army marching.
@@ -423,7 +428,16 @@ left, with visits to the battles for the capitals. Other numbers are other games
 the rules, `Campaign.Battles.cs` ties them to the campaign. Earlier styles are at the tags
 `combat-prototypes` and `planned-separate-field`.
 
-All the rules are in `games/CaravanWars.Sim` and the balance numbers are in `Rules.cs` (the finer ones of a battle are in `Skirmish*.cs`); text on screen is made from them. The simulation steps 100 times a
+**Tuning.** Units and doctrines are data assets (see Data assets above): one `.asset` file per kind of unit in
+`games/CaravanWars.Sim/Data/Units` (`UnitDef`: cost, upkeep, power, speed, range, morale, what it is good at) and one
+per faction in `Data/Doctrines` (`Doctrine`: roster, starting army and garrisons, tax, training, manpower, how it
+rules, and the strengths and weaknesses the start screen lists). In the game, F1 then Windows > Data edits them live:
+every army of a kind changes at once, and Save writes the file. Forge builds them with the rest of the content
+(`scripts/run-caravan.sh`); the simulation also embeds them, so tests, balance runs and a headless server read them
+without a build (`CaravanData`). A misspelt field, a missing kind of unit or two files for one kind stop the game with
+the file and the reason.
+
+All the rules are in `games/CaravanWars.Sim`; the other balance numbers are in `Rules.cs` (the finer ones of a battle are in `Skirmish*.cs`); text on screen is made from them. The simulation steps 100 times a
 day with no randomness, so the same orders always give the same game. `Campaign.Computer.cs` is the computer opponent and
 `Campaign.Economy.cs` the people and their trade.
 Map modes are on keys 1 to 9, 0 and M. Infrastructure colours each county by how much of what it could have is working. `--play nashville --days 60` jumps into a game under way.

@@ -1,0 +1,20 @@
+{
+  "$type": "Doctrine",
+  "FactionId": "memphis",
+  "Roster": ["BlockGuard", "BluffGuard", "Trucks", "CropDusters"],
+  "Start": [{ "Kind": "BlockGuard", "Men": 120 }],
+  "Volunteer": "BlockGuard",
+  "AtHome": 1.2,
+  "Influence": 0.75,
+  "EnvoyCost": 1.4,
+  "Watch": 1.5,
+  "Strong": [
+    "Large units, quick and cheap to raise",
+    "Fights 20% better in its own counties",
+    "Larger town watches"
+  ],
+  "Weak": [
+    "Influence spreads 25% slower",
+    "Envoys cost 40% more"
+  ]
+}

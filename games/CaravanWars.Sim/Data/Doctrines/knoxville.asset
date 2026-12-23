@@ -1,0 +1,18 @@
+{
+  "$type": "Doctrine",
+  "FactionId": "knoxville",
+  "Roster": ["Militia", "Mountaineers", "Trucks", "Choppers"],
+  "Start": [{ "Kind": "Militia", "Men": 60 }, { "Kind": "Mountaineers", "Men": 24 }],
+  "Volunteers": 0.8,
+  "InHills": 1.1,
+  "Strangers": -9,
+  "StrangersSay": "They know that flag",
+  "Strong": [
+    "Fights 10% better in mountains, ridges and hills",
+    "Mountaineers ambush from the woods"
+  ],
+  "Weak": [
+    "Every other culture is unhappier under it, and rises sooner",
+    "Fewer locals sign up"
+  ]
+}
