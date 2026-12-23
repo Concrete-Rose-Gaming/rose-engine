@@ -15,6 +15,8 @@ public sealed class MapFile
     public const int MaxDimension = 2048;
     public const int MaxFloors = 16;
     public const int MaxTiles = 4 * 1024 * 1024;
+    /// <summary>World units along the longer side. Keeps positions exact to well under the wire's 1/16.</summary>
+    public const int MaxExtent = 128 * 1024;
     public const int MinTileSize = 4;
     public const int MaxTileSize = 1024;
 
@@ -60,6 +62,7 @@ public sealed class MapFile
         if (width is < 1 or > MaxDimension || height is < 1 or > MaxDimension) throw new InvalidDataException($"Bad map size {width}x{height}: 1 to {MaxDimension} tiles per side");
         if (floors is < 1 or > MaxFloors) throw new InvalidDataException($"Bad floor count {floors}: 1 to {MaxFloors}");
         if (tileSize is < MinTileSize or > MaxTileSize) throw new InvalidDataException($"Bad tile size {tileSize}: {MinTileSize} to {MaxTileSize}");
+        if (Math.Max(width, height) * tileSize > MaxExtent) throw new InvalidDataException($"Map is {Math.Max(width, height) * tileSize} units long, more than {MaxExtent}");
         if (width * height * floors > MaxTiles) throw new InvalidDataException($"Map has {width * height * floors} tiles, more than {MaxTiles}");
     }
 }

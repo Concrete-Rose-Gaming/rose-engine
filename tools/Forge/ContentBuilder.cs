@@ -369,7 +369,7 @@ public sealed class ContentBuilder
         {
             var name = Path.GetFileName(file);
             if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
-                 || name.EndsWith(".rsprite", StringComparison.Ordinal)) && !live.Contains(name))
+                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmap", StringComparison.Ordinal)) && !live.Contains(name))
                 File.Delete(file);
         }
     }

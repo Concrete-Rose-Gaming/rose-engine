@@ -158,7 +158,7 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   makes the server refuse a client with different walls.
 - **Walking.** `MapMover.Move(map, position, delta, radius)` stops square bodies at walls and ledges, slides them along,
   and changes floor on stairs. It gives the same bits on client and server. A position is a `MapPosition`: where, and
-  which floor. Bodies must be narrower than a tile.
+  which floor. A body's radius is at least 1 and a little under half a tile.
 - **Pathfinding.** `PathService` (one per zone) finds routes across floors: `Request(from, to, radius)`, call `Tick()`
   once per server tick, and walk the result with a `PathWalker`. All searches together visit at most `TilesPerTick`
   tiles a tick (4,000 by default) and carry on next tick; places that do not connect are known at once, without a

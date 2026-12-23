@@ -60,6 +60,22 @@ public sealed class SandboxMapTests
         Assert.True(wanderers.Paths.Completed > 60);
     }
 
+    [Theory]
+    [InlineData(float.NaN, 0), InlineData(float.NegativeInfinity, 1), InlineData(1e20f, 0), InlineData(0f, 200)]
+    public void WanderersRecoverFromJunkPositions(float x, byte floor)
+    {
+        var world = new World();
+        var wanderers = new Wanderers(world, SandboxMap.Map, 1);
+        for (uint tick = 1; tick <= 400; tick++)
+        {
+            if (tick == 40)
+                foreach (var item in world.Query<Wanderer, Transform2D>()) item.Item2 = new Transform2D { Position = new Vector2(x, 5), Floor = floor };
+            wanderers.Tick(tick);
+        }
+        foreach (var item in world.Query<Wanderer, Transform2D>())
+            Assert.True(SandboxMap.Map.Fits(item.Item2.Place, PlayerMovement.BodyRadius), $"{item.Item2.Place}");
+    }
+
     [Fact]
     public void ABuildWithOtherWallsIsADifferentBuild()
     {

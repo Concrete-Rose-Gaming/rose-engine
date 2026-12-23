@@ -58,6 +58,7 @@ public sealed class LdtkTests
     public void MistakesInTheProjectAreExplained()
     {
         Assert.Contains("no floors", Refused(j => { Layer(j, "Floor0")["__identifier"] = "Ground"; Layer(j, "Floor1")["__identifier"] = "Up"; }));
+        Assert.Contains("without gaps", Refused(j => { Layer(j, "Floor1")["__identifier"] = "Floor2"; Layer(j, "Floor0")["__identifier"] = null; }));
         Assert.Contains("without gaps", Refused(j => Layer(j, "Floor1")["__identifier"] = "Floor2"));
         Assert.Contains("both floor 0", Refused(j => Layer(j, "Floor1")["__identifier"] = "floor_0"));
         Assert.Contains("different grid", Refused(j => Layer(j, "Floor1")["__gridSize"] = 16));

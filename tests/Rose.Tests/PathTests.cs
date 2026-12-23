@@ -21,9 +21,10 @@ public sealed class PathTests
         for (var i = 0; i < 100_000; i++)
         {
             var result = walker.Walk(map, path, ref p, speed);
-            Assert.True(map.Fits(p, path.Radius), $"walked into something at {p}");
+            if (!map.Fits(p, path.Radius)) Assert.Fail($"walked into something at {p}");
             if (result == WalkResult.Arrived) return p;
-            Assert.True(result == WalkResult.Walking, $"blocked at {p} on the way to {path.Waypoints[walker.Next]}, speed {speed}, radius {path.Radius}, from {start}, via {string.Join(" ", path.Waypoints)}, tile {map[map.TileAt(p)]} upper {map.IsUpperHalf(map.TileAt(p))}, fractional {p.Position.X - 48:R},{p.Position.Y - 80:R}");
+            if (result != WalkResult.Walking)
+                Assert.Fail($"blocked at {p}, radius {path.Radius}, speed {speed}, from {start}, waypoint {walker.Next} of {string.Join(" ", path.Waypoints)}");
         }
         throw new Exception("never arrived");
     }
@@ -78,8 +79,8 @@ public sealed class PathTests
         while (paths.Waiting > 0)
         {
             paths.Tick();
-            // A search stops on the dot; only the straightening of a finished path (its length) can go over.
-            Assert.InRange(paths.TilesLastTick, 0, 500 + 12_000);
+            // One straight walk is the smallest piece of work, plus a sixteenth of a route's length to collect it.
+            Assert.InRange(paths.TilesLastTick, 0, 500 + 800);
             Assert.True(++ticks < 5000);
         }
         Assert.True(ticks > 100);
@@ -97,6 +98,39 @@ public sealed class PathTests
         Assert.Equal(PathStatus.Partial, path.Status);
         var end = Follow(map, path, 10, path.From);
         Assert.True(end.Position.X > path.From.Position.X + 32 * 10);
+    }
+
+    /// <summary>A body may stand a hair into a wall, but cannot walk there: the path ends flush instead.</summary>
+    [Fact]
+    public void AGoalTouchingAWallIsReachedFlush()
+    {
+        var map = MapText.Map([".."]);
+        var path = Solve(new PathService(map), new MapPosition(new Vector2(-16, 0), 0), new MapPosition(new Vector2(20.02f, 0), 0));
+        Assert.Equal(new MapPosition(new Vector2(20, 0), 0), Follow(map, path, 3, path.From));
+    }
+
+    [Fact]
+    public void ASmallBodyOnBigTilesDoesNotCutThroughAClosedCorner()
+    {
+        var file = MapText.File(["..#.", ".#. ", "...."]);
+        var map = new TileMap(new Rose.Formats.MapFile { Width = 4, Height = 3, Floors = 1, TileSize = 256, Tiles = file.Tiles });
+        foreach (var radius in (float[])[1, 5, 8, 100])
+        {
+            var path = Solve(new PathService(map), MapText.At(map, 1, 0), MapText.At(map, 3, 2), radius);
+            Assert.True(path.Waypoints.Count > 1);
+            Assert.Equal(path.To, Follow(map, path, 12, path.From));
+        }
+    }
+
+    [Theory]
+    [InlineData(float.NaN), InlineData(float.PositiveInfinity), InlineData(1e10f)]
+    public void AWalkerKnockedOutOfTheWorldIsBlockedNotWalking(float x)
+    {
+        var map = MapText.Bridge();
+        var path = Solve(new PathService(map), MapText.At(map, 0, 0), MapText.At(map, 6, 2));
+        var walker = default(PathWalker);
+        var p = new MapPosition(new Vector2(x, 0), 0);
+        Assert.Equal(WalkResult.Blocked, walker.Walk(map, path, ref p, 5));
     }
 
     [Fact]
@@ -126,7 +160,7 @@ public sealed class PathTests
             var open = Enumerable.Range(0, map.NodeCount).Where(n => map.IsWalkable(map.Coord(n))).ToList();
             for (var r = 0; r < 12; r++)
             {
-                var radius = ((float[])[4, 10.3f, 12, 15.5f])[r % 4];
+                var radius = ((float[])[4, 10.3f, 12, 15.875f])[r % 4];
                 var (a, b) = (open[random.Next(open.Count)], open[random.Next(open.Count)]);
                 MapPosition Near(int node)
                 {
@@ -149,7 +183,8 @@ public sealed class PathTests
                 foreach (var speed in (float[])[1.7f, 12f, 50f])
                 {
                     var end = Follow(map, path, speed, from);
-                    Assert.True((end.Position - to.Position).Length() < 0.1f || !map.Fits(to, radius));
+                    Assert.True((end.Position - to.Position).Length() < 0.2f || !map.Fits(to, radius));
+                    Assert.Equal(to.Floor, end.Floor);
                 }
             }
         }

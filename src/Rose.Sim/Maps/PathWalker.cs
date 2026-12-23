@@ -19,7 +19,10 @@ public struct PathWalker
     /// <summary>Index of the waypoint being walked to.</summary>
     public readonly int Next => _next;
 
-    /// <summary>Walk up to <paramref name="distance"/> further along the path, around corners and up stairs.</summary>
+    /// <summary>
+    /// Walk up to <paramref name="distance"/> further along the path, around corners and up stairs. Keep the position
+    /// as it comes back, unrounded: the path is walked to finer steps than the wire carries.
+    /// </summary>
     public WalkResult Walk(TileMap map, PathRequest path, ref MapPosition position, float distance)
     {
         if (!path.HasPath) throw new InvalidOperationException($"No path to walk: it is {path.Status}");
@@ -30,8 +33,10 @@ public struct PathWalker
             var left = way.Length();
             if (left <= Close)
             {
-                // Stopping on the middle of stairs counts for both floors.
-                position = position with { Position = target.Position };
+                // The middle of stairs is on both floors: be on the one the path says.
+                var upOrDown = map.OtherHalf(map.Node(map.TileAt(target)));
+                if (position.Floor != target.Floor && (upOrDown < 0 || map.Coord(upOrDown).Floor != position.Floor)) return WalkResult.Blocked;
+                position = target;
                 _next++;
                 continue;
             }
@@ -39,11 +44,23 @@ public struct PathWalker
             if (!(distance > Close / 4)) return WalkResult.Walking;
             var step = Math.Min(left, distance);
             var moved = MapMover.Move(map, position, way * (step / left), path.Radius);
-            var went = (moved.Position - position.Position).Length();
+            if (!Progress(position, moved, step))
+            {
+                // Caught on a corner by a hair, nearly head-on: line up with the waypoint sideways first.
+                var across = Math.Abs(way.X) < Math.Abs(way.Y) ? new Vector2(way.X, 0) : new Vector2(0, way.Y);
+                var length = across.Length();
+                if (length > 0) moved = MapMover.Move(map, position, across * (Math.Min(length, step) / length), path.Radius);
+                if (moved == position) return WalkResult.Blocked;
+            }
+            if (!Finite(moved)) return WalkResult.Blocked;
             position = moved;
-            if (went < Math.Min(step * 0.01f, Close)) return WalkResult.Blocked;
             distance -= step;
         }
         return WalkResult.Arrived;
     }
+
+    private static bool Progress(MapPosition from, MapPosition to, float step) =>
+        to.Floor != from.Floor || (to.Position - from.Position).Length() >= Math.Min(step * 0.01f, Close);
+
+    private static bool Finite(MapPosition p) => float.IsFinite(p.Position.X) && float.IsFinite(p.Position.Y);
 }

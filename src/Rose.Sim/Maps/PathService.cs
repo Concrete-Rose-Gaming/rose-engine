@@ -9,7 +9,7 @@ public enum PathStatus : byte
     Found,
     /// <summary>The two places are not connected, or one of them is not walkable. Known without searching.</summary>
     NoRoute,
-    /// <summary>The search hit <see cref="PathServiceOptions.MaxTilesPerSearch"/>. The path leads to the closest place it reached.</summary>
+    /// <summary>The search hit <see cref="PathServiceOptions.MaxTilesPerSearch"/>. The path leads to the closest place it reached, counting only distance across the map, not floors.</summary>
     Partial,
     Cancelled,
 }
@@ -37,7 +37,7 @@ public sealed class PathRequest
 public sealed record PathServiceOptions
 {
     /// <summary>
-    /// Tiles all searches together may visit per tick; what is left carries over to the next tick. This is what
+    /// Tiles all searches together may visit per tick (straightening counts too); what is left carries over to the next tick. This is what
     /// keeps a burst of long searches from eating the server's tick.
     /// </summary>
     public int TilesPerTick { get; init; } = 4000;
@@ -56,6 +56,8 @@ public sealed class PathService
     private const float Diagonal = 1.41421356f;
     // A hair over the true distance: of many equally short routes, explore one instead of all. Routes stay within 0.1% of the shortest.
     private const float Greed = 1.001f;
+    /// <summary>Tolerance for standing flush against a wall. Stricter than the map's own, since walking never adds to an overlap.</summary>
+    private const float Touching = 1f / 64;
     /// <summary>How many tiles ahead straightening looks.</summary>
     private const int LookAhead = 24;
 
@@ -72,6 +74,15 @@ public sealed class PathService
     private readonly List<int> _tiles = new();
     private uint _stamp;
     private PathRequest? _active;
+    private bool _searching;
+
+    // Straightening state: the walks so far, where the last one ends, and which tile of the route that is.
+    private List<MapPosition> _walks = new();
+    private MapPosition _at;
+    private int _atTile;
+    private bool _arrived;
+    private int _samples;
+
     private int _start, _goal, _closest, _visited;
     private TileCoord _goalTile;
     private float _closestDistance;
@@ -130,7 +141,11 @@ public sealed class PathService
                 Begin(next);
             }
             if (_active!.Status != PathStatus.Pending) _active = null;
-            else if (Search()) Finish();
+            else if (_searching)
+            {
+                if (Search()) BeginStraightening();
+            }
+            else if (StraightenSome()) Finish();
         }
     }
 
@@ -139,6 +154,7 @@ public sealed class PathService
     private void Begin(PathRequest request)
     {
         _active = request;
+        _searching = true;
         if (++_stamp == 0)
         {
             Array.Clear(_seen);
@@ -197,64 +213,76 @@ public sealed class PathService
         return Math.Max(dx, dy) + (Diagonal - 1) * Math.Min(dx, dy);
     }
 
+    private void BeginStraightening()
+    {
+        _searching = false;
+        _arrived = _closed[_goal] == _stamp;
+        _tiles.Clear();
+        for (var n = _arrived ? _goal : _closest; n >= 0; n = _parent[n]) _tiles.Add(n);
+        _tiles.Reverse();
+        TilesLastTick += _tiles.Count / 16;
+        _walks = new List<MapPosition>();
+        _at = Map.Settle(_active!.From, _active.Radius);
+        _atTile = 0;
+        _samples = 0;
+    }
+
+    /// <summary>Turn the tile route into straight walks, as far as this tick's budget goes. True when done.</summary>
+    private bool StraightenSome()
+    {
+        while (_atTile < _tiles.Count - 1)
+        {
+            if (TilesLastTick >= _options.TilesPerTick) return false;
+            StraightenNext();
+            // Standing somewhere is a much smaller check than visiting a tile.
+            TilesLastTick += 1 + _samples / 8;
+            _samples = 0;
+        }
+        return true;
+    }
+
+    private void StraightenNext()
+    {
+        var radius = _active!.Radius;
+        var floor = Map.Coord(_tiles[_atTile]).Floor;
+        var middle = Middle(_tiles[_atTile]);
+        if (Map.Coord(_tiles[_atTile + 1]).Floor != floor)
+        {
+            // The middle of the stairs is where one floor becomes the other: walk to it, then carry on from the next floor.
+            if (_at != middle) _walks.Add(middle);
+            _at = Middle(_tiles[++_atTile]);
+            return;
+        }
+        // From the middle of a tile the next one always works. From elsewhere it may not: then line up on this one first.
+        var next = _at == middle ? _atTile + 1 : _atTile;
+        for (var ahead = Math.Min(LookAhead, _tiles.Count - 1 - _atTile); ahead > 0; ahead /= 2)
+        {
+            if (Map.Coord(_tiles[_atTile + ahead]).Floor != floor || !WalksStraight(_at, Middle(_tiles[_atTile + ahead]), radius)) continue;
+            next = _atTile + ahead;
+            break;
+        }
+        _atTile = next;
+        _at = Middle(_tiles[next]);
+        _walks.Add(_at);
+    }
+
     private void Finish()
     {
         var request = _active!;
         _active = null;
-        var arrived = _closed[_goal] == _stamp;
-        var end = arrived ? _goal : _closest;
-        _tiles.Clear();
-        for (var n = end; n >= 0; n = _parent[n]) _tiles.Add(n);
-        _tiles.Reverse();
-        TilesLastTick += _tiles.Count; // straightening is work too
-        request.Waypoints = Straighten(request, arrived);
-        request.Status = arrived ? PathStatus.Found : PathStatus.Partial;
-        Completed++;
-    }
-
-    private List<MapPosition> Straighten(PathRequest request, bool arrived)
-    {
-        var waypoints = new List<MapPosition>();
-        var at = request.From;
-        // Off the tile grid, or squeezed somewhere odd: the middle of the tile you are on is always a safe first step.
-        var i = 0;
-        while (i < _tiles.Count - 1)
-        {
-            var floor = Map.Coord(_tiles[i]).Floor;
-            if (Map.Coord(_tiles[i + 1]).Floor != floor)
-            {
-                // The middle of the stairs is where one floor becomes the other: walk to it, then carry on from the next floor.
-                var middle = Middle(_tiles[i]);
-                if (at != middle) waypoints.Add(middle);
-                at = Middle(_tiles[++i]);
-                continue;
-            }
-            var next = i;
-            for (var ahead = Math.Min(LookAhead, _tiles.Count - 1 - i); ahead > 0; ahead /= 2)
-            {
-                if (Map.Coord(_tiles[i + ahead]).Floor != floor || !WalksStraight(at, Middle(_tiles[i + ahead]), request.Radius)) continue;
-                next = i + ahead;
-                break;
-            }
-            if (next == i)
-            {
-                // Not even the next tile in one go: line up on this one first. From its middle the next always works.
-                if (at == Middle(_tiles[i])) next = i + 1;
-            }
-            i = next;
-            at = Middle(_tiles[i]);
-            waypoints.Add(at);
-        }
         // End exactly where asked when the body fits there, otherwise in the middle of that tile.
-        if (arrived && Map.Fits(request.To, request.Radius))
+        var end = Map.Settle(request.To, request.Radius);
+        if (_arrived && Map.Fits(end, request.Radius, Touching) && WalksStraight(_at, end, request.Radius))
         {
-            // The last waypoint was only a stop on the way if the walk to it can go straight to the end instead.
-            var before = waypoints.Count > 1 ? waypoints[^2] : request.From;
-            if (waypoints.Count > 0 && before.Floor == request.To.Floor && WalksStraight(before, request.To, request.Radius)) waypoints[^1] = request.To;
-            else if (at != request.To) waypoints.Add(request.To);
+            // The last walk was only to a stop on the way if it can go straight to the end instead.
+            var before = _walks.Count > 1 ? _walks[^2] : request.From;
+            if (_walks.Count > 0 && before.Floor == end.Floor && _walks[^1].Floor == end.Floor && WalksStraight(before, end, request.Radius)) _walks[^1] = end;
+            else if ((_walks.Count > 0 ? _walks[^1] : request.From) != end) _walks.Add(end);
         }
-        else if (waypoints.Count == 0 && at != Middle(_tiles[^1])) waypoints.Add(Middle(_tiles[^1]));
-        return waypoints;
+        else if (_walks.Count == 0 && _at != Middle(_tiles[^1])) _walks.Add(Middle(_tiles[^1]));
+        request.Waypoints = _walks;
+        request.Status = _arrived ? PathStatus.Found : PathStatus.Partial;
+        Completed++;
     }
 
     private MapPosition Middle(int node)
@@ -267,11 +295,14 @@ public sealed class PathService
     private bool WalksStraight(MapPosition from, MapPosition to, float radius)
     {
         var way = to.Position - from.Position;
-        var steps = Math.Max(1, (int)MathF.Ceiling(way.Length() / (Map.TileSize * 0.125f)));
+        // Close enough together that a small body cannot slip through a closed corner between two looks.
+        var spacing = Math.Min(Map.TileSize * 0.125f, (radius - TileMap.Skin) * 0.5f);
+        var steps = Math.Max(1, (int)MathF.Ceiling(way.Length() / spacing));
         for (var s = 0; s <= steps; s++)
         {
             var p = from.Position + way * ((float)s / steps);
-            if (!Map.Fits(new MapPosition(p, from.Floor), radius) || Map.FloorAfterMove(p, from.Floor) != from.Floor) return false;
+            _samples++;
+            if (!Map.Fits(new MapPosition(p, from.Floor), radius, Touching) || Map.FloorAfterMove(p, from.Floor) != from.Floor) return false;
         }
         return true;
     }

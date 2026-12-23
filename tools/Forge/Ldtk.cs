@@ -47,7 +47,7 @@ public sealed class LdtkImporter : IImporter
         var floors = new SortedDictionary<int, JsonElement>();
         foreach (var layer in level.GetProperty("layerInstances").EnumerateArray())
         {
-            if (layer.GetProperty("__type").GetString() != "IntGrid" || FloorNumber(layer.GetProperty("__identifier").GetString()!) is not { } number) continue;
+            if (layer.GetProperty("__type").GetString() != "IntGrid" || FloorNumber(layer.GetProperty("__identifier").GetString()) is not { } number) continue;
             if (!floors.TryAdd(number, layer)) throw new InvalidDataException($"two layers are both floor {number}");
         }
         if (floors.Count == 0) throw new InvalidDataException("no floors: add an IntGrid layer named Floor0 (then Floor1 above it, and so on)");
@@ -93,8 +93,8 @@ public sealed class LdtkImporter : IImporter
         return found >= 0 ? levels[found] : throw new InvalidDataException($"no level named '{wanted}' ({string.Join(", ", names)})");
     }
 
-    private static int? FloorNumber(string name) =>
-        name.StartsWith(FloorPrefix, StringComparison.OrdinalIgnoreCase)
+    private static int? FloorNumber(string? name) =>
+        name is not null && name.StartsWith(FloorPrefix, StringComparison.OrdinalIgnoreCase)
         && int.TryParse(name.AsSpan(FloorPrefix.Length).TrimStart('_'), System.Globalization.NumberStyles.None, null, out var n) ? n : null;
 
     private static (int Width, int Height, int TileSize) Shape(JsonElement layer) =>

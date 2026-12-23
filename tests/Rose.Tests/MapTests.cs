@@ -95,6 +95,8 @@ public sealed class MapTests
             huge.AsSpan(at, 4).Fill(0xFF);
             Assert.Throws<InvalidDataException>(() => MapFile.Read(huge));
         }
+        // Too long for positions to stay exact.
+        Assert.Throws<InvalidDataException>(() => MapFile.CheckSize(2048, 1, 1, 128));
         bytes[^1] = 99;
         Assert.Throws<InvalidDataException>(() => new TileMap(MapFile.Read(bytes)));
     }
@@ -208,7 +210,7 @@ public sealed class MapTests
     }
 
     [Theory]
-    [InlineData(0f), InlineData(0.1f), InlineData(16f), InlineData(float.NaN), InlineData(-3f)]
+    [InlineData(0f), InlineData(0.9f), InlineData(15.9f), InlineData(float.NaN), InlineData(-3f)]
     public void BodiesMustBeNarrowerThanATile(float radius)
     {
         var map = MapText.Bridge();
@@ -223,7 +225,7 @@ public sealed class MapTests
         for (var m = 0; m < 60; m++)
         {
             var map = MapText.Random(random, 12, 12, 3, 0.3);
-            foreach (var radius in (float[])[5, 10.3f, 12, 15.9f])
+            foreach (var radius in (float[])[5, 10.3f, 12, 15.875f])
             {
                 if (!map.TryFindNearest(new MapPosition(map.Center(new TileCoord(random.Next(12), random.Next(12), 0)), random.Next(3)), out var p)) continue;
                 var push = Vector2.Zero;
@@ -234,7 +236,7 @@ public sealed class MapTests
                     // The wire rounds positions; that must never wedge anyone.
                     next = next with { Position = new Vector2(MathF.Round(next.Position.X * 16) / 16, MathF.Round(next.Position.Y * 16) / 16) };
                     next = next with { Floor = map.FloorAfterMove(next.Position, next.Floor) };
-                    Assert.True(map.Fits(next, radius), $"map {m}, radius {radius}, step {i}: {p} + {push} -> {next}");
+                    if (!map.Fits(next, radius)) Assert.Fail($"map {m}, radius {radius}, step {i}: {p} + {push} -> {next}");
                     p = next;
                 }
             }

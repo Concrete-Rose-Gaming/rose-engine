@@ -46,6 +46,8 @@ public sealed class TileMap
     /// </summary>
     public const float Skin = 1f / 8;
 
+    public const float MinRadius = 1f;
+
     private const byte UpperHalf = 0x80;
     private readonly byte[] _tiles;
     /// <summary>One bit per direction you can step in from this tile, staying on its floor.</summary>
@@ -124,12 +126,15 @@ public sealed class TileMap
     public TileCoord TileAt(MapPosition p) => new(Column(p.Position.X), Row(p.Position.Y), p.Floor);
 
     /// <summary>Whether a square body can stand here: every tile it touches is ground it could walk between.</summary>
-    public bool Fits(MapPosition p, float radius)
+    public bool Fits(MapPosition p, float radius) => Fits(p, radius, Skin);
+
+    /// <summary>The same with your own tolerance for touching a neighbouring tile, up to <see cref="Skin"/>.</summary>
+    public bool Fits(MapPosition p, float radius, float tolerance)
     {
         CheckRadius(radius);
         if (!float.IsFinite(p.Position.X) || !float.IsFinite(p.Position.Y)) return false;
-        var (x0, x1) = (Column(p.Position.X - radius + Skin), Column(p.Position.X + radius - Skin));
-        var (y0, y1) = (Row(p.Position.Y - radius + Skin), Row(p.Position.Y + radius - Skin));
+        var (x0, x1) = (Column(p.Position.X - radius + tolerance), Column(p.Position.X + radius - tolerance));
+        var (y0, y1) = (Row(p.Position.Y - radius + tolerance), Row(p.Position.Y + radius - tolerance));
         for (var y = y0; y <= y1; y++)
             for (var x = x0; x <= x1; x++)
             {
@@ -137,6 +142,21 @@ public sealed class TileMap
                 if (!IsWalkable(t) || x < x1 && !CanStep(t, East) || y < y1 && !CanStep(t, North)) return false;
             }
         return true;
+    }
+
+    /// <summary>The same place, moved out of any wall beside it that the body dips into: standing flush, as if it had walked up.</summary>
+    public MapPosition Settle(MapPosition p, float radius)
+    {
+        CheckRadius(radius);
+        var t = TileAt(p);
+        var room = TileSize * 0.5f - radius;
+        var middle = Center(t);
+        var (x, y) = (p.Position.X, p.Position.Y);
+        if (!CanStep(t, East)) x = Math.Min(x, middle.X + room);
+        if (!CanStep(t, West)) x = Math.Max(x, middle.X - room);
+        if (!CanStep(t, North)) y = Math.Min(y, middle.Y + room);
+        if (!CanStep(t, South)) y = Math.Max(y, middle.Y - room);
+        return new MapPosition(new Vector2(x, y), p.Floor);
     }
 
     /// <summary>
@@ -166,8 +186,8 @@ public sealed class TileMap
     /// </summary>
     public void CheckRadius(float radius)
     {
-        if (!(radius > Skin && radius < TileSize * 0.5f))
-            throw new ArgumentOutOfRangeException(nameof(radius), $"A body's radius must be more than {Skin} and less than half a tile ({TileSize * 0.5f}), got {radius}");
+        if (!(radius >= MinRadius && radius <= TileSize * 0.5f - Skin))
+            throw new ArgumentOutOfRangeException(nameof(radius), $"A body's radius must be from {MinRadius} to just under half a tile ({TileSize * 0.5f - Skin}), got {radius}");
     }
 
     internal int Column(float x) => (int)Math.Clamp(MathF.Floor((x - Origin.X) / TileSize), -1f, Width);
