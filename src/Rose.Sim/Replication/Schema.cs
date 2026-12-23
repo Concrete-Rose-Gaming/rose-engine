@@ -16,6 +16,7 @@ public sealed class ReplicationSchema
     private readonly List<ReplicatedType> _pending = new();
     private ReplicatedType[] _types = [];
     private readonly Dictionary<ushort, int> _indexById = new();
+    private readonly List<uint> _content = new();
     private bool _frozen;
     private uint _fingerprint;
 
@@ -36,9 +37,20 @@ public sealed class ReplicationSchema
         return this;
     }
 
+    /// <summary>
+    /// Fold shared content into <see cref="Fingerprint"/>, such as a map's hash: a client that predicts against
+    /// other walls than the server's is then refused at the door instead of being corrected forever.
+    /// </summary>
+    public ReplicationSchema RequireContent(uint contentHash)
+    {
+        if (_frozen) throw new InvalidOperationException("The schema is frozen: add content before the first snapshot");
+        _content.Add(contentHash);
+        return this;
+    }
+
     public int Count { get { Freeze(); return _types.Length; } }
 
-    /// <summary>Hash of every type's id, name, scope and field layout. Different on either end means incompatible builds.</summary>
+    /// <summary>Hash of every type's id, name, scope and field layout, and any required content. Different on either end means incompatible builds.</summary>
     public uint Fingerprint { get { Freeze(); return _fingerprint; } }
 
     public IEnumerable<(ushort Id, string Name, ReplicationScope Scope)> Types()
@@ -71,6 +83,7 @@ public sealed class ReplicationSchema
             hash = StableHash.Combine(hash, (uint)t.Scope);
             hash = StableHash.Combine(hash, t.LayoutHash);
         }
+        foreach (var content in _content) hash = StableHash.Combine(hash, content);
         _fingerprint = hash;
     }
 }

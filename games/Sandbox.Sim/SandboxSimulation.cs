@@ -14,7 +14,7 @@ public sealed class SandboxSimulation(int orbiters = 48) : ISimulation
     public World World { get; } = new();
     public float Angle { get; private set; }
 
-    public static ReplicationSchema CreateSchema() => ReplicatedComponents.Register(new ReplicationSchema());
+    public static ReplicationSchema CreateSchema() => ReplicatedComponents.Register(new ReplicationSchema()).RequireContent(SandboxMap.Map.ContentHash);
 
     public void Init()
     {

@@ -8,9 +8,10 @@ namespace Sandbox.Sim;
 
 /// <summary>
 /// The Sandbox as a zone: the M2 scene (the bobbing hero and the ring) plus one creature per
-/// connected player, moved by that player's input, and a wave anyone can see.
+/// connected player, moved by that player's input, a few creatures that find their own way around the map,
+/// and a wave anyone can see.
 /// </summary>
-public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
+public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRules<PlayerInput>
 {
     /// <summary>Tokens and clients for any other game or wire version are refused.</summary>
     public const ulong ProtocolId = 0x524F5345_53424F58; // "ROSESBOX"
@@ -23,6 +24,7 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
     private readonly Dictionary<ulong, uint> _waveReady = new();
 
     public World World => _scene.World;
+    public Wanderers Wanderers { get; private set; } = null!;
 
     public static RpcSchema CreateRpcSchema() => RpcMessages.Register(new RpcSchema());
 
@@ -35,12 +37,17 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
         server.Rpcs.On<Wave>(OnWave);
     }
 
-    public void Init() => _scene.Init();
+    public void Init()
+    {
+        _scene.Init();
+        Wanderers = new Wanderers(World, SandboxMap.Map, wanderers);
+    }
 
     public void Tick(in Time time)
     {
         _tick = (uint)time.Tick;
         _scene.Tick(time);
+        Wanderers.Tick(_tick);
     }
 
     public void Shutdown() => _scene.Shutdown();
@@ -71,7 +78,7 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
         // Other code (or the inspector) may have taken the transform away: then there is nothing to move.
         if (!World.Has<Transform2D>(player)) return;
         ref var t = ref World.Get<Transform2D>(player);
-        t.Position = PlayerMovement.Apply(t.Position, input);
+        t.Place = PlayerMovement.Apply(SandboxMap.Map, t.Place, input);
     }
 
     private void OnWave(RpcSender sender, in Wave _)

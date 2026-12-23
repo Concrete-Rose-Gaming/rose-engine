@@ -17,4 +17,6 @@ public enum AssetKind : byte
     Shader = 2,
     /// <summary>Animated sprite: frames placed in one or more atlas pages (textures), plus tags.</summary>
     Sprite = 3,
+    /// <summary>Zone map: tiles on stacked floors (walls, ground, stairs).</summary>
+    Map = 4,
 }

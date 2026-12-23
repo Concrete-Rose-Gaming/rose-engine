@@ -45,7 +45,9 @@ w, h, px = read_png(sys.argv[1])
 assert (w, h) == (1280, 720), f'unexpected size {w}x{h}'
 def near(c, ref, tol=40): return all(abs(a-b) <= tol for a, b in zip(c, ref))
 checks = {
-  'floor tile in the corner': near(px(20, 20), (60, 52, 70)),
+  'ground in the yard': near(px(80, 80), (60, 52, 70)),
+  'the wall around the yard is darker than the ground': sum(px(20, 300)) < sum(px(80, 80)) * 0.8,
+  'the bridge deck is planks (warm, brighter than the ground)': px(1096, 300)[0] > px(80, 80)[0] + 30 and px(1096, 300)[0] > px(1096, 300)[2],
   'hero belly pink below centre': near(px(640, 390), (240, 150, 160)),
   'hero is upright (crest above eyes is red)': px(640, 320)[0] > 150 and px(640, 320)[2] < 120,
   'an orbiter on the right edge of the ring': any(max(px(x, 360)) - min(px(x, 360)) > 80 for x in range(870, 920)),

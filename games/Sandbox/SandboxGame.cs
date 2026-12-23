@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rose;
+using Rose.Maps;
 using Rose.Net;
 using Rose.Render;
 using Rose.Server;
@@ -15,7 +16,7 @@ namespace Sandbox;
 /// replicates, over the real transport, even when it hosts the zone itself (listen mode binds a UDP
 /// port and joins it like anyone else). Your creature is predicted from your own input and corrected
 /// when the server disagrees; everyone else is drawn a little in the past, blended between snapshots.
-/// WASD or arrows move, Space waves.
+/// WASD or arrows move, Space waves. The map has a bridge: take the stairs over it, or walk under.
 /// </summary>
 public sealed class SandboxGame : IGame
 {
@@ -36,7 +37,8 @@ public sealed class SandboxGame : IGame
 
     // Prediction of our own creature.
     private bool _predicting;
-    private Vector2 _predicted, _predictedPrevious, _correction;
+    private MapPosition _predicted;
+    private Vector2 _predictedPrevious, _correction;
     private float _lastCorrection;
     private long _corrections;
 
@@ -163,6 +165,7 @@ public sealed class SandboxGame : IGame
             g($"inputs sent up to {_inputs.Newest}, server processed {_inputs.Acknowledged}");
             g($"prediction corrections {_corrections}, last {_lastCorrection:F2} px");
             g($"render tick {_interpolation.RenderTick:F2}, newest {_net.Replicator.Latest?.Tick ?? 0}");
+            if (_host?.Rules is SandboxZone zone) g($"paths: {zone.Wanderers.Paths.Completed} found, {zone.Wanderers.Paths.Waiting} waiting, {zone.Wanderers.Paths.TilesLastTick} tiles searched last tick");
             if (_host is not null) g($"server: {_host.PlayerCount} player(s), {_host.World.NetEntityCount} entities");
         });
     }
@@ -207,8 +210,8 @@ public sealed class SandboxGame : IGame
         {
             var input = PlayerInput.From(move);
             _inputs.Push(input);
-            _predictedPrevious = _predicted;
-            _predicted = PlayerMovement.Apply(_predicted, input);
+            _predictedPrevious = _predicted.Position;
+            _predicted = PlayerMovement.Apply(SandboxMap.Map, _predicted, input);
             _net.SendInputs(_inputs);
         }
         if (wave) _net.Send(new Wave());
@@ -230,10 +233,10 @@ public sealed class SandboxGame : IGame
             Log.Info($"Players in view: {players}");
         }
         _inputs.Acknowledge(lastInput);
-        Vector2? server = null;
+        MapPosition? server = null;
         foreach (var item in _client.Query<LocallyOwned, Transform2D>())
         {
-            server = item.Item2.Position;
+            server = item.Item2.Place;
             break;
         }
         if (server is null)
@@ -242,16 +245,17 @@ public sealed class SandboxGame : IGame
             return;
         }
         var replayed = server.Value;
-        foreach (var (_, input) in _inputs.Unacknowledged()) replayed = PlayerMovement.Apply(replayed, input);
+        foreach (var (_, input) in _inputs.Unacknowledged()) replayed = PlayerMovement.Apply(SandboxMap.Map, replayed, input);
         if (!_predicting)
         {
-            _predicted = _predictedPrevious = replayed;
+            _predicted = replayed;
+            _predictedPrevious = replayed.Position;
             _correction = Vector2.Zero;
             _predicting = true;
             return;
         }
-        var error = _predicted - replayed;
-        if (error == Vector2.Zero) return;
+        if (_predicted == replayed) return;
+        var error = _predicted.Position - replayed.Position;
         _corrections++;
         _lastCorrection = error.Length();
         _predicted = replayed;
@@ -282,13 +286,7 @@ public sealed class SandboxGame : IGame
         var (w, h) = renderer.Viewport;
         if (w == 0) (w, h) = (1280, 720);
 
-        // Floor: 32 px tiles covering the view, on the back layer. Purely cosmetic, client side.
-        const float tile = 32f;
-        var halfW = w / 2f + tile;
-        var halfH = h / 2f + tile;
-        for (var y = -halfH; y < halfH; y += tile)
-            for (var x = -halfW; x < halfW; x += tile)
-                renderer.Sprites.Draw(_floor, new Vector2(MathF.Floor(x / tile) * tile, MathF.Floor(y / tile) * tile), new Vector2(tile), layer: -1);
+        DrawMap(renderer, w, h);
 
         var bracket = _net.Replicator.TryGetBracket(_interpolation.RenderTick, out var from, out var to, out var blend);
         foreach (var item in _client.Query<Transform2D, Sprite>())
@@ -298,7 +296,8 @@ public sealed class SandboxGame : IGame
             if (_predicting && _client.Has<LocallyOwned>(item.Entity))
             {
                 // Ours: predicted, between the last two client ticks.
-                t.Position = Vector2.Lerp(_predictedPrevious, _predicted, Math.Clamp(_netAccumulator / PlayerMovement.Step + time.Alpha * time.Fixed / PlayerMovement.Step, 0, 1)) + _correction;
+                t.Position = Vector2.Lerp(_predictedPrevious, _predicted.Position, Math.Clamp(_netAccumulator / PlayerMovement.Step + time.Alpha * time.Fixed / PlayerMovement.Step, 0, 1)) + _correction;
+                t.Floor = (byte)_predicted.Floor;
             }
             else if (bracket && id.IsValid && from.TryGet(id, out Transform2D a))
             {
@@ -307,13 +306,15 @@ public sealed class SandboxGame : IGame
                 t.Position = Vector2.Lerp(a.Position, b.Position, blend);
                 t.Depth = float.Lerp(a.Depth, b.Depth, blend);
                 t.Rotation = LerpAngle(a.Rotation, b.Rotation, blend);
+                t.Floor = blend < 0.5f ? a.Floor : b.Floor;
             }
             var s = item.Item2;
             var position = new Vector3(t.Position, t.Depth);
-            var color = SandboxSimulation.Unpack(s.Tint);
+            var color = SandboxSimulation.Unpack(s.Tint) * FloorOpacity(t.Floor);
+            var layer = FloorLayer(t.Floor) + s.Layer;
             if (s.Kind == SpriteKind.Floor)
             {
-                renderer.Sprites.Draw(_floor, position, new Vector2(s.Size), color: color, rotation: t.Rotation, layer: s.Layer);
+                renderer.Sprites.Draw(_floor, position, new Vector2(s.Size), color: color, rotation: t.Rotation, layer: layer);
                 continue;
             }
             var size = (float)s.Size;
@@ -328,7 +329,77 @@ public sealed class SandboxGame : IGame
             var seed = id.Value;
             var clock = time.Total + seed * 0.37;
             var frame = PickFrame(sheet, clock);
-            renderer.Sprites.Draw(sheet, frame, position, size / sheet.CanvasSize.Y, color, t.Rotation, s.Layer, flipX: seed % 2 == 0 && s.Kind == SpriteKind.Budling);
+            renderer.Sprites.Draw(sheet, frame, position, size / sheet.CanvasSize.Y, color, t.Rotation, layer, flipX: seed % 2 == 0 && s.Kind == SpriteKind.Budling);
+        }
+    }
+
+    /// <summary>Each floor's tiles and creatures draw over everything on the floors below.</summary>
+    private static int FloorLayer(int floor) => floor * 10;
+
+    /// <summary>Floors over your head turn see-through while you are under them. Colours are premultiplied, so this scales all four channels.</summary>
+    private float FloorOpacity(int floor) => _predicting && floor > _predicted.Floor && Covered() ? 0.35f : 1f;
+
+    private bool Covered()
+    {
+        var map = SandboxMap.Map;
+        var here = map.TileAt(_predicted);
+        for (var above = here.Floor + 1; above < map.Floors; above++)
+            if (map[here with { Floor = above }] != TileKind.Void && !map.IsUpperHalf(here with { Floor = above })) return true;
+        return false;
+    }
+
+    /// <summary>The zone map, plain but readable: ground, raised walls, plank decks and striped stairs.</summary>
+    private void DrawMap(Renderer renderer, float width, float height)
+    {
+        var map = SandboxMap.Map;
+        var size = (float)map.TileSize;
+        var centre = new Vector2(renderer.Camera.Position.X, renderer.Camera.Position.Y);
+        var half = new Vector2(width, height) / (2 * renderer.Camera.Zoom);
+        var first = map.TileAt(new MapPosition(centre - half, 0));
+        var last = map.TileAt(new MapPosition(centre + half, 0));
+        for (var floor = 0; floor < map.Floors; floor++)
+        {
+            var opacity = FloorOpacity(floor);
+            for (var y = Math.Max(0, first.Y); y <= Math.Min(map.Height - 1, last.Y); y++)
+                for (var x = Math.Max(0, first.X); x <= Math.Min(map.Width - 1, last.X); x++)
+                {
+                    var t = new TileCoord(x, y, floor);
+                    var kind = map[t];
+                    if (kind == TileKind.Void || map.IsUpperHalf(t)) continue;
+                    var at = map.Center(t);
+                    var layer = FloorLayer(floor) - 1;
+                    if (TileMap.IsStairs(kind))
+                    {
+                        // Four treads, brighter the higher they are.
+                        var up = kind switch { TileKind.StairsNorth => Vector2.UnitY, TileKind.StairsEast => Vector2.UnitX, TileKind.StairsSouth => -Vector2.UnitY, _ => -Vector2.UnitX };
+                        var tread = up.X == 0 ? new Vector2(size, size / 4) : new Vector2(size / 4, size);
+                        for (var i = 0; i < 4; i++)
+                            renderer.Sprites.Draw(_floor, at + up * ((i - 1.5f) * size / 4), tread, new Vector4(1.5f + i * 0.5f, 1.3f + i * 0.4f, 0.8f + i * 0.2f, 1f) * opacity, layer: layer);
+                        continue;
+                    }
+                    var tint = kind == TileKind.Wall ? new Vector4(0.45f, 0.5f, 0.6f, 1f)
+                        : floor == 0 ? Vector4.One : new Vector4(2.1f, 1.7f, 0.9f, 1f);
+                    renderer.Sprites.Draw(_floor, at, new Vector2(size), tint * opacity, layer: layer);
+                }
+        }
+        if (_options.ShowPaths && _host?.Rules is SandboxZone zone) DrawPaths(renderer, zone);
+    }
+
+    /// <summary>--show-paths, listen mode only: where each wandering creature is headed.</summary>
+    private void DrawPaths(Renderer renderer, SandboxZone zone)
+    {
+        foreach (var item in zone.World.Query<Wanderer, Transform2D>())
+        {
+            if (item.Item1.Path is not { HasPath: true } path) continue;
+            var from = item.Item2.Position;
+            for (var i = item.Item1.Walker.Next; i < path.Waypoints.Count; i++)
+            {
+                var to = path.Waypoints[i];
+                var way = to.Position - from;
+                if (way != Vector2.Zero)
+                    renderer.Sprites.Draw(_floor, (from + to.Position) / 2, new Vector2(way.Length(), 4), new Vector4(4f, 4f, 1.2f, 1f), MathF.Atan2(way.Y, way.X), FloorLayer(SandboxMap.Map.Floors));
+                from = to.Position;
+            }
         }
     }
 

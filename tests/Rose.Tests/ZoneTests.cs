@@ -106,13 +106,13 @@ public sealed class ZoneTests : IDisposable
         // Alice holds right for 20 ticks, predicting as she goes.
         var inputs = new InputSender<PlayerInput>();
         var aliceId = alice.World.GetNetId(Mine(alice));
-        var start = alice.World.Get<Transform2D>(Mine(alice)).Position;
+        var start = alice.World.Get<Transform2D>(Mine(alice)).Place;
         var predicted = start;
         for (var i = 0; i < 20; i++)
         {
             var input = PlayerInput.From(new Vector2(1, 0));
             inputs.Push(input);
-            predicted = PlayerMovement.Apply(predicted, input);
+            predicted = PlayerMovement.Apply(SandboxMap.Map, predicted, input);
             alice.SendInputs(inputs);
             // Real clients tick at the server's pace; this loop runs far faster, so wait for each input to land.
             var queue = _zone.InputsOf(_zone.Net.Connections.Single(c => c.ClientId == alice.ClientId))!;
@@ -123,10 +123,10 @@ public sealed class ZoneTests : IDisposable
         alice.SnapshotApplied += (_, last) => processed = last;
         Assert.True(Until(() => processed == 20));
         // The server ended exactly where Alice predicted, and Bob sees her there.
-        var serverAlice = _zone.World.Get<Transform2D>(_zone.World.TryGetEntity(aliceId, out var sa) ? sa : default).Position;
+        var serverAlice = _zone.World.Get<Transform2D>(_zone.World.TryGetEntity(aliceId, out var sa) ? sa : default).Place;
         Assert.Equal(predicted, serverAlice);
-        Assert.Equal(start.X + 20 * PlayerMovement.Speed * PlayerMovement.Step, serverAlice.X, 3);
-        Assert.True(Until(() => bob.World.TryGetEntity(aliceId, out var seen) && bob.World.Get<Transform2D>(seen).Position == predicted));
+        Assert.Equal(start.Position.X + 20 * PlayerMovement.Speed * PlayerMovement.Step, serverAlice.Position.X, 3);
+        Assert.True(Until(() => bob.World.TryGetEntity(aliceId, out var seen) && bob.World.Get<Transform2D>(seen).Place == predicted));
         Assert.False(bob.World.Has<LocallyOwned>(bob.World.TryGetEntity(aliceId, out var aliceOnBob) ? aliceOnBob : default));
 
         // Bob waves; both clients hear it, a second wave inside the cooldown is ignored.

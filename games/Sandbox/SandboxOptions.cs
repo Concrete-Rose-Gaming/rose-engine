@@ -13,6 +13,7 @@ namespace Sandbox;
 /// --net-loss 0..1              drop this fraction of outgoing unreliable packets (testing)
 /// --net-delay MS               delay outgoing unreliable packets (testing)
 /// --bot                        walk in circles and wave on its own (testing, load)
+/// --show-paths                 draw where the wandering creatures are headed (listen mode only)
 /// --headless [--ticks N] [--unpaced]   release build only: the 1,000-entity replication benchmark, no window
 /// </code>
 /// </summary>
@@ -29,6 +30,7 @@ public sealed record SandboxOptions
     public long Ticks { get; init; }
     public bool Unpaced { get; init; }
     public bool Bot { get; init; }
+    public bool ShowPaths { get; init; }
 
     public bool IsClientOnly => ConnectHost is not null;
 
@@ -72,6 +74,7 @@ public sealed record SandboxOptions
                 case "--headless": o = o with { Headless = true }; break;
                 case "--unpaced": o = o with { Unpaced = true }; break;
                 case "--bot": o = o with { Bot = true }; break;
+                case "--show-paths": o = o with { ShowPaths = true }; break;
                 case "--ticks":
                     var t = Value();
                     if (!long.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks))

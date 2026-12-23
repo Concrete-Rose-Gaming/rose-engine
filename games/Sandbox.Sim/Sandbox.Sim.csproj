@@ -9,4 +9,8 @@
     <ProjectReference Include="../../src/Rose.Server/Rose.Server.csproj" />
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Compiled by scripts/build-content.sh from games/Sandbox/Content/Maps. -->
+    <EmbeddedResource Include="Maps/*.rmap" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rose.Maps;
 using Rose.Sim;
 
 namespace Sandbox.Sim;
@@ -11,6 +12,14 @@ public partial struct Transform2D
     [Quantize(1f / 64)] public float Depth;
     /// <summary>Radians, kept in [-pi, pi).</summary>
     [Quantize(0.0245436926f)] public float Rotation;
+    /// <summary>Which stacked floor of the map this stands on. 0 is the lowest.</summary>
+    public byte Floor;
+
+    public MapPosition Place
+    {
+        readonly get => new(Position, Floor);
+        set => (Position, Floor) = (value.Position, (byte)value.Floor);
+    }
 }
 
 public enum SpriteKind : byte { Rosebud = 0, Floor = 1, Budling = 2 }
@@ -36,6 +45,14 @@ public partial struct Orbiter
 /// <summary>Server-only: the bobbing creature at the centre.</summary>
 [Inspect]
 public partial struct Hero;
+
+/// <summary>Server-only: a creature that walks from place to place, over the bridge and under it.</summary>
+public struct Wanderer
+{
+    public PathRequest? Path;
+    public PathWalker Walker;
+    public uint RestUntilTick;
+}
 
 /// <summary>A connected player's creature. <see cref="Palette"/> picks its tint.</summary>
 [Replicated]
