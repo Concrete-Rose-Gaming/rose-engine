@@ -178,6 +178,31 @@ public class CaravanEventTests
     }
 
     [Fact]
+    public void PeaceWithNewEgyptGivesBackItsOldLand()
+    {
+        var c = New();
+        var (board, egypt) = (c.Faction("nashville"), c.Faction("memphis"));
+        c.Player = board;
+        c.StateOf(board).NextEvent = 1000;
+        var shelby = c.CountyOf(c.Map.Find("Shelby")!);
+        Assert.Contains(shelby.Zones, z => z.Owner == board);
+        var land = EventBook.EgyptsOldLand.Select(n => c.Map.Find(n)!).ToArray();
+        Assert.All(land, p => Assert.Equal(board, c.OwnerOf(p)));
+        var fort = land.FirstOrDefault(p => c.CountyOf(p).Has(BuildingKind.Fort));
+
+        c.Advance(3);
+        var pyramid = Assert.Single(c.Pending);
+        Assert.Contains("Tipton", pyramid.Text);
+        Assert.Contains(pyramid.Choices[0].Effects, l => l.Contains("Hardeman"));
+        Assert.True(c.Answer(pyramid, 0));
+
+        Assert.All(shelby.Zones, z => Assert.Equal(egypt, z.Owner));
+        Assert.All(land, p => Assert.Equal(egypt, c.OwnerOf(p)));
+        Assert.DoesNotContain(c.Armies, a => a.Faction == board && land.Contains(a.Province));
+        if (fort is not null) Assert.True(c.CountyOf(fort).Has(BuildingKind.Fort));
+    }
+
+    [Fact]
     public void ThePlayerIsNeverMadeToTakeTheBoardsTruce()
     {
         var c = New();

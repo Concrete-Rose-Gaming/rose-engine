@@ -340,7 +340,9 @@ carry the retargeted motion. `build.py OUT` writes every soldier and clip librar
 and the two big cities, Memphis and Nashville, into eleven each (an inner and an outer ring of neighbourhoods); the rest
 are one. Nashville and Memphis start divided (`Maps/tennessee.fronts`). In Nashville the Board of Security holds downtown and
 the west, the Communist Party the east bank and the south. In Memphis New Egypt holds only the old city, downtown to
-Whitehaven, and nothing else in the state; the Board holds the suburbs from Frayser round to Germantown. Each part has
+Whitehaven, and nothing else in the state; the Board holds the suburbs from Frayser round to Germantown. If the Board
+takes New Egypt's offer of a truce (an event in the first days, and once more later), New Egypt gets it all back: the
+suburbs, and Tipton, Fayette, Lauderdale, Haywood, Hardeman and Crockett, forts included. Each part has
 a strong watch of its own. A divided city is a standoff:
 the owner's armies keep to their side until ordered to storm the rest (an order under Troops), and the computer gives
 that order only after the opening months and with the odds well on its side. A county changes hands only when its owner has no zone left, and its middle goes last.

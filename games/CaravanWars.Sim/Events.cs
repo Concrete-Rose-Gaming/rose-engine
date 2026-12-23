@@ -303,6 +303,18 @@ public sealed class EventContext
         return Line($"Peace with {with.Name}, and a truce for {days:0} days");
     }
 
+    /// <summary>Hand these counties to another faction as the price of peace (see <see cref="Campaign.Cede"/>).</summary>
+    public EventContext Cede(Faction? to, IEnumerable<string> counties)
+    {
+        if (to is null) return this;
+        var land = counties.Select(n => _c.Map.Find(n) ?? throw new InvalidOperationException($"No county '{n}'")).ToArray();
+        var ours = land.Where(p => _c.OwnerOf(p) == Faction && StateOf.Capital != p).ToArray();
+        var streets = _c.CountiesOf(to).Where(c => c.Zones.Any(z => z.Owner == Faction)).Select(c => c.Province.Name).ToArray();
+        if (Doing) _c.Cede(Faction, to, land);
+        if (streets.Length > 0) Line($"{to.Name} gets back your part of {string.Join(", ", streets)}");
+        return ours.Length == 0 ? this : Line($"{to.Name} gets {string.Join(", ", ours.Select(p => p.Name))}");
+    }
+
     /// <summary>The commander whose loyalty has run out (see <see cref="Campaign.KeepCommanders"/>).</summary>
     public Commander? Breaking => StateOf.Breaking;
 

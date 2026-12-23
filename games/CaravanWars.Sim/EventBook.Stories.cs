@@ -15,6 +15,12 @@ public static partial class EventBook
 
     private static IEnumerable<Faction> Still(EventContext e) => new[] { "memphis", "chattanooga" }.Where(id => Offers(e, id)).Select(id => Them(e, id)!);
 
+    /// <summary>
+    /// What New Egypt held before the Board took it: the suburbs of Memphis and the counties around it. Peace with
+    /// the Board gives them back.
+    /// </summary>
+    internal static readonly string[] EgyptsOldLand = ["Tipton", "Fayette", "Lauderdale", "Haywood", "Hardeman", "Crockett"];
+
     private static IEnumerable<EventDef> Stories()
     {
         // ---- The Board of Security: three chances at peace in the first days ----
@@ -27,10 +33,10 @@ public static partial class EventBook
         {
             Id = "board-pyramid", Kind = EventKind.Story, Faction = "nashville", Title = "An envoy from the Pyramid", Delay = 2,
             When = e => Offers(e, "memphis"),
-            Text = e => "A riverboat flying New Egypt's flag ties up at the Nashville wharf. The Council's envoy is plain: Memphis has no wish to die on the Board's guns. Leave the west in peace, and New Egypt will send men up the river to fight wherever else the Board has to.",
+            Text = e => "A riverboat flying New Egypt's flag ties up at the Nashville wharf. The Council's envoy is plain: Memphis has no wish to die on the Board's guns. Give back what the Board took, the suburbs of Memphis and the counties from Tipton to Hardeman, and New Egypt will send men up the river to fight wherever else the Board has to.",
             Choices =
             [
-                new("Accept the truce", e => e.Truce(Them(e, "memphis"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "memphis"), 30).Shaken(Rules.OfferedTruce)) { Ai = _ => 0.35f },
+                new("Accept the truce", e => e.Cede(Them(e, "memphis"), EgyptsOldLand).Truce(Them(e, "memphis"), Rules.OfferedTruce).Troops(UnitKind.Regulars, 40).Opinion(Them(e, "memphis"), 30).Shaken(Rules.OfferedTruce)) { Ai = _ => 0.35f },
                 new("No deals with rebels", e => e.Mood(2, "The Board bows to no one").Opinion(Them(e, "memphis"), -10)) { Ai = _ => 2 },
             ],
         };
@@ -49,12 +55,13 @@ public static partial class EventBook
         {
             Id = "board-last-offer", Kind = EventKind.Story, Faction = "nashville", Title = "The offer stands", Delay = 20,
             When = e => Offers(e, "memphis") || Offers(e, "chattanooga"),
-            Text = e => $"Word comes again from {string.Join(" and ", Still(e).Select(f => f.Name))}: the offer of a truce stands, for now. The garrisons are thin and the winter is long. It will not be made a third time.",
+            Text = e => $"Word comes again from {string.Join(" and ", Still(e).Select(f => f.Name))}: the offer of a truce stands, for now{(Offers(e, "memphis") ? ", if Memphis gets back its suburbs and the counties around it" : "")}. The garrisons are thin and the winter is long. It will not be made a third time.",
             Choices =
             [
                 new("Make peace", e =>
                 {
                     var them = Still(e).ToArray(); // before the truces change who that is
+                    if (them.FirstOrDefault(f => f.Id == "memphis") is { } egypt) e.Cede(egypt, EgyptsOldLand);
                     foreach (var f in them) e.Truce(f, Rules.OfferedTruce).Opinion(f, 20);
                     e.Troops(UnitKind.Regulars, 30 * them.Length).Shaken(Rules.OfferedTruce);
                 }) { Ai = _ => 0.35f },

@@ -121,6 +121,34 @@ public sealed partial class Campaign
     /// <summary>Change who holds a province: for scenarios and tests. Play goes through annexing and capturing.</summary>
     public void SetOwner(Province p, Faction? owner) => Take(CountyOf(p), owner);
 
+    /// <summary>
+    /// Land handed over in a peace deal: these counties go whole, forts and all, along with any part of the other
+    /// side's cities this faction still holds. Its armies there march home under the truce.
+    /// </summary>
+    internal void Cede(Faction from, Faction to, IEnumerable<Province> land)
+    {
+        foreach (var c in _counties.Where(c => c.Owner == to))
+            foreach (var z in c.Zones.Where(z => z.Owner == from))
+                (z.Owner, z.Watch, z.DaysAlone) = (to, 0, 0);
+        var given = land.Select(CountyOf).Where(c => c.Owner == from && StateOf(from).Capital != c.Province).ToArray();
+        foreach (var c in given)
+        {
+            var fort = c.Has(BuildingKind.Fort);
+            Take(c, to);
+            if (fort && !c.Has(BuildingKind.Fort)) c.BuildingList.Add(BuildingKind.Fort);
+            c.Influence[to.Index] = Math.Max(c.Influence[to.Index], 60);
+        }
+        foreach (var a in _armies.Where(a => a.Faction == from && given.Any(c => c.Province == a.Province)).ToArray())
+        {
+            var home = _counties.Where(c => c.Owner == from).OrderBy(c => System.Numerics.Vector2.Distance(c.Province.Center, a.Province.Center)).FirstOrDefault();
+            if (home is null) continue;
+            (a.Province, a.CameFrom, a.IsRetreating, a.IsFighting) = (home.Province, null, false, false);
+            a.Path.Clear();
+            Say($"{a.Name} marches home to {home.Province.Name} under the truce", from);
+        }
+        if (given.Length > 0) Announce($"{from.Name} hands {string.Join(", ", given.Select(c => c.Province.Name))} to {to.Name}", from, to);
+    }
+
     private void Take(County c, Faction? to)
     {
         var from = c.Owner;
