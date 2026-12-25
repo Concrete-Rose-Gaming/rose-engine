@@ -14,6 +14,10 @@ case "$platform" in
   win-*) sandbox="$dir/Sandbox/Sandbox.exe"; viewer="$dir/ModelViewer/ModelViewer.exe"; server="$dir/sandbox-server.exe" ;;
   *) sandbox="$dir/Sandbox/Sandbox"; viewer="$dir/ModelViewer/ModelViewer"; server="$dir/sandbox-server" ;;
 esac
+# macOS shrinks a window that doesn't fit the screen, and CI's Mac screen is smaller than the frames we check. A hidden
+# window keeps its size. (The two-player test below still draws to visible windows.)
+hidden=""
+[[ "$platform" == macos ]] && hidden=--hidden
 python=python3
 [[ "$platform" == win-* ]] && python=python
 show() { # run something that opens a window
@@ -31,8 +35,8 @@ if [[ "$platform" == macos ]]; then
   arch -x86_64 "$sandbox" --headless --ticks 200 --unpaced --net-loss 0.2 --net-delay 100
 fi
 echo "== rendered frames"
-show "$sandbox" --frames 30 --fixed-delta 0.0166667 --size 1280x720 --capture "$frames/sandbox.png"
-show "$viewer" --frames 30 --fixed-delta 0.0166667 --size 1280x720 --yaw 200 --crowd 40 --capture "$frames/models.png"
+show "$sandbox" --frames 30 --fixed-delta 0.0166667 --size 1280x720 $hidden --capture "$frames/sandbox.png"
+show "$viewer" --frames 30 --fixed-delta 0.0166667 --size 1280x720 $hidden --yaw 200 --crowd 40 --capture "$frames/models.png"
 "$python" -B scripts/check-frame.py sandbox "$frames/sandbox.png" models "$frames/models.png"
 echo "== two players on the dedicated server"
 ROSE_SERVER="$server" ROSE_CLIENT="$sandbox" scripts/two-players.sh "$platform" 8
