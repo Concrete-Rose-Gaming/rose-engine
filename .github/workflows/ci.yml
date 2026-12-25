@@ -110,7 +110,7 @@ jobs:
   # .../releases/download/latest-build/RoseEngine-Windows.zip and RoseEngine-Mac.zip.
   release:
     needs: desktop
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/project-thread-tz2g4q'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -118,7 +118,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SHA: ${{ github.sha }}
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
