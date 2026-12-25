@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Pixel checks on frames captured by the smoke tests: check-frame.py (sandbox|tools|models) FRAME.png ..."""
+"""Pixel checks on frames captured by the smoke tests: check-frame.py (sandbox|tools|models) FRAME.png ...
+"tools" (the Sandbox with F1 open) is compared with the plain frame, so pass "sandbox" before it."""
 import sys
 from png import read_png
 
@@ -7,7 +8,7 @@ from png import read_png
 def near(c, ref, tol=40): return all(abs(a - b) <= tol for a, b in zip(c, ref))
 
 
-def sandbox(px):
+def sandbox(px, frames):
     return {
         'floor tile in the corner': near(px(20, 20), (60, 52, 70)),
         'hero belly pink below centre': near(px(640, 390), (240, 150, 160)),
@@ -17,16 +18,16 @@ def sandbox(px):
     }
 
 
-def tools(px):
+def tools(px, frames):
     def dark(c): return max(c) < 45
     return {
-        'tools: menu bar across the top': all(dark(px(x, 8)) for x in range(200, 1200, 50)) and not dark(px(600, 8)),
+        'tools: menu bar across the top': all(dark(px(x, 8)) for x in range(200, 1200, 50)) and not dark(frames['sandbox'](600, 8)),
         'tools: entities window with text (light pixels inside a dark panel)': sum(1 for x in range(30, 230) for y in range(285, 300) if min(px(x, y)) > 150) > 20,
         'tools: the game still draws beside the windows': near(px(640, 390), (240, 150, 160)),
     }
 
 
-def models(px):
+def models(px, frames):
     def count(test, x0, x1, y0, y1): return sum(1 for x in range(x0, x1, 4) for y in range(y0, y1, 4) if test(px(x, y)))
     def purple(c): return c[2] > c[1] + 60 and c[2] > 90
     return {
@@ -40,10 +41,12 @@ def models(px):
 
 
 passed = True
+frames = {}
 for kind, path in zip(sys.argv[1::2], sys.argv[2::2], strict=True):
     w, h, px = read_png(path)
     assert (w, h) == (1280, 720), f'{path}: unexpected size {w}x{h}'
-    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models}[kind](px).items():
+    frames[kind] = px
+    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models}[kind](px, frames).items():
         print(('PASS ' if ok else 'FAIL ') + name)
         passed &= ok
 sys.exit(0 if passed else 1)
