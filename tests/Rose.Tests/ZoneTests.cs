@@ -125,7 +125,7 @@ public sealed class ZoneTests : IDisposable
         // The server ended exactly where Alice predicted, and Bob sees her there.
         var serverAlice = _zone.World.Get<Transform2D>(_zone.World.TryGetEntity(aliceId, out var sa) ? sa : default).Place;
         Assert.Equal(predicted, serverAlice);
-        Assert.Equal(start.Position.X + 20 * PlayerMovement.Speed * PlayerMovement.Step, serverAlice.Position.X, 3);
+        Assert.Equal(start.Position.X + 20 * PlayerMovement.Settings.Speed * PlayerMovement.Step, serverAlice.Position.X, 3);
         Assert.True(Until(() => bob.World.TryGetEntity(aliceId, out var seen) && bob.World.Get<Transform2D>(seen).Place == predicted));
         Assert.False(bob.World.Has<LocallyOwned>(bob.World.TryGetEntity(aliceId, out var aliceOnBob) ? aliceOnBob : default));
 
@@ -223,5 +223,12 @@ public sealed class ZoneTests : IDisposable
         Assert.True(Until(() => c.State == NetClientState.Disconnected));
         Assert.Equal(NetRefusal.ProtocolViolation, c.Refusal);
         Assert.True(Until(() => _zone.PlayerCount == 0));
+    }
+
+    [Fact]
+    public void TheDedicatedServerMovesByTheSameSettingsFileAsTheGame()
+    {
+        // Only the copy embedded in the simulation has a name; "new MovementSettings()" would not.
+        Assert.Equal("Game/Settings/movement", PlayerMovement.Settings.AssetName);
     }
 }

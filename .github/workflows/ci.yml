@@ -21,16 +21,67 @@ jobs:
         run: scripts/build-content.sh
       - name: End-to-end smoke test (render a frame, check pixels)
         run: scripts/smoke.sh artifacts/smoke.png
+      - name: 3D smoke test (render glTF models with shadows, check pixels)
+        run: scripts/smoke-models.sh artifacts/smoke-models.png
       - name: Native AOT release build
         run: scripts/publish-sandbox.sh linux-x64
       - name: Headless AOT replication benchmark (1,000 entities, lossy in-process link, checks client matches)
         run: artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200 --unpaced --net-loss 0.2 --net-delay 100
       - name: Dedicated server, Native AOT
         run: scripts/publish-server.sh linux-x64
+      - name: Dedicated server for Raspberry Pi (linux-arm64, cross-built)
+        run: scripts/setup-arm64-cross.sh && scripts/publish-server.sh linux-arm64
       - name: Two players in one zone (AOT server + two AOT clients over UDP with connect tokens)
         run: scripts/two-players.sh linux-x64 8
+      - name: Two players meet in a private room by its code
+        run: scripts/two-players.sh linux-x64 8 rooms
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: smoke-frame
           path: artifacts/smoke.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-server-linux-x64
+          path: artifacts/sandbox-server-linux-x64/sandbox-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-server-linux-arm64
+          path: artifacts/sandbox-server-linux-arm64/sandbox-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-linux-x64
+          path: |
+            artifacts/sandbox-linux-x64
+            !artifacts/sandbox-linux-x64/*.pdb
+            !artifacts/sandbox-linux-x64/*.dbg
+      - name: Compiled content for the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-content
+          path: games/Sandbox/Built
+
+  # The Windows client. Content is compiled once on Linux and reused here (it is the same on every OS: the
+  # shaders already include DXIL for Direct3D 12).
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: sandbox-content
+          path: games/Sandbox/Built
+      - name: Native AOT release build (win-x64)
+        run: dotnet publish games/Sandbox -c Release -r win-x64 -p:RoseStatic=true -p:RoseTools=false -o artifacts/sandbox-win-x64 -nologo
+      - name: Headless AOT replication benchmark (checks the exe starts and the transport works on Windows)
+        run: artifacts/sandbox-win-x64/Sandbox.exe --headless --ticks 200 --unpaced --net-loss 0.2 --net-delay 100
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-win-x64
+          path: |
+            artifacts/sandbox-win-x64
+            !artifacts/sandbox-win-x64/*.pdb

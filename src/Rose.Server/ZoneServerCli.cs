@@ -13,12 +13,15 @@ namespace Rose.Server;
 /// server token --key server.key [--account N] [--hours H]   issue a connect token (until the login service, M4)
 /// server run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100]
 ///            [--ticks N] [--net-loss 0..1] [--net-delay ms]  run the zone until Ctrl+C or SIGTERM
+///            [--rooms N [--room-size 8]]                    instead of one shared zone, up to N private rooms with codes
 /// </code>
 /// </summary>
 public static class ZoneServerCli
 {
     /// <param name="tickRate">The game's simulation rate. Fixed by the game, not a flag: its movement code assumes it.</param>
-    public static int Run(string[] args, string name, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone)
+    /// <param name="createLobby">Makes the host for <c>--rooms</c>. Leave it out if the game has no rooms.</param>
+    public static int Run(string[] args, string name, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
+        Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(createZone);
@@ -26,7 +29,7 @@ public static class ZoneServerCli
             usage:
               {name} keygen [--out server.key]
               {name} token --key server.key [--account N] [--hours H]
-              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]
+              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")}
             """;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -46,6 +49,7 @@ public static class ZoneServerCli
             {
                 "keygen" => ["out"],
                 "token" => ["key", "account", "hours"],
+                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "rooms", "room-size"],
                 "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay"],
                 _ => null,
             };
@@ -56,7 +60,7 @@ public static class ZoneServerCli
             {
                 "keygen" => Keygen(flags),
                 "token" => Token(flags, protocolId),
-                _ => RunZone(flags, protocolId, tickRate, createZone),
+                _ => RunZone(flags, protocolId, tickRate, createZone, createLobby),
             };
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
@@ -108,7 +112,8 @@ public static class ZoneServerCli
         return 0;
     }
 
-    private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone)
+    private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
+        Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby)
     {
         var loss = Get(flags, "net-loss", 0.0);
         var delay = Get(flags, "net-delay", 0);
@@ -129,7 +134,16 @@ public static class ZoneServerCli
         if (maxTicks < 0) return Fail("--ticks must be 0 (run until stopped) or more");
         if (options.MaxClients is < 1 or > 4000) return Fail("--max-clients must be 1 to 4000");
 
-        using var zone = createZone(options);
+        LobbyOptions? lobby = null;
+        if (flags.ContainsKey("rooms"))
+        {
+            lobby = new LobbyOptions { MaxRooms = Get(flags, "rooms", 0), RoomSize = Get(flags, "room-size", 8) };
+            if (lobby.MaxRooms is < 1 or > 1000) return Fail("--rooms must be 1 to 1000");
+            if (lobby.RoomSize is < 1 or > 100) return Fail("--room-size must be 1 to 100");
+        }
+        else if (flags.ContainsKey("room-size")) return Fail("--room-size only makes sense with --rooms");
+
+        using var zone = lobby is null ? createZone(options) : createLobby!(options, lobby);
         using var cancel = new CancellationTokenSource();
         // Ctrl+C, and SIGTERM from systemd or docker: stop the loop so clients are told the server is going.
         // Declared after the token source, so they are unregistered before it is disposed.
@@ -153,7 +167,7 @@ public static class ZoneServerCli
                 report.Restart();
                 var sent = zone.Net.BytesSent;
                 var received = zone.Net.BytesReceived;
-                Log.Info($"{zone.Net.Connections.Count} player(s), {zone.World.NetEntityCount} entities, " +
+                Log.Info($"{zone.Status}, " +
                          $"out {(sent - lastSent) / seconds / 1024:F1} KB/s, in {(received - lastReceived) / seconds / 1024:F1} KB/s");
                 lastSent = sent;
                 lastReceived = received;

@@ -11,10 +11,24 @@ public static partial class Assets
         /// <summary>Sprite: Game/Creatures/rosebud</summary>
         public static readonly global::Rose.AssetId Rosebud = new(new global::System.Guid("e0a5aeb636cb4821b570ce49ab6772c3"));
     }
+    public static partial class Looks
+    {
+        /// <summary>Data: Game/Looks/budling</summary>
+        public static readonly global::Rose.AssetId Budling = new(new global::System.Guid("8aa26a3d4dd9433ab557624881057d90"));
+        /// <summary>Data: Game/Looks/rosebud</summary>
+        public static readonly global::Rose.AssetId Rosebud = new(new global::System.Guid("c43c0fd8bc344f96ad1db3403a055267"));
+    }
     public static partial class Maps
     {
         /// <summary>Map: Game/Maps/crossing</summary>
         public static readonly global::Rose.AssetId Crossing = new(new global::System.Guid("97b9481454de4f0cb9e4e05761411cfe"));
+    }
+    public static partial class Settings
+    {
+        /// <summary>Data: Game/Settings/movement</summary>
+        public static readonly global::Rose.AssetId Movement = new(new global::System.Guid("920ea103cd1f4ac986a0035661f8f2f8"));
+        /// <summary>Data: Game/Settings/sandbox</summary>
+        public static readonly global::Rose.AssetId Sandbox = new(new global::System.Guid("041f984b34f848cab7f4adf54237699b"));
     }
     public static partial class Sprites
     {

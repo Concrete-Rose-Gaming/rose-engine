@@ -3,6 +3,7 @@
     <ProjectReference Include="../Rose.Core/Rose.Core.csproj" />
     <PackageReference Include="SDL3-CS" />
     <PackageReference Include="SDL3-CS.Linux" />
+    <PackageReference Include="SDL3-CS.Windows" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rose.Tests" />

@@ -10,6 +10,9 @@ namespace Sandbox;
 /// --connect HOST:PORT          join a dedicated server (sandbox-server run) or a listen host
 /// --token TOKEN                the connect token to join with (sandbox-server token --key ...)
 /// --key FILE                   the server's secret key: a listen host uses it, a client mints its own token (dev only)
+/// --create-room                open a private room on that server (it must run with --rooms); the code is in the window title
+/// --room CODE                  join a friend's room by its code
+/// --name NAME                  what the others in the room see you as
 /// --net-loss 0..1              drop this fraction of outgoing unreliable packets (testing)
 /// --net-delay MS               delay outgoing unreliable packets (testing)
 /// --bot                        walk in circles and wave on its own (testing, load)
@@ -24,6 +27,9 @@ public sealed record SandboxOptions
     public int? ListenPort { get; init; }
     public string? Token { get; init; }
     public string? KeyFile { get; init; }
+    public bool CreateRoom { get; init; }
+    public Rose.Net.RoomCode? Room { get; init; }
+    public string? Name { get; init; }
     public double Loss { get; init; }
     public int DelayMs { get; init; }
     public bool Headless { get; init; }
@@ -59,6 +65,13 @@ public sealed record SandboxOptions
                     break;
                 case "--token": o = o with { Token = Value() }; break;
                 case "--key": o = o with { KeyFile = Value() }; break;
+                case "--create-room": o = o with { CreateRoom = true }; break;
+                case "--room":
+                    var r = Value();
+                    if (!Rose.Net.RoomCode.TryParse(r, out var code)) throw new ArgumentException($"--room wants a 5-character room code, got '{r}'");
+                    o = o with { Room = code };
+                    break;
+                case "--name": o = o with { Name = Value() }; break;
                 case "--net-loss":
                     var l = Value();
                     if (!double.TryParse(l, NumberStyles.Float, CultureInfo.InvariantCulture, out var loss) || loss is < 0 or > 1)
@@ -86,6 +99,8 @@ public sealed record SandboxOptions
         if (o.ConnectHost is not null && o.ListenPort is not null) throw new ArgumentException("Use --connect or --listen, not both");
         if (o.ConnectHost is not null && o.Token is null && o.KeyFile is null) throw new ArgumentException("--connect needs --token (or --key to mint one)");
         if (o.ConnectHost is null && o.Token is not null) throw new ArgumentException("--token only makes sense with --connect");
+        if (o.CreateRoom && o.Room is not null) throw new ArgumentException("Use --create-room or --room, not both");
+        if (o.ConnectHost is null && (o.CreateRoom || o.Room is not null)) throw new ArgumentException("--create-room and --room need --connect to a server running with --rooms");
         return o;
     }
 }

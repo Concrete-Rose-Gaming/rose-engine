@@ -1,0 +1,1 @@
+{ "$type": "TestHero", "Title": "Captain", "Power": 12, "Counters": [ { "asset": "Game/Units/scouts" } ] }

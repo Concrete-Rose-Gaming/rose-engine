@@ -1,22 +1,25 @@
 # Rose Engine
 
-A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping 2D creature games to
-desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design — C# on SDL3* doc; this repo follows it.
+A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping Concrete Rose games,
+2D and 3D, to desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design — C# on SDL3* doc; this repo follows it.
+Games live in repositories of their own and take the engine as a Git submodule; the games here are the engine's
+own samples and tests.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, binary asset formats, zone maps and walking on them, logging |
+| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, model poses and clip sampling, zone maps and walking on them, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, pathfinding, headless loop |
-| `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
-| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
-| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, sprite batcher, the loop, `IGame` |
-| `src/Rose.Engine/Content` | Engine-owned content (the sprite shaders) |
+| `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream, lobby messages |
+| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, and the server command line |
+| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, the loop, `IGame` |
+| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
-| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
-| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, LDtk zone maps, shaders; cached, parallel, typed accessors, size report |
+| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
+| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, LDtk zone maps, shaders, glTF models (with PNG and JPEG textures), data assets; cached, parallel, typed accessors, size report |
+| `games/ModelViewer` | Shows every glTF model in its content playing its clips, and crowds of them (`scripts/run-modelviewer.sh`) |
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
 | `games/Sandbox.Server` | Test game dedicated server (`sandbox-server`): headless, Native AOT |
@@ -39,10 +42,13 @@ SDL3, SDL_shadercross and DXC all come from NuGet; there is nothing native to bu
 ```sh
 scripts/run-sandbox.sh                 # build content + code, open the Sandbox in listen mode (WASD moves, Space waves, Esc quits)
 scripts/smoke.sh                       # headless: render 30 frames (with and without the tools), check pixels
+scripts/smoke-models.sh                # headless: render the Model Viewer's glTF models with shadows, check pixels
+scripts/run-modelviewer.sh             # look at glTF models; --extra DIR adds a folder of your own
 dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
 scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~3 MB file)
 scripts/two-players.sh                 # the M3 gate on one machine: AOT server + two AOT bot clients must see each other
+scripts/rose-server.sh help            # the M3 gate across networks: run the server on a Pi or any Linux box (see below)
 artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity replication benchmark
 ```
 
@@ -54,22 +60,107 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--listen 7777 --key server.key` | Listen mode open to others on UDP 7777 |
 | `--connect HOST:7777 --token rose1....` | Join a dedicated server or a listen host |
 | `--connect HOST:7777 --key server.key` | Same, minting its own token from the key (dev only) |
+| `--connect ... --create-room` | Open a private room on a server run with `--rooms`; its code is in the window title and the log. Enter starts the game |
+| `--connect ... --room K7QF2` | Join a friend's room by its code |
+| `--name Eddie` | What the others in the room see you as (16 bytes) |
 | `--net-loss 0.2 --net-delay 100` | Drop 20% and delay 100 ms of outgoing unreliable packets |
 | `--show-paths` | Draw where the wandering creatures are headed (listen mode only) |
 | `--bot` | Walk in circles and wave on its own (testing, load) |
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
 
-### Two players on a cloud server
+### Two players on a server
+
+The dedicated server is one file with no dependencies beyond a 64-bit Linux with glibc 2.34+ (Debian 12,
+Raspberry Pi OS Bookworm or later, Ubuntu 22.04 or later). `scripts/rose-server.sh` installs it as a service on
+any such machine; by hand it is:
 
 ```sh
-scripts/publish-server.sh linux-x64                      # copy artifacts/sandbox-server-linux-x64/sandbox-server to the VM
-./sandbox-server keygen --out server.key                 # on the VM, once; keep it secret
-./sandbox-server run --key server.key --port 7777        # open UDP 7777 in the VM's firewall
+scripts/publish-server.sh linux-x64                      # or linux-arm64 for a Raspberry Pi
+./sandbox-server keygen --out server.key                 # on the server, once; keep it secret
+./sandbox-server run --key server.key --port 7777        # let UDP 7777 through to it
 ./sandbox-server token --key server.key                  # one per player (tokens last 24 h by default; --hours)
-Sandbox --connect <vm address>:7777 --token rose1....    # on each player's machine
+Sandbox --connect <server address>:7777 --token rose1....  # on each player's machine
 ```
 
-Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the VM.
+Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the
+server. Each player needs a client from the same commit as the server.
+
+**Getting the clients.** CI uploads them next to the server binaries: `sandbox-win-x64` (Windows 10 or 11) and
+`sandbox-linux-x64` (Linux with glibc 2.38 or later, which the bundled SDL3 needs: Linux Mint 22, Ubuntu 24.04,
+Debian 13, Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder and the SDL library
+next to it. Then, in a terminal in that folder:
+
+```sh
+Sandbox.exe --connect 203.0.113.25:7777 --token rose1....          # Windows (Command Prompt or PowerShell: .\Sandbox.exe)
+chmod +x Sandbox && ./Sandbox --connect 203.0.113.25:7777 --token rose1....   # Linux
+```
+
+Windows SmartScreen may warn about an unsigned app the first time: **More info → Run anyway**. WASD moves,
+Space waves, Esc quits. To build a client yourself, run `scripts/publish-sandbox.sh <rid>` on that OS.
+
+**Getting the server binary.** Every CI run on GitHub uploads `sandbox-server-linux-x64` and
+`sandbox-server-linux-arm64` (**Actions** tab → latest run of `ci` on `main` → **Artifacts**; each downloads as
+a zip holding the one file). To build it yourself on Linux: `scripts/publish-server.sh linux-x64`, or for a Pi,
+`scripts/setup-arm64-cross.sh` once (Ubuntu 24.04 x64) and then `scripts/publish-server.sh linux-arm64`.
+
+### On a Raspberry Pi at home
+
+Plenty for a handful of players. Any Pi with a 64-bit CPU (Zero 2 W, 3, 4, 5) running **64-bit** Raspberry Pi
+OS (Lite is fine): `uname -m` on the Pi must print `aarch64`. Wired Ethernet beats Wi-Fi for a game server.
+
+**1. Install.** Copy the arm64 binary and the script to the Pi (`scp` is built into Windows 10+, macOS and
+Linux; use your Pi's user name and host name), then install on the Pi:
+
+```sh
+scp sandbox-server scripts/rose-server.sh pi@raspberrypi.local:    # from your computer
+ssh pi@raspberrypi.local                                            # then, on the Pi:
+sudo ./rose-server.sh install ./sandbox-server                      # service starts now and on every boot
+rose-server token                                                   # once per player; send each their token
+```
+
+`rose-server status`, `logs`, `restart` and `uninstall` manage it from then on; to ship a new build, copy the new
+binary over and run `install` again (the key, and so the tokens, stay valid). Raspberry Pi OS has no firewall by
+default; if you turned on `ufw`, also run `sudo ufw allow 7777/udp`.
+
+**2. Let the other player in.** The Pi sits behind your router, so the router has to pass UDP 7777 to it.
+
+1. On the Pi, `hostname -I` prints its home-network address (say `192.168.1.50`). In the router's admin page
+   (often <http://192.168.1.1> or <http://192.168.0.1>, or the ISP's app), find **DHCP reservation** (or
+   "static lease" / "reserved IP") and pin that address to the Pi, so it doesn't change.
+2. Find **port forwarding** (also called "virtual server", "NAT" or "gaming"; ISP apps usually have it under
+   advanced network settings). Add: protocol **UDP**, external port **7777**, internal IP
+   the Pi's address, internal port **7777**.
+3. On the Pi, `curl -4 ifconfig.me` prints your public address. The remote player connects to that:
+   `Sandbox --connect 203.0.113.25:7777 --token ...`. The player at home connects to the Pi's home address
+   instead (`192.168.1.50:7777`); many routers can't loop a public address back inside.
+
+**If a player can't connect,** run `rose-server logs` on the Pi while they try. A line like
+`Refused <address>: <reason>` means the packets arrive but the join is turned away: their token is over 24 hours
+old, or their client and the server come from different commits. No line at all means the packets never reach
+the Pi: check the port forward, then compare the router's own **WAN / Internet IP** (on its status page) with
+what `ifconfig.me` printed. If they differ, or the WAN IP starts with `100.64`–`100.127`, `10.`, `172.16`–`172.31`
+or `192.168.`, your ISP shares one public address among many homes (**CGNAT**, common on cellular, satellite
+and fibre ISPs) and port forwarding can't work. Then either ask the ISP for a public IPv4 (some do it free),
+or put both players and the Pi on [Tailscale](https://tailscale.com) (free for personal use; the remote player
+connects to the Pi's `100.x` Tailscale address and nothing needs forwarding).
+
+Home addresses change now and then (usually after a router restart), so check `ifconfig.me` before a session.
+Only UDP 7777 is opened, and the server only lets in holders of a sealed token, but keep the Pi updated
+(`sudo apt update && sudo apt full-upgrade`) and delete the port forward when you are done testing.
+
+### Private rooms with codes
+
+Run the server with `--rooms` and, instead of one shared zone, each group of friends gets a room of its own:
+
+```sh
+./sandbox-server run --key server.key --rooms 20 --room-size 8      # up to 20 rooms of 8
+Sandbox --connect <server>:7777 --token rose1.... --name Alice --create-room   # prints a code, say K7QF2
+Sandbox --connect <server>:7777 --token rose1.... --name Bob --room K7QF2
+```
+
+The first player in leads the room and presses Enter to start. Friends can still join, or come back, with the same
+code while the game runs; if the leader goes, the next player leads; the room closes when the last one leaves. Every
+player still needs their own connect token: the code finds a room, it does not let anyone onto the server.
 
 ## How the pieces fit
 
@@ -81,6 +172,33 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
 - **No reflection serialization.** Every asset format is hand-written binary (`Rose.Core/Formats`).
 - **2D is 3D with constraints.** One camera with an orthographic flag; sprites are quads with a z for sorting.
   Clip space is SDL_GPU's left-handed convention, +y up.
+- **3D.** Build geometry with `MeshBuilder` (prisms from map polygons, borders, cones), upload it once with
+  `renderer.Meshes.Create(...)`, and `renderer.Meshes.Draw(handle, world, tint)` it every frame; copies of one mesh
+  are one draw call. World space is left-handed and a triangle faces the side it looks clockwise from.
+  Meshes are toon shaded by default (`renderer.Lighting`: one light in three flat steps, plus distance haze) and 4x
+  antialiased. `renderer.Lighting.Style = LightingStyle.Realistic` lights everything physically instead (GGX
+  metal/roughness, sky and ground light, filmic tone mapping) with a sun shadow map fitted to the view
+  (`ShadowDistance`, `ShadowMapSize`). Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui`
+  (screen pixels from the bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet:
+  transparent meshes and a depth test between sprites and meshes.
+- **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
+  reads meshes, vertex colours, full materials (base colour, normal, metal/roughness, occlusion and emissive maps as
+  PNG or baseline and progressive JPEG, kept compressed until loaded), alpha cut-outs, double-sided materials, levels
+  of detail (meshes whose node name ends in `_lod1`, `_lod2`), the node tree, skins (up to 4 bones a vertex, 256 bones a
+  model) and clips, and turns
+  glTF's right-handed space into the engine's by mirroring x, so a model facing +z in its export faces +z here.
+  Parts without a skin ride on their node, so node-animated models (Kenney's) play too. `.meta` settings:
+  `scale = 0.01` for a model made in centimetres, `clips = false` to drop the animations. Not read: morph targets,
+  Draco or meshopt compression, KTX2 textures, second UV sets. Single-sided models
+  drawn with a mirrored `world` matrix (a negative scale) show their insides; mirror the node in the file instead. At runtime:
+  `var hero = renderer.Models.Load(assets, Assets.Models.Hero)`, `var pose = new ModelPose(file)` (file is
+  `renderer.Models.Get(hero).File`), then each frame `pose.Sample(file.FindClip("walk"), seconds)` (and
+  `pose.Blend(other, t, weight)` to fade) and `renderer.Models.Draw(hero, world, pose, tint)`. Skinning runs on
+  the GPU: a pose becomes bone matrices once per frame however many models draw it, and all copies of a model draw
+  together, so a crowd that shares a handful of poses costs a few draw calls. `pose.NodeMatrix(node)` tells
+  where a hand is, to put a tool in it.
+- **Map camera.** `StrategyCamera` pans, zooms towards the pointer, turns, and leans down as it closes in. Turn a mouse
+  position into a line of sight with `camera.ScreenToRay`.
 - **Forge.** `forge build --content Engine=... --content Game=... --out Built`. Each source asset gets a `.meta`
   sidecar holding a stable GUID and its import settings; **commit the .meta files**. Imports are cached on
   hash(source, importer version, settings). Shaders are HLSL, compiled by DXC to SPIR-V and DXIL and by
@@ -95,11 +213,43 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   `frame_width` / `frame_height` (and `frame_ms`). At runtime `assets.LoadSprite(id)` gives a `SpriteSheet`;
   `sheet.FrameAt(tag, seconds)` picks the frame and `renderer.Sprites.Draw(sheet, frame, position)` draws it
   around its pivot. Playback is a pure function of time (`SpriteAnimation`), so it needs no per-entity state.
+- **Data assets** (like Unity's ScriptableObjects). Game data that lives in content instead of code: unit stats,
+  tuning, settings. Write a class and mark it:
+
+  ```csharp
+  [DataAsset]
+  public sealed partial class UnitDef : DataAsset
+  {
+      [DataTip("Damage per volley")] [DataRange(0, 50)] public float Power = 4;
+      public int Cost = 25;
+      public UnitDef? UpgradesTo;               // another data asset
+      public AssetId Sprite;                    // any asset: a sprite, a model...
+      public List<Bonus> Bonuses = new();       // lists of anything here, [DataStruct] structs
+  }
+  ```
+
+  Then add a `.asset` file (JSON) to content: `{ "$type": "UnitDef", "Power": 6, "UpgradesTo": { "asset":
+  "Game/Units/veterans" } }`. A field the file leaves out keeps the value the class gives it. Forge checks the file,
+  gives references written by name their guid (a reference by guid survives renaming the asset), and adds it to
+  `Assets.g.cs`. At runtime `context.Assets.Data.Load<UnitDef>(Assets.Units.Regulars)` (or `new DataStore(builtDir)`
+  in a headless simulation) gives the asset; everything that loads it gets the same object, references included,
+  and `All<UnitDef>()` loads every one. The source generator writes the code that reads, writes and shows each
+  class, so nothing reflects at runtime. Fields can be numbers, `bool`, `string`, enums (flags too), `Vector2-4`,
+  `AssetId`, data assets, `[DataStruct]` structs and `List<>`s of these; anything else is a compile error unless it
+  is `[DataIgnore]`. In the developer tools, **Windows > Data** lists every data asset by type and edits it live:
+  sliders for `[DataRange]`, tips from `[DataTip]`, menus for enums and references, a colour picker for `Vector4`,
+  add and remove for lists. **Save** (Ctrl+S) writes it back to its `.asset` file, **Revert** reads it from disk
+  again. A field in the file that the class does not have is an error (with a guess at what was meant), not a value
+  quietly dropped. Without a build, `DataStore.FromDirectory(folder)` reads the `.asset` files as they are (and saves
+  straight back to them) and `DataStore.FromResources(assembly, "Data/")` reads copies embedded in an assembly.
+  `asset.Copy<T>()` gives a copy that belongs to no store. The Sandbox keeps its movement speed and creature looks
+  this way (`Content/Settings`, `Content/Looks`).
 - **Developer tools.** In Debug builds (`RoseTools=true`) a game calls `DevTools.Attach(context)` under
   `#if ROSE_DEV`, registers its worlds with `AddWorld` and its components with the generated
   `InspectableComponents.Register(tools.Inspectors)`, and gets an entity inspector (edit any field of any
   `[Replicated]` or `[Inspect]` component live; server edits replicate), frame and network stats, an asset
-  browser that previews textures, atlas pages and animated sprites, and `AddPanel` for its own windows.
+  browser that previews textures, atlas pages and animated sprites, a data asset editor (above), and `AddPanel` for
+  its own windows.
   Engine overlays (`IOverlay`) draw after the sprites and see input first. Release builds leave all of it out.
 - **Fixed timestep.** Simulate in `FixedUpdate` with `Time.Fixed`; draw in `Render` and interpolate with `Time.Alpha`.
   The MMO server ticks at 20 Hz (`EngineOptions.TickRate`, `--tick-rate`); `HeadlessLoop` runs a simulation with
@@ -143,6 +293,12 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   without loss there is nothing to correct; any difference is eased out over a few frames. Everyone else is
   drawn two ticks in the past, blended between the snapshots either side (`InterpolationClock`,
   `ClientReplicator.TryGetBracket`).
+- **Rooms.** `LobbyServer<TInput>` runs many private copies of a zone on one port, one per started room, with nothing
+  shared between them: a zone's rules get an `IZoneNet` that reaches only their own players, so the same
+  `IZoneRules` works in a room and in a `ZoneServer`. Add `LobbyMessages.Register(schema)` to the game's RPC schema on
+  both ends and drive it from the client with `LobbyClient` (`Create`, `Join`, `Start`, `Leave`, and the `RoomChanged`,
+  `Left` and `Refused` events). Codes are 5 characters from 28 (no vowels, 0, O, 1 or I), and an account gets 10
+  wrong ones a minute. All rooms tick on the server's one thread, so room count times zone cost has to fit in a tick.
 - **Zones.** A game implements `IZoneRules<TInput>` (spawn and despawn a player, apply an input, plus its
   simulation). `ZoneServer<TInput>` runs it: under the headless loop as a dedicated server, or ticked from the
   client's `FixedUpdate` in listen mode. `ZoneServerCli.Run` gives every game's server the same `keygen`,
@@ -165,7 +321,8 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   search. See `Wanderers.cs` for the whole pattern. Maps are fixed once loaded, and creatures do not avoid each other yet.
 - **Typed input.** Declare actions once (`context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W)`,
   `context.Input.Button("Wave").Bind(Key.Space)`) and read them in `FixedUpdate`. Keys are physical positions;
-  a press is latched until a tick takes it; keys the dev tools capture never reach the game.
+  a press is latched until a tick takes it; mouse buttons bind the same way, with
+  `Input.Pointer` and `Input.TakeWheel()` beside them; keys the dev tools capture never reach the game.
 
 ## Milestones
 

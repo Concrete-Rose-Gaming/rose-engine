@@ -17,6 +17,10 @@ public enum AssetKind : byte
     Shader = 2,
     /// <summary>Animated sprite: frames placed in one or more atlas pages (textures), plus tags.</summary>
     Sprite = 3,
+    /// <summary>3D model: meshes, materials and textures, a node tree, skinning and animation clips.</summary>
+    Model = 4,
+    /// <summary>Game data: a <see cref="Rose.Data.DataAsset"/> written as JSON, edited in the inspector, like Unity's ScriptableObject.</summary>
+    Data = 5,
     /// <summary>Zone map: tiles on stacked floors (walls, ground, stairs).</summary>
-    Map = 4,
+    Map = 6,
 }

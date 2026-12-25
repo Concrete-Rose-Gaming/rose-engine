@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/games/">
+    <Project Path="games/ModelViewer/ModelViewer.csproj" />
     <Project Path="games/Sandbox/Sandbox.csproj" />
     <Project Path="games/Sandbox.Server/Sandbox.Server.csproj" />
     <Project Path="games/Sandbox.Sim/Sandbox.Sim.csproj" />

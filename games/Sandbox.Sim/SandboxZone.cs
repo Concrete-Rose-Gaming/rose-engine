@@ -18,7 +18,7 @@ public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRul
     public const int WaveCooldownTicks = 20;
 
     private readonly SandboxSimulation _scene = new(orbiters);
-    private NetServer _server = null!;
+    private IZoneNet _server = null!;
     private uint _tick;
     // By account, not entity, so leaving and rejoining does not reset it.
     private readonly Dictionary<ulong, uint> _waveReady = new();
@@ -26,12 +26,16 @@ public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRul
     public World World => _scene.World;
     public Wanderers Wanderers { get; private set; } = null!;
 
-    public static RpcSchema CreateRpcSchema() => RpcMessages.Register(new RpcSchema());
+    public static RpcSchema CreateRpcSchema() => LobbyMessages.Register(RpcMessages.Register(new RpcSchema()));
 
     public static ZoneServer<PlayerInput> Create(NetServerOptions options, int orbiters = 48) =>
         new(new SandboxZone(orbiters), SandboxSimulation.CreateSchema(), CreateRpcSchema(), options);
 
-    public void Attach(NetServer server)
+    /// <summary>Private rooms with codes: each started room is a zone of its own.</summary>
+    public static LobbyServer<PlayerInput> CreateLobby(NetServerOptions options, LobbyOptions lobby, int orbiters = 48) =>
+        new(() => new SandboxZone(orbiters), SandboxSimulation.CreateSchema(), CreateRpcSchema(), options, lobby);
+
+    public void Attach(IZoneNet server)
     {
         _server = server;
         server.Rpcs.On<Wave>(OnWave);

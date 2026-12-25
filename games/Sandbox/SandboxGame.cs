@@ -23,6 +23,8 @@ public sealed class SandboxGame : IGame
     private Rose.Assets.SpriteSheet _rosebud = null!;
     private Rose.Assets.SpriteSheet _budling = null!;
     private Handle<Rose.Gpu.Texture> _floor;
+    private Rose.Assets.AssetStore _assets = null!;
+    private SandboxSettings _settings = new();
 
     private SandboxOptions _options = new();
     private ZoneServer<PlayerInput>? _host;
@@ -30,10 +32,15 @@ public sealed class SandboxGame : IGame
     private float _netAccumulator;
     private readonly World _client = new();
     private NetClient _net = null!;
+    private LobbyClient _lobby = null!;
+    private PlayerName _name;
+    private double _roomDeadline = double.PositiveInfinity;
+    private Rose.Platform.Window _window = null!;
     private readonly InputSender<PlayerInput> _inputs = new();
     private readonly InterpolationClock _interpolation = new(delayTicks: 2);
     private InputAxis2D _move = null!;
     private InputButton _wave = null!;
+    private InputButton _start = null!;
 
     // Prediction of our own creature.
     private bool _predicting;
@@ -54,10 +61,17 @@ public sealed class SandboxGame : IGame
         _rosebud = context.Assets.LoadSprite(Assets.Creatures.Rosebud);
         _budling = context.Assets.LoadSprite(Assets.Creatures.Budling);
         _floor = context.Assets.LoadTexture(Assets.Sprites.Floor);
+        _assets = context.Assets;
+        // Data assets: shared objects, so an edit in the inspector shows up here (and in the host's zone) at once.
+        _settings = context.Assets.Data.Load<SandboxSettings>(Assets.Settings.Sandbox);
+        if (_settings.Movement is { } movement) PlayerMovement.Settings = movement;
         _options = SandboxOptions.Parse(context.Options.Arguments);
 
         _move = context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up);
         _wave = context.Input.Button("Wave").Bind(Key.Space);
+        _start = context.Input.Button("Start").Bind(Key.Enter);
+        _window = context.Window;
+        _name = PlayerName.From(_options.Name);
 
         var schema = SandboxSimulation.CreateSchema();
         var rpcs = SandboxZone.CreateRpcSchema();
@@ -76,12 +90,45 @@ public sealed class SandboxGame : IGame
                 Log.Warn($"Server ticks at {_net.ServerTickRate} Hz but this build predicts at {PlayerMovement.TickRate} Hz: expect corrections");
         };
 
+        SetUpLobby();
         if (_options.IsClientOnly) Join(_options.ConnectHost!, _options.ConnectPort);
         else HostAndJoin(context, schema, rpcs);
 
 #if ROSE_DEV
         AttachTools(context);
 #endif
+    }
+
+    /// <summary>
+    /// Rooms, on a server that has them. The Sandbox draws no text, so the code and who is here go in the
+    /// window title and the log; F1 has a Lobby panel in dev builds.
+    /// </summary>
+    private void SetUpLobby()
+    {
+        _lobby = new LobbyClient(_net);
+        _lobby.Opened += () =>
+        {
+            _roomDeadline = double.PositiveInfinity;
+            if (_options.CreateRoom) _lobby.Create(_name);
+            else if (_options.Room is { } code) _lobby.Join(code, _name);
+            else ShowLobby("This server has private rooms: start with --create-room, or --room CODE to join a friend");
+        };
+        _lobby.RoomChanged += room =>
+        {
+            var who = string.Join(", ", room.Players.Select(p => p.ClientId == room.LeaderId ? $"{p.Name} (leader)" : p.Name));
+            var next = room.Phase == RoomPhase.Playing ? "playing" : _lobby.IsLeader ? "press Enter to start" : "waiting for the leader to start";
+            ShowLobby($"Room {room.Code}: {room.Players.Count} of {_lobby.RoomSize}, {next}. {who}");
+            if (_options.Bot && _lobby.IsLeader && room.Phase == RoomPhase.Waiting && room.Players.Count > 1) _lobby.Start();
+        };
+        _lobby.Left += () => ShowLobby("Left the room");
+        _lobby.Refused += reason => ShowLobby(LobbyClient.Describe(reason));
+        if (_options.CreateRoom || _options.Room is not null) _net.Welcomed += () => _roomDeadline = _now + 3;
+    }
+
+    private void ShowLobby(string text)
+    {
+        Log.Info(text);
+        _window.Title = $"Rose Sandbox - {text}";
     }
 
     private void Join(string host, int port)
@@ -155,6 +202,24 @@ public sealed class SandboxGame : IGame
             foreach (var hero in _host.World.Query<Hero>()) tools.Select("Server", hero.Entity);
         }
         tools.AddWorld("Client", _client, editable: false);
+        var typed = "";
+        tools.AddPanel("Lobby", () =>
+        {
+            if (!_lobby.IsOpen) { Hexa.NET.ImGui.ImGui.Text("This server has no rooms"); return; }
+            if (_lobby.Room is not { } room)
+            {
+                if (Hexa.NET.ImGui.ImGui.Button("Create a room")) _lobby.Create(_name);
+                Hexa.NET.ImGui.ImGui.InputTextWithHint("##code", "room code", ref typed, 16);
+                Hexa.NET.ImGui.ImGui.SameLine();
+                if (Hexa.NET.ImGui.ImGui.Button("Join") && RoomCode.TryParse(typed, out var code)) _lobby.Join(code, _name);
+                return;
+            }
+            Hexa.NET.ImGui.ImGui.Text($"Room {room.Code}, {room.Phase}, {room.Players.Count} of {_lobby.RoomSize}");
+            foreach (var p in room.Players) Hexa.NET.ImGui.ImGui.TextUnformatted(p.ClientId == room.LeaderId ? $"{p.Name} (leader)" : p.Name);
+            if (_lobby.IsLeader && room.Phase == RoomPhase.Waiting && Hexa.NET.ImGui.ImGui.Button("Start")) _lobby.Start();
+            if (Hexa.NET.ImGui.ImGui.Button("Leave")) _lobby.Leave();
+        });
+        // The game's data (speed, creature looks) is in Windows > Data: change it while it runs, Save keeps it.
         tools.AddPanel("Network", () =>
         {
             static void g(string text) => Hexa.NET.ImGui.ImGui.Text(text);
@@ -196,7 +261,9 @@ public sealed class SandboxGame : IGame
         _net.Poll();
         // Presses made while not connected are dropped, not saved up for later.
         var wave = _wave.TakePress();
+        var start = _start.TakePress();
         if (_net.State != NetClientState.Connected) return;
+        if (start && _lobby.Room is { Phase: RoomPhase.Waiting }) _lobby.Start();
 
         var move = _move.Value;
         if (_options.Bot)
@@ -275,6 +342,11 @@ public sealed class SandboxGame : IGame
             _reportedDisconnect = true;
             Log.Error($"Not connected: {_net.DisconnectReason}");
         }
+        if (time.Total > _roomDeadline)
+        {
+            _roomDeadline = double.PositiveInfinity;
+            Log.Error("This server has no rooms (it was not started with --rooms), so --create-room and --room do nothing here");
+        }
         if (time.Total < _nextReport) return;
         _nextReport += 5;
         Log.Info($"net: {_net.State}, RTT {_net.RoundTripMs} ms, {_net.SnapshotsApplied} snapshots ({_net.SnapshotsLost} lost), " +
@@ -318,14 +390,17 @@ public sealed class SandboxGame : IGame
                 continue;
             }
             var size = (float)s.Size;
+            var look = LookOf(s.Kind);
+            var waveSeconds = look?.WaveSeconds ?? 0.6f;
             if (_waves.TryGetValue(id.Value, out var waved))
             {
                 var age = _now - waved;
-                if (age is >= 0 and < 0.6) size *= 1f + 0.35f * MathF.Sin((float)(age / 0.6) * MathF.PI);
-                else if (age >= 0.6) _waves.Remove(id.Value);
+                if (age >= 0 && age < waveSeconds) size *= 1f + (look?.WaveGrow ?? 0.35f) * MathF.Sin((float)(age / waveSeconds) * MathF.PI);
+                else if (age >= waveSeconds) _waves.Remove(id.Value);
             }
+            if (look is not null) color *= look.Tint;
             // Animation is cosmetic and client side: each entity's clock is offset by its NetId so the ring doesn't move in lockstep.
-            var sheet = s.Kind == SpriteKind.Budling ? _budling : _rosebud;
+            var sheet = look is { Sprite: var sprite } && _assets.Manifest.Find(sprite)?.Kind == AssetKind.Sprite ? _assets.LoadSprite(sprite) : s.Kind == SpriteKind.Budling ? _budling : _rosebud;
             var seed = id.Value;
             var clock = time.Total + seed * 0.37;
             var frame = PickFrame(sheet, clock);
@@ -401,6 +476,12 @@ public sealed class SandboxGame : IGame
                 from = to.Position;
             }
         }
+    }
+
+    private CreatureLook? LookOf(SpriteKind kind)
+    {
+        foreach (var look in _settings.Looks) if (look is not null && look.Kind == kind) return look;
+        return null;
     }
 
     /// <summary>Idle, with a short blink every few seconds when the sprite has a "blink" tag.</summary>

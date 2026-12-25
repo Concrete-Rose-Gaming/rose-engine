@@ -24,9 +24,12 @@ public sealed class Texture : IDisposable
     }
 
     /// <summary>Create the GPU texture and queue its pixels on the uploader.</summary>
-    public static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name)
+    public static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name) => Create(device, uploader, file, name, forSprites: true);
+
+    /// <summary>As <see cref="Create(GpuDevice, StagingUploader, TextureFile, string)"/>; textures not drawn as sprites (models) may keep straight alpha.</summary>
+    internal static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name, bool forSprites)
     {
-        if (file.Format == TexturePixelFormat.Rgba8Straight)
+        if (forSprites && file.Format == TexturePixelFormat.Rgba8Straight)
             Rose.Log.Warn($"Texture '{name}' has straight alpha; sprites blend as premultiplied and will show dark fringes");
         var info = new SDL.GPUTextureCreateInfo
         {

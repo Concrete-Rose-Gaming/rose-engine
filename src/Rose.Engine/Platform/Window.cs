@@ -17,12 +17,28 @@ public sealed class Window : IDisposable
         Handle = Sdl.Check(SDL.CreateWindow(title, width, height, flags), "SDL_CreateWindow");
     }
 
+    public string Title
+    {
+        get => SDL.GetWindowTitle(Handle);
+        set => Sdl.Check(SDL.SetWindowTitle(Handle, value), "SDL_SetWindowTitle");
+    }
+
     public (int Width, int Height) SizeInPixels
     {
         get
         {
             Sdl.Check(SDL.GetWindowSizeInPixels(Handle, out var w, out var h), "SDL_GetWindowSizeInPixels");
             return (w, h);
+        }
+    }
+
+    /// <summary>Framebuffer pixels per window unit: 2 on a typical high-density screen.</summary>
+    public float PixelDensity
+    {
+        get
+        {
+            var d = SDL.GetWindowPixelDensity(Handle);
+            return d > 0 ? d : 1f;
         }
     }
 

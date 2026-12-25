@@ -6,6 +6,7 @@
     <AssemblyName>sandbox-server</AssemblyName>
     <RootNamespace>Sandbox.Server</RootNamespace>
     <PublishAot>true</PublishAot>
+    <RoseGlibcCompat>true</RoseGlibcCompat>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Sandbox.Sim/Sandbox.Sim.csproj" />

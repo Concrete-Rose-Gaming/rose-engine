@@ -14,10 +14,16 @@ public sealed class AssetStore : IDisposable
     private readonly HandlePool<Texture> _textures = new();
     private readonly Dictionary<AssetId, Handle<Texture>> _textureById = new();
     private readonly Dictionary<AssetId, SpriteSheet> _spriteById = new();
+    private readonly Dictionary<AssetId, ModelFile> _modelById = new();
     private readonly Dictionary<string, ManifestEntry> _byName = new(StringComparer.Ordinal);
     private readonly string _root;
 
     public Manifest Manifest { get; }
+
+    private Rose.Data.DataStore? _data;
+
+    /// <summary>The game's data assets (<see cref="Rose.Data.DataAsset"/>), loaded on first use and shared.</summary>
+    public Rose.Data.DataStore Data => _data ??= new Rose.Data.DataStore(_root, Manifest);
 
     public AssetStore(GpuDevice device, StagingUploader uploader, string builtDirectory)
     {
@@ -59,6 +65,17 @@ public sealed class AssetStore : IDisposable
         var sheet = new SpriteSheet(id, entry.Name, file, handles.Select(Get).ToList(), handles);
         _spriteById[id] = sheet;
         return sheet;
+    }
+
+    /// <summary>
+    /// Read a model built by Forge (CPU data: meshes, skeleton, clips). Put it on the GPU with Renderer.Models;
+    /// loading the same model twice returns the same data.
+    /// </summary>
+    public ModelFile LoadModel(AssetId id)
+    {
+        if (_modelById.TryGetValue(id, out var existing)) return existing;
+        var entry = Expect(Entry(id), AssetKind.Model);
+        return _modelById[id] = ModelFile.Read(ReadBytes(entry));
     }
 
     public Texture Get(Handle<Texture> handle) => _textures.Get(handle);
