@@ -10,4 +10,19 @@
     <RoseTools Condition="'$(RoseTools)' == '' and '$(Configuration)' == 'Debug'">true</RoseTools>
     <DefineConstants Condition="'$(RoseTools)' == 'true'">$(DefineConstants);ROSE_DEV</DefineConstants>
   </PropertyGroup>
+  <!-- Linux Native AOT servers set RoseGlibcCompat so they run on older distros (glibc 2.34+, e.g. Debian 12 and
+       Raspberry Pi OS Bookworm) even when built on a newer one. See src/Rose.Server/native/glibc-compat.c. -->
+  <Target Name="RoseGlibcCompat" BeforeTargets="SetupOSSpecificProps"
+          Condition="'$(RoseGlibcCompat)' == 'true' and '$(PublishAot)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-')) and !$(RuntimeIdentifier.StartsWith('linux-musl'))">
+    <PropertyGroup>
+      <_RoseCompatArch Condition="$(RuntimeIdentifier.EndsWith('-x64'))">x86_64</_RoseCompatArch>
+      <_RoseCompatArch Condition="$(RuntimeIdentifier.EndsWith('-arm64'))">aarch64</_RoseCompatArch>
+      <_RoseCompatObj>$(IntermediateOutputPath)glibc-compat.o</_RoseCompatObj>
+    </PropertyGroup>
+    <Error Condition="'$(_RoseCompatArch)' == ''" Text="RoseGlibcCompat supports linux-x64 and linux-arm64, not $(RuntimeIdentifier)" />
+    <Exec Command="clang --target=$(_RoseCompatArch)-linux-gnu -O2 -fno-builtin -fPIC -c &quot;$(MSBuildThisFileDirectory)src/Rose.Server/native/glibc-compat.c&quot; -o &quot;$(_RoseCompatObj)&quot;" />
+    <ItemGroup>
+      <NativeLibrary Include="$(_RoseCompatObj)" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -22,6 +22,8 @@ public sealed class SandboxGame : IGame
     private Rose.Assets.SpriteSheet _rosebud = null!;
     private Rose.Assets.SpriteSheet _budling = null!;
     private Handle<Rose.Gpu.Texture> _floor;
+    private Rose.Assets.AssetStore _assets = null!;
+    private SandboxSettings _settings = new();
 
     private SandboxOptions _options = new();
     private ZoneServer<PlayerInput>? _host;
@@ -57,6 +59,10 @@ public sealed class SandboxGame : IGame
         _rosebud = context.Assets.LoadSprite(Assets.Creatures.Rosebud);
         _budling = context.Assets.LoadSprite(Assets.Creatures.Budling);
         _floor = context.Assets.LoadTexture(Assets.Sprites.Floor);
+        _assets = context.Assets;
+        // Data assets: shared objects, so an edit in the inspector shows up here (and in the host's zone) at once.
+        _settings = context.Assets.Data.Load<SandboxSettings>(Assets.Settings.Sandbox);
+        if (_settings.Movement is { } movement) PlayerMovement.Settings = movement;
         _options = SandboxOptions.Parse(context.Options.Arguments);
 
         _move = context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up);
@@ -211,6 +217,7 @@ public sealed class SandboxGame : IGame
             if (_lobby.IsLeader && room.Phase == RoomPhase.Waiting && Hexa.NET.ImGui.ImGui.Button("Start")) _lobby.Start();
             if (Hexa.NET.ImGui.ImGui.Button("Leave")) _lobby.Leave();
         });
+        // The game's data (speed, arena, creature looks) is in Windows > Data: change it while it runs, Save keeps it.
         tools.AddPanel("Network", () =>
         {
             static void g(string text) => Hexa.NET.ImGui.ImGui.Text(text);
@@ -382,19 +389,28 @@ public sealed class SandboxGame : IGame
                 continue;
             }
             var size = (float)s.Size;
+            var look = LookOf(s.Kind);
+            var waveSeconds = look?.WaveSeconds ?? 0.6f;
             if (_waves.TryGetValue(id.Value, out var waved))
             {
                 var age = _now - waved;
-                if (age is >= 0 and < 0.6) size *= 1f + 0.35f * MathF.Sin((float)(age / 0.6) * MathF.PI);
-                else if (age >= 0.6) _waves.Remove(id.Value);
+                if (age >= 0 && age < waveSeconds) size *= 1f + (look?.WaveGrow ?? 0.35f) * MathF.Sin((float)(age / waveSeconds) * MathF.PI);
+                else if (age >= waveSeconds) _waves.Remove(id.Value);
             }
+            if (look is not null) color *= look.Tint;
             // Animation is cosmetic and client side: each entity's clock is offset by its NetId so the ring doesn't move in lockstep.
-            var sheet = s.Kind == SpriteKind.Budling ? _budling : _rosebud;
+            var sheet = look is { Sprite: var sprite } && _assets.Manifest.Find(sprite)?.Kind == AssetKind.Sprite ? _assets.LoadSprite(sprite) : s.Kind == SpriteKind.Budling ? _budling : _rosebud;
             var seed = id.Value;
             var clock = time.Total + seed * 0.37;
             var frame = PickFrame(sheet, clock);
             renderer.Sprites.Draw(sheet, frame, position, size / sheet.CanvasSize.Y, color, t.Rotation, s.Layer, flipX: seed % 2 == 0 && s.Kind == SpriteKind.Budling);
         }
+    }
+
+    private CreatureLook? LookOf(SpriteKind kind)
+    {
+        foreach (var look in _settings.Looks) if (look is not null && look.Kind == kind) return look;
+        return null;
     }
 
     /// <summary>Idle, with a short blink every few seconds when the sprite has a "blink" tag.</summary>

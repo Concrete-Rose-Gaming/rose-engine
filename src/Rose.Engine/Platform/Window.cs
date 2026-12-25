@@ -32,6 +32,16 @@ public sealed class Window : IDisposable
         }
     }
 
+    /// <summary>Framebuffer pixels per window unit: 2 on a typical high-density screen.</summary>
+    public float PixelDensity
+    {
+        get
+        {
+            var d = SDL.GetWindowPixelDensity(Handle);
+            return d > 0 ? d : 1f;
+        }
+    }
+
     public void Dispose()
     {
         if (Handle == 0) return;

@@ -1,0 +1,8 @@
+{
+  "$type": "Sandbox.CreatureLook",
+  "Kind": "Rosebud",
+  "Sprite": { "asset": "Game/Creatures/rosebud" },
+  "Tint": [1, 1, 1, 1],
+  "WaveGrow": 0.35,
+  "WaveSeconds": 0.6
+}

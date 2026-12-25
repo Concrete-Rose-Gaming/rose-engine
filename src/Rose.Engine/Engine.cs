@@ -67,6 +67,7 @@ public static class Engine
         var running = true;
         while (running)
         {
+            context.Input.PixelDensity = context.Window.PixelDensity;
             while (SDL.PollEvent(out var e))
             {
                 var consumed = false;
