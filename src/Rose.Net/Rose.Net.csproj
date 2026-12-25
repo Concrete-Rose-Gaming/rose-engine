@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Rose.Net: the transport. LiteNetLib (UDP, reliable and unreliable channels) under connect tokens and
-       AES-GCM per-packet encryption, snapshot fragmentation, RPC framing and the input stream.
+       AES-GCM per-packet encryption, snapshot fragmentation, RPC framing, the input stream and lobby messages.
        No SDL, so the headless server and the client share it. -->
   <ItemGroup>
     <ProjectReference Include="../Rose.Core/Rose.Core.csproj" />
     <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="LiteNetLib" />
   </ItemGroup>
   <ItemGroup>

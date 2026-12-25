@@ -29,6 +29,8 @@ jobs:
         run: scripts/publish-server.sh linux-x64
       - name: Two players in one zone (AOT server + two AOT clients over UDP with connect tokens)
         run: scripts/two-players.sh linux-x64 8
+      - name: Two players meet in a private room by its code
+        run: scripts/two-players.sh linux-x64 8 rooms
       - uses: actions/upload-artifact@v4
         if: always()
         with:

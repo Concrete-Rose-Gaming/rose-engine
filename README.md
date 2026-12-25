@@ -9,8 +9,8 @@ desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design —
 | --- | --- |
 | `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, binary asset formats, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
-| `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
-| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
+| `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream, lobby messages |
+| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, and the server command line |
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, sprite batcher, the loop, `IGame` |
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
@@ -54,6 +54,9 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--listen 7777 --key server.key` | Listen mode open to others on UDP 7777 |
 | `--connect HOST:7777 --token rose1....` | Join a dedicated server or a listen host |
 | `--connect HOST:7777 --key server.key` | Same, minting its own token from the key (dev only) |
+| `--connect ... --create-room` | Open a private room on a server run with `--rooms`; its code is in the window title and the log. Enter starts the game |
+| `--connect ... --room K7QF2` | Join a friend's room by its code |
+| `--name Eddie` | What the others in the room see you as (16 bytes) |
 | `--net-loss 0.2 --net-delay 100` | Drop 20% and delay 100 ms of outgoing unreliable packets |
 | `--bot` | Walk in circles and wave on its own (testing, load) |
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
@@ -69,6 +72,20 @@ Sandbox --connect <vm address>:7777 --token rose1....    # on each player's mach
 ```
 
 Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the VM.
+
+### Private rooms with codes
+
+Run the server with `--rooms` and, instead of one shared zone, each group of friends gets a room of its own:
+
+```sh
+./sandbox-server run --key server.key --rooms 20 --room-size 8      # up to 20 rooms of 8
+Sandbox --connect <server>:7777 --token rose1.... --name Alice --create-room   # prints a code, say K7QF2
+Sandbox --connect <server>:7777 --token rose1.... --name Bob --room K7QF2
+```
+
+The first player in leads the room and presses Enter to start. Friends can still join, or come back, with the same
+code while the game runs; if the leader goes, the next player leads; the room closes when the last one leaves. Every
+player still needs their own connect token: the code finds a room, it does not let anyone onto the server.
 
 ## How the pieces fit
 
@@ -142,6 +159,12 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   without loss there is nothing to correct; any difference is eased out over a few frames. Everyone else is
   drawn two ticks in the past, blended between the snapshots either side (`InterpolationClock`,
   `ClientReplicator.TryGetBracket`).
+- **Rooms.** `LobbyServer<TInput>` runs many private copies of a zone on one port, one per started room, with nothing
+  shared between them: a zone's rules get an `IZoneNet` that reaches only their own players, so the same
+  `IZoneRules` works in a room and in a `ZoneServer`. Add `LobbyMessages.Register(schema)` to the game's RPC schema on
+  both ends and drive it from the client with `LobbyClient` (`Create`, `Join`, `Start`, `Leave`, and the `RoomChanged`,
+  `Left` and `Refused` events). Codes are 5 characters from 28 (no vowels, 0, O, 1 or I), and an account gets 10
+  wrong ones a minute. All rooms tick on the server's one thread, so room count times zone cost has to fit in a tick.
 - **Zones.** A game implements `IZoneRules<TInput>` (spawn and despawn a player, apply an input, plus its
   simulation). `ZoneServer<TInput>` runs it: under the headless loop as a dedicated server, or ticked from the
   client's `FixedUpdate` in listen mode. `ZoneServerCli.Run` gives every game's server the same `keygen`,

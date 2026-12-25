@@ -13,7 +13,7 @@ try
 }
 catch (ArgumentException ex)
 {
-    Console.Error.WriteLine($"{ex.Message}\nusage: Sandbox [--listen PORT | --connect HOST:PORT --token T] [--key FILE] [--net-loss 0..1] [--net-delay ms] [--headless [--ticks N] [--unpaced]] [engine options]");
+    Console.Error.WriteLine($"{ex.Message}\nusage: Sandbox [--listen PORT | --connect HOST:PORT --token T [--create-room | --room CODE] [--name NAME]] [--key FILE] [--net-loss 0..1] [--net-delay ms] [--headless [--ticks N] [--unpaced]] [engine options]");
     return 2;
 }
 
