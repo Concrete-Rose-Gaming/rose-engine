@@ -68,6 +68,7 @@ public static class Engine
         while (running)
         {
             context.Input.PixelDensity = context.Window.PixelDensity;
+            context.Input.Origin = renderer.View is { } view ? new System.Numerics.Vector2(view.X, view.Y) : default;
             while (SDL.PollEvent(out var e))
             {
                 var consumed = false;
@@ -79,9 +80,9 @@ public static class Engine
                 {
                     case SDL.EventType.Quit:
                     case SDL.EventType.WindowCloseRequested:
-                        running = false;
+                        if (context.ConfirmQuit?.Invoke() ?? true) running = false;
                         break;
-                    case SDL.EventType.KeyDown when e.Key.Scancode == SDL.Scancode.Escape:
+                    case SDL.EventType.KeyDown when e.Key.Scancode == SDL.Scancode.Escape && context.EscapeQuits:
                         running = false;
                         break;
                 }
@@ -98,6 +99,8 @@ public static class Engine
             game.Update(time);
             game.Render(time, renderer);
             foreach (var overlay in context.Overlays) overlay.Frame(time);
+
+            if (context.Quitting) running = false;
 
             frames++;
             var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames)

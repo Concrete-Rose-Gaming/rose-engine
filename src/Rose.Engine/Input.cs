@@ -181,12 +181,14 @@ public sealed class Input
 
     public bool IsDown(MouseButton button) => (uint)button < (uint)_mouse.Length && _mouse[(int)button];
 
-    /// <summary>The mouse in framebuffer pixels, origin top-left, +y down: the space <see cref="Render.Camera"/> picks in.</summary>
+    /// <summary>The mouse in framebuffer pixels, from the top-left of the game's picture, +y down: the space <see cref="Render.Camera"/> picks in.</summary>
     public Vector2 Pointer { get; private set; }
     /// <summary>False until the mouse has been over the window, and after it leaves: nothing should look hovered then.</summary>
     public bool HasPointer { get; private set; }
     /// <summary>Framebuffer pixels per window unit, for high-density screens. The engine keeps it current.</summary>
     internal float PixelDensity { get; set; } = 1f;
+    /// <summary>Where the game's picture starts in the window, in framebuffer pixels (<see cref="Render.Renderer.View"/>).</summary>
+    internal Vector2 Origin { get; set; }
 
     /// <summary>Wheel steps since the last call; positive is away from you (zoom in).</summary>
     public float TakeWheel()
@@ -250,14 +252,14 @@ public sealed class Input
                 SetKey((Key)e.Key.Scancode, false);
                 break;
             case SDL.EventType.MouseMotion:
-                SetPointer(new Vector2(e.Motion.X, e.Motion.Y) * PixelDensity);
+                SetPointer(new Vector2(e.Motion.X, e.Motion.Y) * PixelDensity - Origin);
                 break;
             case SDL.EventType.MouseButtonDown:
-                SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity);
+                SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity - Origin);
                 if (!consumedByOverlay) SetMouseButton((MouseButton)e.Button.Button, true);
                 break;
             case SDL.EventType.MouseButtonUp:
-                SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity);
+                SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity - Origin);
                 SetMouseButton((MouseButton)e.Button.Button, false);
                 break;
             case SDL.EventType.MouseWheel when !consumedByOverlay:

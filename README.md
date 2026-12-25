@@ -16,6 +16,9 @@ own samples and tests.
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, the loop, `IGame` |
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
+| `src/Rose.Scenes` | What the editor makes: scenes of objects with components, scripts, simple collisions, the scene and project files, and playing them |
+| `src/Rose.Editor` | **Rose Editor** (`RoseEditor`): the application games are made in, with 2D, 3D and empty starter projects |
+| `src/Rose.Player` | The program an exported game runs in |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
 | `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, LDtk zone maps, shaders, glTF models (with PNG and JPEG textures), data assets; cached, parallel, typed accessors, size report |
@@ -30,6 +33,35 @@ Dependencies point one way: `Rose.Core` <- `Rose.Sim` <- `Rose.Net` <- `Rose.Ser
 game's dedicated server), and `Rose.Core` <- `Rose.Engine` <- game client.
 The simulation never references SDL, so the headless server runs exactly the code the client does. Forge depends only on `Rose.Core`.
 
+## Rose Editor
+
+An application to make small 2D and 3D games in, without installing .NET. Download it (see [below](#windows-and-mac-executables)) and open
+`RoseEditor`, or from this repository run `scripts/run-editor.sh`.
+
+1. **New project**, and choose a starter: a 2D platformer, a 3D course, or empty. Press **Play** (F5).
+2. Drag things in the scene; W, E and R switch between moving, turning and scaling. Drag pictures and models in from **Content**, or add
+   shapes, walls, a player and a camera with **+ Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
+3. The **Inspector** shows the selected object's components. Everything can be undone (Ctrl+Z). Stopping play puts the scene back as it was.
+4. **New script** makes a component of your own in C#. It compiles when it is saved, errors show beside it and in the **Console**, and
+   its public fields show in the Inspector:
+
+   ```csharp
+   public partial class Coin : Behaviour
+   {
+       public float TurnSpeed = 90;
+       public override void Update(float seconds) => Object.Rotation.Z += TurnSpeed * seconds;
+       public override void OnTouch(SceneObject other) { if (other.Name == "Player") Object.Destroy(); }
+   }
+   ```
+5. **File > Export game** writes a folder with the finished game and its own executable, for the system the editor runs on.
+
+A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, LDtk, data assets), `Scenes/*.scene`
+(JSON) and `Scripts/*.cs`. `.rose/` is a cache.
+
+Not in it yet: sound, text and menus inside a game, parent and child objects, prefabs (a switched-off object and
+`Scene.Spawn` do that job), painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
+program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
+
 ## Requirements
 
 - .NET 10 SDK (`apt install dotnet-sdk-10.0`, plus `dotnet-sdk-aot-10.0` and `clang` for Native AOT)
@@ -41,6 +73,9 @@ SDL3, SDL_shadercross and DXC all come from NuGet; there is nothing native to bu
 
 ```sh
 scripts/run-sandbox.sh                 # build content + code, open the Sandbox in listen mode (WASD moves, Space waves, Esc quits)
+scripts/run-editor.sh                  # build and open Rose Editor
+scripts/publish-editor.sh linux-x64    # Rose Editor as one self-contained program, into artifacts/ (also win-x64, osx-arm64)
+scripts/smoke-editor.sh                # make, play and export the starter games with it, run the exports, check pixels
 scripts/smoke.sh                       # headless: render 30 frames (with and without the tools), check pixels
 scripts/smoke-models.sh                # headless: render the Model Viewer's glTF models with shadows, check pixels
 scripts/run-modelviewer.sh             # look at glTF models; --extra DIR adds a folder of your own
@@ -76,8 +111,8 @@ installed, .NET included.
 
 | File | For | Programs in it |
 | --- | --- | --- |
-| `RoseEngine-Windows.zip` | Windows 10 or 11, 64-bit | `Sandbox.exe`, `ModelViewer.exe`, `sandbox-server.exe` |
-| `RoseEngine-Mac.zip` | macOS 14 or later, Apple silicon and Intel | `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
+| `RoseEngine-Windows.zip` | Windows 10 or 11, 64-bit | `RoseEditor.exe`, `Sandbox.exe`, `ModelViewer.exe`, `sandbox-server.exe` |
+| `RoseEngine-Mac.zip` | macOS 14 or later, Apple silicon and Intel (the editor: Apple silicon only) | `RoseEditor.app`, `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
 
 Pull requests upload the same zips as CI artifacts (`rose-win-x64`, `rose-macos`), which GitHub wraps in a second zip.
 
@@ -87,7 +122,8 @@ Neither is signed with a paid developer certificate, so the first launch asks:
 - **Mac:** open the app once and dismiss the warning, then choose **System Settings → Privacy & Security → Open
   Anyway**. Or clear the download flag on the whole folder: `xattr -dr com.apple.quarantine rose-macos`.
 
-To build them yourself, compile the content (`scripts/build-content.sh`, `scripts/build-modelviewer-content.sh`;
+To build them yourself, compile the content (`scripts/build-content.sh`, `scripts/build-modelviewer-content.sh`,
+`scripts/build-editor-content.sh`;
 checked on Linux only) or take the `compiled-content` artifact, then on the target OS run `scripts/package.sh win-x64`
 (Git Bash, with Visual Studio's C++ tools) or `scripts/package.sh macos` (Xcode's command line tools).
 `scripts/smoke-package.sh` with the same argument checks the result.

@@ -25,6 +25,10 @@ jobs:
         run: scripts/smoke-models.sh artifacts/smoke-models.png
       - name: Model Viewer content (for the Windows and Mac builds)
         run: scripts/build-modelviewer-content.sh
+      - name: Editor content
+        run: scripts/build-editor-content.sh
+      - name: Rose Editor (make, play and export the starter games, then run the exports)
+        run: scripts/publish-editor.sh linux-x64 && scripts/smoke-editor.sh artifacts/frames-editor
       - name: Native AOT release build
         run: scripts/publish-sandbox.sh linux-x64
       - name: Headless AOT replication benchmark (1,000 entities, lossy in-process link, checks client matches)
@@ -41,7 +45,9 @@ jobs:
         if: always()
         with:
           name: smoke-frame
-          path: artifacts/smoke.png
+          path: |
+            artifacts/smoke.png
+            artifacts/frames-editor
       - uses: actions/upload-artifact@v4
         with:
           name: sandbox-server-linux-x64
@@ -61,9 +67,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: compiled-content
-          path: games/*/Built
+          path: |
+            games/*/Built
+            src/Rose.Editor/Built
 
-  # The executables for Windows and macOS: Sandbox client, Model Viewer and dedicated server, built and then run on
+  # The executables for Windows and macOS: Rose Editor, Sandbox client, Model Viewer and dedicated server, built and then run on
   # that OS. Content is compiled once on Linux and reused here (it is the same on every OS: the shaders already
   # include DXIL for Direct3D 12 and MSL for Metal).
   desktop:
@@ -89,10 +97,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: compiled-content
-          path: games
-      - name: Native AOT executables
+      - name: Executables
         run: scripts/package.sh ${{ matrix.platform }}
-      - name: Run them (headless benchmark, rendered frames with pixel checks, two players on the server)
+      - name: Run them (headless benchmark, rendered frames with pixel checks, games exported by the editor, two players on the server)
         run: scripts/smoke-package.sh ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         if: always()

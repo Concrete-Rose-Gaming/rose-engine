@@ -7,9 +7,12 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Rose.Core/Rose.Core.csproj" />
+    <Project Path="src/Rose.Editor/Rose.Editor.csproj" />
     <Project Path="src/Rose.Engine/Rose.Engine.csproj" />
     <Project Path="src/Rose.Host/Rose.Host.csproj" />
     <Project Path="src/Rose.Net/Rose.Net.csproj" />
+    <Project Path="src/Rose.Player/Rose.Player.csproj" />
+    <Project Path="src/Rose.Scenes/Rose.Scenes.csproj" />
     <Project Path="src/Rose.Server/Rose.Server.csproj" />
     <Project Path="src/Rose.Sim/Rose.Sim.csproj" />
     <Project Path="src/Rose.Tools/Rose.Tools.csproj" />

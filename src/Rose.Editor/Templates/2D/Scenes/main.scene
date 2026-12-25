@@ -1,0 +1,450 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": false,
+    "background": [0.16, 0.14, 0.24],
+    "realistic": false,
+    "sun": [50, -40]
+  },
+  "lastId": 24,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Camera",
+      "position": [-420, 40, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.GameCamera",
+          "ViewHeight": 720,
+          "Follow": "Player",
+          "Softness": 0.3
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Player",
+      "position": [-420, -100, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/rosebud"
+          },
+          "Layer": 5
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [44, 60, 1]
+        },
+        {
+          "$type": "Rose.Scenes.PlayerControl",
+          "Style": "Platformer",
+          "Speed": 300,
+          "JumpHeight": 170,
+          "Gravity": 1900
+        },
+        {
+          "$type": "Respawn",
+          "FallLimit": -600
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Ground",
+      "position": [-200, -290, 1],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [900, 180],
+          "Color": [0.33, 0.27, 0.42, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [900, 180, 1]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Grass",
+      "position": [-200, -206.0, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [900, 12],
+          "Color": [0.45, 0.72, 0.42, 1],
+          "Layer": 1
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Ledge",
+      "position": [150, -80, 1],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [220, 40],
+          "Color": [0.33, 0.27, 0.42, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [220, 40, 1]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Grass",
+      "position": [150, -66.0, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [220, 12],
+          "Color": [0.45, 0.72, 0.42, 1],
+          "Layer": 1
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Ledge 2",
+      "position": [430, 60, 1],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [200, 40],
+          "Color": [0.33, 0.27, 0.42, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [200, 40, 1]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Grass",
+      "position": [430, 74.0, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [200, 12],
+          "Color": [0.45, 0.72, 0.42, 1],
+          "Layer": 1
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Ground 2",
+      "position": [860, -290, 1],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [820, 180],
+          "Color": [0.33, 0.27, 0.42, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [820, 180, 1]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Grass",
+      "position": [860, -206.0, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [820, 12],
+          "Color": [0.45, 0.72, 0.42, 1],
+          "Layer": 1
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Step",
+      "position": [780, -150, 1],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [140, 100],
+          "Color": [0.33, 0.27, 0.42, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [140, 100, 1]
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Grass",
+      "position": [780, -106.0, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [140, 12],
+          "Color": [0.45, 0.72, 0.42, 1],
+          "Layer": 1
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "High ledge",
+      "position": [1060, 0, 1],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [240, 40],
+          "Color": [0.33, 0.27, 0.42, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [240, 40, 1]
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Grass",
+      "position": [1060, 14.0, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [240, 12],
+          "Color": [0.45, 0.72, 0.42, 1],
+          "Layer": 1
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Coin",
+      "position": [-160, -160, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Coin",
+      "position": [110, -20, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Coin",
+      "position": [190, -20, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Coin",
+      "position": [430, 120, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Coin",
+      "position": [600, 40, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Coin",
+      "position": [780, -60, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Coin",
+      "position": [1010, 60, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Coin",
+      "position": [1110, 60, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Budling",
+      "position": [930, -168, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/budling"
+          },
+          "Layer": 4
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 48, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Patrol",
+          "Distance": [160, 0, 0],
+          "Seconds": 3
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Flag",
+      "position": [1220, -152, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/flag"
+          },
+          "Layer": 2
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 96, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Goal"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
+using Rose.Data;
+using Rose.Generators;
+
+namespace Rose.Editor;
+
+/// <summary>A compile error, and where in which script.</summary>
+internal sealed record ScriptProblem(string File, int Line, string Message)
+{
+    public override string ToString() => Line > 0 ? $"{Path.GetFileName(File)}, line {Line}: {Message}" : Message;
+}
+
+/// <summary>
+/// Turns a project's scripts into an assembly, inside the editor: nobody needs the .NET SDK to make a game. Runs the
+/// same source generator the engine's own build uses, so a script's public fields can be saved and edited.
+/// </summary>
+internal static unsafe class ScriptCompiler
+{
+    private const string Usings = """
+        global using System;
+        global using System.Collections.Generic;
+        global using System.Linq;
+        global using System.Numerics;
+        global using Rose;
+        global using Rose.Data;
+        global using Rose.Scenes;
+        """;
+
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(FindReferences);
+
+    public static (byte[]? Assembly, IReadOnlyList<ScriptProblem> Problems) Compile(string folder)
+    {
+        var parse = new CSharpParseOptions(LanguageVersion.Latest);
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(Usings, parse) };
+        var walk = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden };
+        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.cs", walk).Order(StringComparer.Ordinal).ToList() : [];
+        if (files.Count == 0) return (null, []);
+        foreach (var file in files)
+            trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(File.ReadAllText(file), System.Text.Encoding.UTF8), parse, file));
+
+        // A new name each time: two versions of an assembly with one name confuse the debugger and stack traces.
+        var compilation = CSharpCompilation.Create($"Scripts_{Guid.NewGuid():N}", trees, References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug, nullableContextOptions: NullableContextOptions.Annotations));
+        CSharpGeneratorDriver.Create([new DataAssetGenerator().AsSourceGenerator()], parseOptions: parse)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var generatorProblems);
+
+        using var output = new MemoryStream();
+        var result = generated.Emit(output, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded));
+        // The generator's messages say what to do about it, so they come before the compiler's consequences of the same mistake.
+        var problems = generatorProblems.Concat(result.Diagnostics).Where(d => d.Severity == DiagnosticSeverity.Error)
+            // The generator's locations are not in a syntax tree, but do have a path.
+            .Select(d => (Message: d.GetMessage(), Place: d.Location.GetLineSpan()))
+            .Select(d => new ScriptProblem(d.Place.Path ?? "", string.IsNullOrEmpty(d.Place.Path) ? 0 : d.Place.StartLinePosition.Line + 1, d.Message))
+            .Distinct().ToList();
+        return result.Success && problems.Count == 0 ? (output.ToArray(), []) : (null, problems);
+    }
+
+    /// <summary>
+    /// The runtime's and engine's assemblies as the compiler wants them, read from memory: in the released editor they
+    /// are packed inside its executable, with no files to point at.
+    /// </summary>
+    private static List<MetadataReference> FindReferences()
+    {
+        string[] names =
+        [
+            "System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Collections.Concurrent", "System.Collections.Immutable", "System.Console",
+            "System.Linq", "System.Memory", "System.Numerics.Vectors", "System.ObjectModel", "System.Runtime.Extensions", "System.Runtime.InteropServices",
+            "System.Text.Json", "System.Text.RegularExpressions", "System.Threading", "System.Threading.Tasks", "System.Diagnostics.Debug", "netstandard",
+            "Rose.Core", "Rose.Engine", "Rose.Scenes", "SDL3-CS",
+        ];
+        var list = new List<MetadataReference>();
+        foreach (var name in names)
+        {
+            Assembly assembly;
+            try { assembly = Assembly.Load(new AssemblyName(name)); }
+            catch (FileNotFoundException) { continue; }
+            if (assembly.TryGetRawMetadata(out var blob, out var length))
+                list.Add(AssemblyMetadata.Create(ModuleMetadata.CreateFromMetadata((nint)blob, length)).GetReference(display: name));
+        }
+        return list;
+    }
+}
+
+/// <summary>The compiled scripts in use. Loading new ones lets go of the old.</summary>
+internal sealed class ScriptHost
+{
+    private AssemblyLoadContext? _context;
+    private Assembly? _assembly;
+
+    public void Load(byte[]? assembly)
+    {
+        Unload();
+        if (assembly is null) return;
+        _context = new AssemblyLoadContext("scripts", isCollectible: true);
+        _assembly = _context.LoadFromStream(new MemoryStream(assembly));
+        RuntimeHelpers.RunModuleConstructor(_assembly.ManifestModule.ModuleHandle);
+    }
+
+    public void Unload()
+    {
+        if (_assembly is not null) DataTypes.Forget(_assembly);
+        _assembly = null;
+        _context?.Unload();
+        _context = null;
+    }
+}

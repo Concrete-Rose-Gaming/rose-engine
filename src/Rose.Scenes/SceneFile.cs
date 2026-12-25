@@ -1,0 +1,184 @@
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using Rose.Data;
+
+namespace Rose.Scenes;
+
+/// <summary>
+/// Scenes as JSON (<c>.scene</c>): one entry per object, each component written like a data asset. Easy to read, compare
+/// and merge. Reading is forgiving, because scripts change: a field a component no longer has is reported and dropped,
+/// and a component whose class is missing keeps its text for when it comes back.
+/// </summary>
+public static class SceneFile
+{
+    public const string Extension = ".scene";
+    private const int Version = 1;
+    private static readonly JsonWriterOptions Pretty = new() { Indented = true, IndentSize = 2 };
+    private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+
+    public static string Write(Scene scene)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Pretty))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("version", Version);
+            w.WritePropertyName("scene");
+            w.WriteRawValue(WriteSettings(scene));
+            w.WriteNumber("lastId", scene.LastId);
+            w.WriteStartArray("objects");
+            foreach (var o in scene.Objects) WriteObject(w, o, scene.Host.Data);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        return DataJson.Tidy(Encoding.UTF8.GetString(ms.ToArray())) + "\n";
+    }
+
+    /// <summary>The scene's own settings, without its objects.</summary>
+    internal static string WriteSettings(Scene scene)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Pretty))
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("3d", scene.Is3D);
+            Numbers(w, "background", scene.Background.X, scene.Background.Y, scene.Background.Z);
+            w.WriteBoolean("realistic", scene.Realistic);
+            Numbers(w, "sun", scene.Sun.X, scene.Sun.Y);
+            w.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    internal static string WriteObject(SceneObject o)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms, Pretty)) WriteObject(w, o, o.Scene.Host.Data);
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    private static void WriteObject(Utf8JsonWriter w, SceneObject o, DataStore data)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("id", o.Id);
+        w.WriteString("name", o.Name);
+        if (!o.Active) w.WriteBoolean("active", false);
+        Numbers(w, "position", o.Position.X, o.Position.Y, o.Position.Z);
+        if (o.Rotation != Vector3.Zero) Numbers(w, "rotation", o.Rotation.X, o.Rotation.Y, o.Rotation.Z);
+        if (o.Scale != Vector3.One) Numbers(w, "scale", o.Scale.X, o.Scale.Y, o.Scale.Z);
+        w.WriteStartArray("components");
+        foreach (var b in o.Behaviours)
+            w.WriteRawValue(b is MissingBehaviour m ? m.Json : DataJson.Write(b, nameOf: data.NameOf));
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    private static void Numbers(Utf8JsonWriter w, string name, params ReadOnlySpan<float> values)
+    {
+        w.WriteStartArray(name);
+        // JSON has no word for infinity, and one bad number must not make a scene impossible to save.
+        foreach (var v in values) w.WriteNumberValue(float.IsFinite(v) ? v : 0);
+        w.WriteEndArray();
+    }
+
+    /// <summary>Read a scene. <paramref name="warn"/> hears about anything left out.</summary>
+    public static Scene Read(string json, SceneHost host, string name, Action<string>? warn = null)
+    {
+        warn ??= Log.Warn;
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(DataJson.SkipBom(Encoding.UTF8.GetBytes(json)), Lenient); }
+        catch (JsonException ex) { throw new InvalidDataException($"scene {name} is not valid JSON: {ex.Message}"); }
+        using var _ = doc;
+        var root = doc.RootElement;
+        try
+        {
+            if (root.GetProperty("version").GetInt32() is var v and > Version)
+                throw new InvalidDataException($"scene {name} was saved by a newer version of the editor ({v}, this one reads up to {Version})");
+            var scene = new Scene(host) { Name = name };
+            ReadSettings(scene, root.GetProperty("scene"));
+            if (root.TryGetProperty("lastId", out var last)) scene.LastId = last.GetInt32();
+            var used = new HashSet<int>();
+            foreach (var e in root.GetProperty("objects").EnumerateArray())
+            {
+                var o = ReadObject(e, scene, warn);
+                // Two of a number (a merge, or a copy by hand): the second gets a new one.
+                if (!used.Add(o.Id)) o.Id = 0;
+                scene.Insert(scene.Objects.Count, o);
+                used.Add(o.Id);
+            }
+            return scene;
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            throw new InvalidDataException($"scene {name} is not a scene file this editor can read: {ex.Message}");
+        }
+    }
+
+    public static Scene Load(string path, SceneHost host, Action<string>? warn = null) =>
+        Read(File.ReadAllText(path), host, Path.GetFileNameWithoutExtension(path), warn);
+
+    internal static void ReadSettings(Scene scene, JsonElement e)
+    {
+        if (e.TryGetProperty("3d", out var is3D)) scene.Is3D = is3D.GetBoolean();
+        if (e.TryGetProperty("background", out var b)) scene.Background = Vector(b);
+        if (e.TryGetProperty("realistic", out var r)) scene.Realistic = r.GetBoolean();
+        if (e.TryGetProperty("sun", out var s)) scene.Sun = new Vector2(s[0].GetSingle(), s[1].GetSingle());
+    }
+
+    internal static SceneObject ReadObject(JsonElement e, Scene scene, Action<string> warn)
+    {
+        var o = new SceneObject { Id = Math.Max(0, e.GetProperty("id").GetInt32()), Name = e.GetProperty("name").GetString() ?? "", Scene = scene };
+        if (e.TryGetProperty("active", out var active)) o.Active = active.GetBoolean();
+        if (e.TryGetProperty("position", out var p)) o.Position = Vector(p);
+        if (e.TryGetProperty("rotation", out var r)) o.Rotation = Vector(r);
+        if (e.TryGetProperty("scale", out var s)) o.Scale = Vector(s);
+        if (e.TryGetProperty("components", out var list))
+            foreach (var c in list.EnumerateArray()) o.Add(ReadBehaviour(c, scene, o.Name, warn));
+        return o;
+    }
+
+    private static Vector3 Vector(JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
+
+    private static Behaviour ReadBehaviour(JsonElement e, Scene scene, string on, Action<string> warn)
+    {
+        var typeName = e.TryGetProperty(DataJson.TypeKey, out var t) ? t.GetString() ?? "" : "";
+        if (!DataTypes.TryFind(typeName, out var type, out var create) || !typeof(Behaviour).IsAssignableFrom(type))
+        {
+            warn($"{scene.Name}: '{on}' has a component '{typeName}' that no script defines. It is kept, but does nothing.");
+            return new MissingBehaviour(typeName, e.GetRawText());
+        }
+        var data = scene.Host.Data;
+        var behaviour = (Behaviour)create();
+        try { DataJson.Read(behaviour, e, Resolve, IdOf); }
+        catch (DataException)
+        {
+            // Something in it no longer fits the class. Take the fields one at a time and leave out those that fail.
+            behaviour = (Behaviour)create();
+            foreach (var field in e.EnumerateObject())
+            {
+                if (field.Name == DataJson.TypeKey) continue;
+                try
+                {
+                    using var one = JsonDocument.Parse("{\"" + JsonEncodedText.Encode(field.Name) + "\": " + field.Value.GetRawText() + "}");
+                    DataJson.Read(behaviour, one.RootElement, Resolve, IdOf);
+                }
+                catch (DataException ex) { warn($"{scene.Name}: '{on}': left out {ex.Message.TrimStart('(')}"); }
+            }
+        }
+        return behaviour;
+
+        DataAsset? Resolve(AssetId id, string? name)
+        {
+            if (id != default && data.Contains(id)) return data.Load(id);
+            return name is not null && IdOf(name) is { } byName && data.Contains(byName) ? data.Load(byName) : null;
+        }
+
+        AssetId? IdOf(string name)
+        {
+            foreach (var a in data.AllAssets)
+                if (a.Name == name) return a.Id;
+            return null;
+        }
+    }
+}

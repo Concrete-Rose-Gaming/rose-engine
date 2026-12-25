@@ -32,9 +32,10 @@ public sealed record EngineOptions
     public static string ShippedContentDirectory(string game)
     {
         var beside = Path.Combine(AppContext.BaseDirectory, "Built");
-        if (Directory.Exists(Path.Combine(beside, game))) return Path.Combine(beside, game);
-        if (!OperatingSystem.IsMacOS() || Directory.Exists(beside)) return beside;
-        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Built"));
+        // A Mac app keeps its content in Resources, beside the folder its program is in.
+        if (OperatingSystem.IsMacOS() && !Directory.Exists(beside)) beside = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Built"));
+        var own = Path.Combine(beside, game);
+        return Directory.Exists(own) ? own : beside;
     }
 
     /// <summary>

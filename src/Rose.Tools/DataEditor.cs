@@ -10,7 +10,7 @@ namespace Rose.Tools;
 /// Draws a data asset field by field and writes every edit straight into it: the game, which holds the same object,
 /// sees the change on its next frame. Lists can grow and shrink, references pick from the assets of the right type.
 /// </summary>
-internal sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) : IDataVisitor
+public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) : IDataVisitor
 {
     /// <summary>Set when any field changed during the last visit.</summary>
     public bool Changed { get; set; }

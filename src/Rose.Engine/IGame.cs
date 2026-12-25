@@ -48,6 +48,14 @@ public sealed class GameContext
     /// <summary>Typed input actions (keyboard and mouse). Declare them in Init. Read them in FixedUpdate for the simulation, or in Update for the camera.</summary>
     public Input Input { get; } = new();
 
+    /// <summary>Whether Escape closes the program. On by default, for samples and tests; an editor or a game with menus turns it off.</summary>
+    public bool EscapeQuits { get; set; } = true;
+    /// <summary>Asked before the window closes; return false to stay open (to offer to save first, say).</summary>
+    public Func<bool>? ConfirmQuit { get; set; }
+    internal bool Quitting { get; private set; }
+    /// <summary>End the program after this frame, without asking <see cref="ConfirmQuit"/>.</summary>
+    public void Quit() => Quitting = true;
+
     private readonly List<IOverlay> _overlays = new();
     public IReadOnlyList<IOverlay> Overlays => _overlays;
 

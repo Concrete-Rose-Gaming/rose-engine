@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rose.Scenes: scenes made of objects with components, the file format the editor saves, and what runs them.
+       The editor, the player it exports games with, and any IGame that wants scenes all use this. -->
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Engine/Rose.Engine.csproj" />
+    <!-- Writes how each Behaviour's fields are saved and shown. Compile time only. -->
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+    <InternalsVisibleTo Include="RoseEditor" />
+  </ItemGroup>
+</Project>
