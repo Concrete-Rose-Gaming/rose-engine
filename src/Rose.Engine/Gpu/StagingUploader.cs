@@ -28,6 +28,9 @@ public sealed unsafe class StagingUploader : IDisposable
     public void UploadBuffer(nint buffer, uint dstOffset, ReadOnlySpan<byte> data) =>
         Enqueue(new Pending(false, buffer, 0, 0, 0, dstOffset, 0, data.Length), data);
 
+    /// <summary>Drop queued uploads into a resource that is about to be released.</summary>
+    public void Forget(nint target) => _pending.RemoveAll(p => p.Target == target);
+
     private void Enqueue(Pending p, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty) return;

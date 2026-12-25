@@ -1,22 +1,25 @@
 # Rose Engine
 
-A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping 2D creature games to
-desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design — C# on SDL3* doc; this repo follows it.
+A small, opinionated C# game engine on SDL3 and SDL_GPU, built for shipping Concrete Rose games,
+2D and 3D, to desktop (Windows, macOS, Linux). The design lives in the *Game Engine Design — C# on SDL3* doc; this repo follows it.
+Games live in repositories of their own and take the engine as a Git submodule; the games here are the engine's
+own samples and tests.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, binary asset formats, logging |
+| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, model poses and clip sampling, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream |
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) and the server command line |
-| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, sprite batcher, the loop, `IGame` |
-| `src/Rose.Engine/Content` | Engine-owned content (the sprite shaders) |
+| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, the loop, `IGame` |
+| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
-| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector |
-| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders; cached, parallel, typed accessors, size report |
+| `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
+| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders, glTF models (with PNG and JPEG textures), data assets; cached, parallel, typed accessors, size report |
+| `games/ModelViewer` | Shows every glTF model in its content playing its clips, and crowds of them (`scripts/run-modelviewer.sh`) |
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
 | `games/Sandbox.Server` | Test game dedicated server (`sandbox-server`): headless, Native AOT |
@@ -39,6 +42,8 @@ SDL3, SDL_shadercross and DXC all come from NuGet; there is nothing native to bu
 ```sh
 scripts/run-sandbox.sh                 # build content + code, open the Sandbox in listen mode (WASD moves, Space waves, Esc quits)
 scripts/smoke.sh                       # headless: render 30 frames (with and without the tools), check pixels
+scripts/smoke-models.sh                # headless: render the Model Viewer's glTF models with shadows, check pixels
+scripts/run-modelviewer.sh             # look at glTF models; --extra DIR adds a folder of your own
 dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
 scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~3 MB file)
@@ -149,6 +154,33 @@ Only UDP 7777 is opened, and the server only lets in holders of a sealed token, 
 - **No reflection serialization.** Every asset format is hand-written binary (`Rose.Core/Formats`).
 - **2D is 3D with constraints.** One camera with an orthographic flag; sprites are quads with a z for sorting.
   Clip space is SDL_GPU's left-handed convention, +y up.
+- **3D.** Build geometry with `MeshBuilder` (prisms from map polygons, borders, cones), upload it once with
+  `renderer.Meshes.Create(...)`, and `renderer.Meshes.Draw(handle, world, tint)` it every frame; copies of one mesh
+  are one draw call. World space is left-handed and a triangle faces the side it looks clockwise from.
+  Meshes are toon shaded by default (`renderer.Lighting`: one light in three flat steps, plus distance haze) and 4x
+  antialiased. `renderer.Lighting.Style = LightingStyle.Realistic` lights everything physically instead (GGX
+  metal/roughness, sky and ground light, filmic tone mapping) with a sun shadow map fitted to the view
+  (`ShadowDistance`, `ShadowMapSize`). Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui`
+  (screen pixels from the bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet:
+  transparent meshes and a depth test between sprites and meshes.
+- **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
+  reads meshes, vertex colours, full materials (base colour, normal, metal/roughness, occlusion and emissive maps as
+  PNG or baseline and progressive JPEG, kept compressed until loaded), alpha cut-outs, double-sided materials, levels
+  of detail (meshes whose node name ends in `_lod1`, `_lod2`), the node tree, skins (up to 4 bones a vertex, 256 bones a
+  model) and clips, and turns
+  glTF's right-handed space into the engine's by mirroring x, so a model facing +z in its export faces +z here.
+  Parts without a skin ride on their node, so node-animated models (Kenney's) play too. `.meta` settings:
+  `scale = 0.01` for a model made in centimetres, `clips = false` to drop the animations. Not read: morph targets,
+  Draco or meshopt compression, KTX2 textures, second UV sets. Single-sided models
+  drawn with a mirrored `world` matrix (a negative scale) show their insides; mirror the node in the file instead. At runtime:
+  `var hero = renderer.Models.Load(assets, Assets.Models.Hero)`, `var pose = new ModelPose(file)` (file is
+  `renderer.Models.Get(hero).File`), then each frame `pose.Sample(file.FindClip("walk"), seconds)` (and
+  `pose.Blend(other, t, weight)` to fade) and `renderer.Models.Draw(hero, world, pose, tint)`. Skinning runs on
+  the GPU: a pose becomes bone matrices once per frame however many models draw it, and all copies of a model draw
+  together, so a crowd that shares a handful of poses costs a few draw calls. `pose.NodeMatrix(node)` tells
+  where a hand is, to put a tool in it.
+- **Map camera.** `StrategyCamera` pans, zooms towards the pointer, turns, and leans down as it closes in. Turn a mouse
+  position into a line of sight with `camera.ScreenToRay`.
 - **Forge.** `forge build --content Engine=... --content Game=... --out Built`. Each source asset gets a `.meta`
   sidecar holding a stable GUID and its import settings; **commit the .meta files**. Imports are cached on
   hash(source, importer version, settings). Shaders are HLSL, compiled by DXC to SPIR-V and DXIL and by
@@ -163,11 +195,43 @@ Only UDP 7777 is opened, and the server only lets in holders of a sealed token, 
   `frame_width` / `frame_height` (and `frame_ms`). At runtime `assets.LoadSprite(id)` gives a `SpriteSheet`;
   `sheet.FrameAt(tag, seconds)` picks the frame and `renderer.Sprites.Draw(sheet, frame, position)` draws it
   around its pivot. Playback is a pure function of time (`SpriteAnimation`), so it needs no per-entity state.
+- **Data assets** (like Unity's ScriptableObjects). Game data that lives in content instead of code: unit stats,
+  tuning, settings. Write a class and mark it:
+
+  ```csharp
+  [DataAsset]
+  public sealed partial class UnitDef : DataAsset
+  {
+      [DataTip("Damage per volley")] [DataRange(0, 50)] public float Power = 4;
+      public int Cost = 25;
+      public UnitDef? UpgradesTo;               // another data asset
+      public AssetId Sprite;                    // any asset: a sprite, a model...
+      public List<Bonus> Bonuses = new();       // lists of anything here, [DataStruct] structs
+  }
+  ```
+
+  Then add a `.asset` file (JSON) to content: `{ "$type": "UnitDef", "Power": 6, "UpgradesTo": { "asset":
+  "Game/Units/veterans" } }`. A field the file leaves out keeps the value the class gives it. Forge checks the file,
+  gives references written by name their guid (a reference by guid survives renaming the asset), and adds it to
+  `Assets.g.cs`. At runtime `context.Assets.Data.Load<UnitDef>(Assets.Units.Regulars)` (or `new DataStore(builtDir)`
+  in a headless simulation) gives the asset; everything that loads it gets the same object, references included,
+  and `All<UnitDef>()` loads every one. The source generator writes the code that reads, writes and shows each
+  class, so nothing reflects at runtime. Fields can be numbers, `bool`, `string`, enums (flags too), `Vector2-4`,
+  `AssetId`, data assets, `[DataStruct]` structs and `List<>`s of these; anything else is a compile error unless it
+  is `[DataIgnore]`. In the developer tools, **Windows > Data** lists every data asset by type and edits it live:
+  sliders for `[DataRange]`, tips from `[DataTip]`, menus for enums and references, a colour picker for `Vector4`,
+  add and remove for lists. **Save** (Ctrl+S) writes it back to its `.asset` file, **Revert** reads it from disk
+  again. A field in the file that the class does not have is an error (with a guess at what was meant), not a value
+  quietly dropped. Without a build, `DataStore.FromDirectory(folder)` reads the `.asset` files as they are (and saves
+  straight back to them) and `DataStore.FromResources(assembly, "Data/")` reads copies embedded in an assembly.
+  `asset.Copy<T>()` gives a copy that belongs to no store. The Sandbox keeps its movement speed and creature looks
+  this way (`Content/Settings`, `Content/Looks`).
 - **Developer tools.** In Debug builds (`RoseTools=true`) a game calls `DevTools.Attach(context)` under
   `#if ROSE_DEV`, registers its worlds with `AddWorld` and its components with the generated
   `InspectableComponents.Register(tools.Inspectors)`, and gets an entity inspector (edit any field of any
   `[Replicated]` or `[Inspect]` component live; server edits replicate), frame and network stats, an asset
-  browser that previews textures, atlas pages and animated sprites, and `AddPanel` for its own windows.
+  browser that previews textures, atlas pages and animated sprites, a data asset editor (above), and `AddPanel` for
+  its own windows.
   Engine overlays (`IOverlay`) draw after the sprites and see input first. Release builds leave all of it out.
 - **Fixed timestep.** Simulate in `FixedUpdate` with `Time.Fixed`; draw in `Render` and interpolate with `Time.Alpha`.
   The MMO server ticks at 20 Hz (`EngineOptions.TickRate`, `--tick-rate`); `HeadlessLoop` runs a simulation with
@@ -217,7 +281,8 @@ Only UDP 7777 is opened, and the server only lets in holders of a sealed token, 
   `token` and `run` commands.
 - **Typed input.** Declare actions once (`context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W)`,
   `context.Input.Button("Wave").Bind(Key.Space)`) and read them in `FixedUpdate`. Keys are physical positions;
-  a press is latched until a tick takes it; keys the dev tools capture never reach the game.
+  a press is latched until a tick takes it; mouse buttons bind the same way, with
+  `Input.Pointer` and `Input.TakeWheel()` beside them; keys the dev tools capture never reach the game.
 
 ## Milestones
 

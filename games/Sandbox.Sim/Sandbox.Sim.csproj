@@ -9,4 +9,9 @@
     <ProjectReference Include="../../src/Rose.Server/Rose.Server.csproj" />
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The dedicated server is a single file with no content folder, so it carries its own copy of the movement
+         settings. Clients predict with the same ones. -->
+    <EmbeddedResource Include="../Sandbox/Content/Settings/movement.asset" LogicalName="Settings/movement.asset" />
+  </ItemGroup>
 </Project>
