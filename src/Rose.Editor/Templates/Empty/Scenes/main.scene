@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": false,
+    "background": [0.13, 0.12, 0.17],
+    "realistic": false,
+    "sun": [50, -40]
+  },
+  "lastId": 1,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Camera",
+      "position": [0, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.GameCamera"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,422 @@
+using System.Numerics;
+using Hexa.NET.ImGui;
+using Rose.Data;
+using Rose.Gpu;
+using Rose.Scenes;
+using Rose.Tools;
+using SDL3;
+
+namespace Rose.Editor;
+
+/// <summary>
+/// The editor: a game to the engine (it draws the scene) and an overlay over it (the panels around the scene). This part
+/// opens, builds, plays and saves; the panels and the scene view are in the other parts.
+/// </summary>
+internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
+{
+    private GameContext _context = null!;
+    private ImGuiBackend _ui = null!;
+    private SceneHost _host = null!;
+    private readonly ScriptHost _scripts = new();
+    private History _history = null!;
+    private EditorProject? _project;
+    private Scene? _scene;
+    private ScenePlayer? _playing;
+    private bool _paused, _step;
+    private DataEditor? _dataEditor;
+    private readonly HashSet<int> _selected = new();
+
+    private Task<ProjectBuild>? _building;
+    private bool _buildAgain;
+    private FileSystemWatcher? _watcher;
+    private long _filesChanged;
+    private IReadOnlyList<ScriptProblem> _problems = [];
+    private Task<string>? _exporting;
+    private readonly Settings _settings = Settings.Load();
+
+    private readonly List<(LogLevel Level, string Text)> _console = new();
+    private readonly Lock _consoleGate = new();
+
+    /// <summary>1 when something asked for on the command line did not work.</summary>
+    public int ExitCode { get; private set; }
+
+    /// <summary>A test counts frames, so nothing may depend on how long a build takes.</summary>
+    private bool Unattended => _context.Options.MaxFrames > 0;
+
+    private static string AppFolder => EngineOptions.ShippedContentDirectory("Editor");
+
+    // ---- IGame ----
+
+    public void Init(GameContext context)
+    {
+        _context = context;
+        context.EscapeQuits = false;
+        context.ConfirmQuit = () =>
+        {
+            if (!UnsavedWork) return true;
+            AskToSave(context.Quit);
+            return false;
+        };
+        Log.Sink = (level, text) =>
+        {
+            (level >= LogLevel.Warn ? Console.Error : Console.Out).WriteLine(text);
+            lock (_consoleGate)
+            {
+                _console.Add((level, text));
+                if (_console.Count > 2000) _console.RemoveRange(0, 500);
+            }
+            if (level == LogLevel.Error) _showConsole = true;
+        };
+        _host = new SceneHost(context.Assets, context.Renderer, context.Input);
+        _history = new History(() => _scene!, Log.Warn);
+        _ui = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
+        SetUpLook();
+        context.AddOverlay(this);
+        if (!Unattended) SDL.MaximizeWindow(context.Window.Handle);
+
+        if (start.Project is not { } folder) return;
+        if (start.Template is { } template) Attempt(() => OpenProject(EditorProject.Create(folder, Path.GetFileName(Path.GetFullPath(folder)), Path.Combine(AppFolder, "Templates", template))));
+        else Attempt(() => OpenProject(EditorProject.Open(folder)));
+        if (_project is null || (Unattended && _lastBuild is not { Succeeded: true })) ExitCode = 1;
+        if (_project is not null && start.Export is { } output && !Attempt(() => Log.Info("Exported " + _project.Export(output, PlayerFolder, AppFolder)))) ExitCode = 1;
+        if (start.Play) Play();
+    }
+
+    public void FixedUpdate(in Time time)
+    {
+        if (_playing is not null && (!_paused || _step)) _playing.FixedUpdate(time.Fixed);
+    }
+
+    public void Update(in Time time)
+    {
+        if (_playing is not null && (!_paused || _step))
+        {
+            _playing.Update(_step ? 1f / 60f : time.Delta);
+            _step = false;
+        }
+        TakeBuild();
+        if (Interlocked.Read(ref _filesChanged) is var changed and > 0 && Environment.TickCount64 - changed > 400 && _playing is null && !_history.IsOpen)
+        {
+            Interlocked.Exchange(ref _filesChanged, 0);
+            StartBuild();
+        }
+        if (_exporting is { IsCompleted: true } export)
+        {
+            _exporting = null;
+            if (export.IsCompletedSuccessfully)
+            {
+                Log.Info("Exported " + export.Result);
+                SDL.OpenURL(new Uri(Path.GetDirectoryName(export.Result)!).AbsoluteUri);
+            }
+            else Log.Error("Not exported: " + export.Exception!.InnerException!.Message);
+        }
+    }
+
+    public void Render(in Time time, Render.Renderer renderer)
+    {
+        if (_playing is not null) _playing.Draw();
+        else if (_scene is not null)
+        {
+            PlaceEditCamera(renderer);
+            _scene.Draw(editing: true, (b, ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}"));
+        }
+        else renderer.ClearColor = new Vector4(0.10f, 0.09f, 0.12f, 1);
+    }
+
+    public void Shutdown()
+    {
+        Log.Sink = null;
+        _watcher?.Dispose();
+        _host.Dispose();
+        _settings.Save();
+    }
+
+    // ---- IOverlay ----
+
+    public bool OnEvent(in SDL.Event e)
+    {
+        if ((SDL.EventType)e.Type == SDL.EventType.DropFile && e.Drop.Data != 0 && System.Runtime.InteropServices.Marshal.PtrToStringUTF8(e.Drop.Data) is { } file)
+        {
+            Dropped(file);
+            return true;
+        }
+        // The backend is given a key's release even when the game has the keyboard, so nothing sticks.
+        return _ui.ProcessEvent(in e) || _playing is null;
+    }
+
+    public void Frame(in Time time)
+    {
+        _ui.NewFrame(time.Delta);
+        Shortcuts();
+        DrawLayout();
+        _ui.EndFrame();
+    }
+
+    public void Upload(StagingUploader uploader) => _ui.Upload(uploader);
+    public void Draw(nint commandBuffer, nint renderPass, SDL.GPUTextureFormat format, uint width, uint height) => _ui.Draw(commandBuffer, renderPass, format, width, height);
+    public void Dispose() => _ui.Dispose();
+
+    // ---- projects ----
+
+    private bool UnsavedWork => _project is not null && (_history.Unsaved || _openScripts.Any(s => s.Unsaved) || _unsavedData.Count > 0);
+
+    /// <summary>Do something that reads or writes files, and put what went wrong in the console instead of ending the program.</summary>
+    private bool Attempt(Action action)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or DataException or ArgumentException or NotSupportedException)
+        {
+            Log.Error(ex.Message);
+            _message = ex.Message;
+            return false;
+        }
+    }
+
+    private static string PlayerFolder => Path.Combine(AppFolder, "Player");
+
+    private void OpenProject(EditorProject project)
+    {
+        // A build of the last project may still be writing: let it finish, and ignore it.
+        _building?.Wait();
+        _building = null;
+        Stop();
+        _watcher?.Dispose();
+        _watcher = null;
+        _project = project;
+        _scene = null;
+        _openScripts.Clear();
+        _unsavedData.Clear();
+        _selectedData = null;
+        _settings.Opened(project.Root);
+        lock (_consoleGate) _console.Clear();
+        ApplyBuild(project.Build());
+        var first = project.SceneNames.Contains(project.Info.StartScene) ? project.Info.StartScene : project.SceneNames.FirstOrDefault();
+        if (first is null) NewScene("main", is3D: false);
+        else OpenScene(first);
+        Watch(project);
+        _context.Window.Title = $"{project.Info.Name} - Rose Editor";
+    }
+
+    private void Watch(EditorProject project)
+    {
+        try
+        {
+            _watcher = new FileSystemWatcher(project.Root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
+            _watcher.Changed += Changed;
+            _watcher.Created += Changed;
+            _watcher.Deleted += Changed;
+            _watcher.Renamed += Changed;
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or PlatformNotSupportedException) { Log.Warn($"Changes to files will not be noticed by themselves; use Project > Build. ({ex.Message})"); }
+
+        void Changed(object sender, FileSystemEventArgs e)
+        {
+            var under = Path.GetRelativePath(project.Root, e.FullPath);
+            // Our own output changes too: only the sources matter.
+            if (under.StartsWith("Content" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || under.StartsWith("Scripts" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
+        }
+    }
+
+    private void StartBuild()
+    {
+        if (_project is not { } project) return;
+        if (Unattended) { ApplyBuild(project.Build()); return; }
+        if (_building is not null) { _buildAgain = true; return; }
+        _building = Task.Run(project.Build);
+    }
+
+    private void TakeBuild()
+    {
+        // The scene cannot be swapped under a drag or a running game.
+        if (_building is not { IsCompleted: true } done || _playing is not null || _history.IsOpen) return;
+        _building = null;
+        if (done.IsFaulted) Log.Error("The build failed: " + done.Exception!.InnerException!.Message);
+        else ApplyBuild(done.Result);
+        if (!_buildAgain) return;
+        _buildAgain = false;
+        StartBuild();
+    }
+
+    private ProjectBuild? _lastBuild;
+
+    /// <summary>
+    /// Switch to newly built content and scripts. The scene is written out with the old classes and read back with the
+    /// new ones; scripts that do not compile leave the last ones that did in use.
+    /// </summary>
+    private void ApplyBuild(ProjectBuild build)
+    {
+        _lastBuild = build;
+        foreach (var e in build.ContentErrors) Log.Error(e);
+        foreach (var p in build.ScriptProblems) Log.Error(p.ToString());
+        _problems = build.ScriptProblems;
+        var name = _scene?.Name;
+        var text = _scene is null ? null : SceneFile.Write(_scene);
+        var data = _unsavedData.Select(id => (Id: id, Json: _host.Data.ToJson(_host.Data.Load(id)))).ToList();
+        if (build.ScriptProblems.Count == 0) _scripts.Load(build.Scripts);
+        _context.Assets.Mount(_project!.Built);
+        _dataEditor = new DataEditor(_host.Data, a => _selectedData = a.Id);
+        _unsavedData.Clear();
+        foreach (var (id, json) in data) RestoreData(id, json);
+        if (text is not null) _scene = SceneFile.Read(text, _host, name!);
+        if (build.Succeeded && text is not null) Log.Info("Content and scripts are up to date.");
+    }
+
+    /// <summary>Put edits that were not saved yet back into a data asset after a build read it from disk again.</summary>
+    private void RestoreData(AssetId id, string json)
+    {
+        if (!_host.Data.Contains(id)) return;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            DataJson.Read(_host.Data.Load(id), doc.RootElement, (other, _) => _host.Data.Contains(other) ? _host.Data.Load(other) : null);
+            _unsavedData.Add(id);
+        }
+        catch (DataException ex) { Log.Warn(ex.Message); }
+    }
+
+    // ---- scenes ----
+
+    private void OpenScene(string name)
+    {
+        var scene = SceneFile.Load(GameProject.ScenePath(_project!.Scenes, name), _host);
+        Stop();
+        _scene = scene;
+        _selected.Clear();
+        _history.Clear();
+        ResetEditCamera();
+    }
+
+    private void NewScene(string name, bool is3D)
+    {
+        if (EditorProject.SafeName(name) != name) throw new InvalidDataException($"'{name}' cannot be a file name");
+        var path = Path.Combine(_project!.Scenes, name + SceneFile.Extension);
+        if (File.Exists(path)) throw new IOException($"there is already a scene called {name}");
+        var scene = new Scene(_host) { Name = name, Is3D = is3D };
+        var camera = scene.Add("Camera");
+        camera.Add<GameCamera>();
+        if (is3D) (camera.Position, camera.Rotation, scene.Background) = (new Vector3(0, 4, -9), new Vector3(20, 0, 0), new Vector3(0.62f, 0.75f, 0.88f));
+        File.WriteAllText(path, SceneFile.Write(scene));
+        OpenScene(name);
+    }
+
+    /// <summary>Save the scene, open scripts and changed data: everything there is to lose.</summary>
+    private bool SaveAll()
+    {
+        if (_project is null || _scene is null) return true;
+        return Attempt(() =>
+        {
+            // Through a second file, so a full disk or a crash never leaves half a scene.
+            var path = Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
+            var temporary = path + ".tmp";
+            File.WriteAllText(temporary, SceneFile.Write(_scene));
+            File.Move(temporary, path, overwrite: true);
+            _history.MarkSaved();
+            foreach (var s in _openScripts.Where(s => s.Unsaved)) s.Save();
+            foreach (var id in _unsavedData.ToList())
+            {
+                _host.Data.Save(_host.Data.Load(id));
+                _unsavedData.Remove(id);
+            }
+        });
+    }
+
+    // ---- playing ----
+
+    private void Play()
+    {
+        if (_scene is null || _project is null || _playing is not null) return;
+        CommitInspector();
+        // Play what the files say now, not what the last build saw.
+        foreach (var s in _openScripts.Where(s => s.Unsaved)) if (!Attempt(s.Save)) return;
+        if (_building is not null || _filesChanged != 0 || _lastBuild is not { Succeeded: true })
+        {
+            _building?.Wait();
+            (_building, _buildAgain) = (null, false);
+            Interlocked.Exchange(ref _filesChanged, 0);
+            ApplyBuild(_project.Build());
+        }
+        if (_problems.Count > 0)
+        {
+            Log.Error("Fix the script errors above to play.");
+            if (Unattended) ExitCode = 1;
+            return;
+        }
+        // The game changes a copy; stopping goes back to the scene as it was.
+        var current = SceneFile.Write(_scene);
+        var name = _scene.Name;
+        _playing = new ScenePlayer(SceneFile.Read(current, _host, name), n => n == name
+            ? SceneFile.Read(current, _host, name)
+            : SceneFile.Load(GameProject.ScenePath(_project.Scenes, n), _host), text =>
+        {
+            Log.Error(text);
+            if (Unattended) ExitCode = 1;
+        });
+        _paused = false;
+        _context.Input.ReleaseAll();
+        ImGui.SetWindowFocus((string?)null!);
+    }
+
+    private void Stop()
+    {
+        if (_playing is null) return;
+        _playing = null;
+        (_paused, _step) = (false, false);
+        _context.Input.ReleaseAll();
+    }
+
+    private void Export(string folder)
+    {
+        if (_project is not { } project || _exporting is not null || !SaveAll()) return;
+        _building?.Wait();
+        Log.Info("Exporting...");
+        _exporting = Task.Run(() => project.Export(folder, PlayerFolder, AppFolder));
+    }
+
+    private void Dropped(string file)
+    {
+        if (_project is null)
+        {
+            if (Directory.Exists(file) || Path.GetFileName(file) == GameProject.FileName) Attempt(() => OpenProject(EditorProject.Open(file)));
+            return;
+        }
+        if (File.Exists(file)) Attempt(() => Log.Info($"Added {Path.GetFileName(_project.Import(file))} to Content."));
+        else Log.Warn("Drop files, not folders. To add a folder, copy it into the project's Content folder.");
+        if (_watcher is null) StartBuild();
+    }
+}
+
+/// <summary>What the editor remembers between runs: the projects opened lately.</summary>
+internal sealed class Settings
+{
+    private static string? File => SDL.GetPrefPath("ConcreteRose", "RoseEditor") is { Length: > 0 } folder ? Path.Combine(folder, "recent.txt") : null;
+
+    public List<string> Recent { get; } = new();
+
+    public static Settings Load()
+    {
+        var s = new Settings();
+        try { if (File is { } f && System.IO.File.Exists(f)) s.Recent.AddRange(System.IO.File.ReadAllLines(f).Where(l => l.Length > 0).Take(10)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return s;
+    }
+
+    public void Opened(string folder)
+    {
+        Recent.Remove(folder);
+        Recent.Insert(0, folder);
+        if (Recent.Count > 10) Recent.RemoveAt(10);
+        Save();
+    }
+
+    public void Save()
+    {
+        try { if (File is { } f) System.IO.File.WriteAllLines(f, Recent); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}

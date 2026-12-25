@@ -50,7 +50,17 @@ public sealed unsafe class Renderer : IDisposable
     public Camera Camera { get; } = new();
     public Vector4 ClearColor { get; set; } = new(0.08f, 0.07f, 0.10f, 1f);
     public int DrawCallsLastFrame { get; private set; }
+    /// <summary>The size the last frame's game picture was drawn at, in pixels: the window, or <see cref="View"/>.</summary>
     public (int Width, int Height) Viewport { get; private set; }
+
+    /// <summary>
+    /// The part of the window the game is drawn into, in pixels from the top-left; null for all of it. An editor sets
+    /// it to the space between its panels. Overlays always cover the whole window.
+    /// </summary>
+    public (int X, int Y, int Width, int Height)? View { get; set; }
+
+    /// <summary>The size the next frame's game picture will be drawn at, in pixels.</summary>
+    public (int Width, int Height) ViewSize => View is { } v ? (v.Width, v.Height) : _window.SizeInPixels;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FrameUniforms
@@ -171,11 +181,10 @@ public sealed unsafe class Renderer : IDisposable
             DrawCallsLastFrame = 0;
             if (swapchain != 0)
             {
-                Viewport = ((int)sw, (int)sh);
                 DrawPass(cmd, swapchain, _device.SwapchainFormat, sw, sh);
             }
 
-            var (w, h) = swapchain != 0 ? ((uint)Viewport.Width, (uint)Viewport.Height) : ToUInt(_window.SizeInPixels);
+            var (w, h) = swapchain != 0 ? (sw, sh) : ToUInt(_window.SizeInPixels);
             if (capturePath is not null && w > 0 && h > 0)
             {
                 submitted = true; // Capture submits (or cancels) the command buffer itself
@@ -210,8 +219,10 @@ public sealed unsafe class Renderer : IDisposable
 
     private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height)
     {
+        var view = ClampView(width, height);
+        Viewport = (view.W, view.H);
         var has3D = Meshes.Count > 0 || Models.Count > 0 || Flags.Count > 0;
-        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor);
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor);
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
@@ -220,10 +231,29 @@ public sealed unsafe class Renderer : IDisposable
             StoreOp = SDL.GPUStoreOp.Store,
         };
         var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&colorTarget), 1, 0), "SDL_BeginGPURenderPass");
-        DrawSprites(cmd, pass, format, Sprites, _spriteInstances, Camera.ViewProjection(width, height));
-        DrawSprites(cmd, pass, format, Ui, _uiInstances, Rose.Projection.OrthoOffCenter(0, width, 0, height, -1000f, 1000f));
+        SetView(pass, view);
+        DrawSprites(cmd, pass, format, Sprites, _spriteInstances, Camera.ViewProjection(view.W, view.H));
+        DrawSprites(cmd, pass, format, Ui, _uiInstances, Rose.Projection.OrthoOffCenter(0, view.W, 0, view.H, -1000f, 1000f));
+        SetView(pass, new SDL.Rect { W = (int)width, H = (int)height });
         foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
         SDL.EndGPURenderPass(pass);
+    }
+
+    /// <summary><see cref="View"/> kept inside the target, and never empty (a zero-sized viewport is an error).</summary>
+    private SDL.Rect ClampView(uint width, uint height)
+    {
+        if (View is not { } v) return new SDL.Rect { W = (int)width, H = (int)height };
+        var x = Math.Clamp(v.X, 0, (int)width - 1);
+        var y = Math.Clamp(v.Y, 0, (int)height - 1);
+        return new SDL.Rect { X = x, Y = y, W = Math.Clamp(v.Width, 1, (int)width - x), H = Math.Clamp(v.Height, 1, (int)height - y) };
+    }
+
+    /// <summary>Point an open render pass at a rectangle of its target.</summary>
+    internal static void SetView(nint pass, SDL.Rect view)
+    {
+        var viewport = new SDL.GPUViewport { X = view.X, Y = view.Y, W = view.W, H = view.H, MinDepth = 0, MaxDepth = 1 };
+        SDL.SetGPUViewport(pass, in viewport);
+        SDL.SetGPUScissor(pass, in view);
     }
 
     private void DrawSprites(nint cmd, nint pass, SDL.GPUTextureFormat format, SpriteBatch sprites, InstanceBuffer instances, Matrix4x4 viewProjection)

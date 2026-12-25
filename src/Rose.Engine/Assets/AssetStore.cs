@@ -17,13 +17,20 @@ public sealed class AssetStore : IDisposable
     private readonly Dictionary<AssetId, ModelFile> _modelById = new();
     private readonly Dictionary<string, ManifestEntry> _byName = new(StringComparer.Ordinal);
     private readonly string _root;
+    private readonly Manifest _base;
+    private string? _mounted;
+    private readonly HashSet<AssetId> _mountedIds = new();
 
-    public Manifest Manifest { get; }
+    /// <summary>Everything that can be loaded: the store's own content plus what is mounted.</summary>
+    public Manifest Manifest { get; private set; }
+
+    /// <summary>Goes up each time <see cref="Mount"/> or <see cref="Unmount"/> replaces content: anything loaded before is stale.</summary>
+    public int Version { get; private set; }
 
     private Rose.Data.DataStore? _data;
 
     /// <summary>The game's data assets (<see cref="Rose.Data.DataAsset"/>), loaded on first use and shared.</summary>
-    public Rose.Data.DataStore Data => _data ??= new Rose.Data.DataStore(_root, Manifest);
+    public Rose.Data.DataStore Data => _data ??= _mounted is null ? new Rose.Data.DataStore(_root, _base) : new Rose.Data.DataStore(_mounted);
 
     public AssetStore(GpuDevice device, StagingUploader uploader, string builtDirectory)
     {
@@ -33,9 +40,49 @@ public sealed class AssetStore : IDisposable
         var manifestPath = Path.Combine(_root, Manifest.FileName);
         if (!File.Exists(manifestPath))
             throw new FileNotFoundException($"No content manifest at {manifestPath}. Run Forge first (scripts/build-content.sh).", manifestPath);
-        Manifest = Manifest.Read(File.ReadAllBytes(manifestPath));
+        Manifest = _base = Manifest.Read(File.ReadAllBytes(manifestPath));
         foreach (var e in Manifest.Entries)
             _byName[e.Name] = e;
+    }
+
+    /// <summary>
+    /// Add a second built content folder, or load it again after a build: the editor opens a project's content this way
+    /// over its own, and a packaged project's player does too. Replaces the folder mounted before. Everything loaded is
+    /// forgotten, so load again whatever you use; the engine's own shaders stay. Call it between frames, not from Render.
+    /// </summary>
+    public void Mount(string builtDirectory)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(builtDirectory));
+        // Read before anything is dropped: a missing or broken manifest leaves the store as it was.
+        var added = Manifest.Read(File.ReadAllBytes(Path.Combine(root, Manifest.FileName)));
+        Remount(root, added);
+    }
+
+    /// <summary>Drop the mounted folder and everything loaded.</summary>
+    public void Unmount() => Remount(null, null);
+
+    private void Remount(string? root, Manifest? added)
+    {
+        foreach (var handle in _textureById.Values)
+            if (_textures.Contains(handle)) _textures.Remove(handle).Dispose();
+        _textureById.Clear();
+        _spriteById.Clear();
+        _modelById.Clear();
+        _data = null;
+        _byName.Clear();
+        _mountedIds.Clear();
+        _mounted = root;
+        var all = new Manifest();
+        foreach (var e in added?.Entries ?? [])
+        {
+            all.Entries.Add(e);
+            _mountedIds.Add(e.Id);
+            _byName[e.Name] = e;
+        }
+        foreach (var e in _base.Entries)
+            if (!_mountedIds.Contains(e.Id) && _byName.TryAdd(e.Name, e)) all.Entries.Add(e);
+        Manifest = all;
+        Version++;
     }
 
     public ManifestEntry Entry(AssetId id) =>
@@ -78,6 +125,12 @@ public sealed class AssetStore : IDisposable
         return _modelById[id] = ModelFile.Read(ReadBytes(entry));
     }
 
+    private Handle<Texture> _white;
+
+    /// <summary>One white pixel, for drawing plain coloured rectangles with the sprite batch.</summary>
+    public Handle<Texture> White => _white.IsValid ? _white : _white = _textures.Add(Texture.Create(_device, _uploader,
+        new TextureFile { Format = TexturePixelFormat.Rgba8Premultiplied, Width = 1, Height = 1, Mips = [[255, 255, 255, 255]] }, "white"));
+
     public Texture Get(Handle<Texture> handle) => _textures.Get(handle);
     public bool TryGet(Handle<Texture> handle, out Texture texture) => _textures.TryGet(handle, out texture);
 
@@ -90,7 +143,7 @@ public sealed class AssetStore : IDisposable
 
     private byte[] ReadBytes(ManifestEntry entry)
     {
-        var path = ResolveInside(_root, entry.File)
+        var path = ResolveInside(_mountedIds.Contains(entry.Id) ? _mounted! : _root, entry.File)
             ?? throw new InvalidDataException($"Manifest entry '{entry.Name}' points outside the content directory");
         return File.ReadAllBytes(path);
     }

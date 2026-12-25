@@ -245,7 +245,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
     }
 
     /// <summary>Clear <paramref name="target"/> and draw the meshes, models and flags into it. Returns the number of draw calls.</summary>
-    public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, MeshBatch meshes, ModelBatch models, ModelRenderer modelRenderer,
+    public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, SDL.Rect view, MeshBatch meshes, ModelBatch models, ModelRenderer modelRenderer,
         FlagRenderer flags, Camera camera, SceneLighting lighting, Vector4 clear)
     {
         if (_size != (width, height))
@@ -268,7 +268,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
                 _shadowMap = CreateShadowTexture(size);
                 _shadowSize = size;
             }
-            sun = SunView(camera, width / (float)Math.Max(1u, height), lighting.ToLight, lighting.ShadowDistance, size);
+            sun = SunView(camera, view.W / (float)Math.Max(1, view.H), lighting.ToLight, lighting.ShadowDistance, size);
             drawn += DrawShadows(cmd, meshes, models, modelRenderer, sun.ViewProj);
         }
 
@@ -295,6 +295,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         };
 
         var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&color), 1, (nint)(&depth)), "SDL_BeginGPURenderPass(3D)");
+        Renderer.SetView(pass, view);
         SDL.BindGPUGraphicsPipeline(pass, Pipeline(format));
         if (meshes.Count > 0)
         {
@@ -307,7 +308,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         var light = Uniforms(lighting, camera, sun.ViewProj, shadows ? _shadowSize : 0, sun.Texel);
         SDL.PushGPUFragmentUniformData(cmd, 0, (nint)(&light), (uint)sizeof(LightingUniforms));
 
-        var uniforms = new FrameUniforms { ViewProj = camera.ViewProjection(width, height) };
+        var uniforms = new FrameUniforms { ViewProj = camera.ViewProjection(view.W, view.H) };
         foreach (var batch in meshes.Batches)
         {
             var vertices = new SDL.GPUBufferBinding { Buffer = batch.Mesh.VertexBuffer };

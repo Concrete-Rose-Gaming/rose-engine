@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program an exported game runs in: the editor copies it, renames it and puts the game in a folder beside it.
+       It loads the project's compiled scripts at run time, so it is a self-contained .NET program, not Native AOT. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RoseJitOnly>true</RoseJitOnly>
+    <AssemblyName>RosePlayer</AssemblyName>
+    <RootNamespace>Rose.Player</RootNamespace>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+  </ItemGroup>
+</Project>

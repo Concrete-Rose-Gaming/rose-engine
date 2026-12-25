@@ -1,0 +1,61 @@
+using System.Numerics;
+using Rose.Data;
+using Rose.Render;
+
+namespace Rose.Scenes;
+
+/// <summary>
+/// A component: something an object is or does. The built-in ones draw, collide and move; a game adds its own by
+/// deriving from this in a script. Public fields are saved with the scene and shown in the editor, with
+/// <see cref="DataTipAttribute"/> and <see cref="DataRangeAttribute"/> honoured. The class must be <c>partial</c>: the
+/// source generator writes the code that saves and shows it.
+/// </summary>
+/// <example>
+/// <code>
+/// public partial class Coin : Behaviour
+/// {
+///     public float TurnSpeed = 90;
+///     public override void Update(float seconds) => Object.Rotation.Z += TurnSpeed * seconds;
+///     public override void OnTouch(SceneObject other) { if (other.Name == "Player") Object.Destroy(); }
+/// }
+/// </code>
+/// </example>
+public abstract class Behaviour : DataAsset
+{
+    /// <summary>The object this component is on.</summary>
+    [DataIgnore] public SceneObject Object { get; internal set; } = null!;
+    /// <summary>The scene the object is in.</summary>
+    public Scene Scene => Object.Scene;
+    /// <summary>Keys and mouse: <c>Input.IsDown(Key.Space)</c>, or named actions.</summary>
+    protected Input Input => Scene.Host.Input;
+
+    internal bool Started { get; set; }
+    /// <summary>It threw while playing, so it is left alone until the scene starts again.</summary>
+    internal bool Faulted { get; set; }
+
+    /// <summary>Once, before the first update of the object while playing.</summary>
+    public virtual void Start() { }
+    /// <summary>Every drawn frame while playing.</summary>
+    public virtual void Update(float seconds) { }
+    /// <summary>60 times a second while playing, however fast frames are drawn. Move things that collide here.</summary>
+    public virtual void FixedUpdate(float seconds) { }
+    /// <summary>This object's <see cref="BoxCollider"/> started touching another's.</summary>
+    public virtual void OnTouch(SceneObject other) { }
+    /// <summary>Every drawn frame. Built-in components also draw while the scene is being edited; scripts only while playing.</summary>
+    public virtual void Draw(Renderer renderer) { }
+
+    /// <summary>The space it takes up around the object's position before the object's own size and turn, for picking with the mouse.</summary>
+    public virtual (Vector3 Min, Vector3 Max)? Bounds => null;
+
+    public override void VisitData(IDataVisitor visitor) { }
+}
+
+/// <summary>
+/// A component whose class is not there: its script was deleted, renamed or does not compile yet. Keeps the saved text
+/// as it was, so saving the scene does not lose it.
+/// </summary>
+internal sealed class MissingBehaviour(string typeName, string json) : Behaviour
+{
+    public override string DataTypeName => typeName;
+    public string Json { get; } = json;
+}

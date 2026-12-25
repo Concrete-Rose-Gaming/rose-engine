@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RoseEditor: the application games are made in. It compiles game scripts and runs them, so it is a self-contained
+       .NET program, not Native AOT. scripts/publish-editor.sh builds the one people download. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RoseJitOnly>true</RoseJitOnly>
+    <AssemblyName>RoseEditor</AssemblyName>
+    <RootNamespace>Rose.Editor</RootNamespace>
+    <DebugType>embedded</DebugType>
+    <!-- Forge is a program of its own as well as the library used here. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+    <ProjectReference Include="../Rose.Tools/Rose.Tools.csproj" />
+    <ProjectReference Include="../../tools/Forge/Forge.csproj" />
+    <!-- Run inside the editor when it compiles scripts, not on the editor's own code. -->
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- Forge's shader compilers. Projects use the engine's shaders, which are compiled already, so leave 60 MB out. -->
+    <PackageReference Include="SDL3-CS.Native.Shadercross" ExcludeAssets="all" />
+    <PackageReference Include="Vortice.Dxc.Native" ExcludeAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Templates/**" />
+    <None Include="Built/manifest.bin;Built/*.rshader" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
+    <None Include="Templates/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/Templates/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
+</Project>
