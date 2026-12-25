@@ -35,4 +35,4 @@ jobs:
         if: always()
         with:
           name: smoke-frame
-          path: artifacts/smoke*.png
+          path: artifacts/smoke.png
