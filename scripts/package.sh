@@ -106,7 +106,8 @@ Privacy & Security, and choose Open Anyway."
     cp "$work/$platform/server/sandbox-server.exe" "$out/"
     readme "READ ME.txt" "Double-click Sandbox.exe or ModelViewer.exe. If Windows warns about an unknown app,
 choose More info, then Run anyway."
-    (cd artifacts && powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'")
+    # Windows' own tar: PowerShell 5's Compress-Archive writes backslashes in the zip, which other systems misread.
+    (cd artifacts && "$SYSTEMROOT/System32/tar.exe" -a -cf "$name.zip" "$name")
     ;;
   linux-*)
     publish "$platform"
