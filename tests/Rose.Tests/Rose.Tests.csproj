@@ -22,4 +22,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Data assets embedded the way a game embeds its own (DataSourceTests). -->
+    <EmbeddedResource Include="Data/**/*.asset" LogicalName="Data/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

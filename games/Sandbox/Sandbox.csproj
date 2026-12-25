@@ -29,11 +29,13 @@
     </ProjectReference>
     <!-- The game's shared simulation: loads with the game (collectible) in dev, linked in release. -->
     <ProjectReference Include="../Sandbox.Sim/Sandbox.Sim.csproj" />
+    <!-- Writes the code behind [DataAsset] classes (and [Replicated] components). Compile time only. -->
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Content/**" />
     <!-- Release builds ship the compiled content next to the binary (packed archive comes later). -->
-    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader;Built/*.rsprite" Condition="'$(RoseStatic)' == 'true'"
+    <None Include="Built/manifest.bin;Built/*.rtex;Built/*.rshader;Built/*.rsprite;Built/*.rmodel;Built/*.rdata" Condition="'$(RoseStatic)' == 'true'"
           CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="PreserveNewest" LinkBase="Built" />
   </ItemGroup>
 </Project>

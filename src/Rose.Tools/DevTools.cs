@@ -35,7 +35,11 @@ public sealed unsafe class DevTools : IOverlay
     private Entity? _selected;
     private string _filter = "";
     private ManifestEntryView? _selectedAsset;
-    private bool _showEntities = true, _showStats = true, _showAssets, _showDemo;
+    private bool _showEntities = true, _showStats = true, _showAssets, _showData, _showDemo;
+    private DataEditor? _dataEditor;
+    private AssetId? _dataSelected;
+    private string _dataFilter = "", _dataMessage = "";
+    private readonly HashSet<AssetId> _dataDirty = new();
 
     private sealed record ManifestEntryView(AssetId Id, AssetKind Kind, string Name, long Bytes);
 
@@ -80,6 +84,17 @@ public sealed unsafe class DevTools : IOverlay
         return this;
     }
 
+    /// <summary>Open the Data window on <paramref name="asset"/>.</summary>
+    public DevTools OpenData(Rose.Data.DataAsset asset)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        (_showData, _dataSelected, _dataMessage) = (true, asset.Id, "");
+        return this;
+    }
+
+    /// <summary>Data assets changed in the inspector and not saved yet.</summary>
+    public IReadOnlyCollection<AssetId> UnsavedData => _dataDirty;
+
     /// <summary>Add a game-specific window, drawn with ImGui calls each frame the tools are open.</summary>
     public DevTools AddPanel(string title, Action draw)
     {
@@ -116,6 +131,7 @@ public sealed unsafe class DevTools : IOverlay
         if (_showEntities) DrawEntities();
         if (_showStats) DrawStats(time);
         if (_showAssets) DrawAssets();
+        if (_showData) DrawData();
         if (_showDemo) ImGui.ShowDemoWindow(ref _showDemo);
         var display = ImGui.GetIO().DisplaySize;
         for (var i = 0; i < _panels.Count; i++)
@@ -167,6 +183,7 @@ public sealed unsafe class DevTools : IOverlay
             ImGui.MenuItem("Entities", "", ref _showEntities);
             ImGui.MenuItem("Stats", "", ref _showStats);
             ImGui.MenuItem("Assets", "", ref _showAssets);
+            ImGui.MenuItem("Data", "", ref _showData);
             ImGui.Separator();
             ImGui.MenuItem("ImGui demo", "", ref _showDemo);
             ImGui.EndMenu();
@@ -338,6 +355,140 @@ public sealed unsafe class DevTools : IOverlay
         ImGui.End();
     }
 
+    private void DrawData()
+    {
+        // Beside the entity inspector, below the game's own panels on the right.
+        ImGui.SetNextWindowPos(new Vector2(580, 200), ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSize(new Vector2(680, 500), ImGuiCond.FirstUseEver);
+        if (!ImGui.Begin("Data", ref _showData)) { ImGui.End(); return; }
+        var store = _context.Assets.Data;
+        _dataEditor ??= new DataEditor(store, a => OpenData(a));
+        var entries = store.Entries;
+        if (entries.Count == 0)
+        {
+            ImGui.TextWrapped("No data assets yet. Write a [DataAsset] partial class deriving from DataAsset, add a .asset file "
+                + "(JSON with \"$type\": its class name) to the content, and build with Forge.");
+            ImGui.End();
+            return;
+        }
+        if (_dataDirty.Count > 0)
+        {
+            ImGui.TextColored(new Vector4(1, 0.8f, 0.3f, 1), $"{_dataDirty.Count} unsaved");
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Save all")) SaveAllData(store);
+            ImGui.SameLine();
+        }
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##datafilter", "filter by name or type", ref _dataFilter, 64);
+
+        if (ImGui.BeginChild("datalist", new Vector2(220, 0), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX))
+        {
+            foreach (var group in entries.GroupBy(e => TypeOf(store, e.Id)).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var shown = group.Where(e => _dataFilter.Length == 0 || e.Name.Contains(_dataFilter, StringComparison.OrdinalIgnoreCase)
+                    || group.Key.Contains(_dataFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (shown.Count == 0) continue;
+                var shortType = group.Key[(group.Key.LastIndexOf('.') + 1)..];
+                if (!ImGui.TreeNodeEx($"{shortType} ({shown.Count})###{group.Key}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
+                foreach (var e in shown)
+                {
+                    var leaf = e.Name[(e.Name.LastIndexOf('/') + 1)..];
+                    if (ImGui.Selectable(_dataDirty.Contains(e.Id) ? leaf + " *" : leaf, _dataSelected == e.Id)) (_dataSelected, _dataMessage) = (e.Id, "");
+                    ImGui.SetItemTooltip(e.Name);
+                }
+                ImGui.TreePop();
+            }
+        }
+        ImGui.EndChild();
+        ImGui.SameLine();
+        if (ImGui.BeginChild("dataedit", Vector2.Zero, ImGuiChildFlags.Borders))
+        {
+            if (_dataSelected is not { } id || !store.Contains(id)) ImGui.TextDisabled("Select a data asset.");
+            else
+            {
+                try { DrawDataAsset(store, store.Load(id)); }
+                catch (Rose.Data.DataException ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+            }
+        }
+        ImGui.EndChild();
+        ImGui.End();
+    }
+
+    private static string TypeOf(Rose.Data.DataStore store, AssetId id)
+    {
+        try { return store.TypeNameOf(id); }
+        catch (Rose.Data.DataException) { return "(unreadable)"; }
+    }
+
+    private void DrawDataAsset(Rose.Data.DataStore store, Rose.Data.DataAsset asset)
+    {
+        var dirty = _dataDirty.Contains(asset.Id);
+        ImGui.TextUnformatted(dirty ? asset.AssetName + " *" : asset.AssetName);
+        ImGui.TextDisabled(asset.DataTypeName);
+        var source = store.SourceOf(asset);
+        if (source is null) ImGui.TextDisabled("No source file recorded: changes last until the game closes.");
+        else ImGui.SetItemTooltip(source);
+
+        if (!dirty || source is null) ImGui.BeginDisabled();
+        var save = ImGui.Button("Save");
+        ImGui.SetItemTooltip("Write it to its .asset file (Ctrl+S)");
+        if (!dirty || source is null) ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (!dirty) ImGui.BeginDisabled();
+        if (ImGui.Button("Revert"))
+        {
+            store.Revert(asset);
+            _dataDirty.Remove(asset.Id);
+            _dataMessage = "Reverted to the last saved version.";
+        }
+        if (!dirty) ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Copy JSON")) ImGui.SetClipboardText(store.ToJson(asset));
+        var io = ImGui.GetIO();
+        if (dirty && source is not null && io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.S, false)
+            && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)) save = true;
+        if (save) SaveData(store, asset);
+        if (_dataMessage.Length > 0) ImGui.TextDisabled(_dataMessage);
+        ImGui.Separator();
+
+        if (ImGui.BeginChild("fields"))
+        {
+            ImGui.PushItemWidth(Math.Max(120, ImGui.GetContentRegionAvail().X * 0.6f));
+            ImGui.PushID(asset.Id.ToString());
+            _dataEditor!.Changed = false;
+            asset.VisitData(_dataEditor);
+            ImGui.PopID();
+            ImGui.PopItemWidth();
+            if (_dataEditor.Changed)
+            {
+                _dataDirty.Add(asset.Id);
+                _dataMessage = "";
+                store.Touch(asset);
+            }
+        }
+        ImGui.EndChild();
+    }
+
+    private void SaveData(Rose.Data.DataStore store, Rose.Data.DataAsset asset)
+    {
+        try
+        {
+            var path = store.Save(asset);
+            _dataDirty.Remove(asset.Id);
+            _dataMessage = $"Saved to {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex) when (ex is Rose.Data.DataException or IOException or UnauthorizedAccessException) { _dataMessage = "Not saved: " + ex.Message; }
+    }
+
+    private void SaveAllData(Rose.Data.DataStore store)
+    {
+        foreach (var id in _dataDirty.ToList())
+        {
+            var asset = store.Load(id);
+            if (store.SourceOf(asset) is not null) SaveData(store, asset);
+        }
+    }
+
     private void Preview(ManifestEntryView a)
     {
         switch (a.Kind)
@@ -370,6 +521,10 @@ public sealed unsafe class DevTools : IOverlay
                 }
                 break;
             }
+            case AssetKind.Data:
+                ImGui.TextDisabled(TypeOf(_context.Assets.Data, a.Id));
+                if (ImGui.Button("Edit in the Data window")) (_showData, _dataSelected, _dataMessage) = (true, a.Id, "");
+                break;
             default:
                 ImGui.TextDisabled($"{a.Bytes} bytes; no preview for {a.Kind}.");
                 break;
