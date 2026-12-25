@@ -4,22 +4,23 @@
 # Needs scripts/publish-server.sh and scripts/publish-sandbox.sh first. Headless Linux needs Xvfb + lavapipe.
 #   scripts/two-players.sh [rid] [seconds] [rooms]
 # "rooms" runs the server with private rooms: alice creates one, bob joins it with the code alice was given.
+# ROSE_SERVER and ROSE_CLIENT point it at executables somewhere else (scripts/smoke-package.sh does).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rid="${1:-linux-x64}"
 seconds="${2:-8}"
 mode="${3:-zone}"
 [[ "$mode" == zone || "$mode" == rooms ]] || { echo "usage: $0 [rid] [seconds] [rooms]" >&2; exit 2; }
-server="artifacts/sandbox-server-$rid/sandbox-server"
-client="artifacts/sandbox-$rid/Sandbox"
+server="${ROSE_SERVER:-artifacts/sandbox-server-$rid/sandbox-server}"
+client="${ROSE_CLIENT:-artifacts/sandbox-$rid/Sandbox}"
 work="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$work"' EXIT
 port=$((20000 + RANDOM % 20000))
 
 "$server" keygen --out "$work/server.key" >/dev/null
-server_flags=()
+server_flags=() # expanded with ${x[@]+...} below: macOS bash 3.2 calls an empty array unset
 [[ "$mode" == rooms ]] && server_flags=(--rooms 4)
-"$server" run --key "$work/server.key" --port "$port" --bind 127.0.0.1 "${server_flags[@]}" >"$work/server.log" 2>&1 &
+"$server" run --key "$work/server.key" --port "$port" --bind 127.0.0.1 ${server_flags[@]+"${server_flags[@]}"} >"$work/server.log" 2>&1 &
 sleep 0.5
 
 run_client() {
@@ -27,7 +28,7 @@ run_client() {
   shift
   token="$("$server" token --key "$work/server.key" --hours 1)"
   local cmd=("$client" --connect "127.0.0.1:$port" --token "$token" --bot --seconds "$seconds" --size 640x360 --net-loss 0.05 --net-delay 30 "$@")
-  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+  if [[ "$(uname)" == Linux && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
     xvfb-run -a -s "-screen 0 640x360x24" "${cmd[@]}" >"$work/$name.log" 2>&1 &
   else
     "${cmd[@]}" >"$work/$name.log" 2>&1 &

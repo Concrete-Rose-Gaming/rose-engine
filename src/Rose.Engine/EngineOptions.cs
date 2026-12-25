@@ -25,6 +25,20 @@ public sealed record EngineOptions
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     /// <summary>
+    /// Where a release build finds its content: <c>Built</c> next to the executable, or the Resources folder when
+    /// the executable sits in a macOS .app bundle (code signing wants data kept out of Contents/MacOS).
+    /// </summary>
+    public static string ShippedContentDirectory
+    {
+        get
+        {
+            var beside = Path.Combine(AppContext.BaseDirectory, "Built");
+            if (!OperatingSystem.IsMacOS() || Directory.Exists(beside)) return beside;
+            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Built"));
+        }
+    }
+
+    /// <summary>
     /// Parse the engine's shared command-line flags; unknown arguments are left for the game.
     /// Throws <see cref="ArgumentException"/> (naming the flag) on a bad value.
     /// </summary>

@@ -23,6 +23,8 @@ jobs:
         run: scripts/smoke.sh artifacts/smoke.png
       - name: 3D smoke test (render glTF models with shadows, check pixels)
         run: scripts/smoke-models.sh artifacts/smoke-models.png
+      - name: Model Viewer content (for the Windows and Mac builds)
+        run: scripts/build-modelviewer-content.sh
       - name: Native AOT release build
         run: scripts/publish-sandbox.sh linux-x64
       - name: Headless AOT replication benchmark (1,000 entities, lossy in-process link, checks client matches)
@@ -55,17 +57,30 @@ jobs:
             artifacts/sandbox-linux-x64
             !artifacts/sandbox-linux-x64/*.pdb
             !artifacts/sandbox-linux-x64/*.dbg
-      - name: Compiled content for the Windows build
+      - name: Compiled content for the Windows and Mac builds
         uses: actions/upload-artifact@v4
         with:
-          name: sandbox-content
-          path: games/Sandbox/Built
+          name: compiled-content
+          path: games/*/Built
 
-  # The Windows client. Content is compiled once on Linux and reused here (it is the same on every OS: the
-  # shaders already include DXIL for Direct3D 12).
-  windows:
+  # The executables for Windows and macOS: Sandbox client, Model Viewer and dedicated server, built and then run on
+  # that OS. Content is compiled once on Linux and reused here (it is the same on every OS: the shaders already
+  # include DXIL for Direct3D 12 and MSL for Metal).
+  desktop:
     needs: linux
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: win-x64
+            os: windows-latest
+          - platform: macos
+            os: macos-15
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -73,15 +88,20 @@ jobs:
           dotnet-version: 10.0.x
       - uses: actions/download-artifact@v4
         with:
-          name: sandbox-content
-          path: games/Sandbox/Built
-      - name: Native AOT release build (win-x64)
-        run: dotnet publish games/Sandbox -c Release -r win-x64 -p:RoseStatic=true -p:RoseTools=false -o artifacts/sandbox-win-x64 -nologo
-      - name: Headless AOT replication benchmark (checks the exe starts and the transport works on Windows)
-        run: artifacts/sandbox-win-x64/Sandbox.exe --headless --ticks 200 --unpaced --net-loss 0.2 --net-delay 100
+          name: compiled-content
+          path: games
+      - name: Native AOT executables
+        run: scripts/package.sh ${{ matrix.platform }}
+      - name: Run them (headless benchmark, rendered frames with pixel checks, two players on the server)
+        run: scripts/smoke-package.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-${{ matrix.platform }}
+          path: artifacts/frames-${{ matrix.platform }}
+      # The zip, not the folder: artifact uploads drop the executable bit the Mac apps need.
       - uses: actions/upload-artifact@v4
         with:
-          name: sandbox-win-x64
-          path: |
-            artifacts/sandbox-win-x64
-            !artifacts/sandbox-win-x64/*.pdb
+          name: rose-${{ matrix.platform }}
+          path: artifacts/rose-${{ matrix.platform }}.zip
+          compression-level: 0
