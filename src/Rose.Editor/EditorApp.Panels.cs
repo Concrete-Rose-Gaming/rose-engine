@@ -42,6 +42,7 @@ internal sealed unsafe partial class EditorApp
     private AssetId? _selectedData;
     private bool _showGrid = true, _showConsole, _resetLayout = true, _showProject;
     private int _frontContent;
+    private ImFontPtr _codeFont;
     private string _filter = "", _message = "";
     private AssetId? _draggedAsset;
 
@@ -72,6 +73,10 @@ internal sealed unsafe partial class EditorApp
         string[] fonts = [@"C:\Windows\Fonts\segoeui.ttf", "/System/Library/Fonts/SFNS.ttf", "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
             "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
         if (fonts.FirstOrDefault(File.Exists) is { } font) io.Fonts.AddFontFromFileTTF(font, 16);
+        // Code reads best with every letter as wide as the next.
+        string[] codeFonts = [@"C:\Windows\Fonts\consola.ttf", "/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc",
+            "/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"];
+        if (codeFonts.FirstOrDefault(File.Exists) is { } codeFont) _codeFont = io.Fonts.AddFontFromFileTTF(codeFont, 15);
         var style = ImGui.GetStyle();
         // Window units are pixels on Windows, where "150%" has to make the text bigger; other systems scale the units.
         var scale = Math.Clamp(SDL.GetWindowDisplayScale(_context.Window.Handle) / _context.Window.PixelDensity, 1, 4);
@@ -240,7 +245,12 @@ internal sealed unsafe partial class EditorApp
         Panel(ConsolePanel, DrawConsole);
         DrawScripts();
         if (_frontContent > 0 && --_frontContent == 0) ImGui.SetWindowFocus(ContentPanel);
-        if (_showConsole) { ImGui.SetWindowFocus(ConsolePanel); _showConsole = false; }
+        if (_showConsole)
+        {
+            // Never take the keyboard from someone typing: what they type next would be shortcuts.
+            if (!ImGui.GetIO().WantTextInput) ImGui.SetWindowFocus(ConsolePanel);
+            _showConsole = false;
+        }
         if (_playing is null) DrawSceneView();
         else DrawPlayingFrame();
         DropAsset();
@@ -342,7 +352,7 @@ internal sealed unsafe partial class EditorApp
         }
         if (_project is not null)
         {
-            var state = _building is not null ? "Building..." : _exporting is not null ? "Exporting..." : "";
+            var state = _building is not null ? "Building..." : _exporting is not null ? "Exporting..." : _problems.Count > 0 ? "Scripts have errors, see Console" : "";
             var text = $"{state}   {_project.Info.Name} / {_scene?.Name}{(UnsavedWork ? " *" : "")}";
             ImGui.SetCursorPosX(ImGui.GetWindowWidth() - ImGui.CalcTextSize(text).X - 16);
             ImGui.TextDisabled(text);
@@ -756,7 +766,9 @@ internal sealed unsafe partial class EditorApp
                         ImGui.TextColored(new Vector4(1, 0.5f, 0.45f, 1), $"Line {problem.Line}: {problem.Message}");
                     }
                     var room = (nuint)(System.Text.Encoding.UTF8.GetByteCount(s.Text) + 65536);
+                    if (!_codeFont.IsNull) ImGui.PushFont(_codeFont, 0);
                     if (ImGui.InputTextMultiline("##text", ref s.Text, room, new Vector2(-1, -1), ImGuiInputTextFlags.AllowTabInput)) s.Unsaved = true;
+                    if (!_codeFont.IsNull) ImGui.PopFont();
                     ImGui.EndTabItem();
                 }
                 if (s.Open) continue;
@@ -862,7 +874,7 @@ internal sealed unsafe partial class EditorApp
 
         if (Modal("New project", width))
         {
-            ImGui.InputText("Name", ref _newName, 64);
+            var enter = NameField();
             ImGui.InputText("Folder", ref _newFolder, 512);
             ImGui.SameLine();
             if (ImGui.Button("...")) ChooseFolder(f => _newFolder = f);
@@ -870,12 +882,14 @@ internal sealed unsafe partial class EditorApp
             {
                 ImGui.RadioButton(Templates[i].Title, ref _newTemplate, i);
                 ImGui.Indent();
-                ImGui.TextDisabled(Templates[i].About);
+                ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                ImGui.TextWrapped(Templates[i].About);
+                ImGui.PopStyleColor();
                 ImGui.Unindent();
             }
             var target = Path.Combine(_newFolder, EditorProject.SafeName(_newName));
             ImGui.TextDisabled("Makes " + target);
-            if (Buttons("Create", _newName.Trim().Length > 0 && _newFolder.Length > 0))
+            if (Buttons("Create", _newName.Trim().Length > 0 && _newFolder.Length > 0, enter))
             {
                 var name = _newName.Trim();
                 var template = Path.Combine(AppFolder, "Templates", Templates[_newTemplate].Folder);
@@ -890,9 +904,9 @@ internal sealed unsafe partial class EditorApp
         }
         if (Modal("New scene", width))
         {
-            ImGui.InputText("Name", ref _newName, 64);
+            var enter = NameField();
             ImGui.Checkbox("3D", ref _new3D);
-            if (Buttons("Create", _newName.Trim().Length > 0))
+            if (Buttons("Create", _newName.Trim().Length > 0, enter))
             {
                 var (name, is3D) = (_newName.Trim(), _new3D);
                 ImGui.CloseCurrentPopup();
@@ -902,8 +916,8 @@ internal sealed unsafe partial class EditorApp
         }
         if (Modal("New script", width))
         {
-            ImGui.InputText("Name", ref _newName, 64);
-            if (Buttons("Create", _newName.Trim().Length > 0) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim()))))
+            var enter = NameField();
+            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim()))))
             {
                 ImGui.CloseCurrentPopup();
                 StartBuild();
@@ -973,12 +987,19 @@ internal sealed unsafe partial class EditorApp
         return ImGui.BeginPopupModal(title, ImGuiWindowFlags.NoResize);
     }
 
-    private bool Buttons(string yes, bool allowed)
+    /// <summary>The name asked for by a dialog, ready to type over. Returns whether Enter was pressed in it.</summary>
+    private bool NameField()
+    {
+        if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
+        return ImGui.InputText("Name", ref _newName, 64, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+    }
+
+    private bool Buttons(string yes, bool allowed, bool enter)
     {
         if (_message.Length > 0) ImGui.TextWrapped(_message);
         ImGui.Spacing();
         if (!allowed) ImGui.BeginDisabled();
-        var pressed = ImGui.Button(yes);
+        var pressed = ImGui.Button(yes) || (enter && allowed);
         if (!allowed) ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Cancel")) ImGui.CloseCurrentPopup();
