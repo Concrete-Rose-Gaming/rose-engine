@@ -29,10 +29,31 @@ publish() { # rid
   dotnet publish games/Sandbox.Server -c Release -r "$1" -o "$work/$1/server" -nologo
 }
 
-copy_game() { # from, to: everything but debug symbols
-  mkdir -p "$2"
-  cp -R "$1/." "$2/"
-  rm -rf "$2"/*.pdb "$2"/*.dbg "$2"/*.dSYM
+copy_games() { # rid: every executable at the top of the folder, where people look for it; content in Built/<game>
+  local game from
+  mkdir -p "$out/Built"
+  for game in Sandbox ModelViewer; do
+    from="$work/$1/$game"
+    mv "$from/Built" "$out/Built/$game"
+    rm -rf "$from"/*.pdb "$from"/*.dbg
+    cp -R "$from/." "$out/"
+  done
+}
+
+readme() { # file name, how to start things
+  cat >"$out/$1" <<TXT
+Rose Engine
+
+Keep everything in this folder together: the programs need the files next to them.
+
+$2
+
+Sandbox         The engine's 2D test game. WASD moves, Space waves, Esc quits.
+ModelViewer     Shows animated 3D models with lighting and shadows.
+sandbox-server  The multiplayer server. It has no window: run it from a terminal.
+
+These are the engine's sample programs. There is no editor app in this folder.
+TXT
 }
 
 make_app() { # game, display name, bundle id
@@ -75,17 +96,22 @@ case "$platform" in
     lipo -create "$work/osx-arm64/server/sandbox-server" "$work/osx-x64/server/sandbox-server" -output "$out/sandbox-server"
     chmod +x "$out/sandbox-server"
     codesign --force --sign - "$out/sandbox-server"
+    readme "READ ME.txt" "Open Sandbox or ModelViewer. The first time, macOS blocks it: go to System Settings,
+Privacy & Security, and choose Open Anyway."
     ditto -c -k --keepParent "$out" "$out.zip"
     ;;
   win-*)
     publish "$platform"
-    for game in Sandbox ModelViewer; do copy_game "$work/$platform/$game" "$out/$game"; done
+    copy_games "$platform"
     cp "$work/$platform/server/sandbox-server.exe" "$out/"
-    (cd artifacts && powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'")
+    readme "READ ME.txt" "Double-click Sandbox.exe or ModelViewer.exe. If Windows warns about an unknown app,
+choose More info, then Run anyway."
+    # Windows' own tar: PowerShell 5's Compress-Archive writes backslashes in the zip, which other systems misread.
+    (cd artifacts && "$SYSTEMROOT/System32/tar.exe" -a -cf "$name.zip" "$name")
     ;;
   linux-*)
     publish "$platform"
-    for game in Sandbox ModelViewer; do copy_game "$work/$platform/$game" "$out/$game"; done
+    copy_games "$platform"
     cp "$work/$platform/server/sandbox-server" "$out/"
     tar -C artifacts -czf "$out.tar.gz" "$name"
     ;;

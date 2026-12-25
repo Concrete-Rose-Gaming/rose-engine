@@ -8,7 +8,7 @@ try
     return Engine.Run(new ModelViewerGame(), EngineOptions.Parse(args, new EngineOptions
     {
         Title = "Rose Model Viewer",
-        ContentDirectory = EngineOptions.ShippedContentDirectory,
+        ContentDirectory = EngineOptions.ShippedContentDirectory("ModelViewer"),
     }));
 }
 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or InvalidDataException)

@@ -70,13 +70,16 @@ it through the real transport. Other flags (they work under the dev host too):
 
 ### Windows and Mac executables
 
-Every CI run builds them, runs them on that OS and uploads them (**Actions** tab → latest run of `ci` on `main` →
-**Artifacts**). They need nothing installed, .NET included. GitHub wraps each in a second zip, so unzip twice.
+Download them from the repository's **Releases** page, under **Rose Engine, latest build**. Every push to main replaces them, once
+they have been built and run on that OS. Unzip the whole file and keep the folder together. They need nothing
+installed, .NET included.
 
-| Artifact | For | Inside |
+| File | For | Programs in it |
 | --- | --- | --- |
-| `rose-win-x64` | Windows 10 or 11, 64-bit | `Sandbox\Sandbox.exe`, `ModelViewer\ModelViewer.exe`, `sandbox-server.exe` |
-| `rose-macos` | macOS 14 or later, Apple silicon and Intel | `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
+| `RoseEngine-Windows.zip` | Windows 10 or 11, 64-bit | `Sandbox.exe`, `ModelViewer.exe`, `sandbox-server.exe` |
+| `RoseEngine-Mac.zip` | macOS 14 or later, Apple silicon and Intel | `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
+
+Pull requests upload the same zips as CI artifacts (`rose-win-x64`, `rose-macos`), which GitHub wraps in a second zip.
 
 Neither is signed with a paid developer certificate, so the first launch asks:
 
@@ -112,7 +115,7 @@ Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder a
 Then, in a terminal in the folder that holds the game:
 
 ```sh
-.\Sandbox\Sandbox.exe --connect 203.0.113.25:7777 --token rose1....                      # Windows (PowerShell)
+.\Sandbox.exe --connect 203.0.113.25:7777 --token rose1....                              # Windows (PowerShell)
 ./Sandbox.app/Contents/MacOS/Sandbox --connect 203.0.113.25:7777 --token rose1....       # Mac
 chmod +x Sandbox && ./Sandbox --connect 203.0.113.25:7777 --token rose1....              # Linux
 ```
