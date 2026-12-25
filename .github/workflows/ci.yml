@@ -105,3 +105,34 @@ jobs:
           name: rose-${{ matrix.platform }}
           path: artifacts/rose-${{ matrix.platform }}.zip
           compression-level: 0
+
+  # One plain zip per system on the repository's Releases page, replaced by every push to main, so the links stay the same:
+  # .../releases/download/latest-build/RoseEngine-Windows.zip and RoseEngine-Mac.zip.
+  release:
+    needs: desktop
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: latest-build
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rose-*
+          merge-multiple: true
+      - name: Replace the files of the latest-build release
+        run: |
+          mv rose-win-x64.zip RoseEngine-Windows.zip
+          mv rose-macos.zip RoseEngine-Mac.zip
+          notes="Built from $SHA. Unzip the whole file, then open the folder: the programs are at the top, with a READ ME."
+          if gh release view latest-build >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest-build" -f sha="$SHA" -F force=true >/dev/null
+            gh release edit latest-build --notes "$notes"
+            gh release upload latest-build --clobber RoseEngine-Windows.zip RoseEngine-Mac.zip
+          else
+            gh release create latest-build --target "$SHA" --title "Rose Engine, latest build" --notes "$notes" RoseEngine-Windows.zip RoseEngine-Mac.zip
+          fi

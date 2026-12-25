@@ -25,17 +25,16 @@ public sealed record EngineOptions
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
     /// <summary>
-    /// Where a release build finds its content: <c>Built</c> next to the executable, or the Resources folder when
-    /// the executable sits in a macOS .app bundle (code signing wants data kept out of Contents/MacOS).
+    /// Where a release build finds its content. <c>Built/&lt;game&gt;</c> next to the executable when several games
+    /// share a folder (scripts/package.sh), else <c>Built</c> next to it, else the Resources folder of a macOS .app
+    /// bundle (code signing wants data kept out of Contents/MacOS).
     /// </summary>
-    public static string ShippedContentDirectory
+    public static string ShippedContentDirectory(string game)
     {
-        get
-        {
-            var beside = Path.Combine(AppContext.BaseDirectory, "Built");
-            if (!OperatingSystem.IsMacOS() || Directory.Exists(beside)) return beside;
-            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Built"));
-        }
+        var beside = Path.Combine(AppContext.BaseDirectory, "Built");
+        if (Directory.Exists(Path.Combine(beside, game))) return Path.Combine(beside, game);
+        if (!OperatingSystem.IsMacOS() || Directory.Exists(beside)) return beside;
+        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "Built"));
     }
 
     /// <summary>

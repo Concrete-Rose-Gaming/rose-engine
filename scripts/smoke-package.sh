@@ -11,8 +11,8 @@ rm -rf "$frames"
 mkdir -p "$frames"
 case "$platform" in
   macos) sandbox="$dir/Sandbox.app/Contents/MacOS/Sandbox"; viewer="$dir/ModelViewer.app/Contents/MacOS/ModelViewer"; server="$dir/sandbox-server" ;;
-  win-*) sandbox="$dir/Sandbox/Sandbox.exe"; viewer="$dir/ModelViewer/ModelViewer.exe"; server="$dir/sandbox-server.exe" ;;
-  *) sandbox="$dir/Sandbox/Sandbox"; viewer="$dir/ModelViewer/ModelViewer"; server="$dir/sandbox-server" ;;
+  win-*) sandbox="$dir/Sandbox.exe"; viewer="$dir/ModelViewer.exe"; server="$dir/sandbox-server.exe" ;;
+  *) sandbox="$dir/Sandbox"; viewer="$dir/ModelViewer"; server="$dir/sandbox-server" ;;
 esac
 # macOS shrinks a window that doesn't fit the screen, and CI's Mac screen is smaller than the frames we check. A hidden
 # window keeps its size. (The two-player test below still draws to visible windows.)
