@@ -43,6 +43,7 @@ dotnet test tests/Rose.Tests           # unit tests, including two real clients 
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
 scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~3 MB file)
 scripts/two-players.sh                 # the M3 gate on one machine: AOT server + two AOT bot clients must see each other
+scripts/rose-server.sh help            # the M3 gate across networks: run the server on a Pi or any Linux box (see below)
 artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity replication benchmark
 ```
 
@@ -58,17 +59,85 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--bot` | Walk in circles and wave on its own (testing, load) |
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
 
-### Two players on a cloud server
+### Two players on a server
+
+The dedicated server is one file with no dependencies beyond a 64-bit Linux with glibc 2.34+ (Debian 12,
+Raspberry Pi OS Bookworm or later, Ubuntu 22.04 or later). `scripts/rose-server.sh` installs it as a service on
+any such machine; by hand it is:
 
 ```sh
-scripts/publish-server.sh linux-x64                      # copy artifacts/sandbox-server-linux-x64/sandbox-server to the VM
-./sandbox-server keygen --out server.key                 # on the VM, once; keep it secret
-./sandbox-server run --key server.key --port 7777        # open UDP 7777 in the VM's firewall
+scripts/publish-server.sh linux-x64                      # or linux-arm64 for a Raspberry Pi
+./sandbox-server keygen --out server.key                 # on the server, once; keep it secret
+./sandbox-server run --key server.key --port 7777        # let UDP 7777 through to it
 ./sandbox-server token --key server.key                  # one per player (tokens last 24 h by default; --hours)
-Sandbox --connect <vm address>:7777 --token rose1....    # on each player's machine
+Sandbox --connect <server address>:7777 --token rose1....  # on each player's machine
 ```
 
-Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the VM.
+Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the
+server. Each player needs a client from the same commit as the server.
+
+**Getting the clients.** CI uploads them next to the server binaries: `sandbox-win-x64` (Windows 10 or 11) and
+`sandbox-linux-x64` (Linux with glibc 2.38 or later, which the bundled SDL3 needs: Linux Mint 22, Ubuntu 24.04,
+Debian 13, Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder and the SDL library
+next to it. Then, in a terminal in that folder:
+
+```sh
+Sandbox.exe --connect 203.0.113.25:7777 --token rose1....          # Windows (Command Prompt or PowerShell: .\Sandbox.exe)
+chmod +x Sandbox && ./Sandbox --connect 203.0.113.25:7777 --token rose1....   # Linux
+```
+
+Windows SmartScreen may warn about an unsigned app the first time: **More info → Run anyway**. WASD moves,
+Space waves, Esc quits. To build a client yourself, run `scripts/publish-sandbox.sh <rid>` on that OS.
+
+**Getting the server binary.** Every CI run on GitHub uploads `sandbox-server-linux-x64` and
+`sandbox-server-linux-arm64` (**Actions** tab → latest run of `ci` on `main` → **Artifacts**; each downloads as
+a zip holding the one file). To build it yourself on Linux: `scripts/publish-server.sh linux-x64`, or for a Pi,
+`scripts/setup-arm64-cross.sh` once (Ubuntu 24.04 x64) and then `scripts/publish-server.sh linux-arm64`.
+
+### On a Raspberry Pi at home
+
+Plenty for a handful of players. Any Pi with a 64-bit CPU (Zero 2 W, 3, 4, 5) running **64-bit** Raspberry Pi
+OS (Lite is fine): `uname -m` on the Pi must print `aarch64`. Wired Ethernet beats Wi-Fi for a game server.
+
+**1. Install.** Copy the arm64 binary and the script to the Pi (`scp` is built into Windows 10+, macOS and
+Linux; use your Pi's user name and host name), then install on the Pi:
+
+```sh
+scp sandbox-server scripts/rose-server.sh pi@raspberrypi.local:    # from your computer
+ssh pi@raspberrypi.local                                            # then, on the Pi:
+sudo ./rose-server.sh install ./sandbox-server                      # service starts now and on every boot
+rose-server token                                                   # once per player; send each their token
+```
+
+`rose-server status`, `logs`, `restart` and `uninstall` manage it from then on; to ship a new build, copy the new
+binary over and run `install` again (the key, and so the tokens, stay valid). Raspberry Pi OS has no firewall by
+default; if you turned on `ufw`, also run `sudo ufw allow 7777/udp`.
+
+**2. Let the other player in.** The Pi sits behind your router, so the router has to pass UDP 7777 to it.
+
+1. On the Pi, `hostname -I` prints its home-network address (say `192.168.1.50`). In the router's admin page
+   (often <http://192.168.1.1> or <http://192.168.0.1>, or the ISP's app), find **DHCP reservation** (or
+   "static lease" / "reserved IP") and pin that address to the Pi, so it doesn't change.
+2. Find **port forwarding** (also called "virtual server", "NAT" or "gaming"; ISP apps usually have it under
+   advanced network settings). Add: protocol **UDP**, external port **7777**, internal IP
+   the Pi's address, internal port **7777**.
+3. On the Pi, `curl -4 ifconfig.me` prints your public address. The remote player connects to that:
+   `Sandbox --connect 203.0.113.25:7777 --token ...`. The player at home connects to the Pi's home address
+   instead (`192.168.1.50:7777`); many routers can't loop a public address back inside.
+
+**If a player can't connect,** run `rose-server logs` on the Pi while they try. A line like
+`Refused <address>: <reason>` means the packets arrive but the join is turned away: their token is over 24 hours
+old, or their client and the server come from different commits. No line at all means the packets never reach
+the Pi: check the port forward, then compare the router's own **WAN / Internet IP** (on its status page) with
+what `ifconfig.me` printed. If they differ, or the WAN IP starts with `100.64`–`100.127`, `10.`, `172.16`–`172.31`
+or `192.168.`, your ISP shares one public address among many homes (**CGNAT**, common on cellular, satellite
+and fibre ISPs) and port forwarding can't work. Then either ask the ISP for a public IPv4 (some do it free),
+or put both players and the Pi on [Tailscale](https://tailscale.com) (free for personal use; the remote player
+connects to the Pi's `100.x` Tailscale address and nothing needs forwarding).
+
+Home addresses change now and then (usually after a router restart), so check `ifconfig.me` before a session.
+Only UDP 7777 is opened, and the server only lets in holders of a sealed token, but keep the Pi updated
+(`sudo apt update && sudo apt full-upgrade`) and delete the port forward when you are done testing.
 
 ## How the pieces fit
 

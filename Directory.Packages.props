@@ -5,6 +5,7 @@
   <ItemGroup>
     <PackageVersion Include="SDL3-CS" Version="3.4.20" />
     <PackageVersion Include="SDL3-CS.Linux" Version="3.4.20" />
+    <PackageVersion Include="SDL3-CS.Windows" Version="3.4.20" />
     <PackageVersion Include="SDL3-CS.Native.Shadercross" Version="3.0.0" />
     <PackageVersion Include="Vortice.Dxc.Native" Version="1.0.6" />
     <PackageVersion Include="Hexa.NET.ImGui" Version="2.2.9" />
