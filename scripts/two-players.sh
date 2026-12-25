@@ -3,12 +3,13 @@
 # (bots that walk and wave) join with connect tokens and must each see both players.
 # Needs scripts/publish-server.sh and scripts/publish-sandbox.sh first. Headless Linux needs Xvfb + lavapipe.
 #   scripts/two-players.sh [rid] [seconds]
+# ROSE_SERVER and ROSE_CLIENT point it at executables somewhere else (scripts/smoke-package.sh does).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rid="${1:-linux-x64}"
 seconds="${2:-8}"
-server="artifacts/sandbox-server-$rid/sandbox-server"
-client="artifacts/sandbox-$rid/Sandbox"
+server="${ROSE_SERVER:-artifacts/sandbox-server-$rid/sandbox-server}"
+client="${ROSE_CLIENT:-artifacts/sandbox-$rid/Sandbox}"
 work="$(mktemp -d)"
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$work"' EXIT
 port=$((20000 + RANDOM % 20000))
@@ -21,7 +22,7 @@ run_client() {
   local name="$1" token
   token="$("$server" token --key "$work/server.key" --hours 1)"
   local cmd=("$client" --connect "127.0.0.1:$port" --token "$token" --bot --seconds "$seconds" --size 640x360 --net-loss 0.05 --net-delay 30)
-  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+  if [[ "$(uname)" == Linux && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
     xvfb-run -a -s "-screen 0 640x360x24" "${cmd[@]}" >"$work/$name.log" 2>&1 &
   else
     "${cmd[@]}" >"$work/$name.log" 2>&1 &

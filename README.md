@@ -64,6 +64,27 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--bot` | Walk in circles and wave on its own (testing, load) |
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
 
+### Windows and Mac executables
+
+Every CI run builds them, runs them on that OS and uploads them (**Actions** tab → latest run of `ci` on `main` →
+**Artifacts**). They need nothing installed, .NET included. GitHub wraps each in a second zip, so unzip twice.
+
+| Artifact | For | Inside |
+| --- | --- | --- |
+| `rose-win-x64` | Windows 10 or 11, 64-bit | `Sandbox\Sandbox.exe`, `ModelViewer\ModelViewer.exe`, `sandbox-server.exe` |
+| `rose-macos` | macOS 14 or later, Apple silicon and Intel | `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
+
+Neither is signed with a paid developer certificate, so the first launch asks:
+
+- **Windows:** SmartScreen shows a warning. Choose **More info → Run anyway**.
+- **Mac:** open the app once and dismiss the warning, then choose **System Settings → Privacy & Security → Open
+  Anyway**. Or clear the download flag on the whole folder: `xattr -dr com.apple.quarantine rose-macos`.
+
+To build them yourself, compile the content (`scripts/build-content.sh`, `scripts/build-modelviewer-content.sh`;
+checked on Linux only) or take the `compiled-content` artifact, then on the target OS run `scripts/package.sh win-x64`
+(Git Bash, with Visual Studio's C++ tools) or `scripts/package.sh macos` (Xcode's command line tools).
+`scripts/smoke-package.sh` with the same argument checks the result.
+
 ### Two players on a server
 
 The dedicated server is one file with no dependencies beyond a 64-bit Linux with glibc 2.34+ (Debian 12,
@@ -81,18 +102,18 @@ Sandbox --connect <server address>:7777 --token rose1....  # on each player's ma
 Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the
 server. Each player needs a client from the same commit as the server.
 
-**Getting the clients.** CI uploads them next to the server binaries: `sandbox-win-x64` (Windows 10 or 11) and
-`sandbox-linux-x64` (Linux with glibc 2.38 or later, which the bundled SDL3 needs: Linux Mint 22, Ubuntu 24.04,
-Debian 13, Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder and the SDL library
-next to it. Then, in a terminal in that folder:
+**Getting the clients.** See [Windows and Mac executables](#windows-and-mac-executables). For Linux, CI uploads
+`sandbox-linux-x64` (glibc 2.38 or later, which the bundled SDL3 needs: Linux Mint 22, Ubuntu 24.04, Debian 13,
+Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder and the SDL library next to it.
+Then, in a terminal in the folder that holds the game:
 
 ```sh
-Sandbox.exe --connect 203.0.113.25:7777 --token rose1....          # Windows (Command Prompt or PowerShell: .\Sandbox.exe)
-chmod +x Sandbox && ./Sandbox --connect 203.0.113.25:7777 --token rose1....   # Linux
+.\Sandbox\Sandbox.exe --connect 203.0.113.25:7777 --token rose1....                      # Windows (PowerShell)
+./Sandbox.app/Contents/MacOS/Sandbox --connect 203.0.113.25:7777 --token rose1....       # Mac
+chmod +x Sandbox && ./Sandbox --connect 203.0.113.25:7777 --token rose1....              # Linux
 ```
 
-Windows SmartScreen may warn about an unsigned app the first time: **More info → Run anyway**. WASD moves,
-Space waves, Esc quits. To build a client yourself, run `scripts/publish-sandbox.sh <rid>` on that OS.
+WASD moves, Space waves, Esc quits.
 
 **Getting the server binary.** Every CI run on GitHub uploads `sandbox-server-linux-x64` and
 `sandbox-server-linux-arm64` (**Actions** tab → latest run of `ci` on `main` → **Artifacts**; each downloads as

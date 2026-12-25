@@ -10,14 +10,7 @@ args=()
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == "--extra" ]]; then extra=(--content "Extra=$(cd "$from" && realpath "$2")"); shift 2; else args+=("$1"); shift; fi
 done
-dotnet build tools/Forge -v q -nologo >/dev/null
-dotnet tools/Forge/bin/Debug/net10.0/forge.dll build \
-  --content Engine=src/Rose.Engine/Content \
-  --content Game=games/ModelViewer/Content \
-  "${extra[@]}" \
-  --out games/ModelViewer/Built \
-  --codegen-mount Game --codegen games/ModelViewer/Assets.g.cs --namespace ModelViewer \
-  --budget-mb 400 >/dev/null
+scripts/build-modelviewer-content.sh "${extra[@]}" >/dev/null
 dotnet build games/ModelViewer -v q -nologo >/dev/null
 dotnet build src/Rose.Host -v q -nologo >/dev/null
 exec dotnet src/Rose.Host/bin/Debug/net10.0/rose.dll \

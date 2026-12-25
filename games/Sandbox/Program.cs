@@ -25,7 +25,7 @@ try
     return Engine.Run(new SandboxGame(), EngineOptions.Parse(args, new EngineOptions
     {
         Title = "Rose Sandbox",
-        ContentDirectory = System.IO.Path.Combine(System.AppContext.BaseDirectory, "Built"),
+        ContentDirectory = EngineOptions.ShippedContentDirectory,
         TickRate = 20,
     }));
 }

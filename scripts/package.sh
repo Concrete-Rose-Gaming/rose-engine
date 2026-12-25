@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Everything a player or tester needs for one platform, in one folder and one archive:
+# the Sandbox client, the Model Viewer and the dedicated server, all Native AOT (no .NET install needed).
+#   scripts/package.sh win-x64      on Windows (Git Bash), with Visual Studio's C++ tools
+#   scripts/package.sh macos        on a Mac with Xcode's command line tools; universal (Apple silicon + Intel) apps
+#   scripts/package.sh linux-x64    on Linux
+# Native AOT can't cross-build between operating systems, so run it on the one it is for.
+# Content must be compiled already (scripts/build-content.sh and scripts/build-modelviewer-content.sh); it is the same
+# on every platform, so CI compiles it once on Linux.
+# Output: artifacts/rose-<platform>/ and artifacts/rose-<platform>.zip (.tar.gz on Linux).
+# Note for editors: macOS ships bash 3.2.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+platform="${1:?usage: scripts/package.sh win-x64|macos|linux-x64}"
+name="rose-$platform"
+out="artifacts/$name"
+work="artifacts/package-$platform"
+
+for game in Sandbox ModelViewer; do
+  [[ -f "games/$game/Built/manifest.bin" ]] || { echo "games/$game/Built is missing: run scripts/build-content.sh and scripts/build-modelviewer-content.sh first" >&2; exit 1; }
+done
+rm -rf "$out" "$work" "$out.zip" "$out.tar.gz"
+mkdir -p "$out"
+
+publish() { # rid
+  for game in Sandbox ModelViewer; do
+    dotnet publish "games/$game" -c Release -r "$1" -p:RoseStatic=true -p:RoseTools=false -o "$work/$1/$game" -nologo
+  done
+  dotnet publish games/Sandbox.Server -c Release -r "$1" -o "$work/$1/server" -nologo
+}
+
+copy_game() { # from, to: everything but debug symbols
+  mkdir -p "$2"
+  cp -R "$1/." "$2/"
+  rm -rf "$2"/*.pdb "$2"/*.dbg "$2"/*.dSYM
+}
+
+make_app() { # game, display name, bundle id
+  local app="$out/$1.app/Contents"
+  mkdir -p "$app/MacOS" "$app/Resources"
+  local file
+  for file in "$1" libSDL3.dylib; do
+    lipo -create "$work/osx-arm64/$1/$file" "$work/osx-x64/$1/$file" -output "$app/MacOS/$file"
+  done
+  chmod +x "$app/MacOS/$1"
+  cp -R "$work/osx-arm64/$1/Built" "$app/Resources/Built"
+  cat >"$app/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>$1</string>
+  <key>CFBundleIdentifier</key><string>$3</string>
+  <key>CFBundleName</key><string>$2</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+  # Ad-hoc signature: Apple silicon refuses unsigned code. Not notarized, so Gatekeeper still asks on first launch.
+  codesign --force --sign - "$app/MacOS/libSDL3.dylib"
+  codesign --force --sign - "$out/$1.app"
+  codesign --verify --deep --strict "$out/$1.app"
+}
+
+case "$platform" in
+  macos)
+    publish osx-arm64
+    publish osx-x64
+    make_app Sandbox "Rose Sandbox" com.concreterosegaming.rose.sandbox
+    make_app ModelViewer "Rose Model Viewer" com.concreterosegaming.rose.modelviewer
+    lipo -create "$work/osx-arm64/server/sandbox-server" "$work/osx-x64/server/sandbox-server" -output "$out/sandbox-server"
+    chmod +x "$out/sandbox-server"
+    codesign --force --sign - "$out/sandbox-server"
+    ditto -c -k --keepParent "$out" "$out.zip"
+    ;;
+  win-*)
+    publish "$platform"
+    for game in Sandbox ModelViewer; do copy_game "$work/$platform/$game" "$out/$game"; done
+    cp "$work/$platform/server/sandbox-server.exe" "$out/"
+    (cd artifacts && powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'")
+    ;;
+  linux-*)
+    publish "$platform"
+    for game in Sandbox ModelViewer; do copy_game "$work/$platform/$game" "$out/$game"; done
+    cp "$work/$platform/server/sandbox-server" "$out/"
+    tar -C artifacts -czf "$out.tar.gz" "$name"
+    ;;
+  *) echo "unknown platform $platform" >&2; exit 2 ;;
+esac
+rm -rf "$work"
+du -sh "$out"/* "$out".*
