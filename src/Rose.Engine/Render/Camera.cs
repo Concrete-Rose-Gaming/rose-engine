@@ -10,13 +10,19 @@ namespace Rose.Render;
 public sealed class Camera
 {
     public Vector3 Position { get; set; }
+    /// <summary>Which way the camera faces. Identity looks along +z, which is what 2D uses.</summary>
+    public Quaternion Rotation { get; set; } = Quaternion.Identity;
     public float Zoom { get; set; } = 1f;
     public bool Orthographic { get; set; } = true;
     public float FieldOfViewY { get; set; } = MathF.PI / 3f;
     public float Near { get; set; } = -1000f;
     public float Far { get; set; } = 1000f;
 
-    public Matrix4x4 View => Matrix4x4.CreateTranslation(-Position);
+    public Vector3 Forward => Vector3.Transform(Vector3.UnitZ, Rotation);
+
+    public Matrix4x4 View => Rotation.IsIdentity
+        ? Matrix4x4.CreateTranslation(-Position)
+        : Matrix4x4.CreateTranslation(-Position) * Matrix4x4.CreateFromQuaternion(Quaternion.Conjugate(Rotation));
 
     public Matrix4x4 Projection(float viewportWidth, float viewportHeight)
     {
@@ -40,6 +46,25 @@ public sealed class Camera
         var w = Vector4.Transform(new Vector4(ndc, 0.5f, 1f), inv);
         return new Vector2(w.X, w.Y) / w.W;
     }
+
+    /// <summary>The line of sight through a screen pixel (origin top-left, +y down), for picking with the mouse.</summary>
+    public Ray ScreenToRay(Vector2 screen, float viewportWidth, float viewportHeight)
+    {
+        var x = screen.X / viewportWidth * 2f - 1f;
+        var y = 1f - screen.Y / viewportHeight * 2f;
+        if (Orthographic)
+        {
+            var offset = new Vector3(x * viewportWidth * 0.5f / Zoom, y * viewportHeight * 0.5f / Zoom, Near);
+            return new Ray(Position + Vector3.Transform(offset, Rotation), Forward);
+        }
+        // Built from the angles, not by inverting the projection, which loses precision far from the near plane.
+        var tan = MathF.Tan(FieldOfViewY * 0.5f);
+        var local = new Vector3(x * tan * viewportWidth / viewportHeight, y * tan, 1f);
+        return new Ray(Position, Vector3.Normalize(Vector3.Transform(local, Rotation)));
+    }
+
+    /// <summary>Is a world point in front of the camera? <see cref="WorldToScreen"/> mirrors points behind it.</summary>
+    public bool IsInFront(Vector3 world) => Orthographic || Vector3.Dot(world - Position, Forward) > Math.Max(Near, 0.01f);
 
     public Vector2 WorldToScreen(Vector3 world, float viewportWidth, float viewportHeight)
     {

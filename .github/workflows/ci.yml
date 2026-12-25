@@ -21,6 +21,8 @@ jobs:
         run: scripts/build-content.sh
       - name: End-to-end smoke test (render a frame, check pixels)
         run: scripts/smoke.sh artifacts/smoke.png
+      - name: 3D smoke test (render glTF models with shadows, check pixels)
+        run: scripts/smoke-models.sh artifacts/smoke-models.png
       - name: Native AOT release build
         run: scripts/publish-sandbox.sh linux-x64
       - name: Headless AOT replication benchmark (1,000 entities, lossy in-process link, checks client matches)
@@ -33,4 +35,4 @@ jobs:
         if: always()
         with:
           name: smoke-frame
-          path: artifacts/smoke.png
+          path: artifacts/smoke*.png

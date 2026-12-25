@@ -37,7 +37,7 @@ public sealed class ContentBuilder
 
     public ContentBuilder(IReadOnlyList<IImporter>? importers = null, IReadOnlyList<ISpriteImporter>? spriteImporters = null)
     {
-        _importers = importers ?? [new TextureImporter(), new ShaderImporter()];
+        _importers = importers ?? [new TextureImporter(), new ShaderImporter(), new GltfImporter()];
         _spriteImporters = spriteImporters ?? [new AsepriteImporter(), new PngSpriteImporter()];
     }
 
@@ -66,7 +66,7 @@ public sealed class ContentBuilder
             {
                 if (file.EndsWith(".meta", StringComparison.Ordinal)) continue;
                 var importer = _importers.FirstOrDefault(i => i.Handles(file));
-                if (importer is null && !_spriteImporters.Any(s => s.HandlesExtension(file))) continue;
+                if (importer is null && !_spriteImporters.Any(s => s.HandlesExtension(file)) && !DataAssets.Handles(file)) continue;
                 var rel = Path.GetRelativePath(root.Directory, file).Replace('\\', '/');
                 var name = $"{root.Mount}/{StripLastExtension(rel)}";
                 jobs.Add(new Job(root, file, name, importer));
@@ -81,6 +81,7 @@ public sealed class ContentBuilder
         // Metas are created serially so two jobs can never race on the same sidecar.
         var metas = new Dictionary<Job, MetaFile>();
         var spriteJobs = new List<SpriteJob>();
+        var dataJobs = new List<(Job Job, MetaFile Meta)>();
         foreach (var job in jobs)
         {
             try
@@ -91,6 +92,7 @@ public sealed class ContentBuilder
                 var sprite = _spriteImporters.FirstOrDefault(s => s.Handles(job.SourcePath, meta));
                 if (sprite is not null) spriteJobs.Add(new SpriteJob(job, meta, sprite));
                 else if (job.Importer is not null) metas[job] = meta;
+                else if (DataAssets.Handles(job.SourcePath)) dataJobs.Add((job, meta));
             }
             catch (Exception ex) { errors.Add($"{job.SourcePath}: {ex.Message}"); failed++; }
         }
@@ -138,6 +140,11 @@ public sealed class ContentBuilder
         imported += spriteStats.Imported;
         cached += spriteStats.Cached;
         failed += spriteStats.Failed;
+        // Data last: its references may name any asset, so every other name must be known first.
+        var dataStats = BuildData(dataJobs, outDir, cache, newCache, entries, seenIds, errors, log);
+        imported += dataStats.Imported;
+        cached += dataStats.Cached;
+        failed += dataStats.Failed;
 
         var manifest = new Manifest();
         manifest.Entries.AddRange(entries.OrderBy(e => e.Name, StringComparer.Ordinal));
@@ -306,6 +313,44 @@ public sealed class ContentBuilder
         }
     }
 
+    private static Stats BuildData(List<(Job Job, MetaFile Meta)> jobs, string outDir, Dictionary<AssetId, (string Key, string File)> cache,
+        ConcurrentDictionary<AssetId, string> newCache, ConcurrentBag<ManifestEntry> entries, ConcurrentDictionary<AssetId, string> seenIds,
+        ConcurrentBag<string> errors, TextWriter log)
+    {
+        var byName = new Dictionary<string, AssetId>(StringComparer.Ordinal);
+        var byId = new Dictionary<AssetId, string>();
+        foreach (var e in entries) (byName[e.Name], byId[e.Id]) = (e.Id, e.Name);
+        foreach (var (job, meta) in jobs) (byName[job.Name], byId[meta.Id]) = (meta.Id, job.Name);
+        int imported = 0, cachedCount = 0, failed = 0;
+        foreach (var (job, meta) in jobs)
+        {
+            try
+            {
+                if (!seenIds.TryAdd(meta.Id, job.SourcePath))
+                    throw new InvalidDataException($"duplicate guid {meta.Id}, also used by {seenIds[meta.Id]}. Delete one .meta to give it a new id.");
+                var source = File.ReadAllBytes(job.SourcePath);
+                var (output, key) = DataAssets.Compile(job.SourcePath, source, outDir, meta, byName, byId);
+                var fileName = meta.Id + DataAssets.OutputExtension;
+                var path = Path.Combine(outDir, fileName);
+                if (cache.TryGetValue(meta.Id, out var c) && c.Key == key && File.Exists(path)) cachedCount++;
+                else
+                {
+                    WriteAtomic(path, output);
+                    imported++;
+                    log.WriteLine($"  built     {job.Name}");
+                }
+                newCache[meta.Id] = $"{key} {fileName}";
+                entries.Add(new ManifestEntry(meta.Id, AssetKind.Data, job.Name, fileName, key, new FileInfo(path).Length));
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{job.SourcePath}: {ex.Message}");
+                failed++;
+            }
+        }
+        return new Stats(imported, cachedCount, failed);
+    }
+
     private static string GroupKey(string group, int maxSize, IEnumerable<Member> members)
     {
         var sb = new StringBuilder($"atlas\0{AtlasBuilder.Version}\0{group}\0{maxSize}");
@@ -369,7 +414,7 @@ public sealed class ContentBuilder
         {
             var name = Path.GetFileName(file);
             if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
-                 || name.EndsWith(".rsprite", StringComparison.Ordinal)) && !live.Contains(name))
+                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
                 File.Delete(file);
         }
     }
