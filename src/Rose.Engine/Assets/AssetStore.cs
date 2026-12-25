@@ -81,6 +81,8 @@ public sealed class AssetStore : IDisposable
     public Texture Get(Handle<Texture> handle) => _textures.Get(handle);
     public bool TryGet(Handle<Texture> handle, out Texture texture) => _textures.TryGet(handle, out texture);
 
+    public Maps.TileMap LoadMap(AssetId id) => new(MapFile.Read(ReadBytes(Expect(Entry(id), AssetKind.Map))));
+
     public ShaderFile LoadShader(string name) => ShaderFile.Read(ReadBytes(Expect(Entry(name), AssetKind.Shader)));
 
     private static ManifestEntry Expect(ManifestEntry e, AssetKind kind) =>

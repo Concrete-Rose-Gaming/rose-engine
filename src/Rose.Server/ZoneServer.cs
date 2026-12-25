@@ -9,8 +9,8 @@ namespace Rose.Server;
 /// </summary>
 public interface IZoneRules<TInput> : ISimulation where TInput : unmanaged, IRpcMessage<TInput>
 {
-    /// <summary>Called once, before <see cref="ISimulation.Init"/>: register RPC handlers on <paramref name="server"/>.</summary>
-    void Attach(NetServer server);
+    /// <summary>Called once, before <see cref="ISimulation.Init"/>: register RPC handlers on <paramref name="net"/> and keep it for sending.</summary>
+    void Attach(IZoneNet net);
     /// <summary>Create the player's entity. The zone gives it a NetId and a <see cref="NetOwner"/> afterwards if it has none.</summary>
     Entity SpawnPlayer(NetConnection connection);
     /// <summary>The player left (or was dropped). Usually destroys the entity; persistence (M4) saves it first.</summary>
@@ -23,7 +23,8 @@ public interface IZoneRules<TInput> : ISimulation where TInput : unmanaged, IRpc
 public interface IZoneHost : IDisposable
 {
     NetServer Net { get; }
-    World World { get; }
+    /// <summary>Who and what is on the server right now, for its log.</summary>
+    string Status { get; }
     HeadlessStats Run(HeadlessOptions options, Action<Time>? afterTick = null, CancellationToken cancel = default);
 }
 
@@ -35,51 +36,39 @@ public interface IZoneHost : IDisposable
 /// </summary>
 public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRpcMessage<TInput>
 {
-    private sealed class Player(Entity entity, int maxBuffered)
-    {
-        public readonly Entity Entity = entity;
-        public readonly InputQueue<TInput> Inputs = new(maxBuffered);
-    }
-
-    private readonly IZoneRules<TInput> _rules;
-    private readonly Dictionary<uint, Player> _players = new();
+    private readonly Zone<TInput> _zone;
     private bool _started;
 
     public ZoneServer(IZoneRules<TInput> rules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, int maxBufferedInputs = 4)
     {
         ArgumentNullException.ThrowIfNull(rules);
-        _rules = rules;
+        _zone = new Zone<TInput>(rules, maxBufferedInputs);
         MaxBufferedInputs = maxBufferedInputs;
         Net = new NetServer(schema, rpcSchema, options);
-        Net.Connected += OnConnected;
-        Net.Disconnected += OnDisconnected;
+        Net.Connected += _zone.Join;
+        Net.Disconnected += (c, _) => _zone.Leave(c);
         Net.InputReceived = OnInput;
         rules.Attach(Net);
     }
 
     public NetServer Net { get; }
-    public World World => _rules.World;
-    public IZoneRules<TInput> Rules => _rules;
+    public World World => _zone.World;
+    public IZoneRules<TInput> Rules => _zone.Rules;
     public int MaxBufferedInputs { get; }
-    public int PlayerCount => _players.Count;
+    public int PlayerCount => _zone.PlayerCount;
+    public string Status => $"{Net.Connections.Count} player(s), {World.NetEntityCount} entities";
     public long Ticks { get; private set; }
 
     /// <summary>The player entity for a connection, if it has joined.</summary>
-    public bool TryGetPlayer(NetConnection connection, out Entity player)
-    {
-        var found = _players.TryGetValue(connection.ClientId, out var p);
-        player = found ? p!.Entity : default;
-        return found;
-    }
+    public bool TryGetPlayer(NetConnection connection, out Entity player) => _zone.TryGetPlayer(connection, out player);
 
-    public InputQueue<TInput>? InputsOf(NetConnection connection) =>
-        _players.TryGetValue(connection.ClientId, out var p) ? p.Inputs : null;
+    public InputQueue<TInput>? InputsOf(NetConnection connection) => _zone.InputsOf(connection);
 
     public void Start()
     {
         if (_started) return;
         _started = true;
-        _rules.Init();
+        _zone.Rules.Init();
         Net.Start();
     }
 
@@ -88,14 +77,7 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     {
         if (!_started) throw new InvalidOperationException("Start the zone first");
         Net.Poll();
-        foreach (var c in Net.Connections)
-        {
-            if (!_players.TryGetValue(c.ClientId, out var p)) continue;
-            if (p.Inputs.TryDequeue(out var input) && World.IsAlive(p.Entity))
-                _rules.ApplyInput(c, p.Entity, input, time);
-            c.LastProcessedInput = p.Inputs.LastProcessed;
-        }
-        _rules.Tick(time);
+        _zone.Tick(Net.Connections, time);
         Net.SendSnapshots(World, (uint)time.Tick);
         Ticks++;
     }
@@ -105,7 +87,7 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
         if (!_started) return;
         _started = false;
         Net.Stop();
-        _rules.Shutdown();
+        _zone.Rules.Shutdown();
     }
 
     /// <summary>Run as a dedicated server until cancelled (or <see cref="HeadlessOptions.MaxTicks"/>).</summary>
@@ -118,26 +100,9 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
         Net.Dispose();
     }
 
-    private void OnConnected(NetConnection c)
-    {
-        var entity = _rules.SpawnPlayer(c);
-        if (!World.IsAlive(entity)) throw new InvalidOperationException("SpawnPlayer returned a dead entity");
-        if (!World.GetNetId(entity).IsValid) World.AssignNetId(entity);
-        if (!World.Has<NetOwner>(entity)) World.Set(entity, new NetOwner(c.ClientId));
-        _players[c.ClientId] = new Player(entity, MaxBufferedInputs);
-        c.Tag = entity;
-    }
-
-    private void OnDisconnected(NetConnection c, string reason)
-    {
-        if (!_players.Remove(c.ClientId, out var p)) return;
-        _rules.DespawnPlayer(c, p.Entity);
-    }
-
     private void OnInput(NetConnection c, ref Rose.Serialization.BitReader reader)
     {
-        if (!_players.TryGetValue(c.ClientId, out var p)) throw new InvalidDataException("input before joining");
-        p.Inputs.Receive(ref reader);
+        if (!_zone.Receive(c, ref reader)) throw new InvalidDataException("input before joining");
     }
 
     /// <summary>Lets the headless loop drive the zone like any simulation.</summary>

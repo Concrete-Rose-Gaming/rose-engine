@@ -1,5 +1,4 @@
 {
   "$type": "Sandbox.Sim.MovementSettings",
-  "Speed": 240,
-  "ArenaHalfSize": [600, 330]
+  "Speed": 240
 }

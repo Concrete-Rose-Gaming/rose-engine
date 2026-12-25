@@ -92,7 +92,7 @@ public delegate void InputHandler(NetConnection connection, ref BitReader reader
 /// Single-threaded from the caller's side: LiteNetLib's socket threads only queue events, and every
 /// event and callback here runs inside <see cref="Poll"/>.
 /// </summary>
-public sealed class NetServer : IDisposable
+public sealed class NetServer : IZoneNet, IDisposable
 {
     private readonly ReplicationSchema _schema;
     private readonly RpcSchema _rpcSchema;
@@ -136,6 +136,12 @@ public sealed class NetServer : IDisposable
 
     /// <summary>Handlers for client-to-server RPCs. Register before <see cref="Start"/>.</summary>
     public RpcHandlers Rpcs { get; } = new(RpcDirection.ToServer);
+    /// <summary>
+    /// For a server that runs several zones: the handlers of the zone a client is in, or null if it is in none.
+    /// Asked for every RPC <see cref="Rpcs"/> does not handle; with no zone the message is ignored, because one
+    /// sent just before leaving is normal.
+    /// </summary>
+    public Func<NetConnection, RpcHandlers?>? ZoneRpcs { get; set; }
     /// <summary>Called with each input packet; the game feeds it to that client's <see cref="InputQueue{T}"/>.</summary>
     public InputHandler? InputReceived { get; set; }
     public event Action<NetConnection>? Connected;
@@ -190,27 +196,31 @@ public sealed class NetServer : IDisposable
     /// <summary>Encode and send this tick's snapshot to every connected client.</summary>
     public void SendSnapshots(World world, uint tick)
     {
+        foreach (var c in _joined) SendSnapshot(c, world, tick);
+    }
+
+    /// <summary>Encode and send one client's snapshot. Ticks must increase, even if the world is a different one from last time.</summary>
+    public void SendSnapshot(NetConnection c, World world, uint tick)
+    {
+        ArgumentNullException.ThrowIfNull(c);
         ArgumentNullException.ThrowIfNull(world);
         _tick = tick;
-        foreach (var c in _joined)
+        if (c.Closing) return;
+        c.Replicator.WriteSnapshot(world, tick, _snapshot);
+        var payload = _snapshot.AsSpan();
+        var chunk = SnapshotFragments.ChunkSize(c.Link.Peer.GetMaxSinglePacketSize(DeliveryMethod.Unreliable));
+        var count = SnapshotFragments.CountFor(payload.Length, chunk);
+        if (count > SnapshotFragments.MaxFragments)
         {
-            if (c.Closing) continue;
-            c.Replicator.WriteSnapshot(world, tick, _snapshot);
-            var payload = _snapshot.AsSpan();
-            var chunk = SnapshotFragments.ChunkSize(c.Link.Peer.GetMaxSinglePacketSize(DeliveryMethod.Unreliable));
-            var count = SnapshotFragments.CountFor(payload.Length, chunk);
-            if (count > SnapshotFragments.MaxFragments)
-            {
-                if (c.OversizeSnapshots++ == 0)
-                    Log.Warn($"Snapshot for {c} is {payload.Length} bytes, over {SnapshotFragments.MaxFragments} packets; not sent (interest management lands in M5)");
-                continue;
-            }
-            for (var i = 0; i < count; i++)
-            {
-                var start = i * chunk;
-                SnapshotFragments.Write(_message, tick, c.LastProcessedInput, i, count, payload.Slice(start, Math.Min(chunk, payload.Length - start)));
-                c.Link.Send(Lane.Unreliable, _message);
-            }
+            if (c.OversizeSnapshots++ == 0)
+                Log.Warn($"Snapshot for {c} is {payload.Length} bytes, over {SnapshotFragments.MaxFragments} packets; not sent (interest management lands in M5)");
+            return;
+        }
+        for (var i = 0; i < count; i++)
+        {
+            var start = i * chunk;
+            SnapshotFragments.Write(_message, tick, c.LastProcessedInput, i, count, payload.Slice(start, Math.Min(chunk, payload.Length - start)));
+            c.Link.Send(Lane.Unreliable, _message);
         }
     }
 
@@ -377,7 +387,8 @@ public sealed class NetServer : IDisposable
                     break;
                 case MessageKind.Rpc:
                     var id = RpcHandlers.ReadId(ref reader);
-                    if (!Rpcs.Dispatch(new RpcSender(c.ClientId), id, ref reader))
+                    var handlers = Rpcs.Handles(id) || ZoneRpcs is null ? Rpcs : ZoneRpcs(c);
+                    if (handlers is not null && !handlers.Dispatch(new RpcSender(c.ClientId), id, ref reader))
                         throw new InvalidDataException($"RPC {id} is not handled by this server");
                     break;
                 case MessageKind.Input:

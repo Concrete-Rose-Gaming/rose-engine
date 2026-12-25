@@ -18,6 +18,11 @@ public static partial class Assets
         /// <summary>Data: Game/Looks/rosebud</summary>
         public static readonly global::Rose.AssetId Rosebud = new(new global::System.Guid("c43c0fd8bc344f96ad1db3403a055267"));
     }
+    public static partial class Maps
+    {
+        /// <summary>Map: Game/Maps/crossing</summary>
+        public static readonly global::Rose.AssetId Crossing = new(new global::System.Guid("97b9481454de4f0cb9e4e05761411cfe"));
+    }
     public static partial class Settings
     {
         /// <summary>Data: Game/Settings/movement</summary>

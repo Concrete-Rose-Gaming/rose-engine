@@ -1,4 +1,3 @@
-using System.Numerics;
 using Rose.Data;
 
 namespace Sandbox.Sim;
@@ -14,7 +13,4 @@ public sealed partial class MovementSettings : DataAsset
     [DataTip("Pixels per second with the stick pushed all the way")]
     [DataRange(0, 800)]
     public float Speed = 240f;
-
-    [DataTip("Creatures stay within this far of the middle of the arena")]
-    public Vector2 ArenaHalfSize = new(600f, 330f);
 }

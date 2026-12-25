@@ -8,39 +8,50 @@ namespace Sandbox.Sim;
 
 /// <summary>
 /// The Sandbox as a zone: the M2 scene (the bobbing hero and the ring) plus one creature per
-/// connected player, moved by that player's input, and a wave anyone can see.
+/// connected player, moved by that player's input, a few creatures that find their own way around the map,
+/// and a wave anyone can see.
 /// </summary>
-public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
+public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRules<PlayerInput>
 {
     /// <summary>Tokens and clients for any other game or wire version are refused.</summary>
     public const ulong ProtocolId = 0x524F5345_53424F58; // "ROSESBOX"
     public const int WaveCooldownTicks = 20;
 
     private readonly SandboxSimulation _scene = new(orbiters);
-    private NetServer _server = null!;
+    private IZoneNet _server = null!;
     private uint _tick;
     // By account, not entity, so leaving and rejoining does not reset it.
     private readonly Dictionary<ulong, uint> _waveReady = new();
 
     public World World => _scene.World;
+    public Wanderers Wanderers { get; private set; } = null!;
 
-    public static RpcSchema CreateRpcSchema() => RpcMessages.Register(new RpcSchema());
+    public static RpcSchema CreateRpcSchema() => LobbyMessages.Register(RpcMessages.Register(new RpcSchema()));
 
     public static ZoneServer<PlayerInput> Create(NetServerOptions options, int orbiters = 48) =>
         new(new SandboxZone(orbiters), SandboxSimulation.CreateSchema(), CreateRpcSchema(), options);
 
-    public void Attach(NetServer server)
+    /// <summary>Private rooms with codes: each started room is a zone of its own.</summary>
+    public static LobbyServer<PlayerInput> CreateLobby(NetServerOptions options, LobbyOptions lobby, int orbiters = 48) =>
+        new(() => new SandboxZone(orbiters), SandboxSimulation.CreateSchema(), CreateRpcSchema(), options, lobby);
+
+    public void Attach(IZoneNet server)
     {
         _server = server;
         server.Rpcs.On<Wave>(OnWave);
     }
 
-    public void Init() => _scene.Init();
+    public void Init()
+    {
+        _scene.Init();
+        Wanderers = new Wanderers(World, SandboxMap.Map, wanderers);
+    }
 
     public void Tick(in Time time)
     {
         _tick = (uint)time.Tick;
         _scene.Tick(time);
+        Wanderers.Tick(_tick);
     }
 
     public void Shutdown() => _scene.Shutdown();
@@ -71,7 +82,7 @@ public sealed class SandboxZone(int orbiters = 48) : IZoneRules<PlayerInput>
         // Other code (or the inspector) may have taken the transform away: then there is nothing to move.
         if (!World.Has<Transform2D>(player)) return;
         ref var t = ref World.Get<Transform2D>(player);
-        t.Position = PlayerMovement.Apply(t.Position, input);
+        t.Place = PlayerMovement.Apply(SandboxMap.Map, t.Place, input);
     }
 
     private void OnWave(RpcSender sender, in Wave _)
