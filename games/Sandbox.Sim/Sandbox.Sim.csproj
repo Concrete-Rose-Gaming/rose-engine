@@ -10,6 +10,8 @@
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Compiled by scripts/build-content.sh from games/Sandbox/Content/Maps. -->
+    <EmbeddedResource Include="Maps/*.rmap" LogicalName="%(Filename)%(Extension)" />
     <!-- The dedicated server is a single file with no content folder, so it carries its own copy of the movement
          settings. Clients predict with the same ones. -->
     <EmbeddedResource Include="../Sandbox/Content/Settings/movement.asset" LogicalName="Settings/movement.asset" />

@@ -9,8 +9,8 @@ own samples and tests.
 
 | Path | What it is |
 | --- | --- |
-| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, model poses and clip sampling, logging |
-| `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, headless loop |
+| `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, model poses and clip sampling, zone maps and walking on them, logging |
+| `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, pathfinding, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream, lobby messages |
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, and the server command line |
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, the loop, `IGame` |
@@ -18,7 +18,7 @@ own samples and tests.
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
-| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, shaders, glTF models (with PNG and JPEG textures), data assets; cached, parallel, typed accessors, size report |
+| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, LDtk zone maps, shaders, glTF models (with PNG and JPEG textures), data assets; cached, parallel, typed accessors, size report |
 | `games/ModelViewer` | Shows every glTF model in its content playing its clips, and crowds of them (`scripts/run-modelviewer.sh`) |
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
@@ -64,6 +64,7 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--connect ... --room K7QF2` | Join a friend's room by its code |
 | `--name Eddie` | What the others in the room see you as (16 bytes) |
 | `--net-loss 0.2 --net-delay 100` | Drop 20% and delay 100 ms of outgoing unreliable packets |
+| `--show-paths` | Draw where the wandering creatures are headed (listen mode only) |
 | `--bot` | Walk in circles and wave on its own (testing, load) |
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
 
@@ -288,7 +289,7 @@ player still needs their own connect token: the code finds a room, it does not l
   every input the server has not confirmed. The server's `InputQueue<T>` applies at most one per player per tick
   (extra inputs are skipped, never applied twice, so flooding buys no speed) and every snapshot says which input
   it had processed. The client resets its own creature to the server's position as of that input and replays the
-  rest with the same movement code (`PlayerMovement.Apply`, fixed step, results rounded to the wire's 1/16 px), so
+  rest with the same movement code (`PlayerMovement.Apply`, fixed step, same map, results rounded to the wire's 1/16 px), so
   without loss there is nothing to correct; any difference is eased out over a few frames. Everyone else is
   drawn two ticks in the past, blended between the snapshots either side (`InterpolationClock`,
   `ClientReplicator.TryGetBracket`).
@@ -302,6 +303,22 @@ player still needs their own connect token: the code finds a room, it does not l
   simulation). `ZoneServer<TInput>` runs it: under the headless loop as a dedicated server, or ticked from the
   client's `FixedUpdate` in listen mode. `ZoneServerCli.Run` gives every game's server the same `keygen`,
   `token` and `run` commands.
+- **Zone maps.** A zone is square tiles on up to 16 stacked floors, drawn in [LDtk](https://ldtk.io): one level per
+  zone, with IntGrid layers named `Floor0`, `Floor1`, ... from the bottom up. IntGrid value names say what a tile is:
+  `Ground`, `Wall`, `StairsNorth`, `StairsEast`, `StairsSouth`, `StairsWest` (the way they climb); unpainted is empty.
+  Paint stairs on the lower floor and leave the tile above empty: Forge refuses stairs that lead nowhere. Floors join
+  only at stairs, and you change floor halfway across one, so a bridge is a deck on `Floor1` with ground or walls under
+  it on `Floor0`. Several levels in one project need `level = Name` in the `.meta`. Forge writes an `.rmap`;
+  `new TileMap(MapFile.Read(bytes))` loads it anywhere. The Sandbox embeds its map (`games/Sandbox.Sim/Maps`, refreshed by
+  `scripts/build-content.sh`; commit it), so the server stays one file. `schema.RequireContent(map.ContentHash)`
+  makes the server refuse a client with different walls.
+- **Walking.** `MapMover.Move(map, position, delta, radius)` stops square bodies at walls and ledges, slides them along,
+  and changes floor on stairs. It gives the same bits on client and server. A position is a `MapPosition`: where, and
+  which floor. A body's radius is at least 1 and a little under half a tile.
+- **Pathfinding.** `PathService` (one per zone) finds routes across floors: `Request(from, to, radius)`, call `Tick()`
+  once per server tick, and walk the result with a `PathWalker`. All searches together visit at most `TilesPerTick`
+  tiles a tick (4,000 by default) and carry on next tick; places that do not connect are known at once, without a
+  search. See `Wanderers.cs` for the whole pattern. Maps are fixed once loaded, and creatures do not avoid each other yet.
 - **Typed input.** Declare actions once (`context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W)`,
   `context.Input.Button("Wave").Bind(Key.Space)`) and read them in `FixedUpdate`. Keys are physical positions;
   a press is latched until a tick takes it; mouse buttons bind the same way, with
