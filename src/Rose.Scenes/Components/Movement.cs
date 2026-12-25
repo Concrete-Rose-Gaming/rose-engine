@@ -50,6 +50,8 @@ public sealed partial class PlayerControl : Behaviour
         if (Input.IsDown(Key.D) || Input.IsDown(Key.Right)) walk.X += 1;
         if (Input.IsDown(Key.S) || Input.IsDown(Key.Down)) walk.Y -= 1;
         if (Input.IsDown(Key.W) || Input.IsDown(Key.Up)) walk.Y += 1;
+        // A picture drawn facing right looks the way it walks.
+        if (!Scene.Is3D && walk.X != 0 && Object.Get<Sprite>() is { } sprite) sprite.FlipX = walk.X < 0;
         var falls = Scene.Is3D || Style == ControlStyle.Platformer;
         if (Style == ControlStyle.Platformer) walk.Y = 0;
         if (walk != Vector2.Zero) walk = Vector2.Normalize(walk) * Speed * seconds;

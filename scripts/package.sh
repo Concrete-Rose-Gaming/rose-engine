@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Everything a player or tester needs for one platform, in one folder and one archive:
-# the Sandbox client, the Model Viewer and the dedicated server, all Native AOT (no .NET install needed).
+# Rose Editor, and the engine's samples: the Sandbox client, the Model Viewer and the dedicated server.
+# No .NET install is needed: the samples are Native AOT, the editor is self-contained (scripts/publish-editor.sh).
 #   scripts/package.sh win-x64      on Windows (Git Bash), with Visual Studio's C++ tools
 #   scripts/package.sh macos        on a Mac with Xcode's command line tools; universal (Apple silicon + Intel) apps
 #   scripts/package.sh linux-x64    on Linux
 # Native AOT can't cross-build between operating systems, so run it on the one it is for.
-# Content must be compiled already (scripts/build-content.sh and scripts/build-modelviewer-content.sh); it is the same
+# Content must be compiled already (scripts/build-content.sh, build-modelviewer-content.sh and build-editor-content.sh); it is the same
 # on every platform, so CI compiles it once on Linux.
 # Output: artifacts/rose-<platform>/ and artifacts/rose-<platform>.zip (.tar.gz on Linux).
 # Note for editors: macOS ships bash 3.2.
@@ -19,6 +20,7 @@ work="artifacts/package-$platform"
 for game in Sandbox ModelViewer; do
   [[ -f "games/$game/Built/manifest.bin" ]] || { echo "games/$game/Built is missing: run scripts/build-content.sh and scripts/build-modelviewer-content.sh first" >&2; exit 1; }
 done
+[[ -f src/Rose.Editor/Built/manifest.bin ]] || { echo "src/Rose.Editor/Built is missing: run scripts/build-editor-content.sh first" >&2; exit 1; }
 rm -rf "$out" "$work" "$out.zip" "$out.tar.gz"
 mkdir -p "$out"
 
@@ -38,6 +40,10 @@ copy_games() { # rid: every executable at the top of the folder, where people lo
     rm -rf "$from"/*.pdb "$from"/*.dbg
     cp -R "$from/." "$out/"
   done
+  from="$work/$1/editor"
+  mv "$from/Built/Editor" "$out/Built/Editor"
+  rm -r "$from/Built"
+  cp -R "$from/." "$out/"
 }
 
 readme() { # file name, how to start things
@@ -48,24 +54,17 @@ Keep everything in this folder together: the programs need the files next to the
 
 $2
 
+RoseEditor      Make games: start here. Choose New project, then press Play.
+
+The engine's sample programs:
 Sandbox         The engine's 2D test game. WASD moves, Space waves, Esc quits.
 ModelViewer     Shows animated 3D models with lighting and shadows.
 sandbox-server  The multiplayer server. It has no window: run it from a terminal.
-
-These are the engine's sample programs. There is no editor app in this folder.
 TXT
 }
 
-make_app() { # game, display name, bundle id
-  local app="$out/$1.app/Contents"
-  mkdir -p "$app/MacOS" "$app/Resources"
-  local file
-  for file in "$1" libSDL3.dylib; do
-    lipo -create "$work/osx-arm64/$1/$file" "$work/osx-x64/$1/$file" -output "$app/MacOS/$file"
-  done
-  chmod +x "$app/MacOS/$1"
-  cp -R "$work/osx-arm64/$1/Built" "$app/Resources/Built"
-  cat >"$app/Info.plist" <<PLIST
+plist() { # executable, display name, bundle id, bundle folder
+  cat >"$4/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -81,6 +80,32 @@ make_app() { # game, display name, bundle id
 </dict>
 </plist>
 PLIST
+}
+
+make_editor_app() { # Apple silicon only: a self-contained .NET file can't be merged with lipo
+  local app="$out/RoseEditor.app/Contents" from="$work/osx-arm64/editor"
+  mkdir -p "$app/MacOS" "$app/Resources"
+  mv "$from/Built" "$app/Resources/Built"
+  cp -R "$from/." "$app/MacOS/"
+  plist RoseEditor "Rose Editor" com.concreterosegaming.rose.editor "$app"
+  local file
+  for file in "$app"/MacOS/*.dylib "$app"/Resources/Built/Editor/Player/*.dylib "$app/Resources/Built/Editor/Player/RosePlayer"; do
+    codesign --force --sign - "$file"
+  done
+  codesign --force --sign - "$out/RoseEditor.app"
+  codesign --verify --deep --strict "$out/RoseEditor.app"
+}
+
+make_app() { # game, display name, bundle id
+  local app="$out/$1.app/Contents"
+  mkdir -p "$app/MacOS" "$app/Resources"
+  local file
+  for file in "$1" libSDL3.dylib; do
+    lipo -create "$work/osx-arm64/$1/$file" "$work/osx-x64/$1/$file" -output "$app/MacOS/$file"
+  done
+  chmod +x "$app/MacOS/$1"
+  cp -R "$work/osx-arm64/$1/Built" "$app/Resources/Built"
+  plist "$1" "$2" "$3" "$app"
   # Ad-hoc signature: Apple silicon refuses unsigned code. Not notarized, so Gatekeeper still asks on first launch.
   codesign --force --sign - "$app/MacOS/libSDL3.dylib"
   codesign --force --sign - "$out/$1.app"
@@ -91,26 +116,30 @@ case "$platform" in
   macos)
     publish osx-arm64
     publish osx-x64
+    scripts/publish-editor.sh osx-arm64 "$work/osx-arm64/editor"
+    make_editor_app
     make_app Sandbox "Rose Sandbox" com.concreterosegaming.rose.sandbox
     make_app ModelViewer "Rose Model Viewer" com.concreterosegaming.rose.modelviewer
     lipo -create "$work/osx-arm64/server/sandbox-server" "$work/osx-x64/server/sandbox-server" -output "$out/sandbox-server"
     chmod +x "$out/sandbox-server"
     codesign --force --sign - "$out/sandbox-server"
-    readme "READ ME.txt" "Open Sandbox or ModelViewer. The first time, macOS blocks it: go to System Settings,
+    readme "READ ME.txt" "Open RoseEditor (it needs a Mac with Apple silicon). The first time, macOS blocks it: go to System Settings,
 Privacy & Security, and choose Open Anyway."
     ditto -c -k --keepParent "$out" "$out.zip"
     ;;
   win-*)
     publish "$platform"
+    scripts/publish-editor.sh "$platform" "$work/$platform/editor"
     copy_games "$platform"
     cp "$work/$platform/server/sandbox-server.exe" "$out/"
-    readme "READ ME.txt" "Double-click Sandbox.exe or ModelViewer.exe. If Windows warns about an unknown app,
+    readme "READ ME.txt" "Double-click RoseEditor.exe. If Windows warns about an unknown app,
 choose More info, then Run anyway."
     # Windows' own tar: PowerShell 5's Compress-Archive writes backslashes in the zip, which other systems misread.
     (cd artifacts && "$SYSTEMROOT/System32/tar.exe" -a -cf "$name.zip" "$name")
     ;;
   linux-*)
     publish "$platform"
+    scripts/publish-editor.sh "$platform" "$work/$platform/editor"
     copy_games "$platform"
     cp "$work/$platform/server/sandbox-server" "$out/"
     tar -C artifacts -czf "$out.tar.gz" "$name"

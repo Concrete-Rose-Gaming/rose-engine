@@ -15,6 +15,8 @@
     <ProjectReference Include="../../tools/Forge/Forge.csproj" />
     <ProjectReference Include="../../src/Rose.Sim/Rose.Sim.csproj" />
     <ProjectReference Include="../../src/Rose.Net/Rose.Net.csproj" />
+    <ProjectReference Include="../../src/Rose.Scenes/Rose.Scenes.csproj" />
+    <ProjectReference Include="../../src/Rose.Editor/Rose.Editor.csproj" />
     <ProjectReference Include="../../src/Rose.Server/Rose.Server.csproj" />
     <ProjectReference Include="../../games/Sandbox.Sim/Sandbox.Sim.csproj" />
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" />

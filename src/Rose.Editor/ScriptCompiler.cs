@@ -55,7 +55,9 @@ internal static unsafe class ScriptCompiler
         var result = generated.Emit(output, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded));
         // The generator's messages say what to do about it, so they come before the compiler's consequences of the same mistake.
         var problems = generatorProblems.Concat(result.Diagnostics).Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => new ScriptProblem(d.Location.SourceTree?.FilePath ?? "", d.Location.IsInSource ? d.Location.GetLineSpan().StartLinePosition.Line + 1 : 0, d.GetMessage()))
+            // The generator's locations are not in a syntax tree, but do have a path.
+            .Select(d => (Message: d.GetMessage(), Place: d.Location.GetLineSpan()))
+            .Select(d => new ScriptProblem(d.Place.Path ?? "", string.IsNullOrEmpty(d.Place.Path) ? 0 : d.Place.StartLinePosition.Line + 1, d.Message))
             .Distinct().ToList();
         return result.Success && problems.Count == 0 ? (output.ToArray(), []) : (null, problems);
     }

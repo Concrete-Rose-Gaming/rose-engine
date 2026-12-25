@@ -23,7 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Templates/**" />
-    <None Include="Built/manifest.bin;Built/*.rshader" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
+    <None Include="Built/*.bin;Built/*.rshader" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
     <None Include="Templates/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/Templates/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <ItemGroup>

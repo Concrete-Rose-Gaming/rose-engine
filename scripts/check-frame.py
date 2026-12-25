@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pixel checks on frames captured by the smoke tests: check-frame.py (sandbox|tools|models) FRAME.png ...
+"""Pixel checks on frames captured by the smoke tests: check-frame.py (sandbox|tools|models|editor2d|game2d|game3d) FRAME.png ...
 "tools" (the Sandbox with F1 open) is compared with the plain frame, so pass "sandbox" before it."""
 import sys
 from png import read_png
@@ -42,13 +42,41 @@ def models(px, frames):
     }
 
 
+def editor2d(px, frames):
+    return {
+        'editor: Stop button lit while playing': any(near(px(x, 40), (204, 77, 107)) for x in range(500, 800, 2)),
+        'editor: the game draws between the panels': any(near(px(x, y), (115, 184, 107)) for x in range(300, 800, 10) for y in range(200, 480, 2)),
+        'editor: panels on both sides': max(px(100, 650)) < 45 and max(px(1200, 650)) < 45,
+    }
+
+
+def game2d(px, frames):
+    def count(ref, tol=12): return sum(1 for x in range(0, 1280, 4) for y in range(0, 720, 4) if near(px(x, y), ref, tol))
+    return {
+        'game: background': near(px(20, 20), (41, 36, 61), 6),
+        'game: grass': count((115, 184, 107)) > 100,
+        'game: gold coins (sprites came along)': sum(1 for x in range(0, 1280, 2) for y in range(0, 720, 2) if near(px(x, y), (250, 205, 80), 30)) > 30,
+        'game: the player stands in the middle': any(near(px(x, y), (214, 60, 100), 40) for x in range(600, 680, 4) for y in range(300, 420, 4)),
+    }
+
+
+def game3d(px, frames):
+    def count(test): return sum(1 for x in range(0, 1280, 4) for y in range(0, 720, 4) if test(px(x, y)))
+    return {
+        'game: sky': near(px(20, 20), (158, 199, 230), 15),
+        'game: lit ground': count(lambda c: c[1] > c[0] + 40 and c[1] > c[2] + 40) > 10000,
+        'game: the character (purple limbs)': count(lambda c: c[2] > c[1] + 60 and c[2] > 90) > 30,
+        'game: gold coins': count(lambda c: c[0] > c[2] + 90 and c[1] > c[2] + 50) > 20,
+    }
+
+
 passed = True
 frames = {}
 for kind, path in zip(sys.argv[1::2], sys.argv[2::2], strict=True):
     w, h, px = read_png(path)
     assert (w, h) == (1280, 720), f'{path}: unexpected size {w}x{h}'
     frames[kind] = px
-    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models}[kind](px, frames).items():
+    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models, 'editor2d': editor2d, 'game2d': game2d, 'game3d': game3d}[kind](px, frames).items():
         print(('PASS ' if ok else 'FAIL ') + name)
         passed &= ok
 sys.exit(0 if passed else 1)
