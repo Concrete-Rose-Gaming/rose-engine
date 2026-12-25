@@ -1,6 +1,0 @@
-font.png is baked with tools/font/bake_font.py (the command is in its header) from:
-- Roboto (condensed semibold for text, regular for the clock), Copyright The Roboto Project Authors,
-  licensed under the SIL Open Font License 1.1.
-- Anton (headings and numbers), Copyright The Anton Project Authors (https://github.com/googlefonts/AntonFont),
-  licensed under the SIL Open Font License 1.1. tools/font/Anton-Regular.ttf is the font file itself.
-icons.png is drawn by tools/ui/draw_icons.py: stand-ins until the real art is in.

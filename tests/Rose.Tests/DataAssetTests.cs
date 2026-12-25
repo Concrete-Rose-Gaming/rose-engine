@@ -386,32 +386,12 @@ namespace Rose.Tests
 
 namespace Rose.Tests
 {
-    using CaravanWars.Sim;
     using Rose.Tests.DataSamples;
 
     public sealed class DataSourceTests : IDisposable
     {
         private readonly string _dir = Directory.CreateTempSubdirectory("data-source-").FullName;
         public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-        private static string Repo()
-        {
-            for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
-                if (Directory.Exists(Path.Combine(d.FullName, "games", "CaravanWars.Sim", "Data"))) return d.FullName;
-            throw new DirectoryNotFoundException("repository root");
-        }
-
-        private string CopyOfCaravanData()
-        {
-            var from = Path.Combine(Repo(), "games", "CaravanWars.Sim", "Data");
-            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
-            {
-                var to = Path.Combine(_dir, Path.GetRelativePath(from, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                File.Copy(file, to);
-            }
-            return _dir;
-        }
 
         [Fact]
         public void AFolderOfSourcesLoadsWithoutABuildAndSavesStraightBack()
@@ -431,46 +411,19 @@ namespace Rose.Tests
         }
 
         [Fact]
-        public void EmbeddedDataIsReadOnlyButComplete()
+        public void EmbeddedDataLoadsButCannotBeSaved()
         {
-            var store = CaravanData.Embedded();
-            Assert.Equal(23 + 6, store.Entries.Count);
-            var regulars = store.Load<UnitDef>("Game/Units/regulars");
-            Assert.Equal(UnitKind.Regulars, regulars.Kind);
-            Assert.Null(store.SourceOf(regulars));
-            Assert.Throws<DataException>(() => store.Save(regulars));
-            // Embedded with their .meta files, so the ids are the ones Forge gives them.
-            Assert.Equal(DataStore.FromDirectory(Path.Combine(Repo(), "games", "CaravanWars.Sim", "Data")).Load<UnitDef>("Game/Units/regulars").Id, regulars.Id);
-        }
-
-        [Fact]
-        public void TheGamePlaysWithTheStoreItIsGivenSoTheInspectorEditsWhatItUses()
-        {
-            var store = DataStore.FromDirectory(CopyOfCaravanData());
-            try
-            {
-                CaravanData.Use(store);
-                Assert.Same(store.Load<UnitDef>("Game/Units/regulars"), Rules.Of(UnitKind.Regulars));
-                Assert.Same(store.Load<Doctrine>("Game/Doctrines/nashville"), Doctrine.Of("nashville"));
-                Assert.Same(store.Load<Doctrine>("Game/Doctrines/rebels"), Doctrine.Rebels);
-                var c = Campaign.StartTennessee();
-                Assert.Same(Doctrine.Of("nashville"), c.Factions.First(f => f.Id == "nashville").Doctrine);
-            }
-            finally { CaravanData.Use(CaravanData.Embedded()); }
-        }
-
-        [Fact]
-        public void BrokenDataIsRefusedWithReasonsAndChangesNothing()
-        {
-            var dir = CopyOfCaravanData();
-            var before = Rules.Of(UnitKind.Tanks);
-            File.Delete(Path.Combine(dir, "Units", "tanks.asset"));
-            Assert.Contains("No data for Tanks units", Assert.Throws<DataException>(() => CaravanData.Use(DataStore.FromDirectory(dir))).Message);
-            File.WriteAllText(Path.Combine(dir, "Units", "tanks.asset"), """{ "$type": "UnitDef", "Kind": "Tanks", "Powr": 95 }""");
-            Assert.Contains("UnitDef has no field called 'Powr' (did you mean 'Power'?)", Assert.Throws<DataException>(() => CaravanData.Use(DataStore.FromDirectory(dir))).Message);
-            File.WriteAllText(Path.Combine(dir, "Units", "tanks.asset"), """{ "$type": "UnitDef", "Kind": "Regulars" }""");
-            Assert.Contains("are both Regulars", Assert.Throws<DataException>(() => CaravanData.Use(DataStore.FromDirectory(dir))).Message);
-            Assert.Same(before, Rules.Of(UnitKind.Tanks));
+            // tests/Rose.Tests/Data/Units: embedded by the test project, the way a game embeds its data.
+            var store = DataStore.FromResources(typeof(DataSourceTests).Assembly, "Data/");
+            Assert.Equal(["Game/Units/hero", "Game/Units/scouts"], store.Entries.Select(e => e.Name));
+            var hero = store.Load<TestHero>("Game/Units/hero");
+            Assert.Equal(("Captain", 12f), (hero.Title, hero.Power));
+            Assert.Same(store.Load<TestUnit>("Game/Units/scouts"), hero.Counters.Single());
+            Assert.Null(store.SourceOf(hero));
+            Assert.Throws<DataException>(() => store.Save(hero));
+            var copy = hero.Copy<TestHero>();
+            copy.Counters.Clear();
+            Assert.Single(hero.Counters); // a copy's lists are its own
         }
     }
 }

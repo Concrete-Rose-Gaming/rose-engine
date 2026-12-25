@@ -17,10 +17,13 @@
     <ProjectReference Include="../../src/Rose.Net/Rose.Net.csproj" />
     <ProjectReference Include="../../src/Rose.Server/Rose.Server.csproj" />
     <ProjectReference Include="../../games/Sandbox.Sim/Sandbox.Sim.csproj" />
-    <ProjectReference Include="../../games/CaravanWars.Sim/CaravanWars.Sim.csproj" />
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Data assets embedded the way a game embeds its own (DataSourceTests). -->
+    <EmbeddedResource Include="Data/**/*.asset" LogicalName="Data/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

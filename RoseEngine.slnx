@@ -1,7 +1,5 @@
 <Solution>
   <Folder Name="/games/">
-    <Project Path="games/CaravanWars/CaravanWars.csproj" />
-    <Project Path="games/CaravanWars.Sim/CaravanWars.Sim.csproj" />
     <Project Path="games/ModelViewer/ModelViewer.csproj" />
     <Project Path="games/Sandbox/Sandbox.csproj" />
     <Project Path="games/Sandbox.Server/Sandbox.Server.csproj" />

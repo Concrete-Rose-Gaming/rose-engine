@@ -1,7 +1,0 @@
-{
-  "$type": "Doctrine",
-  "FactionId": "rebels",
-  "Roster": ["Militia", "Partisans", "Trucks"],
-  "Start": [{ "Kind": "Militia", "Men": 100 }],
-  "Volunteers": 1.2
-}
