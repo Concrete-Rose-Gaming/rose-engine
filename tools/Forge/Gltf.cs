@@ -173,6 +173,7 @@ public static class GltfReader
         private readonly List<ModelBone> _bones = new();
         private readonly Dictionary<int, int> _rigidBone = new(); // our node -> bone that carries rigid meshes on it
         private readonly List<ModelPrimitive> _primitives = new();
+        private Matrix4x4[] _worldRest = [];
         private readonly List<ModelMaterial> _materials = new();
         private readonly Dictionary<int, int> _materialOf = new();
         private readonly List<ModelImage> _textures = new();
@@ -204,7 +205,7 @@ public static class GltfReader
             if (_nodes.Count > ModelFile.MaxNodes) throw new InvalidDataException($"{_nodes.Count} nodes; at most {ModelFile.MaxNodes}");
 
             // 2. Meshes, skinned or riding on their node.
-            var worldRest = RestWorld();
+            var worldRest = _worldRest = RestWorld();
             foreach (var (gltfNode, node) in _nodeOf.OrderBy(kv => kv.Value))
             {
                 var n = Item("nodes", gltfNode);
@@ -232,7 +233,8 @@ public static class GltfReader
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);
             var boneMatrices = _bones.Select(b => b.InverseBind * worldRest[b.Node]).ToArray();
-            foreach (var p in _primitives.Where(p => p.Lod == 0))
+            var nearest = _primitives.Min(p => p.Lod);
+            foreach (var p in _primitives.Where(p => p.Lod == nearest))
             foreach (var vert in p.Vertices)
             {
                 var pos = Vector3.Zero;
@@ -444,6 +446,9 @@ public static class GltfReader
             for (var t = 0; t < indices.Length; t += 3) (indices[t + 1], indices[t + 2]) = (indices[t + 2], indices[t + 1]);
             if (normals is null) (vertices, indices) = FlatNormals(vertices, indices);
             if (tangents is null && uvs is not null) GltfReader.ComputeTangents(vertices, indices);
+            // glTF: a rigid part whose node mirrors it (a negative scale) has its front faces wound the other way.
+            if (skinBones is not { Length: > 0 } && _worldRest[node].GetDeterminant() < 0)
+                for (var t = 0; t < indices.Length; t += 3) (indices[t + 1], indices[t + 2]) = (indices[t + 2], indices[t + 1]);
             _primitives.Add(new ModelPrimitive(vertices, indices, material, lod));
         }
 

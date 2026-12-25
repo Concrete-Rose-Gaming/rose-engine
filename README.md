@@ -102,7 +102,8 @@ Tokens stand in for the login service until M4: whoever holds `server.key` can m
   glTF's right-handed space into the engine's by mirroring x, so a model facing +z in its export faces +z here.
   Parts without a skin ride on their node, so node-animated models (Kenney's) play too. `.meta` settings:
   `scale = 0.01` for a model made in centimetres, `clips = false` to drop the animations. Not read: morph targets,
-  Draco or meshopt compression, KTX2 textures, second UV sets. At runtime:
+  Draco or meshopt compression, KTX2 textures, second UV sets. Single-sided models
+  drawn with a mirrored `world` matrix (a negative scale) show their insides; mirror the node in the file instead. At runtime:
   `var hero = renderer.Models.Load(assets, Assets.Models.Hero)`, `var pose = new ModelPose(file)` (file is
   `renderer.Models.Get(hero).File`), then each frame `pose.Sample(file.FindClip("walk"), seconds)` (and
   `pose.Blend(other, t, weight)` to fade) and `renderer.Models.Draw(hero, world, pose, tint)`. Skinning runs on

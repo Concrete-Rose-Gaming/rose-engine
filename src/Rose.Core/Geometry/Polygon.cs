@@ -76,10 +76,12 @@ public static class Polygon
             var b = loop[i];
             var c = loop[(i + 1) % n];
             var cross = Cross(b - a, c - b);
-            // Zero-area corners carry no surface: drop the point without emitting a triangle.
+            // Zero-area corners carry no surface: drop the point without emitting a triangle. But a bridge's end is in the
+            // loop twice, and dropping one of them would open the hole's seam, so those wait until nothing else is left.
             // If a full lap finds no ear the ring crosses itself; clip anyway rather than loop forever.
             var degenerate = MathF.Abs(cross) <= 1e-9f;
-            if (degenerate || (cross > 0 && IsEar(loop, a, b, c)) || sinceEar > n)
+            var drop = degenerate && (a == c || sinceEar > n || loop.IndexOf(b) == loop.LastIndexOf(b));
+            if (drop || (!degenerate && cross > 0 && IsEar(loop, a, b, c)) || sinceEar > n)
             {
                 if (!degenerate) { result.Add(a); result.Add(b); result.Add(c); }
                 loop.RemoveAt(i);
@@ -121,13 +123,13 @@ public static class Polygon
         for (var i = 1; i < hole.Count; i++) if (hole[i].X > hole[h].X) h = i;
         var from = hole[h];
 
-        // Nearest loop point the hole can see.
+        // Nearest loop point the hole can see, to its right: holes not merged yet all lie to the left.
         var best = -1;
         var bestDistance = float.MaxValue;
         for (var i = 0; i < loop.Count; i++)
         {
             var d = Vector2.DistanceSquared(loop[i], from);
-            if (d >= bestDistance || !InCone(loop, i, from) || Blocked(loop, from, loop[i]) || Blocked(hole, from, loop[i])) continue;
+            if (loop[i].X <= from.X || d >= bestDistance || !InCone(loop, i, from) || Blocked(loop, from, loop[i]) || Blocked(hole, from, loop[i])) continue;
             best = i;
             bestDistance = d;
         }

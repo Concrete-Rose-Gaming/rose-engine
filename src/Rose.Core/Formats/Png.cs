@@ -60,7 +60,11 @@ public static class Png
         var channels = color switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => throw new InvalidDataException($"PNG colour type {color} is not supported") };
         var bytesPerPixel = channels * depth / 8;
         var stride = width * bytesPerPixel;
-        var raw = new byte[(stride + 1) * height];
+        // Deflate shrinks at most about 1032 times: a header that promises more than the data can hold is damaged, and
+        // must not get gigabytes set aside for it.
+        var size = ((long)stride + 1) * height;
+        if (size > Array.MaxLength || size > idat.Length * 1032 + 1024) throw new InvalidDataException("the image data is cut short");
+        var raw = new byte[size];
         idat.Position = 0;
         using (var z = new ZLibStream(idat, CompressionMode.Decompress))
         {

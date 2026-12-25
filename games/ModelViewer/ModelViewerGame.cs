@@ -103,7 +103,7 @@ public sealed class ModelViewerGame : IGame
         var previous = file.Clips[(index + file.Clips.Count - 1) % file.Clips.Count];
         if (within < Fade && index > 0)
         {
-            pose.Sample(previous, t);
+            pose.Sample(previous, ClipSeconds + within);
             pose.Blend(current, within, within / Fade);
         }
         else pose.Sample(current, within);

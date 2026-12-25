@@ -44,11 +44,14 @@ public static class DataJson
     }
 
     private static readonly System.Text.RegularExpressions.Regex NumberList =
-        new(@"\[\s*(-?[0-9][0-9.eE+-]*(?:\s*,\s*-?[0-9][0-9.eE+-]*)*)\s*\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        new(@"""(?:[^""\\]|\\.)*""|\[\s*(-?[0-9][0-9.eE+-]*(?:\s*,\s*-?[0-9][0-9.eE+-]*)*)\s*\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>Indented JSON with lists of plain numbers (vectors, colours) kept on one line.</summary>
+    /// <summary>The file without the byte order mark some editors put first, which the JSON parser refuses.</summary>
+    public static ReadOnlyMemory<byte> SkipBom(byte[] json) => json.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? json.AsMemory(3) : json;
+
+    /// <summary>Indented JSON with lists of plain numbers (vectors, colours) kept on one line. Text in quotes is left alone.</summary>
     public static string Tidy(string json) =>
-        NumberList.Replace(json, m => "[" + string.Join(", ", m.Groups[1].Value.Split(',').Select(x => x.Trim())) + "]");
+        NumberList.Replace(json, m => !m.Groups[1].Success ? m.Value : "[" + string.Join(", ", m.Groups[1].Value.Split(',').Select(x => x.Trim())) + "]");
 
     /// <summary>Is this JSON value a reference: an object with only "asset" and/or "guid"?</summary>
     public static bool IsReference(JsonElement e)
@@ -166,6 +169,9 @@ public static class DataJson
             var text = e.GetRawText();
             return text.Length > 40 ? text[..40] + "..." : text;
         }
+
+        public long OutOfRange(string label, long value, long min, long max) =>
+            throw new DataException($"{Where(label)}: {value} is out of range ({min} to {max})");
 
         public void Field(string label, ref bool value)
         {

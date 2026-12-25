@@ -3,11 +3,12 @@
 # games/ModelViewer/Content/Models playing its clips. --extra DIR adds a folder of your own .glb/.gltf files.
 # Other args go to the engine and viewer (e.g. --crowd 400, --yaw 180, --frames 120 --capture shot.png).
 set -euo pipefail
+from="$PWD"
 cd "$(dirname "$0")/.."
 extra=()
 args=()
 while [[ $# -gt 0 ]]; do
-  if [[ "$1" == "--extra" ]]; then extra=(--content "Extra=$2"); shift 2; else args+=("$1"); shift; fi
+  if [[ "$1" == "--extra" ]]; then extra=(--content "Extra=$(cd "$from" && realpath "$2")"); shift 2; else args+=("$1"); shift; fi
 done
 dotnet build tools/Forge -v q -nologo >/dev/null
 dotnet tools/Forge/bin/Debug/net10.0/forge.dll build \

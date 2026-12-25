@@ -27,7 +27,7 @@ public static class DataAssets
         IReadOnlyDictionary<string, AssetId> byName, IReadOnlyDictionary<AssetId, string> byId)
     {
         JsonDocument doc;
-        try { doc = JsonDocument.Parse(source, Lenient); }
+        try { doc = JsonDocument.Parse(DataJson.SkipBom(source), Lenient); }
         catch (JsonException ex) { throw new InvalidDataException($"not valid JSON: {ex.Message}"); }
         using var _ = doc;
         var root = doc.RootElement;

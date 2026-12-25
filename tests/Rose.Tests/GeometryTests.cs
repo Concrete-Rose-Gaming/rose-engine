@@ -36,6 +36,32 @@ public class GeometryTests
         Assert.True(Polygon.Contains(rings, new Vector2(5, 2)));
     }
 
+    /// <summary>Random holes on a grid, in a square and in a concave ring: every one stays open, whatever lines up with whatever.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnyLayoutOfHolesIsCutOut(bool concave)
+    {
+        var random = new Random(7);
+        // The concave ring has a notch from the right, between y 18 and 22.
+        Vector2[] outer = concave
+            ? [new(0, 0), new(40, 0), new(40, 18), new(10, 18), new(10, 22), new(40, 22), new(40, 40), new(0, 40)]
+            : [new(0, 0), new(40, 0), new(40, 40), new(0, 40)];
+        for (var round = 0; round < 1500; round++)
+        {
+            var rings = new List<Vector2[]> { outer };
+            for (var tries = 0; tries < 8 && rings.Count < 5; tries++)
+            {
+                int x = random.Next(1, 34), y = random.Next(1, 34), w = random.Next(1, 40 - x), h = random.Next(1, 40 - y);
+                if (concave && x + w >= 10 && y <= 22 && y + h >= 18) continue;
+                if (rings.Skip(1).Any(r => x <= r[2].X && x + w >= r[0].X && y <= r[2].Y && y + h >= r[0].Y)) continue;
+                rings.Add([new(x, y), new(x + w, y), new(x + w, y + h), new(x, y + h)]);
+            }
+            var want = Polygon.SignedArea(outer) - rings.Skip(1).Sum(r => Polygon.SignedArea(r));
+            Assert.InRange(Area(Polygon.Triangulate(rings)), want - 0.01f, want + 0.01f);
+        }
+    }
+
     [Fact]
     public void BadRingsEndInsteadOfHanging()
     {

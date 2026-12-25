@@ -334,7 +334,7 @@ public sealed class SandboxGame : IGame
             }
             if (look is not null) color *= look.Tint;
             // Animation is cosmetic and client side: each entity's clock is offset by its NetId so the ring doesn't move in lockstep.
-            var sheet = look is { Sprite: var sprite } && sprite != default ? _assets.LoadSprite(sprite) : s.Kind == SpriteKind.Budling ? _budling : _rosebud;
+            var sheet = look is { Sprite: var sprite } && _assets.Manifest.Find(sprite)?.Kind == AssetKind.Sprite ? _assets.LoadSprite(sprite) : s.Kind == SpriteKind.Budling ? _budling : _rosebud;
             var seed = id.Value;
             var clock = time.Total + seed * 0.37;
             var frame = PickFrame(sheet, clock);

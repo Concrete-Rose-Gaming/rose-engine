@@ -34,6 +34,8 @@ public sealed class DataStore
     private readonly Dictionary<AssetId, DataAsset> _loaded = new();
     private readonly Dictionary<AssetId, (string Type, string? Source)> _headers = new();
     private readonly Lock _gate = new();
+    // The assets added by the load in progress, references included.
+    private List<AssetId>? _loading;
 
     /// <summary>Something changed an asset: the inspector, <see cref="Revert"/> or <see cref="Touch"/>.</summary>
     public event Action<DataAsset>? Changed;
@@ -247,6 +249,8 @@ public sealed class DataStore
         var asset = Create(item);
         // Known before it is read, so assets that refer to each other (or to themselves) load.
         _loaded[id] = asset;
+        var outermost = _loading is null;
+        (_loading ??= new List<AssetId>()).Add(id);
         try
         {
             using var doc = Parse(item);
@@ -254,8 +258,13 @@ public sealed class DataStore
         }
         catch
         {
-            _loaded.Remove(id);
+            // Assets loaded on the way may point at this half-read one: forget them all, and the next load starts clean.
+            foreach (var other in _loading!) _loaded.Remove(other);
             throw;
+        }
+        finally
+        {
+            if (outermost) _loading = null;
         }
         return asset;
     }
@@ -297,7 +306,7 @@ public sealed class DataStore
 
     private static JsonDocument Parse(Item item)
     {
-        try { return JsonDocument.Parse(item.Read(), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
+        try { return JsonDocument.Parse(DataJson.SkipBom(item.Read()), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
         catch (JsonException ex) { throw new DataException($"{item.Entry.Name}: {ex.Message}", ex); }
         catch (IOException ex) { throw new DataException($"{item.Entry.Name}: cannot read it: {ex.Message}", ex); }
     }
@@ -310,10 +319,10 @@ public sealed class DataStore
     }
 }
 
-/// <summary>Copies every field of one asset into another of the same type, through the generated visitors.</summary>
-internal static class DataCopy
+/// <summary>Copies data through the generated visitors.</summary>
+public static class DataCopy
 {
-    public static T Clone<T>(T asset) where T : DataAsset
+    internal static T Clone<T>(T asset) where T : DataAsset
     {
         if (!DataTypes.TryFind(asset.DataTypeName, out _, out var create)) throw new DataException($"No data type '{asset.DataTypeName}'");
         var copy = (T)create();
@@ -322,12 +331,44 @@ internal static class DataCopy
         return copy;
     }
 
-    public static void Into(DataAsset from, DataAsset to)
+    internal static void Into(DataAsset from, DataAsset to)
     {
         if (from.GetType() != to.GetType()) throw new DataException($"Cannot copy a {from.DataTypeName} into a {to.DataTypeName}");
         var recorder = new Recorder();
         from.VisitData(recorder);
         to.VisitData(new Replayer(recorder.Values));
+        to.VisitData(Detacher.Instance);
+    }
+
+    /// <summary>A copy of a list item whose own lists, at any depth, are not shared with the original.</summary>
+    public static T Item<T>(T item, ItemVisitor<T> visit)
+    {
+        visit(Detacher.Instance, "", ref item);
+        return item;
+    }
+
+    /// <summary>Swaps every list for a copy of itself, inside structs and other lists too.</summary>
+    private sealed class Detacher : IDataVisitor
+    {
+        public static readonly Detacher Instance = new();
+        public void Field(string label, ref bool value) { }
+        public void Field(string label, ref int value) { }
+        public void Field(string label, ref long value) { }
+        public void Field(string label, ref float value) { }
+        public void Field(string label, ref double value) { }
+        public void Field(string label, ref string value) { }
+        public void Field(string label, ref Vector2 value) { }
+        public void Field(string label, ref Vector3 value) { }
+        public void Field(string label, ref Vector4 value) { }
+        public void Field(string label, ref AssetId value) { }
+        public void Enum(string label, ref long value, DataEnum info) { }
+        public void Reference<T>(string label, ref T? value) where T : DataAsset { }
+        public void Struct<T>(string label, ref T value) where T : struct, IDataStruct<T> => T.VisitData(ref value, this);
+        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item)
+        {
+            list = list is null ? new List<T>() : new List<T>(list);
+            foreach (ref var x in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list)) item(this, "", ref x);
+        }
     }
 
     private sealed class Recorder : IDataVisitor
@@ -346,8 +387,7 @@ internal static class DataCopy
         public void Enum(string label, ref long value, DataEnum info) => Values.Add(value);
         public void Reference<T>(string label, ref T? value) where T : DataAsset => Values.Add(value);
         public void Struct<T>(string label, ref T value) where T : struct, IDataStruct<T> => Values.Add(value);
-        // A list of its own, so the two objects never share one.
-        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => Values.Add(list is null ? new List<T>() : new List<T>(list));
+        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => Values.Add(list);
     }
 
     private sealed class Replayer(List<object?> values) : IDataVisitor
@@ -367,6 +407,6 @@ internal static class DataCopy
         public void Enum(string label, ref long value, DataEnum info) => value = Next<long>();
         public void Reference<T>(string label, ref T? value) where T : DataAsset => value = (T?)values[_next++];
         public void Struct<T>(string label, ref T value) where T : struct, IDataStruct<T> => value = Next<T>();
-        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => list = Next<List<T>>();
+        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => list = (List<T>)values[_next++]!;
     }
 }

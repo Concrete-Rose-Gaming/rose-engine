@@ -129,6 +129,9 @@ public static class Jpeg
                     vMax = comps.Max(c => c.V);
                     var mcuW = (width + 8 * hMax - 1) / (8 * hMax);
                     var mcuH = (height + 8 * vMax - 1) / (8 * vMax);
+                    // Every block takes at least a bit: a header that promises more than the file can hold is damaged, and must
+                    // not get gigabytes set aside for it.
+                    if (comps.Sum(c => (long)mcuW * c.H * mcuH * c.V) > 8L * d.Length) throw new InvalidDataException("the image data is cut short");
                     foreach (var c in comps)
                     {
                         c.BlocksW = mcuW * c.H;

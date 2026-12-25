@@ -78,7 +78,7 @@ internal sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open)
     public void Field(string label, ref string value)
     {
         value ??= "";
-        Mark(ImGui.InputText(label, ref value, 1024));
+        Mark(ImGui.InputText(label, ref value, (nuint)Math.Max(1024, System.Text.Encoding.UTF8.GetByteCount(value) + 1024)));
         After();
     }
 
@@ -230,7 +230,7 @@ internal sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open)
         if (ImGui.SmallButton("+ Add"))
         {
             // A copy of the last item is usually closer to what is wanted than a blank one.
-            list.Add(list.Count > 0 && typeof(T).IsValueType ? list[^1] : typeof(T) == typeof(string) ? (T)(object)"" : default!);
+            list.Add(list.Count > 0 && typeof(T).IsValueType ? DataCopy.Item(list[^1], item) : typeof(T) == typeof(string) ? (T)(object)"" : default!);
             Changed = true;
         }
         ImGui.TreePop();

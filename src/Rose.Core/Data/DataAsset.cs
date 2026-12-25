@@ -129,6 +129,11 @@ public interface IDataVisitor
 {
     /// <summary>Tip and range for the field that comes next.</summary>
     void Hint(in DataHint hint) { }
+    /// <summary>
+    /// A small number (a byte, a ushort...) was given a value it cannot hold: returns the value to use instead. The
+    /// inspector stops at the limit; the JSON reader refuses.
+    /// </summary>
+    long OutOfRange(string label, long value, long min, long max) => Math.Clamp(value, min, max);
     void Field(string label, ref bool value);
     void Field(string label, ref int value);
     void Field(string label, ref long value);

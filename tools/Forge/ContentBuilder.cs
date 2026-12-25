@@ -332,7 +332,9 @@ public sealed class ContentBuilder
                 var (output, key) = DataAssets.Compile(job.SourcePath, source, outDir, meta, byName, byId);
                 var fileName = meta.Id + DataAssets.OutputExtension;
                 var path = Path.Combine(outDir, fileName);
-                if (cache.TryGetValue(meta.Id, out var c) && c.Key == key && File.Exists(path)) cachedCount++;
+                if (cache.TryGetValue(meta.Id, out var c) && c.Key == key && File.Exists(path)
+                    // The inspector saves into the built file too: if the source was then put back, the key matches but the file does not.
+                    && File.ReadAllBytes(path).AsSpan().SequenceEqual(output)) cachedCount++;
                 else
                 {
                     WriteAtomic(path, output);
@@ -414,7 +416,7 @@ public sealed class ContentBuilder
         {
             var name = Path.GetFileName(file);
             if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
-                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
+                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmodel", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
                 File.Delete(file);
         }
     }

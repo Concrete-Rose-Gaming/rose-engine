@@ -29,7 +29,14 @@ public sealed class StrategyCamera
     /// <summary>Radians clockwise from north (+z), seen from above.</summary>
     public float Yaw => _yaw;
     /// <summary>0 when closest, 1 when furthest, on a scale where every zoom step feels the same.</summary>
-    public float ZoomLevel => Math.Clamp(MathF.Log(_distance / MinDistance) / MathF.Log(MaxDistance / MinDistance), 0f, 1f);
+    public float ZoomLevel
+    {
+        get
+        {
+            var min = MathF.Max(MinDistance, 1e-3f);
+            return MaxDistance <= min ? 0f : Math.Clamp(MathF.Log(MathF.Max(_distance, min) / min) / MathF.Log(MaxDistance / min), 0f, 1f);
+        }
+    }
     public float Pitch => float.Lerp(NearPitch, FarPitch, ZoomLevel);
 
     /// <summary>Go there at once, without easing.</summary>

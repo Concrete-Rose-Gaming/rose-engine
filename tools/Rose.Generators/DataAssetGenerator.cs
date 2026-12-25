@@ -170,6 +170,22 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         return model;
     }
 
+    /// <summary>Before a wide number goes back into a narrow field: ask the visitor what to do if it does not fit. Empty when it always does.</summary>
+    private static string Fit(ITypeSymbol type, string visitor, string label, string n, string wide)
+    {
+        (long Min, long Max)? range = type.SpecialType switch
+        {
+            SpecialType.System_Byte => (byte.MinValue, byte.MaxValue),
+            SpecialType.System_SByte => (sbyte.MinValue, sbyte.MaxValue),
+            SpecialType.System_Int16 => (short.MinValue, short.MaxValue),
+            SpecialType.System_UInt16 or SpecialType.System_Char => (ushort.MinValue, ushort.MaxValue),
+            SpecialType.System_Int32 => (int.MinValue, int.MaxValue),
+            SpecialType.System_UInt32 => (uint.MinValue, uint.MaxValue),
+            _ => null, // long holds it, or it is a ulong, which goes through as its bits
+        };
+        return range is not { } r ? "" : $"if ({n} < ({r.Min}L) || {n} > {r.Max}L) {n} = ({wide}){visitor}.OutOfRange({label}, {n}, {r.Min}L, {r.Max}L); ";
+    }
+
     /// <summary>The statement that visits <paramref name="target"/> (something that can be passed by ref), or null when its type cannot be data.</summary>
     private static string? Statement(Emitter e, ITypeSymbol type, string visitor, string label, string target, int depth)
     {
@@ -188,10 +204,10 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
             case SpecialType.System_Int16:
             case SpecialType.System_UInt16:
             case SpecialType.System_Char:
-                return $"{{ int __n = {target}; {visitor}.Field({label}, ref __n); {target} = unchecked(({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})__n); }}";
+                return $"{{ int __n = {target}; {visitor}.Field({label}, ref __n); {Fit(type, visitor, label, "__n", "int")}{target} = unchecked(({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})__n); }}";
             case SpecialType.System_UInt32:
             case SpecialType.System_UInt64:
-                return $"{{ long __n = unchecked((long){target}); {visitor}.Field({label}, ref __n); {target} = unchecked(({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})__n); }}";
+                return $"{{ long __n = unchecked((long){target}); {visitor}.Field({label}, ref __n); {Fit(type, visitor, label, "__n", "long")}{target} = unchecked(({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})__n); }}";
         }
         var name = type.OriginalDefinition.ToDisplayString();
         var full = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -201,7 +217,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         {
             var info = "__RoseDataEnum_" + ReplicationGenerator.Fnv1a32(full).ToString("x8");
             if (e.Enums.All(x => x.Field != info)) e.Enums.Add((info, EnumMembers(en)));
-            return $"{{ long __raw = unchecked((long){target}); {visitor}.Enum({label}, ref __raw, {info}); {target} = unchecked(({full})__raw); }}";
+            return $"{{ long __raw = unchecked((long){target}); {visitor}.Enum({label}, ref __raw, {info}); {Fit(en.EnumUnderlyingType!, visitor, label, "__raw", "long")}{target} = unchecked(({full})__raw); }}";
         }
         if (type.TypeKind == TypeKind.Class && type is INamedTypeSymbol && (type.OriginalDefinition.ToDisplayString() == BaseClass || DerivesFrom(type, BaseClass)))
             return $"{visitor}.Reference<{type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}>({label}, ref {target});";

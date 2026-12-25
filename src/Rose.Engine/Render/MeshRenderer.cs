@@ -213,7 +213,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
 
         // The slice of the view from the camera out to the shadow distance, as a sphere.
         var near = Math.Max(camera.Near, 0.01f);
-        var far = Math.Min(camera.Far, distance);
+        // Zoomed far out, the near plane can pass the shadow distance: keep a sliver rather than nothing to fit.
+        var far = Math.Max(Math.Min(camera.Far, distance), near * 1.01f);
         var tan = MathF.Tan(camera.FieldOfViewY * 0.5f);
         var tanH = tan * aspect;
         // The smallest sphere around the slice sits on the view axis where near and far corners are equally far.
