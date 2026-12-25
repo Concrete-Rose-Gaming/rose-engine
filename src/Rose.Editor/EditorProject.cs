@@ -140,7 +140,7 @@ internal sealed class EditorProject
     /// </summary>
     public string Export(string outputFolder, string playerFolder, string engineContent)
     {
-        var player = Directory.Exists(playerFolder) ? Directory.EnumerateFiles(playerFolder).FirstOrDefault(f => Path.GetFileNameWithoutExtension(f) == "RosePlayer") : null;
+        var player = Directory.Exists(playerFolder) ? Directory.EnumerateFiles(playerFolder).FirstOrDefault(f => Path.GetFileName(f) is "RosePlayer" or "RosePlayer.exe") : null;
         if (player is null) throw new FileNotFoundException($"The player program is missing from {playerFolder}. Unzip the whole Rose Engine download again.");
         var build = Build();
         if (!build.Succeeded) throw new InvalidDataException("Fix these first: " + string.Join("; ", build.ContentErrors.Concat(build.ScriptProblems.Select(p => p.ToString()))));

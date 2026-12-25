@@ -3,10 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/build-editor-content.sh
-dotnet build src/Rose.Player -v q -nologo
 dotnet build src/Rose.Editor -v q -nologo
-# Exporting copies the player from here.
-player=src/Rose.Editor/bin/Debug/net10.0/Built/Editor/Player
-rm -rf "$player"
-cp -R src/Rose.Player/bin/Debug/net10.0 "$player"
+# Exported games are copies of the player.
+dotnet publish src/Rose.Player -c Release --use-current-runtime --self-contained -p:PublishSingleFile=true -v q -nologo \
+  -o src/Rose.Editor/bin/Debug/net10.0/Built/Editor/Player
 exec dotnet src/Rose.Editor/bin/Debug/net10.0/RoseEditor.dll "$@"
