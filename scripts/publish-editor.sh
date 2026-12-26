@@ -18,6 +18,8 @@ publish() { # project, output
 publish src/Rose.Editor "$out"
 publish src/Rose.Player "$out/Built/Editor/Player"
 rm -f "$out"/forge.*
+# The NuGet package's symbolic links arrive as copies; programs load the plain name.
+find "$out" -name 'libSDL3.so.*' -delete
 find "$out" \( -name '*.pdb' -o -name '*.dbg' -o -name '*.xml' \) -delete
 if [[ "$rid" == win-* ]]; then
   # SDL and ImGui need Microsoft's C++ runtime, which a fresh Windows doesn't have. It may be shipped beside a program,

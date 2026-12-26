@@ -37,7 +37,7 @@ copy_games() { # rid: every executable at the top of the folder, where people lo
   for game in Sandbox ModelViewer; do
     from="$work/$1/$game"
     mv "$from/Built" "$out/Built/$game"
-    rm -rf "$from"/*.pdb "$from"/*.dbg
+    rm -rf "$from"/*.pdb "$from"/*.dbg "$from"/libSDL3.so.*
     cp -R "$from/." "$out/"
   done
   from="$work/$1/editor"
@@ -142,6 +142,9 @@ choose More info, then Run anyway."
     scripts/publish-editor.sh "$platform" "$work/$platform/editor"
     copy_games "$platform"
     cp "$work/$platform/server/sandbox-server" "$out/"
+    readme "READ ME.txt" "Double-click RoseEditor. If nothing opens, open a terminal in this folder and run ./RoseEditor
+It needs Linux Mint 22, Ubuntu 24.04, Debian 13, Fedora 39 or newer, and a graphics card with Vulkan."
+    # tar, because not every unzip program keeps files executable.
     tar -C artifacts -czf "$out.tar.gz" "$name"
     ;;
   *) echo "unknown platform $platform" >&2; exit 2 ;;

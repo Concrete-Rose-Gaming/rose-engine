@@ -35,7 +35,7 @@ The simulation never references SDL, so the headless server runs exactly the cod
 
 ## Rose Editor
 
-An application to make small 2D and 3D games in, without installing .NET. Download it (see [below](#windows-and-mac-executables)) and open
+An application to make small 2D and 3D games in, without installing .NET. Download it (see [below](#windows-mac-and-linux-executables)) and open
 `RoseEditor`, or from this repository run `scripts/run-editor.sh`.
 
 1. **New project**, and choose a starter: a 2D platformer, a 3D course, or empty. Press **Play** (F5).
@@ -103,20 +103,21 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--bot` | Walk in circles and wave on its own (testing, load) |
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
 
-### Windows and Mac executables
+### Windows, Mac and Linux executables
 
 Download them from the repository's **Releases** page, under **Rose Engine, latest build**. Every push to main replaces them, once
-they have been built and run on that OS. Unzip the whole file and keep the folder together. They need nothing
+they have been built and run on that OS. Unpack the whole file and keep the folder together. They need nothing
 installed, .NET included.
 
 | File | For | Programs in it |
 | --- | --- | --- |
 | `RoseEngine-Windows.zip` | Windows 10 or 11, 64-bit | `RoseEditor.exe`, `Sandbox.exe`, `ModelViewer.exe`, `sandbox-server.exe` |
 | `RoseEngine-Mac.zip` | macOS 14 or later, Apple silicon and Intel (the editor: Apple silicon only) | `RoseEditor.app`, `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
+| `RoseEngine-Linux.tar.gz` | 64-bit x64 desktop Linux with glibc 2.38 or later, which the bundled SDL3 needs (Linux Mint 22, Ubuntu 24.04, Debian 13, Fedora 39 or newer), and Vulkan | `RoseEditor`, `Sandbox`, `ModelViewer`, `sandbox-server` |
 
-Pull requests upload the same zips as CI artifacts (`rose-win-x64`, `rose-macos`), which GitHub wraps in a second zip.
+Pull requests upload the same files as CI artifacts (`rose-win-x64`, `rose-macos`, `rose-linux-x64`), which GitHub wraps in a zip.
 
-Neither is signed with a paid developer certificate, so the first launch asks:
+The Windows and Mac programs are not signed with a paid developer certificate, so the first launch asks:
 
 - **Windows:** SmartScreen shows a warning. Choose **More info → Run anyway**.
 - **Mac:** open the app once and dismiss the warning, then choose **System Settings → Privacy & Security → Open
@@ -125,7 +126,7 @@ Neither is signed with a paid developer certificate, so the first launch asks:
 To build them yourself, compile the content (`scripts/build-content.sh`, `scripts/build-modelviewer-content.sh`,
 `scripts/build-editor-content.sh`;
 checked on Linux only) or take the `compiled-content` artifact, then on the target OS run `scripts/package.sh win-x64`
-(Git Bash, with Visual Studio's C++ tools) or `scripts/package.sh macos` (Xcode's command line tools).
+(Git Bash, with Visual Studio's C++ tools) `scripts/package.sh macos` (Xcode's command line tools) or `scripts/package.sh linux-x64` (`clang`).
 `scripts/smoke-package.sh` with the same argument checks the result.
 
 ### Two players on a server
@@ -145,9 +146,7 @@ Sandbox --connect <server address>:7777 --token rose1....  # on each player's ma
 Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the
 server. Each player needs a client from the same commit as the server.
 
-**Getting the clients.** See [Windows and Mac executables](#windows-and-mac-executables). For Linux, CI uploads
-`sandbox-linux-x64` (glibc 2.38 or later, which the bundled SDL3 needs: Linux Mint 22, Ubuntu 24.04, Debian 13,
-Fedora 39 or later). Unzip the whole folder; the game needs the `Built` folder and the SDL library next to it.
+**Getting the clients.** See [the downloads](#windows-mac-and-linux-executables). Unpack the whole folder; the game needs the `Built` folder and the SDL library next to it.
 Then, in a terminal in the folder that holds the game:
 
 ```sh

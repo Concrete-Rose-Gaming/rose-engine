@@ -23,7 +23,7 @@ jobs:
         run: scripts/smoke.sh artifacts/smoke.png
       - name: 3D smoke test (render glTF models with shadows, check pixels)
         run: scripts/smoke-models.sh artifacts/smoke-models.png
-      - name: Model Viewer content (for the Windows and Mac builds)
+      - name: Model Viewer content (for the downloads)
         run: scripts/build-modelviewer-content.sh
       - name: Editor content
         run: scripts/build-editor-content.sh
@@ -63,7 +63,7 @@ jobs:
             artifacts/sandbox-linux-x64
             !artifacts/sandbox-linux-x64/*.pdb
             !artifacts/sandbox-linux-x64/*.dbg
-      - name: Compiled content for the Windows and Mac builds
+      - name: Compiled content for the downloads
         uses: actions/upload-artifact@v4
         with:
           name: compiled-content
@@ -71,7 +71,7 @@ jobs:
             games/*/Built
             src/Rose.Editor/Built
 
-  # The executables for Windows and macOS: Rose Editor, Sandbox client, Model Viewer and dedicated server, built and then run on
+  # The downloads for Windows, macOS and Linux: Rose Editor, Sandbox client, Model Viewer and dedicated server, built and then run on
   # that OS. Content is compiled once on Linux and reused here (it is the same on every OS: the shaders already
   # include DXIL for Direct3D 12 and MSL for Metal).
   desktop:
@@ -84,6 +84,8 @@ jobs:
             os: windows-latest
           - platform: macos
             os: macos-15
+          - platform: linux-x64
+            os: ubuntu-24.04
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     defaults:
@@ -97,6 +99,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: compiled-content
+      - name: Install headless Vulkan (lavapipe) and Xvfb
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
       - name: Executables
         run: scripts/package.sh ${{ matrix.platform }}
       - name: Run them (headless benchmark, rendered frames with pixel checks, games exported by the editor, two players on the server)
@@ -106,15 +111,17 @@ jobs:
         with:
           name: frames-${{ matrix.platform }}
           path: artifacts/frames-${{ matrix.platform }}
-      # The zip, not the folder: artifact uploads drop the executable bit the Mac apps need.
+      # The archive, not the folder: artifact uploads drop the executable bit the Mac apps and Linux programs need.
       - uses: actions/upload-artifact@v4
         with:
           name: rose-${{ matrix.platform }}
-          path: artifacts/rose-${{ matrix.platform }}.zip
+          path: |
+            artifacts/rose-${{ matrix.platform }}.zip
+            artifacts/rose-${{ matrix.platform }}.tar.gz
           compression-level: 0
 
-  # One plain zip per system on the repository's Releases page, replaced by every push to main, so the links stay the same:
-  # .../releases/download/latest-build/RoseEngine-Windows.zip and RoseEngine-Mac.zip.
+  # One plain archive per system on the repository's Releases page, replaced by every push to main, so the links stay the same:
+  # .../releases/download/latest-build/RoseEngine-Windows.zip, RoseEngine-Mac.zip and RoseEngine-Linux.tar.gz.
   release:
     needs: desktop
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -135,11 +142,12 @@ jobs:
         run: |
           mv rose-win-x64.zip RoseEngine-Windows.zip
           mv rose-macos.zip RoseEngine-Mac.zip
-          notes="Built from $SHA. Unzip the whole file, then open the folder: the programs are at the top, with a READ ME."
+          mv rose-linux-x64.tar.gz RoseEngine-Linux.tar.gz
+          notes="Built from $SHA. Unpack the whole file, then open the folder: the programs are at the top, with a READ ME."
           if gh release view latest-build >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest-build" -f sha="$SHA" -F force=true >/dev/null
             gh release edit latest-build --notes "$notes"
-            gh release upload latest-build --clobber RoseEngine-Windows.zip RoseEngine-Mac.zip
+            gh release upload latest-build --clobber RoseEngine-Windows.zip RoseEngine-Mac.zip RoseEngine-Linux.tar.gz
           else
-            gh release create latest-build --target "$SHA" --title "Rose Engine, latest build" --notes "$notes" RoseEngine-Windows.zip RoseEngine-Mac.zip
+            gh release create latest-build --target "$SHA" --title "Rose Engine, latest build" --notes "$notes" RoseEngine-Windows.zip RoseEngine-Mac.zip RoseEngine-Linux.tar.gz
           fi
