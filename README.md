@@ -108,7 +108,22 @@ turn and size; Unlink makes it an ordinary object with settings of its own. A pr
 Scene.Spawn("Bullet", Object.WorldPosition);
 ```
 
-Not in it yet: painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
+**Colliders and physics.** A **Box**, **Ball**, **Capsule** or **Ramp Collider** gives an object a space of its own, in 2D and 3D alike. It turns and
+grows with the object, and a green outline shows it. Solid ones stop what moves; the others only notice being touched, like a coin. Add
+a **Body** and physics moves the object: it falls, tumbles, bounces, and the player can push it. Things seen from above want a Weight of 0
+and some Drag. **Player Control** walks up slopes of at most 50 degrees.
+
+```csharp
+if ((Object.Move(step) & Blocked.X) != 0) TurnAround();  // stops at walls and slides along them; Walk also follows slopes
+public override void OnTouch(SceneObject other) { }      // and OnLeave when they part
+if (Scene.Look(Object.WorldPosition, toPlayer, 500, except: Object)?.Object.Name == "Player") Attack();
+Object.Get<Body>()!.Velocity = new Vector3(0, 900, 0);   // throw it up
+```
+
+A script moves things that collide in `FixedUpdate`. A 3D model does not collide by its own shape yet: put boxes, balls and ramps on it, or on
+objects that hang on it.
+
+Not in it yet: painting tile maps (LDtk does that). Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
 
 ## Requirements

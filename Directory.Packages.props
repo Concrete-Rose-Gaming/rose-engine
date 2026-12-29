@@ -14,6 +14,7 @@
     <PackageVersion Include="Vortice.Dxc.Native" Version="1.0.6" />
     <PackageVersion Include="StbTrueTypeSharp" Version="1.26.13" />
     <PackageVersion Include="Hexa.NET.ImGui" Version="2.2.9" />
+    <PackageVersion Include="Jitter2" Version="2.15.1" />
     <PackageVersion Include="LiteNetLib" Version="2.1.5" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />

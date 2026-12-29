@@ -90,9 +90,15 @@ public sealed class SceneObject
         if (!stay) return;
         WorldPosition = position;
         Scale = parent is null ? scale : Divide(scale, parent.WorldScale);
-        if (!Scene.Is3D) Rotation.Z = parent is null ? turn : (turn - parent.WorldTurn) * Flip(parent.WorldScale);
-        else Rotation = Degrees(parent is null ? orientation : Quaternion.Inverse(parent.WorldOrientation) * orientation);
+        if (Scene.Is3D) TurnTo(orientation);
+        else TurnTo(turn);
     }
+
+    /// <summary>2D: turn it so that <see cref="WorldTurn"/> is this.</summary>
+    internal void TurnTo(float degrees) => Rotation.Z = Parent is { } p ? (degrees - p.WorldTurn) * Flip(p.WorldScale) : degrees;
+
+    /// <summary>3D: turn it so that <see cref="WorldOrientation"/> is this.</summary>
+    internal void TurnTo(Quaternion orientation) => Rotation = Degrees(Parent is { } p ? Quaternion.Inverse(p.WorldOrientation) * orientation : orientation);
 
     /// <summary>Switched on, and so is everything it hangs on.</summary>
     public bool ActiveInScene
@@ -181,12 +187,23 @@ public sealed class SceneObject
     public void Destroy() => Scene.Destroy(this);
 
     /// <summary>
-    /// Move by <paramref name="delta"/>, stopping at solid <see cref="BoxCollider"/>s and sliding along them. Without a
-    /// collider of its own the object just moves. Returns which directions were blocked.
+    /// Move by <paramref name="delta"/>, stopping at solid <see cref="Collider"/>s and sliding along them. What has a
+    /// <see cref="Body"/> is pushed. Without a collider of its own the object just moves. Returns which directions were blocked.
     /// </summary>
     public Blocked Move(Vector3 delta) => Collisions.Move(this, delta);
 
     public Blocked Move(Vector2 delta) => Move(new Vector3(delta, 0));
+
+    /// <summary>
+    /// Move like something with feet: it goes up and down slopes of at most 50 degrees at an even pace, stands still on
+    /// them, and slides off steeper ones. For this y is up, and <paramref name="step"/>.Y is how far it falls or jumps.
+    /// </summary>
+    /// <returns><see cref="Blocked.Below"/> when it stands on something.</returns>
+    public Blocked Walk(Vector3 step) => Collisions.Walk(this, step);
+
+    /// <summary>The last <see cref="Walk"/> ended on the ground, so the next one follows it downhill.</summary>
+    internal bool Standing;
+    internal Collisions.Made? Colliding;
 
     public override string ToString() => Name;
 }
