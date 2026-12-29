@@ -122,9 +122,11 @@ jobs:
 
   # One plain archive per system on the repository's Releases page, replaced by every push to main, so the links stay the same:
   # .../releases/download/latest-build/RoseEngine-Windows.zip, RoseEngine-Mac.zip and RoseEngine-Linux.tar.gz.
+  # Each system that built and passed is published, whatever happened to the others: GitHub sometimes has no Mac to
+  # build on. A system that did not make it keeps its last good file, and the notes say so.
   release:
-    needs: desktop
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux, desktop]
+    if: always() && needs.linux.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -134,20 +136,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SHA: ${{ github.sha }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: rose-*
           merge-multiple: true
+          path: downloads
       - name: Replace the files of the latest-build release
-        run: |
-          mv rose-win-x64.zip RoseEngine-Windows.zip
-          mv rose-macos.zip RoseEngine-Mac.zip
-          mv rose-linux-x64.tar.gz RoseEngine-Linux.tar.gz
-          notes="Built from $SHA. Unpack the whole file, then open the folder: the programs are at the top, with a READ ME."
-          if gh release view latest-build >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest-build" -f sha="$SHA" -F force=true >/dev/null
-            gh release edit latest-build --notes "$notes"
-            gh release upload latest-build --clobber RoseEngine-Windows.zip RoseEngine-Mac.zip RoseEngine-Linux.tar.gz
-          else
-            gh release create latest-build --target "$SHA" --title "Rose Engine, latest build" --notes "$notes" RoseEngine-Windows.zip RoseEngine-Mac.zip RoseEngine-Linux.tar.gz
-          fi
+        run: scripts/release.sh downloads
