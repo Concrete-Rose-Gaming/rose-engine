@@ -26,6 +26,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     private const string IgnoreAttribute = "Rose.Data.DataIgnoreAttribute";
     private const string TipAttribute = "Rose.Data.DataTipAttribute";
     private const string RangeAttribute = "Rose.Data.DataRangeAttribute";
+    private const string LinesAttribute = "Rose.Data.DataLinesAttribute";
     private const string V = "global::Rose.Data.";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -253,18 +254,20 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     {
         string? tip = null;
         float? min = null, max = null;
+        var lines = false;
         foreach (var a in member.GetAttributes())
         {
             var n = a.AttributeClass?.ToDisplayString();
             if (n == TipAttribute && a.ConstructorArguments.Length == 1) tip = a.ConstructorArguments[0].Value as string;
+            if (n == LinesAttribute) lines = true;
             if (n == RangeAttribute && a.ConstructorArguments.Length == 2)
             {
                 min = Convert.ToSingle(a.ConstructorArguments[0].Value, CultureInfo.InvariantCulture);
                 max = Convert.ToSingle(a.ConstructorArguments[1].Value, CultureInfo.InvariantCulture);
             }
         }
-        if (tip is null && min is null) return null;
-        return $"new {V}DataHint({(tip is null ? "null" : Literal(tip))}, {Float(min ?? 0)}, {Float(max ?? 0)}, {(min is null ? "false" : "true")})";
+        if (tip is null && min is null && !lines) return null;
+        return $"new {V}DataHint({(tip is null ? "null" : Literal(tip))}, {Float(min ?? 0)}, {Float(max ?? 0)}, {(min is null ? "false" : "true")}{(lines ? ", true" : "")})";
     }
 
     private static string EnumMembers(INamedTypeSymbol e)

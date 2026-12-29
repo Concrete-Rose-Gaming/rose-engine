@@ -206,6 +206,7 @@ internal sealed unsafe partial class EditorApp
         var name = entry.Name[(entry.Name.LastIndexOf('/') + 1)..];
         if (entry.Kind is AssetKind.Sprite or AssetKind.Texture) Add(name, at, new Sprite { Picture = id });
         else if (entry.Kind == AssetKind.Model) Add(name, at, new Model3D { Model = id });
+        else if (entry.Kind == AssetKind.Font) Add("Text", at, new Label { Font = id, Size = _scene!.Is3D ? 0.5f : 32 });
         else if (entry.Kind == AssetKind.Sound) Add(name, at, new SoundSource { Sound = id });
         else Log.Warn($"{name} is not something that can stand in a scene.");
     }
@@ -387,6 +388,7 @@ internal sealed unsafe partial class EditorApp
             else Add("Player", at, new Sprite { Color = new(0.9f, 0.45f, 0.55f, 1) }, new BoxCollider(), new PlayerControl());
         }
         if (ImGui.MenuItem("Camera")) Add("Camera", at + (_scene.Is3D ? new Vector3(0, 3, -8) : default), new GameCamera());
+        if (ImGui.MenuItem("Text")) Add("Text", at + (_scene.Is3D ? new Vector3(0, 1, 0) : default), new Label { Size = _scene.Is3D ? 0.5f : 32 });
         if (ImGui.MenuItem("Sound")) Add("Sound", at, new SoundSource());
         if (ImGui.MenuItem("Empty object")) Add("Object", at);
     }
@@ -602,6 +604,7 @@ internal sealed unsafe partial class EditorApp
                         box.Size = LocalBounds(o) is { } fit ? Vector3.Max(fit.Max - fit.Min, new Vector3(is3D ? 0.05f : 1)) : is3D ? Vector3.One : box.Size;
                     if (made is BoxCollider at && LocalBounds(o) is { } around) at.Offset = (around.Min + around.Max) * 0.5f;
                     if (made is PlayerControl control && is3D) (control.Speed, control.JumpHeight, control.Gravity) = (5, 1.5f, 20);
+                    if (made is Label label && is3D) label.Size = 0.5f;
                     o.Add(made);
                     changed = true;
                 }
@@ -646,7 +649,7 @@ internal sealed unsafe partial class EditorApp
     private void DrawContent()
     {
         if (ImGui.Button("Open folder")) SDL.OpenURL(new Uri(_project!.Content).AbsoluteUri);
-        ImGui.SetItemTooltip("Put pictures (.png, .aseprite), models (.glb, .gltf) and sounds (.wav, .ogg, .mp3, .flac) here, or drop them on this window");
+        ImGui.SetItemTooltip("Put pictures (.png, .aseprite), models (.glb, .gltf), sounds (.wav, .ogg, .mp3, .flac) and fonts (.ttf, .otf) here, or drop them on this window");
         ImGui.SameLine();
         if (ImGui.Button("New script...")) Ask("New script");
         ImGui.SameLine();
@@ -680,7 +683,7 @@ internal sealed unsafe partial class EditorApp
             var from = ImGui.GetCursorScreenPos();
             var clicked = ImGui.Selectable("##tile", on, ImGuiSelectableFlags.AllowDoubleClick, new Vector2(side, side));
             ImGui.SetItemTooltip(asset is null ? $"{label} ({kind})" : $"{asset.Name} ({kind})");
-            if (asset is { Kind: AssetKind.Sprite or AssetKind.Texture or AssetKind.Model or AssetKind.Sound } && _playing is null && ImGui.BeginDragDropSource())
+            if (asset is { Kind: AssetKind.Sprite or AssetKind.Texture or AssetKind.Model or AssetKind.Sound or AssetKind.Font } && _playing is null && ImGui.BeginDragDropSource())
             {
                 byte any = 0;
                 ImGui.SetDragDropPayload("asset", &any, 1);

@@ -5,6 +5,8 @@
     <PackageReference Include="SDL3-CS.Linux" />
     <PackageReference Include="SDL3-CS.Windows" />
     <PackageReference Include="SDL3-CS.MacOS" />
+    <!-- Draws the letters of TrueType and OpenType fonts. Plain C#, nothing native. -->
+    <PackageReference Include="StbTrueTypeSharp" />
     <!-- SDL_mixer. Its own library reads WAV, Ogg Vorbis, MP3 and FLAC; the packages also bring 4 MB of libraries for
          formats we don't use, so the one file is picked out below instead of taking everything. -->
     <PackageReference Include="SDL3-CS.Linux.Mixer" ExcludeAssets="all" GeneratePathProperty="true" />

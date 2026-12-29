@@ -56,6 +56,7 @@ def game2d(px, frames):
         'game: background': near(px(20, 20), (41, 36, 61), 6),
         'game: grass': count((115, 184, 107)) > 100,
         'game: gold coins (sprites came along)': sum(1 for x in range(0, 1280, 2) for y in range(0, 720, 2) if near(px(x, y), (250, 205, 80), 30)) > 30,
+        'game: the sign over the player (white letters, dark between them)': 300 < sum(1 for x in range(450, 830) for y in range(100, 165) if min(px(x, y)) > 200) < 5000,
         'game: the player stands in the middle': any(near(px(x, y), (214, 60, 100), 40) for x in range(600, 680, 4) for y in range(300, 420, 4)),
     }
 
@@ -66,6 +67,7 @@ def game3d(px, frames):
         'game: sky': near(px(20, 20), (158, 199, 230), 15),
         'game: lit ground': count(lambda c: c[1] > c[0] + 40 and c[1] > c[2] + 40) > 10000,
         'game: the character (purple limbs)': count(lambda c: c[2] > c[1] + 60 and c[2] > 90) > 30,
+        'game: the sign on the ground (dark letters)': 300 < sum(1 for x in range(350, 930) for y in range(430, 620) if max(px(x, y)) < 90) < 8000,
         'game: gold coins': count(lambda c: c[0] > c[2] + 90 and c[1] > c[2] + 50) > 20,
     }
 
