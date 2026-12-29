@@ -25,6 +25,12 @@ public sealed class SceneHost : IDisposable
         _fixedData = data;
     }
 
+    /// <summary>The size of the game's picture in pixels.</summary>
+    internal Vector2 ViewSize => Renderer is null ? new Vector2(1280, 720) : new Vector2(Renderer.ViewSize.Width, Renderer.ViewSize.Height);
+
+    /// <summary>What <see cref="Scene.Quit"/> does. The program that plays the scene sets it.</summary>
+    internal Action? Quit { get; set; }
+
     /// <summary>What components' references to assets are looked up in.</summary>
     public Data.DataStore Data => _fixedData ?? Assets.Data;
 
@@ -71,7 +77,7 @@ public sealed class Scene
     private readonly List<SceneObject> _objects = new();
     private readonly List<SceneObject> _doomed = new();
 
-    public Scene(SceneHost host) => Host = host;
+    public Scene(SceneHost host) => (Host, Menus) = (host, new Menus(this));
 
     public SceneHost Host { get; }
     public string Name { get; set; } = "";
@@ -186,6 +192,28 @@ public sealed class Scene
     /// <summary>Go to another scene of the project by name (or this one again, to restart it) after this update.</summary>
     public void Load(string sceneName) => Next = sceneName;
 
+    internal Menus Menus { get; }
+
+    /// <summary>
+    /// Stop the game where it is: nothing but the menus is updated, except scripts that say they
+    /// <see cref="Behaviour.RunsWhilePaused"/>. An open menu that pauses does the same without this.
+    /// </summary>
+    public bool Paused { get; set; }
+    /// <summary>The game stands still, because of <see cref="Paused"/> or a menu.</summary>
+    public bool StandsStill => Paused || Menus.Pausing;
+
+    /// <summary>Open the menu that the object with this name is. The one already open waits under it.</summary>
+    public void OpenMenu(string name) => Menus.Show(name);
+    /// <summary>Close the open menu, back to the one before it or to the game.</summary>
+    public void CloseMenu() => Menus.Close();
+    /// <summary>The name of the open menu, or null.</summary>
+    public string? OpenedMenu => Menus.Open?.Object.Name;
+    /// <summary>The mouse is on a button or slider, so a click there is not meant for the game.</summary>
+    public bool PointerOnMenu => Menus.PointerTaken;
+
+    /// <summary>End the game: closes the window of an exported game, and stops playing in the editor.</summary>
+    public void Quit() => Host.Quit?.Invoke();
+
     /// <summary>
     /// Draw everything. While editing, scripts are not asked to draw (they may count on having started), and an object
     /// that cannot be drawn is reported once instead of stopping the rest.
@@ -194,6 +222,7 @@ public sealed class Scene
     {
         var renderer = Host.Renderer;
         renderer.ClearColor = new Vector4(Background, 1);
+        Menus.BeginDraw();
         if (Is3D)
         {
             var light = renderer.Lighting;

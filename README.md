@@ -78,7 +78,20 @@ public override void Draw(Renderer renderer) =>
 
 Letters that join or change shape with their neighbours (Arabic, Hindi) and right-to-left text are not laid out properly.
 
-Not in it yet: menus inside a game, parent and child objects, prefabs (a switched-off object and
+**On the screen.** **Screen Text**, **Panel**, **Button** and **Slider** stay on the screen while the game moves behind them (Add > On the screen).
+Each keeps to a corner, an edge or the middle, and grows with the window. An object with a **Menu** component is a menu: things that name
+it as their menu show only while it is open, and the game stands still behind it. Escape can open it, buttons work with the mouse or with
+the arrow keys and Enter, and they can open menus, change scene or quit without a script. Add > On the screen > Pause menu makes a whole one.
+
+```csharp
+Object.Get<ScreenText>()!.Text = $"Coins {Coins}";
+Object.Get<Slider>()!.Value = Health / 100f;  // a health bar: turn off Player Moves It
+public override void OnPress() => Scene.OpenMenu("Shop"); // the Button on this object was pressed
+```
+
+While playing in the editor, Escape goes to a game that has a menu for it; F5 stops.
+
+Not in it yet: parent and child objects, prefabs (a switched-off object and
 `Scene.Spawn` do that job), painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
 

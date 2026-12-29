@@ -31,6 +31,9 @@ public abstract class Behaviour : DataAsset
     /// <summary>Sounds and music: <c>Audio.Play(CoinSound)</c>, where <c>CoinSound</c> is a public <see cref="AssetId"/> field.</summary>
     protected Audio Audio => Scene.Host.Audio;
 
+    /// <summary>Whether it is still updated while the game stands still for a menu. Most scripts should stand still too.</summary>
+    public virtual bool RunsWhilePaused => false;
+
     internal bool Started { get; set; }
     /// <summary>It threw while playing, so it is left alone until the scene starts again.</summary>
     internal bool Faulted { get; set; }
@@ -43,6 +46,10 @@ public abstract class Behaviour : DataAsset
     public virtual void FixedUpdate(float seconds) { }
     /// <summary>This object's <see cref="BoxCollider"/> started touching another's.</summary>
     public virtual void OnTouch(SceneObject other) { }
+    /// <summary>The <see cref="Button"/> on this object was pressed.</summary>
+    public virtual void OnPress() { }
+    /// <summary>The player moved the <see cref="Slider"/> on this object, to <paramref name="value"/>, 0 to 1.</summary>
+    public virtual void OnSlide(float value) { }
     /// <summary>Every drawn frame. Built-in components also draw while the scene is being edited; scripts only while playing.</summary>
     public virtual void Draw(Renderer renderer) { }
 

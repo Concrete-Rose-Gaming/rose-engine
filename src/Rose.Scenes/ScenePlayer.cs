@@ -21,23 +21,30 @@ public sealed class ScenePlayer
         Scene = scene;
         _load = load;
         _error = error ?? Log.Error;
+        var audio = scene.Host.Audio;
+        _volumes = [audio.MasterVolume, .. Enum.GetValues<SoundBus>().Select(audio.GetVolume)];
     }
+
+    private readonly float[] _volumes;
 
     public Scene Scene { get; private set; }
 
     public void FixedUpdate(float seconds)
     {
         StartNew();
-        Each(b => b.FixedUpdate(seconds));
-        Touch();
+        var still = Scene.StandsStill;
+        Each(b => { if (!still || b.RunsWhilePaused) b.FixedUpdate(seconds); });
+        if (!still) Touch();
         After();
     }
 
     public void Update(float seconds)
     {
         StartNew();
-        Scene.Seconds += seconds;
-        Each(b => b.Update(seconds));
+        Scene.Menus.Update(Try);
+        var still = Scene.StandsStill;
+        if (!still) Scene.Seconds += seconds;
+        Each(b => { if (!still || b.RunsWhilePaused) b.Update(seconds); });
         After();
         Listen();
     }
@@ -48,8 +55,14 @@ public sealed class ScenePlayer
         Scene.Draw(editing: false, Fail);
     }
 
-    /// <summary>Playing is over: silence.</summary>
-    public void Stop() => Scene.Host.Audio.StopAll();
+    /// <summary>Playing is over: silence, and the loudness as it was before the game changed it.</summary>
+    public void Stop()
+    {
+        var audio = Scene.Host.Audio;
+        audio.StopAll();
+        audio.MasterVolume = _volumes[0];
+        foreach (var bus in Enum.GetValues<SoundBus>()) audio.SetVolume(bus, _volumes[1 + (int)bus]);
+    }
 
     private void StartNew()
     {
@@ -59,6 +72,7 @@ public sealed class ScenePlayer
             b.Started = true;
             b.Start();
         });
+        Scene.Menus.Start();
         if (_musicBefore is not { } asked) return;
         // A scene that brings no music of its own is not left with the last one's.
         if (Scene.Host.Audio.MusicAsked == asked) Scene.Host.Audio.StopMusic();
