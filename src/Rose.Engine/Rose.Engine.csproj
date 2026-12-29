@@ -14,8 +14,9 @@
     <PackageReference Include="SDL3-CS.MacOS.Mixer" ExcludeAssets="all" GeneratePathProperty="true" />
   </ItemGroup>
   <PropertyGroup>
-    <!-- The system built for: the one asked for with -r, or this one. -->
-    <MixerRid>$(RuntimeIdentifier)</MixerRid>
+    <!-- The system built for, or this one. .NET does not tell a library which system the program using it is published for
+         (-r), so publishing for another one needs -p:MixerRid=<rid> as well, or this system's file goes along instead. -->
+    <MixerRid Condition="'$(MixerRid)' == ''">$(RuntimeIdentifier)</MixerRid>
     <MixerRid Condition="'$(MixerRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</MixerRid>
   </PropertyGroup>
   <ItemGroup>

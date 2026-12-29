@@ -13,7 +13,7 @@ out="${2:-artifacts/editor-$rid}"
 rm -rf "$out"
 publish() { # project, output
   # One at a time per project folder: the two share the engine's projects.
-  dotnet publish "$1" -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -p:RoseTools=false -o "$2" -nologo -v q
+  dotnet publish "$1" -c Release -r "$rid" -p:MixerRid="$rid" --self-contained -p:PublishSingleFile=true -p:RoseTools=false -o "$2" -nologo -v q
 }
 publish src/Rose.Editor "$out"
 publish src/Rose.Player "$out/Built/Editor/Player"
