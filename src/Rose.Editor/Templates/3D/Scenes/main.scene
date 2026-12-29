@@ -44,7 +44,10 @@
           "$type": "Rose.Scenes.PlayerControl",
           "Speed": 4,
           "JumpHeight": 1.4,
-          "Gravity": 18
+          "Gravity": 18,
+          "JumpSound": {
+            "asset": "Game/Sounds/jump"
+          }
         },
         {
           "$type": "Respawn",
@@ -161,7 +164,10 @@
           "Speed": [0, 140, 0]
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -189,7 +195,10 @@
           "Speed": [0, 140, 0]
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -217,7 +226,10 @@
           "Speed": [0, 140, 0]
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -245,7 +257,10 @@
           "Speed": [0, 140, 0]
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -273,7 +288,10 @@
           "Speed": [0, 140, 0]
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -323,7 +341,10 @@
           "Speed": [0, 60, 0]
         },
         {
-          "$type": "Goal"
+          "$type": "Goal",
+          "Sound": {
+            "asset": "Game/Sounds/win"
+          }
         }
       ]
     }

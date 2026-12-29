@@ -20,9 +20,10 @@ public static class Engine
             using var uploader = new StagingUploader(device);
             using var assets = new AssetStore(device, uploader, options.ContentDirectory);
             using var renderer = new Renderer(device, window, assets, uploader);
-            Log.Info($"Rose Engine on {device.Driver} ({device.ShaderFormat}), {assets.Manifest.Entries.Count} assets");
+            using var audio = new Audio(assets, options.NoSound);
+            Log.Info($"Rose Engine on {device.Driver} ({device.ShaderFormat}), sound on {audio.Driver}, {assets.Manifest.Entries.Count} assets");
 
-            var context = new GameContext(assets, renderer, window, options);
+            var context = new GameContext(assets, renderer, window, audio, options);
             if (!(options.TickRate > 0)) throw new ArgumentOutOfRangeException(nameof(options), "TickRate must be positive");
             var clock = new FixedClock(1.0 / options.TickRate);
             Exception? failure = null;
@@ -99,6 +100,7 @@ public static class Engine
             game.Update(time);
             game.Render(time, renderer);
             foreach (var overlay in context.Overlays) overlay.Frame(time);
+            context.Audio.Update();
 
             if (context.Quitting) running = false;
 

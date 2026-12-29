@@ -39,6 +39,7 @@ public sealed class ScenePlayer
         Scene.Seconds += seconds;
         Each(b => b.Update(seconds));
         After();
+        Listen();
     }
 
     public void Draw()
@@ -47,12 +48,33 @@ public sealed class ScenePlayer
         Scene.Draw(editing: false, Fail);
     }
 
-    private void StartNew() => Each(static b =>
+    /// <summary>Playing is over: silence.</summary>
+    public void Stop() => Scene.Host.Audio.StopAll();
+
+    private void StartNew()
     {
-        if (b.Started) return;
-        b.Started = true;
-        b.Start();
-    });
+        Each(static b =>
+        {
+            if (b.Started) return;
+            b.Started = true;
+            b.Start();
+        });
+        if (_musicBefore is not { } asked) return;
+        // A scene that brings no music of its own is not left with the last one's.
+        if (Scene.Host.Audio.MusicAsked == asked) Scene.Host.Audio.StopMusic();
+        _musicBefore = null;
+    }
+
+    /// <summary>How often music was asked for before this scene began.</summary>
+    private int? _musicBefore;
+
+    /// <summary>Placed sounds are heard from the camera, wherever this update has put it.</summary>
+    private void Listen()
+    {
+        var camera = Scene.All<GameCamera>().FirstOrDefault()?.Object;
+        Scene.Host.Audio.Listener = new Listener(camera?.Position ?? default, Scene.Is3D && camera is not null ? Vector3.Transform(Vector3.UnitX, camera.Orientation) : Vector3.UnitX, !Scene.Is3D);
+        Scene.MoveSounds();
+    }
 
     private void Each(Action<Behaviour> action)
     {
@@ -112,6 +134,8 @@ public sealed class ScenePlayer
         {
             Scene = _load(next);
             _touching.Clear();
+            Scene.Host.Audio.StopLoops();
+            _musicBefore = Scene.Host.Audio.MusicAsked;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

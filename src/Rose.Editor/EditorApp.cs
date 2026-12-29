@@ -67,7 +67,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             }
             if (level == LogLevel.Error) _showConsole = true;
         };
-        _host = new SceneHost(context.Assets, context.Renderer, context.Input);
+        _host = new SceneHost(context);
         _history = new History(() => _scene!, Log.Warn);
         _ui = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
         SetUpLook();
@@ -89,6 +89,8 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
 
     public void Update(in Time time)
     {
+        // A step is one frame: too short to be a sound.
+        _context.Audio.Paused = _playing is not null && _paused;
         if (_playing is not null && (!_paused || _step))
         {
             _playing.Update(_step ? 1f / 60f : time.Delta);
@@ -348,6 +350,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             return;
         }
         // The game changes a copy; stopping goes back to the scene as it was.
+        _context.Audio.StopAll(); // a sound being tried out
         var current = SceneFile.Write(_scene);
         var name = _scene.Name;
         _playing = new ScenePlayer(SceneFile.Read(current, _host, name), n => n == name
@@ -365,6 +368,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     private void Stop()
     {
         if (_playing is null) return;
+        _playing.Stop();
         _playing = null;
         (_paused, _step) = (false, false);
         _context.Input.ReleaseAll();

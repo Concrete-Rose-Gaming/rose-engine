@@ -31,6 +31,8 @@ public sealed partial class PlayerControl : Behaviour
     public float JumpHeight = 140;
     [DataTip("How fast it falls, in units per second per second. Used by the platformer style and in 3D.")]
     public float Gravity = 1800;
+    [DataTip("Played at each jump. Leave empty for none.")]
+    public AssetId JumpSound;
 
     private float _fall;
     private bool _grounded, _jump, _held;
@@ -62,7 +64,11 @@ public sealed partial class PlayerControl : Behaviour
             Object.Move(walk);
             return;
         }
-        if (_jump && _grounded) _fall = MathF.Sqrt(2 * MathF.Max(0, Gravity) * MathF.Max(0, JumpHeight));
+        if (_jump && _grounded)
+        {
+            _fall = MathF.Sqrt(2 * MathF.Max(0, Gravity) * MathF.Max(0, JumpHeight));
+            Audio.Play(JumpSound);
+        }
         _jump = false;
         _fall -= Gravity * seconds;
         var hit = Object.Move(new Vector3(walk.X, _fall * seconds, Scene.Is3D ? walk.Y : 0));
