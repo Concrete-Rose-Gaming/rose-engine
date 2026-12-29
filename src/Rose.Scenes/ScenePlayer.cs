@@ -86,15 +86,15 @@ public sealed class ScenePlayer
     private void Listen()
     {
         var camera = Scene.All<GameCamera>().FirstOrDefault()?.Object;
-        Scene.Host.Audio.Listener = new Listener(camera?.Position ?? default, Scene.Is3D && camera is not null ? Vector3.Transform(Vector3.UnitX, camera.Orientation) : Vector3.UnitX, !Scene.Is3D);
+        Scene.Host.Audio.Listener = new Listener(camera?.WorldPosition ?? default, Scene.Is3D && camera is not null ? Vector3.Transform(Vector3.UnitX, camera.WorldOrientation) : Vector3.UnitX, !Scene.Is3D);
         Scene.MoveSounds();
     }
 
     private void Each(Action<Behaviour> action)
     {
-        foreach (var o in Scene.Objects.ToArray())
+        foreach (var (o, _) in Scene.Tree)
         {
-            if (!o.Active) continue;
+            if (!o.ActiveInScene) continue;
             foreach (var b in o.Behaviours.ToArray())
             {
                 if (o.Destroyed) break;
@@ -164,6 +164,6 @@ public sealed class ScenePlayer
         var camera = Scene.Host.Renderer.Camera;
         var size = Scene.Host.Renderer.ViewSize;
         if (Scene.All<GameCamera>().FirstOrDefault() is { } c) c.Apply(camera, size);
-        else GameCamera.Place(camera, size, Scene.Is3D, Scene.Is3D ? new Vector3(0, 3, -8) : default, Scene.Is3D ? new Vector3(15, 0, 0) : default, 720, 50);
+        else GameCamera.Place(camera, size, Scene.Is3D, Scene.Is3D ? new Vector3(0, 3, -8) : default, Scene.Is3D ? SceneObject.FromDegrees(new Vector3(15, 0, 0)) : Quaternion.Identity, 720, 50);
     }
 }

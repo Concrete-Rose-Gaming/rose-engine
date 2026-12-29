@@ -21,7 +21,7 @@ internal sealed partial class EditorApp
     // The drag in progress. Handle: 0-2 an axis, 3 everything at once.
     private int? _handle;
     private Vector2 _dragFrom;
-    private List<(SceneObject Object, Vector3 Position, Vector3 Rotation, Vector3 Scale)> _dragged = new();
+    private List<(SceneObject Object, Vector3 World, Vector3 Position, Vector3 Rotation, Vector3 Scale)> _dragged = new();
     private bool _looking, _panning;
 
     private Render.Camera Camera => _context.Renderer.Camera;
@@ -31,11 +31,11 @@ internal sealed partial class EditorApp
     {
         (_eye, _yaw, _pitch, _viewHeight) = _scene!.Is3D ? (new Vector3(6, 7, -11), -28 * MathF.PI / 180, 28 * MathF.PI / 180, 900f) : (Vector3.Zero, 0f, 0f, 900f);
         // Start where the game will look, so the first thing seen is the level and not empty space.
-        if (!_scene.Is3D && _scene.All<GameCamera>().FirstOrDefault() is { } c) (_eye, _viewHeight) = (c.Object.Position, c.ViewHeight * 1.15f);
+        if (!_scene.Is3D && _scene.All<GameCamera>().FirstOrDefault() is { } c) (_eye, _viewHeight) = (c.Object.WorldPosition, c.ViewHeight * 1.15f);
     }
 
     private void PlaceEditCamera(Render.Renderer renderer) =>
-        GameCamera.Place(renderer.Camera, renderer.ViewSize, _scene!.Is3D, _eye, new Vector3(_pitch, _yaw, 0) * (180 / MathF.PI), _viewHeight, 50);
+        GameCamera.Place(renderer.Camera, renderer.ViewSize, _scene!.Is3D, _eye, Quaternion.CreateFromYawPitchRoll(_yaw, _pitch, 0), _viewHeight, 50);
 
     // ---- between the world and the screen ----
 
@@ -88,7 +88,7 @@ internal sealed partial class EditorApp
         var up = Vector3.Transform(Vector3.UnitY, Camera.Rotation);
         if (_panning)
         {
-            var unit = _scene!.Is3D ? UnitAt(Selection.FirstOrDefault()?.Position is { } p && InFront(p) ? p : Camera.Position + Camera.Forward * 10) : UnitAt(default);
+            var unit = _scene!.Is3D ? UnitAt(Selection.FirstOrDefault()?.WorldPosition is { } p && InFront(p) ? p : Camera.Position + Camera.Forward * 10) : UnitAt(default);
             _eye += (right * -io.MouseDelta.X + up * io.MouseDelta.Y) * unit;
         }
         if (_looking)
@@ -120,7 +120,7 @@ internal sealed partial class EditorApp
     private void FocusSelection()
     {
         if (_scene is null || Selection.Where(o => OnScreen(o) is null).ToList() is not { Count: > 0 } list) return;
-        var middle = list.Aggregate(Vector3.Zero, (sum, o) => sum + o.Position) / list.Count;
+        var middle = list.Aggregate(Vector3.Zero, (sum, o) => sum + o.WorldPosition) / list.Count;
         if (!_scene.Is3D) { _eye = middle; return; }
         var size = list.Max(o => Corners(o) is { } c ? (c[7] - c[0]).Length() : 1);
         _eye = middle - Camera.Forward * Math.Clamp(size * 1.8f, 3, 200);
@@ -202,7 +202,7 @@ internal sealed partial class EditorApp
         var accent = ImGui.GetColorU32(new Vector4(1f, 0.62f, 0.2f, 1));
         if (OnScreen(o) is { } item)
         {
-            if (!selected || !o.Active || !item.Shown) return;
+            if (!selected || !o.ActiveInScene || !item.Shown) return;
             var (from, to) = ScreenBox(item);
             draw.AddRect(from, to, accent, 0, 0, 2);
             return;
@@ -212,8 +212,8 @@ internal sealed partial class EditorApp
         if (selected && o.Get<BoxCollider>() is { } box)
         {
             // Straight whatever way the object is turned, because that is how it collides.
-            var half = Vector3.Abs(box.Size * o.Scale) * 0.5f;
-            var middle = o.Position + box.Offset * o.Scale;
+            var half = Vector3.Abs(box.Size * o.WorldScale) * 0.5f;
+            var middle = o.WorldPosition + box.Offset * o.WorldScale;
             var c = Enumerable.Range(0, 8).Select(i => middle + half * new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1)).ToArray();
             BoxLines(draw, c, ImGui.GetColorU32(new Vector4(0.35f, 0.95f, 0.5f, 0.9f)), 1);
         }
@@ -222,16 +222,16 @@ internal sealed partial class EditorApp
             // What the game's window will show.
             var info = _project!.Info;
             var half = new Vector3(camera.ViewHeight * info.Width / info.Height, camera.ViewHeight, 0) * 0.5f;
-            draw.AddRect(ToScreen(o.Position + new Vector3(-half.X, half.Y, 0)), ToScreen(o.Position + new Vector3(half.X, -half.Y, 0)), ImGui.GetColorU32(new Vector4(0.5f, 0.75f, 1, selected ? 0.9f : 0.35f)));
+            draw.AddRect(ToScreen(o.WorldPosition + new Vector3(-half.X, half.Y, 0)), ToScreen(o.WorldPosition + new Vector3(half.X, -half.Y, 0)), ImGui.GetColorU32(new Vector4(0.5f, 0.75f, 1, selected ? 0.9f : 0.35f)));
         }
-        if (corners is not null && o.Active) return;
+        if (corners is not null && o.ActiveInScene) return;
         if (o.Get<Menu>() is not null) return; // it has no place in the world: it is found in the list
         // Nothing to see in the scene itself: a dot and a name, so it can be found and picked.
-        if (!InFront(o.Position)) return;
-        var at = ToScreen(o.Position);
-        var color = selected ? accent : ImGui.GetColorU32(new Vector4(0.6f, 0.8f, 1, o.Active ? 0.9f : 0.45f));
+        if (!InFront(o.WorldPosition)) return;
+        var at = ToScreen(o.WorldPosition);
+        var color = selected ? accent : ImGui.GetColorU32(new Vector4(0.6f, 0.8f, 1, o.ActiveInScene ? 0.9f : 0.45f));
         draw.AddCircleFilled(at, 5, color);
-        draw.AddText(at + new Vector2(9, -8), color, o.Active ? o.Name : o.Name + " (off)");
+        draw.AddText(at + new Vector2(9, -8), color, o.ActiveInScene ? o.Name : o.Name + " (off)");
     }
 
     /// <summary>What an object has on the screen, if it is a thing of the screen and not of the world.</summary>
@@ -240,7 +240,7 @@ internal sealed partial class EditorApp
     /// <summary>Its top-left and bottom-right corners in UI units.</summary>
     private (Vector2 From, Vector2 To) ScreenBox(ScreenItem item)
     {
-        var (middle, size) = item.Place();
+        var (middle, size, _) = item.Place();
         middle.Y = _context.Renderer.ViewSize.Height - middle.Y;
         return (_viewMin + (middle - size * 0.5f) / UnitZoom, _viewMin + (middle + size * 0.5f) / UnitZoom);
     }
@@ -252,28 +252,28 @@ internal sealed partial class EditorApp
         SceneObject? best = null;
         var bestScore = float.PositiveInfinity;
         var ray = MouseRay(mouse);
-        for (var i = 0; i < _scene!.Objects.Count; i++)
+        for (var i = 0; i < _scene!.Tree.Length; i++)
         {
-            var o = _scene.Objects[i];
+            var o = _scene.Tree[i].Object;
             float score;
             if (OnScreen(o) is { } item)
             {
                 // Over the whole world, the last drawn on top.
                 var (from, to) = ScreenBox(item);
-                if (!o.Active || !item.Shown || mouse.X < from.X || mouse.Y < from.Y || mouse.X > to.X || mouse.Y > to.Y) continue;
+                if (!o.ActiveInScene || !item.Shown || mouse.X < from.X || mouse.Y < from.Y || mouse.X > to.X || mouse.Y > to.Y) continue;
                 score = -1e30f * (1 + _scene.Menus.DrawLayer(item) * 1e-3f + i * 1e-6f);
                 if (score <= bestScore) (best, bestScore) = (o, score);
                 continue;
             }
-            if (LocalBounds(o) is not { } box || !o.Active)
+            if (LocalBounds(o) is not { } box || !o.ActiveInScene)
             {
                 if (o.Get<Menu>() is not null) continue;
-                if (!InFront(o.Position) || Vector2.Distance(ToScreen(o.Position), mouse) > 10) continue;
+                if (!InFront(o.WorldPosition) || Vector2.Distance(ToScreen(o.WorldPosition), mouse) > 10) continue;
                 score = float.NegativeInfinity;
             }
             else if (Hit(o, box, ray) is not { } distance) continue;
             // 2D: what is drawn last is on top. 3D: what is nearest.
-            else score = _scene.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? o.Get<Label>()?.Layer ?? 0) * 1e5f + o.Position.Z - i * 1e-3f;
+            else score = _scene.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? o.Get<Label>()?.Layer ?? 0) * 1e5f + o.WorldPosition.Z - i * 1e-3f;
             if (score <= bestScore) (best, bestScore) = (o, score);
         }
         return best;
@@ -307,8 +307,8 @@ internal sealed partial class EditorApp
 
     private void Handles(ImDrawListPtr draw, ImGuiIOPtr io, Vector2 mouse)
     {
-        var target = _scene!.Objects.LastOrDefault(o => _selected.Contains(o.Id));
-        var over = target is not null && OnScreen(target) is null && target.Get<Menu>() is null && InFront(target.Position) ? DrawHandles(draw, target, mouse) : null;
+        var target = _scene!.Objects.LastOrDefault(o => _selected.Contains(o.Id) && !_scene.Objects.Any(p => _selected.Contains(p.Id) && o.IsUnder(p)));
+        var over = target is not null && OnScreen(target) is null && target.Get<Menu>() is null && InFront(target.WorldPosition) ? DrawHandles(draw, target, mouse) : null;
         if (_handle is not null)
         {
             // An undo or a build may have replaced the objects; the drag then has nothing to hold on to.
@@ -336,7 +336,9 @@ internal sealed partial class EditorApp
         _handle = over;
         _dragFrom = mouse;
         CommitInspector();
-        _dragged = Selection.Select(o => (o, o.Position, o.Rotation, o.Scale)).ToList();
+        // What hangs on something else that is selected comes along by itself.
+        var all = Selection.ToList();
+        _dragged = all.Where(o => !all.Any(o.IsUnder)).Select(o => (o, o.WorldPosition, o.Position, o.Rotation, o.Scale)).ToList();
         _history.Begin(Selection);
     }
 
@@ -351,16 +353,17 @@ internal sealed partial class EditorApp
     /// <summary>The direction a handle works along. Turning goes around the object's own axes, one after the other.</summary>
     private Vector3 Axis(SceneObject o, int axis)
     {
+        var on = o.Parent?.WorldOrientation ?? Quaternion.Identity;
         var unit = axis switch { 0 => Vector3.UnitX, 1 => Vector3.UnitY, _ => Vector3.UnitZ };
         return _tool switch
         {
             Tool.Move => unit,
-            Tool.Scale => Vector3.Transform(unit, o.Orientation),
+            Tool.Scale => Vector3.Transform(unit, o.WorldOrientation),
             _ => axis switch
             {
-                0 => Vector3.Transform(unit, Quaternion.CreateFromYawPitchRoll(o.Rotation.Y * MathF.PI / 180, 0, 0)),
-                1 => unit,
-                _ => Vector3.Transform(unit, o.Orientation),
+                0 => Vector3.Transform(unit, on * Quaternion.CreateFromYawPitchRoll(o.Rotation.Y * MathF.PI / 180, 0, 0)),
+                1 => Vector3.Transform(unit, on),
+                _ => Vector3.Transform(unit, o.WorldOrientation),
             },
         };
     }
@@ -370,8 +373,8 @@ internal sealed partial class EditorApp
     /// <summary>Draw the handles for the tool in use, and tell which one the mouse is on.</summary>
     private int? DrawHandles(ImDrawListPtr draw, SceneObject o, Vector2 mouse)
     {
-        var center = ToScreen(o.Position);
-        var unit = UnitAt(o.Position);
+        var center = ToScreen(o.WorldPosition);
+        var unit = UnitAt(o.WorldPosition);
         int? over = null;
         for (var pass = 0; pass < 2; pass++) // find what the mouse is on, then draw it lit up
         {
@@ -389,7 +392,7 @@ internal sealed partial class EditorApp
                     for (var i = 0; i <= 48; i++)
                     {
                         var (sin, cos) = MathF.SinCos(i * MathF.Tau / 48);
-                        var p = ToScreen(o.Position + (side * cos + other * sin) * unit * HandleLength);
+                        var p = ToScreen(o.WorldPosition + (side * cos + other * sin) * unit * HandleLength);
                         if (last is { } q)
                         {
                             if (pass == 0) { if (DistanceToLine(mouse, q, p) < 6) over ??= axis; }
@@ -399,7 +402,7 @@ internal sealed partial class EditorApp
                     }
                     continue;
                 }
-                var tip = ToScreen(o.Position + direction * unit * HandleLength);
+                var tip = ToScreen(o.WorldPosition + direction * unit * HandleLength);
                 if (Vector2.Distance(tip, center) < 8) continue; // pointing at the viewer: nothing to pull
                 if (pass == 0) { if (DistanceToLine(mouse, center + (tip - center) * 0.2f, tip) < 7) over ??= axis; continue; }
                 draw.AddLine(center, tip, color, lit ? 4 : 3);
@@ -434,7 +437,7 @@ internal sealed partial class EditorApp
         var handle = _handle!.Value;
         if (OnScreen(target) is not null)
         {
-            var moved = (mouse - _dragFrom) * UnitZoom / ScreenItem.Unit(new Vector2(_context.Renderer.ViewSize.Width, _context.Renderer.ViewSize.Height));
+            var moved = (mouse - _dragFrom) * UnitZoom / OnScreen(target)!.Room().Unit;
             var way = new Vector3(moved.X, -moved.Y, 0);
             for (var i = 0; i < 2; i++) way[i] = Round(start.Position[i] + way[i], snap ? 10 : 1) - start.Position[i];
             // Things of the world that happen to be selected too are measured differently, and stay.
@@ -443,13 +446,13 @@ internal sealed partial class EditorApp
         }
         if (_tool == Tool.Turn)
         {
-            var center = ToScreen(start.Position);
+            var center = ToScreen(start.World);
             var axis = Axis(target, handle);
             float a = MathF.Atan2(_dragFrom.Y - center.Y, _dragFrom.X - center.X), b = MathF.Atan2(mouse.Y - center.Y, mouse.X - center.X);
             var degrees = (b - a) * 180 / MathF.PI;
             degrees -= 360 * MathF.Round(degrees / 360);
             // The screen's y goes down, and an axis seen from behind turns the other way. In 2D bigger z is away from the viewer but sprites turn anticlockwise.
-            if (!_scene!.Is3D || Vector3.Dot(axis, start.Position - Camera.Position) < 0) degrees = -degrees;
+            if (!_scene!.Is3D || Vector3.Dot(axis, start.World - Camera.Position) < 0) degrees = -degrees;
             foreach (var d in _dragged)
             {
                 var r = d.Rotation;
@@ -464,15 +467,15 @@ internal sealed partial class EditorApp
         else if (handle == 3)
         {
             // Along the plane of a 2D scene, or level with the ground in a 3D one.
-            pulled = MouseInWorld(mouse, start.Position.Y) - MouseInWorld(_dragFrom, start.Position.Y);
+            pulled = MouseInWorld(mouse, start.World.Y) - MouseInWorld(_dragFrom, start.World.Y);
         }
         else
         {
-            var center = ToScreen(start.Position);
-            var tip = ToScreen(start.Position + Axis(target, handle) * UnitAt(start.Position) * HandleLength);
+            var center = ToScreen(start.World);
+            var tip = ToScreen(start.World + Axis(target, handle) * UnitAt(start.World) * HandleLength);
             var line = tip - center;
             var amount = Vector2.Dot(mouse - _dragFrom, line) / Math.Max(1f, line.LengthSquared());
-            pulled[handle] = _tool == Tool.Scale ? amount : amount * UnitAt(start.Position) * HandleLength;
+            pulled[handle] = _tool == Tool.Scale ? amount : amount * UnitAt(start.World) * HandleLength;
         }
         if (_tool == Tool.Scale)
         {
@@ -488,8 +491,8 @@ internal sealed partial class EditorApp
         var step = snap ? GridStep : 0;
         // The one with the handles lands on the grid; the others keep their distance to it.
         for (var i = 0; i < 3; i++)
-            if (pulled[i] != 0) pulled[i] = Round(start.Position[i] + pulled[i], step) - start.Position[i];
-        foreach (var d in _dragged) d.Object.Position = d.Position + pulled;
+            if (pulled[i] != 0) pulled[i] = Round(start.World[i] + pulled[i], step) - start.World[i];
+        foreach (var d in _dragged) d.Object.WorldPosition = d.World + pulled;
     }
 
     private float GridStep => _scene!.Is3D ? 0.5f : 16;

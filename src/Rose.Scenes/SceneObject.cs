@@ -12,10 +12,14 @@ public sealed class SceneObject
     public string Name = "Object";
     /// <summary>Off: not drawn, updated or touched. A template to <see cref="Scene.Spawn"/> copies of is usually off.</summary>
     public bool Active = true;
-    /// <summary>In a 2D scene x is right, y is up and z only sorts (bigger is further back). In a 3D scene z goes forward.</summary>
+    /// <summary>
+    /// In a 2D scene x is right, y is up and z only sorts (bigger is further back). In a 3D scene z goes forward. An
+    /// object with a <see cref="Parent"/> counts from there, turned and scaled with it; <see cref="WorldPosition"/> does not.
+    /// </summary>
     public Vector3 Position;
-    /// <summary>In degrees around each axis. A 2D scene uses z only.</summary>
+    /// <summary>In degrees around each axis, on top of the parent's. A 2D scene uses z only.</summary>
     public Vector3 Rotation;
+    /// <summary>Times the parent's.</summary>
     public Vector3 Scale = Vector3.One;
 
     public Scene Scene { get; internal set; } = null!;
@@ -29,9 +33,106 @@ public sealed class SceneObject
         set => Position = new Vector3(value, Position.Z);
     }
 
-    public Quaternion Orientation => Quaternion.CreateFromYawPitchRoll(Radians(Rotation.Y), Radians(Rotation.X), Radians(Rotation.Z));
+    // ---- parents ----
 
-    public Matrix4x4 World => Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateFromQuaternion(Orientation) * Matrix4x4.CreateTranslation(Position);
+    private int _parentId;
+
+    /// <summary>The number of its parent, or 0. A number and not the object, so undo and scene files can put objects back in any order.</summary>
+    internal int ParentId
+    {
+        get => _parentId;
+        set
+        {
+            if (_parentId == value) return;
+            _parentId = value;
+            Scene?.TreeChanged();
+        }
+    }
+
+    /// <summary>
+    /// What it hangs on, or null. It moves, turns, grows, switches off and goes away with its parent: a hat on a head, a
+    /// lamp on a car. Change it with <see cref="SetParent"/>.
+    /// </summary>
+    public SceneObject? Parent => _parentId == 0 ? null : Scene?.ById(_parentId);
+
+    /// <summary>What hangs on it, not counting what hangs on that.</summary>
+    public IEnumerable<SceneObject> Children => Scene.Tree.Where(n => n.Object.ParentId == Id && n.Object != this).Select(n => n.Object);
+
+    /// <summary>Its children, their children and so on.</summary>
+    public IEnumerable<SceneObject> Descendants => Scene.Tree.Select(n => n.Object).Where(o => o.IsUnder(this));
+
+    /// <summary>It hangs on <paramref name="other"/>, directly or through others.</summary>
+    public bool IsUnder(SceneObject other)
+    {
+        for (var p = Parent; p is not null; p = p.Parent)
+            if (p == other) return true;
+        return false;
+    }
+
+    /// <summary>Hang it on another object, or on nothing with null.</summary>
+    /// <param name="stay">Keep it where it is in the scene. Otherwise its position now counts from the new parent.</param>
+    public void SetParent(SceneObject? parent, bool stay = true)
+    {
+        if (parent == Parent) return;
+        if (parent is not null && parent.Scene != Scene) throw new InvalidOperationException($"{parent.Name} is in another scene than {Name}");
+        if (parent == this || parent?.IsUnder(this) == true) throw new InvalidOperationException($"{Name} cannot hang on {parent!.Name}, which hangs on it");
+        var (position, orientation, turn, scale) = (WorldPosition, WorldOrientation, WorldTurn, WorldScale);
+        ParentId = parent?.Id ?? 0;
+        if (!stay) return;
+        WorldPosition = position;
+        Scale = parent is null ? scale : Divide(scale, parent.WorldScale);
+        if (!Scene.Is3D) Rotation.Z = parent is null ? turn : (turn - parent.WorldTurn) * Flip(parent.WorldScale);
+        else Rotation = Degrees(parent is null ? orientation : Quaternion.Inverse(parent.WorldOrientation) * orientation);
+    }
+
+    /// <summary>Switched on, and so is everything it hangs on.</summary>
+    public bool ActiveInScene
+    {
+        get
+        {
+            for (var o = this; o is not null; o = o.Parent)
+                if (!o.Active) return false;
+            return true;
+        }
+    }
+
+    /// <summary>Where it is in the scene, whatever it hangs on.</summary>
+    public Vector3 WorldPosition
+    {
+        get => Parent is { } p ? p.WorldPosition + Vector3.Transform(Position * p.WorldScale, p.WorldOrientation) : Position;
+        set => Position = Parent is { } p ? Divide(Vector3.Transform(value - p.WorldPosition, Quaternion.Inverse(p.WorldOrientation)), p.WorldScale) : value;
+    }
+
+    /// <summary>Its size, times that of everything it hangs on. Things are never skewed: each axis only gets longer or shorter.</summary>
+    public Vector3 WorldScale => Parent is { } p ? p.WorldScale * Scale : Scale;
+
+    /// <summary>2D: how it is turned in the scene, in degrees.</summary>
+    public float WorldTurn => Parent is { } p ? p.WorldTurn + Rotation.Z * Flip(p.WorldScale) : Rotation.Z;
+
+    public Quaternion Orientation => FromDegrees(Rotation);
+
+    /// <summary>How it is turned in the scene, whatever it hangs on.</summary>
+    public Quaternion WorldOrientation => Parent is not { } p ? Orientation
+        : Scene.Is3D ? p.WorldOrientation * Orientation : FromDegrees(new Vector3(0, 0, WorldTurn));
+
+    public Matrix4x4 World => Matrix4x4.CreateScale(WorldScale) * Matrix4x4.CreateFromQuaternion(WorldOrientation) * Matrix4x4.CreateTranslation(WorldPosition);
+
+    /// <summary>In a mirrored picture everything turns the other way.</summary>
+    private static float Flip(Vector3 scale) => scale.X * scale.Y < 0 ? -1 : 1;
+
+    private static Vector3 Divide(Vector3 a, Vector3 b) => new(b.X == 0 ? 0 : a.X / b.X, b.Y == 0 ? 0 : a.Y / b.Y, b.Z == 0 ? 0 : a.Z / b.Z);
+
+    internal static Quaternion FromDegrees(Vector3 degrees) => Quaternion.CreateFromYawPitchRoll(Radians(degrees.Y), Radians(degrees.X), Radians(degrees.Z));
+
+    internal static Vector3 Degrees(Quaternion q)
+    {
+        Vector3 right = Vector3.Transform(Vector3.UnitX, q), up = Vector3.Transform(Vector3.UnitY, q), ahead = Vector3.Transform(Vector3.UnitZ, q);
+        // Straight up or down, turning and tilting sideways are the same thing: call it all turning.
+        var (yaw, roll) = MathF.Abs(ahead.Y) > 0.99999f ? (MathF.Atan2(-right.Z, right.X), 0) : (MathF.Atan2(ahead.X, ahead.Z), MathF.Atan2(right.Y, up.Y));
+        var degrees = new Vector3(MathF.Asin(Math.Clamp(-ahead.Y, -1, 1)), yaw, roll) * (180f / MathF.PI);
+        // 30.000002 is only noise from the calculation, and ugly in the inspector.
+        return new Vector3(MathF.Round(degrees.X, 3), MathF.Round(degrees.Y, 3), MathF.Round(degrees.Z, 3));
+    }
 
     private static float Radians(float degrees) => degrees * (MathF.PI / 180f);
 
@@ -67,7 +168,7 @@ public sealed class SceneObject
         _behaviours.Insert(to, b);
     }
 
-    /// <summary>Take it out of the scene at the end of this update.</summary>
+    /// <summary>Take it, and all that hangs on it, out of the scene at the end of this update.</summary>
     public void Destroy() => Scene.Destroy(this);
 
     /// <summary>

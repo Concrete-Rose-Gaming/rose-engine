@@ -43,7 +43,7 @@ public sealed partial class SoundSource : Behaviour
         if (Loop && Audio.IsPlaying(_last)) return _last;
         var pitch = Pitch * (1 + (Random.Shared.NextSingle() * 2 - 1) * PitchVariation);
         _last = InWorld
-            ? Audio.PlayAt(Sound, Object.Position, ReachIn(Scene), Bus, Volume, pitch, Loop)
+            ? Audio.PlayAt(Sound, Object.WorldPosition, ReachIn(Scene), Bus, Volume, pitch, Loop)
             : Audio.Play(Sound, Bus, Volume, pitch, loop: Loop);
         Scene.Sounding(this, _last);
         return _last;

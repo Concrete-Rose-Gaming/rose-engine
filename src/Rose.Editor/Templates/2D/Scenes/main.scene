@@ -72,7 +72,8 @@
     {
       "id": 4,
       "name": "Grass",
-      "position": [-200, -206.0, 0.5],
+      "parent": 3,
+      "position": [0, 84, -0.5],
       "components": [
         {
           "$type": "Rose.Scenes.Sprite",
@@ -101,7 +102,8 @@
     {
       "id": 6,
       "name": "Grass",
-      "position": [150, -66.0, 0.5],
+      "parent": 5,
+      "position": [0, 14, -0.5],
       "components": [
         {
           "$type": "Rose.Scenes.Sprite",
@@ -130,7 +132,8 @@
     {
       "id": 8,
       "name": "Grass",
-      "position": [430, 74.0, 0.5],
+      "parent": 7,
+      "position": [0, 14, -0.5],
       "components": [
         {
           "$type": "Rose.Scenes.Sprite",
@@ -159,7 +162,8 @@
     {
       "id": 10,
       "name": "Grass",
-      "position": [860, -206.0, 0.5],
+      "parent": 9,
+      "position": [0, 84, -0.5],
       "components": [
         {
           "$type": "Rose.Scenes.Sprite",
@@ -188,7 +192,8 @@
     {
       "id": 12,
       "name": "Grass",
-      "position": [780, -106.0, 0.5],
+      "parent": 11,
+      "position": [0, 44, -0.5],
       "components": [
         {
           "$type": "Rose.Scenes.Sprite",
@@ -217,7 +222,8 @@
     {
       "id": 14,
       "name": "Grass",
-      "position": [1060, 14.0, 0.5],
+      "parent": 13,
+      "position": [0, 14, -0.5],
       "components": [
         {
           "$type": "Rose.Scenes.Sprite",
@@ -517,12 +523,12 @@
     {
       "id": 28,
       "name": "Paused",
+      "parent": 27,
       "position": [0, 170, 0],
       "components": [
         {
           "$type": "Rose.Scenes.ScreenText",
           "Spot": "Middle",
-          "Menu": "Pause menu",
           "Text": "Paused",
           "Size": 56
         }
@@ -531,12 +537,12 @@
     {
       "id": 29,
       "name": "Resume button",
+      "parent": 27,
       "position": [0, 80, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
           "Spot": "Middle",
-          "Menu": "Pause menu",
           "Text": "Resume",
           "Does": "CloseMenu"
         }
@@ -545,12 +551,12 @@
     {
       "id": 30,
       "name": "Restart button",
+      "parent": 27,
       "position": [0, 10, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
           "Spot": "Middle",
-          "Menu": "Pause menu",
           "Text": "Start again",
           "Does": "RestartScene"
         }
@@ -559,12 +565,12 @@
     {
       "id": 31,
       "name": "Quit button",
+      "parent": 27,
       "position": [0, -60, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
           "Spot": "Middle",
-          "Menu": "Pause menu",
           "Text": "Quit",
           "Does": "Quit"
         }
@@ -573,12 +579,12 @@
     {
       "id": 32,
       "name": "Volume text",
+      "parent": 27,
       "position": [0, -115, 0],
       "components": [
         {
           "$type": "Rose.Scenes.ScreenText",
           "Spot": "Middle",
-          "Menu": "Pause menu",
           "Text": "Volume",
           "Size": 24
         }
@@ -587,12 +593,12 @@
     {
       "id": 33,
       "name": "Volume slider",
+      "parent": 27,
       "position": [0, -145, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Slider",
           "Spot": "Middle",
-          "Menu": "Pause menu",
           "Value": 1,
           "Controls": "Volume"
         }

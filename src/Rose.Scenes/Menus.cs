@@ -26,9 +26,9 @@ internal sealed class Menus(Scene scene)
     /// <summary>Escape does something here, so it must not end the game.</summary>
     public bool TakesEscape => _open.Count > 1 || (Open?.Escape ?? scene.All<Menu>().Any(m => m.Escape));
 
-    public bool Shows(ScreenItem item) => !Hidden && (item.Menu.Length == 0 || (Open is { } menu && menu.Object.Name == item.Menu));
+    public bool Shows(ScreenItem item) => !Hidden && (item.Menu is not { } menu || menu == Open);
     public bool IsLit(ScreenItem item) => _lit == item;
-    public int DrawLayer(ScreenItem item) => Math.Clamp(item.Layer, -400, 400) + (item.Menu.Length == 0 ? 0 : ShadeLayer + 500);
+    public int DrawLayer(ScreenItem item) => Math.Clamp(item.FullLayer, -400, 400) + (item.Menu is null ? 0 : ShadeLayer + 500);
 
     /// <summary>Things are drawn back to front: each is a little nearer than the one before.</summary>
     public float NextDepth() => 999 - MathF.Min(_drawn++ * 0.01f, 1998);
@@ -71,7 +71,7 @@ internal sealed class Menus(Scene scene)
     {
         // While a menu is open, what is on the screen under it cannot be pressed.
         var open = Open;
-        return scene.All<ScreenItem>().Where(i => i.Usable && !i.Faulted && (open is null ? i.Menu.Length == 0 : i.Menu == open.Object.Name));
+        return scene.All<ScreenItem>().Where(i => i.Usable && !i.Faulted && i.Menu == open);
     }
 
     private ScreenItem? First() => Usable().OrderByDescending(i => i.Place().Middle.Y).ThenBy(i => i.Place().Middle.X).FirstOrDefault();
@@ -84,7 +84,7 @@ internal sealed class Menus(Scene scene)
         // The one drawn last is on top.
         ScreenItem? best = null;
         foreach (var item in Usable())
-            if (item.Contains(pointer) && (best is null || item.Layer >= best.Layer)) best = item;
+            if (item.Contains(pointer) && (best is null || item.FullLayer >= best.FullLayer)) best = item;
         return best;
     }
 
@@ -93,7 +93,7 @@ internal sealed class Menus(Scene scene)
     public void Update(Action<Behaviour, Action<Behaviour>> tell)
     {
         // A menu whose object went away takes its place in the pile with it.
-        if (_open.RemoveAll(m => m.Object is not { Destroyed: false, Active: true }) > 0) Changed();
+        if (_open.RemoveAll(m => m.Object is not { Destroyed: false, ActiveInScene: true }) > 0) Changed();
         if (_lit is not null && !Usable().Contains(_lit)) _lit = null;
 
         // Named buttons remember a tap that began and ended between two frames. They are emptied every frame, so one
@@ -120,7 +120,7 @@ internal sealed class Menus(Scene scene)
             var on = held.Contains(input.Pointer);
             if (held is Slider slider)
             {
-                var (middle, size) = slider.Place();
+                var (middle, size, _) = slider.Place();
                 var pointer = click.IsDown ? input.Pointer : clicked ? click.PressedAt : input.Pointer;
                 Slide(slider, (pointer.X - middle.X) / size.X + 0.5f, tell);
             }

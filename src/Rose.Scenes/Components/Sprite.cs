@@ -25,7 +25,7 @@ public sealed partial class Sprite : Behaviour
 
     private readonly Motion _motion = new();
 
-    public override void Update(float seconds) => _motion.Update(Object.Position, seconds);
+    public override void Update(float seconds) => _motion.Update(Object.WorldPosition, seconds);
 
     private SpriteSheet? Sheet() =>
         Picture != default && Scene.Host.Assets.Manifest.Find(Picture) is { Kind: AssetKind.Sprite } ? Scene.Host.Assets.LoadSprite(Picture) : null;
@@ -52,18 +52,18 @@ public sealed partial class Sprite : Behaviour
     public override void Draw(Renderer renderer)
     {
         var tint = new Vector4(new Vector3(Color.X, Color.Y, Color.Z) * Color.W, Color.W);
-        var turn = Object.Rotation.Z * MathF.PI / 180f;
-        var scale = new Vector2(Object.Scale.X * (FlipX ? -1 : 1), Object.Scale.Y);
+        var turn = Object.WorldTurn * MathF.PI / 180f;
+        var scale = new Vector2(Object.WorldScale.X * (FlipX ? -1 : 1), Object.WorldScale.Y);
         if (Sheet() is { } sheet)
         {
             var frame = sheet.Frame(sheet.FrameAt(sheet.FindTag(_motion.Moving && MovingAnimation.Length > 0 ? MovingAnimation : Animation), Scene.Seconds));
             if (frame.IsEmpty) return;
             var pivot = sheet.Pivot * sheet.CanvasSize - frame.Offset;
-            renderer.Sprites.Draw(frame.Texture, Object.Position, frame.Size * scale, frame.Uv, tint, turn,
+            renderer.Sprites.Draw(frame.Texture, Object.WorldPosition, frame.Size * scale, frame.Uv, tint, turn,
                 new Vector2(pivot.X / frame.Size.X, 1f - pivot.Y / frame.Size.Y), Layer);
         }
-        else if (Texture() is { } t) renderer.Sprites.Draw(t.Handle, Object.Position, new Vector2(t.Texture.Width, t.Texture.Height) * scale, null, tint, turn, null, Layer);
-        else renderer.Sprites.Draw(Scene.Host.Assets.White, Object.Position, Size * scale, null, tint, turn, null, Layer);
+        else if (Texture() is { } t) renderer.Sprites.Draw(t.Handle, Object.WorldPosition, new Vector2(t.Texture.Width, t.Texture.Height) * scale, null, tint, turn, null, Layer);
+        else renderer.Sprites.Draw(Scene.Host.Assets.White, Object.WorldPosition, Size * scale, null, tint, turn, null, Layer);
     }
 }
 

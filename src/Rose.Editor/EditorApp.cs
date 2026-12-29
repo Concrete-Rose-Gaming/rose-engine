@@ -123,7 +123,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             PlaceEditCamera(renderer);
             // A menu shows while it, or something in it, is selected.
             var shown = Selection.LastOrDefault(o => o.Get<Menu>() is not null || o.Get<ScreenItem>() is not null);
-            _scene.Menus.Preview = shown is null ? null : shown.Get<Menu>() ?? _scene.All<Menu>().FirstOrDefault(m => m.Object.Name == shown.Get<ScreenItem>()!.Menu);
+            _scene.Menus.Preview = shown?.Get<Menu>() ?? shown?.Get<ScreenItem>()?.Menu;
             _scene.Menus.Hidden = !_showScreen;
             _scene.Draw(editing: true, (b, ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}"));
         }
