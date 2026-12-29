@@ -34,6 +34,8 @@ public sealed class SceneHost : IDisposable
     internal Action? Quit { get; set; }
 
     internal Prefabs Prefabs { get; }
+    internal Saves Saves { get; } = new();
+    internal Progress Progress { get; } = new();
 
     /// <summary>What components' references to assets are looked up in.</summary>
     public Data.DataStore Data => _fixedData ?? Assets.Data;
@@ -181,7 +183,12 @@ public sealed class Scene
 
     internal void Insert(int index, SceneObject o)
     {
-        if (o.IsPart) o.Id = --_lastPart;
+        if (o.IsPart)
+        {
+            // From a saved game it brings the number that others know it by.
+            if (o.Id == 0) o.Id = _lastPart - 1;
+            _lastPart = Math.Min(_lastPart, o.Id);
+        }
         else if (o.Id == 0) o.Id = ++LastId;
         else LastId = Math.Max(LastId, o.Id);
         o.Scene = this;
@@ -352,6 +359,32 @@ public sealed class Scene
             if (!Host.Audio.IsPlaying(sound)) _sounding.RemoveAt(i);
         }
     }
+
+    // ---- saved games ----
+
+    /// <summary>The name of a saved game when only one is wanted.</summary>
+    internal const string OneGame = "save";
+
+    /// <summary>What the game remembers from one scene to the next, and in its saved games: gold, unlocked levels, a name.</summary>
+    public Progress Progress => Host.Progress;
+
+    /// <summary>
+    /// Save the game as it is now: every object, all that its scripts remember, and the <see cref="Progress"/>. A game of the
+    /// same name is replaced.
+    /// </summary>
+    /// <returns>Whether it worked. If not, the log says why: a full disk, for one.</returns>
+    public bool SaveGame(string name = OneGame) => Host.Saves.Write(name, () => SaveFile.Write(this));
+
+    /// <summary>Go on from a saved game after this update. Scripts are told with <see cref="Behaviour.OnLoaded"/> instead of <see cref="Behaviour.Start"/>.</summary>
+    public void LoadGame(string name = OneGame) => NextGame = name;
+
+    public bool HasGame(string name = OneGame) => Host.Saves.Has(name);
+    /// <summary>Every saved game, the newest first.</summary>
+    public IReadOnlyList<SavedGame> SavedGames => Host.Saves.All;
+    public void DeleteGame(string name = OneGame) => Host.Saves.Delete(name);
+
+    /// <summary>The saved game asked for, loaded after the update.</summary>
+    internal string? NextGame { get; set; }
 
     /// <summary>Go to another scene of the project by name (or this one again, to restart it) after this update.</summary>
     public void Load(string sceneName) => Next = sceneName;

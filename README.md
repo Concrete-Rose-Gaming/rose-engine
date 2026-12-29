@@ -56,7 +56,7 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 5. **File > Export game** writes a folder with the finished game and its own executable, for the system the editor runs on.
 
 A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, WAV, OGG, MP3, FLAC, TTF, OTF, LDtk, data assets), `Scenes/*.scene`
-(JSON) and `Scripts/*.cs`. `.rose/` is a cache.
+(JSON) and `Scripts/*.cs`. `.rose/` is a cache, with the games saved while testing.
 
 **Sound.** A **Sound Source** component plays a sound or the scene's music, everywhere or from where its object stands. Double-click a sound in
 Content to hear it. In a script, a public `AssetId` field picks a sound and `Audio` plays it:
@@ -122,6 +122,21 @@ Object.Get<Body>()!.Velocity = new Vector3(0, 900, 0);   // throw it up
 
 A script moves things that collide in `FixedUpdate`. A 3D model does not collide by its own shape yet: put boxes, balls and ramps on it, or on
 objects that hang on it.
+
+**Saved games.** Give a **Button** Save Game or Load Game in its Does field and the game can be saved, as in the pause menu of both starters. A save
+is the whole scene as it is at that moment, with everything the scripts remember, private fields too: numbers, text, objects, components, and
+lists of them. When it is loaded, a script gets `OnLoaded` instead of `Start`. `Scene.Progress` remembers things from one scene to the next
+and is part of every save.
+
+```csharp
+Scene.SaveGame("slot 1");                     // LoadGame, HasGame, SavedGames and DeleteGame are there too
+Scene.Progress.Set("gold", Scene.Progress.Get("gold", 0) + 5);
+[DataIgnore] private float _shake;            // private and not worth saving
+public override void OnLoaded() => FindWay(); // what a save cannot hold, such as a list of your own classes, is made again here
+```
+
+A finished game keeps its saves in the player's own folder on that computer. Those made while playing in the editor are in the project's `.rose/Saves`
+(Project > Delete saved games). A script that changed since loads what still fits.
 
 Not in it yet: painting tile maps (LDtk does that). Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.

@@ -36,6 +36,13 @@ public sealed partial class SoundSource : Behaviour
         else Audio.Preload(Sound);
     }
 
+    /// <summary>What goes on for ever goes on; a short sound that was heard at the start is not heard again.</summary>
+    public override void OnLoaded()
+    {
+        if (Loop || Bus == SoundBus.Music) Start();
+        else Audio.Preload(Sound);
+    }
+
     /// <summary>Play it now. Playing it again before it has ended lets both be heard, except for loops and music.</summary>
     public Playing Play()
     {

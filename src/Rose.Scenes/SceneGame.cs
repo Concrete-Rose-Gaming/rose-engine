@@ -14,6 +14,7 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
         _context = context;
         _host = new SceneHost(context) { Quit = context.Quit };
         _host.Prefabs.Folder = Path.Combine(folder, "Prefabs");
+        _host.Saves.Folder = Saves.FolderFor(project.Name);
         _player = new ScenePlayer(Open(project.StartScene), Open);
     }
 

@@ -40,6 +40,12 @@ public abstract class Behaviour : DataAsset
 
     /// <summary>Once, before the first update of the object while playing.</summary>
     public virtual void Start() { }
+    /// <summary>
+    /// Instead of <see cref="Start"/> when a saved game is loaded, once every object is there. All that the script
+    /// remembered is back already: numbers, text, objects, components, and lists of them. Make again here what a save
+    /// cannot hold, such as a sound that was playing.
+    /// </summary>
+    public virtual void OnLoaded() { }
     /// <summary>Every drawn frame while playing.</summary>
     public virtual void Update(float seconds) { }
     /// <summary>60 times a second while playing, however fast frames are drawn. Move things that collide here.</summary>
@@ -59,6 +65,8 @@ public abstract class Behaviour : DataAsset
     public virtual (Vector3 Min, Vector3 Max)? Bounds => null;
 
     public override void VisitData(IDataVisitor visitor) { }
+    /// <summary>What it remembers besides its data, for saved games: private fields too. Written by the generator.</summary>
+    public virtual void VisitState(IDataVisitor visitor) { }
 }
 
 /// <summary>

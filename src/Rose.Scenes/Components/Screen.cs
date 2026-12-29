@@ -167,6 +167,12 @@ public enum ButtonAction
     RestartScene,
     /// <summary>End the game.</summary>
     Quit,
+    /// <summary>Save the game under the name in its target, or "save" when that is empty.</summary>
+    SaveGame,
+    /// <summary>Load the game saved under the name in its target. It cannot be pressed while there is none.</summary>
+    LoadGame,
+    /// <summary>Forget the <see cref="Progress"/> made so far, and go to the scene named by its target.</summary>
+    NewGame,
 }
 
 /// <summary>
@@ -177,7 +183,7 @@ public sealed partial class Button : ScreenItem
 {
     public string Text = "Button";
     public ButtonAction Does;
-    [DataTip("The name of the menu or scene, if what it does needs one.")]
+    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names.")]
     public string Target = "";
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(260, 56);
@@ -192,14 +198,27 @@ public sealed partial class Button : ScreenItem
     public AssetId Font;
     [DataTip("Played when it is pressed. Leave empty for none.")]
     public AssetId Sound;
+    [DataTip("What it says for a moment once it has saved the game.")]
+    public string SavedText = "Saved";
+
+    [DataIgnore] private long _saved;
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
-    internal override bool Usable => true;
+    internal string Game => Target.Length > 0 ? Target : Scene.OneGame;
+    internal override bool Usable => Does != ButtonAction.LoadGame || Scene.HasGame(Game);
+
+    internal void Save()
+    {
+        if (Scene.SaveGame(Game)) _saved = Environment.TickCount64;
+    }
 
     internal override void DrawAt(in ScreenPainter p)
     {
-        p.Box(p.Middle, p.Size, p.Lit ? LitColor : Color, Picture);
-        p.Text(Text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor, Align = TextAlign.Center });
+        var faint = Usable ? Vector4.One : new Vector4(1, 1, 1, 0.35f);
+        // The clock on the wall: the game's own stands still while a menu is open.
+        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Text;
+        p.Box(p.Middle, p.Size, (p.Lit ? LitColor : Color) * faint, Picture);
+        p.Text(text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center });
     }
 }
 
@@ -246,6 +265,9 @@ public sealed partial class Slider : ScreenItem
             _ => Value,
         };
     }
+
+    // How loud it is belongs to the player, not to a saved game.
+    public override void OnLoaded() => Start();
 
     internal void Apply()
     {

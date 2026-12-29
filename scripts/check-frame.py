@@ -79,10 +79,11 @@ def menu(px, frames):
     def button(y): return near(px(520, y), (74, 64, 102), 8) or near(px(520, y), (204, 77, 107), 8)
     return {
         'menu: the game is darker behind it': max(px(20, 700)) < 110 and max(px(1260, 20)) < 110,
-        'menu: three buttons': all(button(y) for y in (280, 350, 420)),
-        'menu: nothing between them': not button(315) and not button(385),
-        'menu: white letters on the first': sum(1 for x in range(560, 720) for y in range(262, 300) if min(px(x, y)) > 200) > 150,
-        'menu: a full volume slider': all(near(px(x, 505), (242, 199, 89), 8) or near(px(x, 505), (204, 77, 107), 8) for x in (520, 640, 760)),
+        'menu: four buttons to press': all(button(y) for y in (220, 290, 430, 500)),
+        'menu: the one that loads a game is faint, because none is saved': not button(360) and px(540, 360)[2] > px(540, 325)[2] + 8,
+        'menu: nothing between them': not any(button(y) for y in (255, 325, 395, 465)),
+        'menu: white letters on the first': sum(1 for x in range(560, 720) for y in range(202, 240) if min(px(x, y)) > 200) > 150,
+        'menu: a full volume slider': all(near(px(x, 585), (242, 199, 89), 8) or near(px(x, 585), (204, 77, 107), 8) for x in (520, 640, 760)),
     }
 
 

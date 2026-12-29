@@ -20,16 +20,17 @@ public static class DataJson
     private static readonly JsonWriterOptions Pretty = new() { Indented = true, IndentSize = 2 };
 
     /// <summary>Fill <paramref name="asset"/> from a JSON object. <paramref name="resolve"/> finds referenced assets.</summary>
-    public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf = null)
+    /// <param name="anyNumber">Infinity and NaN are allowed too, written as text: for the state of a game, not for data people write.</param>
+    public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf = null, bool anyNumber = false)
     {
         if (root.ValueKind != JsonValueKind.Object) throw new DataException($"{asset}: the file must hold a JSON object");
-        var reader = new Reader(asset.ToString(), root, resolve, idOf);
+        var reader = new Reader(asset.ToString(), root, resolve, idOf, anyNumber);
         asset.VisitData(reader);
         reader.CheckAllRead(asset.DataTypeName);
     }
 
     /// <summary>The asset as JSON, every field included.</summary>
-    public static string Write(DataAsset asset, string? source = null, Func<AssetId, string?>? nameOf = null)
+    public static string Write(DataAsset asset, string? source = null, Func<AssetId, string?>? nameOf = null, bool anyNumber = false)
     {
         var buffer = new ArrayBufferWriter();
         using (var w = new Utf8JsonWriter(buffer, Pretty))
@@ -37,7 +38,7 @@ public static class DataJson
             w.WriteStartObject();
             w.WriteString(TypeKey, asset.DataTypeName);
             if (source is not null) w.WriteString(SourceKey, source);
-            asset.VisitData(new Writer(w, nameOf));
+            asset.VisitData(new Writer(w, nameOf, anyNumber));
             w.WriteEndObject();
         }
         return Tidy(Encoding.UTF8.GetString(buffer.Written)) + "\n";
@@ -104,7 +105,7 @@ public static class DataJson
     /// Reads fields out of the object in hand. For a list item the "object" is the item itself: <see cref="_item"/>
     /// holds it until the item's one visit takes it.
     /// </summary>
-    private sealed class Reader(string asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf) : IDataVisitor
+    private sealed class Reader(string asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf, bool anyNumber) : IDataVisitor
     {
         private JsonElement _object = root;
         private JsonElement? _item;
@@ -196,15 +197,13 @@ public static class DataJson
         public void Field(string label, ref float value)
         {
             if (!Take(label, out var e)) return;
-            if (e.ValueKind != JsonValueKind.Number) throw Wrong(label, "a number", e);
-            value = e.GetSingle();
+            value = (float)(Unusual(e) ?? (e.ValueKind == JsonValueKind.Number ? e.GetSingle() : throw Wrong(label, "a number", e)));
         }
 
         public void Field(string label, ref double value)
         {
             if (!Take(label, out var e)) return;
-            if (e.ValueKind != JsonValueKind.Number) throw Wrong(label, "a number", e);
-            value = e.GetDouble();
+            value = Unusual(e) ?? (e.ValueKind == JsonValueKind.Number ? e.GetDouble() : throw Wrong(label, "a number", e));
         }
 
         public void Field(string label, ref string value)
@@ -213,6 +212,9 @@ public static class DataJson
             value = e.ValueKind switch { JsonValueKind.String => e.GetString()!, JsonValueKind.Null => "", _ => throw Wrong(label, "text", e) };
         }
 
+        private double? Unusual(JsonElement e) => !anyNumber || e.ValueKind != JsonValueKind.String ? null
+            : e.GetString() switch { "Infinity" => double.PositiveInfinity, "-Infinity" => double.NegativeInfinity, "NaN" => double.NaN, _ => null };
+
         private float[] Numbers(string label, JsonElement e, int count)
         {
             if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() != count) throw Wrong(label, $"a list of {count} numbers", e);
@@ -220,8 +222,7 @@ public static class DataJson
             var i = 0;
             foreach (var x in e.EnumerateArray())
             {
-                if (x.ValueKind != JsonValueKind.Number) throw Wrong(label, $"a list of {count} numbers", e);
-                result[i++] = x.GetSingle();
+                result[i++] = (float)(Unusual(x) ?? (x.ValueKind == JsonValueKind.Number ? x.GetSingle() : throw Wrong(label, $"a list of {count} numbers", e)));
             }
             return result;
         }
@@ -335,7 +336,7 @@ public static class DataJson
     }
 
     /// <summary>Writes every field. Inside a list an item is written as a bare value, without its label.</summary>
-    private sealed class Writer(Utf8JsonWriter w, Func<AssetId, string?>? nameOf) : IDataVisitor
+    private sealed class Writer(Utf8JsonWriter w, Func<AssetId, string?>? nameOf, bool anyNumber) : IDataVisitor
     {
         private bool _item;
 
@@ -355,12 +356,14 @@ public static class DataJson
         // JSON has no NaN or infinity: write them as nulls would lose them silently, so refuse.
         private void Number(double v)
         {
+            if (anyNumber && !double.IsFinite(v)) { w.WriteStringValue(v.ToString(CultureInfo.InvariantCulture)); return; }
             if (!double.IsFinite(v)) throw new DataException($"{v} cannot be saved: data must be finite numbers");
             w.WriteNumberValue(v);
         }
 
         private void Number(float v)
         {
+            if (anyNumber && !float.IsFinite(v)) { w.WriteStringValue(v.ToString(CultureInfo.InvariantCulture)); return; }
             if (!float.IsFinite(v)) throw new DataException($"{v} cannot be saved: data must be finite numbers");
             w.WriteNumberValue(v);
         }

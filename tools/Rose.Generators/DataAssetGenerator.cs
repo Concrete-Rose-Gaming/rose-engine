@@ -27,6 +27,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     private const string TipAttribute = "Rose.Data.DataTipAttribute";
     private const string RangeAttribute = "Rose.Data.DataRangeAttribute";
     private const string LinesAttribute = "Rose.Data.DataLinesAttribute";
+    private const string SceneObjectClass = "Rose.Scenes.SceneObject";
     private const string V = "global::Rose.Data.";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -73,6 +74,8 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         public readonly List<DiagnosticInfo> Diagnostics = new();
         public LocationInfo? Location;
         public string TypeName = "";
+        /// <summary>For a saved game, which holds more kinds of fields than a scene: see <see cref="StateStatement"/>.</summary>
+        public bool State;
     }
 
     internal static DataModel Analyze(INamedTypeSymbol type, SyntaxNode node, bool isStruct)
@@ -143,6 +146,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         }
         model.Diagnostics.AddRange(e.Diagnostics);
         if (e.Diagnostics.Count > 0) return model;
+        var state = DerivesFrom(type, BehaviourClass) ? State(e, type) : null;
 
         var t = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         var sb = new StringBuilder();
@@ -169,6 +173,12 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         sb.Append(body);
         sb.AppendLine("    }");
+        if (state is not null)
+        {
+            sb.AppendLine();
+            sb.Append("    public override void VisitState(").Append(V).AppendLine("IDataVisitor visitor)");
+            sb.AppendLine("    {").AppendLine("        base.VisitState(visitor);").Append(state).AppendLine("    }");
+        }
         foreach (var (field, members) in e.Enums)
             sb.Append("    private static readonly ").Append(V).Append("DataEnum ").Append(field).Append(" = new(").Append(members).AppendLine(");");
         if (registers)
@@ -181,6 +191,126 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         sb.AppendLine("}");
         model.Source = sb.ToString();
         return model;
+    }
+
+    /// <summary>
+    /// What a script remembers besides its data: fields and automatic properties that are private or marked
+    /// [DataIgnore], but not both. What a saved game cannot hold is left out without a word: the script makes it again in OnLoaded.
+    /// </summary>
+    private static string State(Emitter e, INamedTypeSymbol type)
+    {
+        e.State = true;
+        var body = new StringBuilder();
+        // A class and the one it derives from can each have a private field with the same name.
+        var prefix = type.BaseType!.ToDisplayString() == BehaviourClass ? "" : type.Name + ".";
+        foreach (var member in type.GetMembers())
+        {
+            if (member.IsStatic || member.IsImplicitlyDeclared) continue;
+            var ignored = member.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == IgnoreAttribute);
+            var shown = member.DeclaredAccessibility == Accessibility.Public;
+            string? stmt;
+            var target = "this." + Escape(member.Name);
+            var label = Literal(prefix + member.Name);
+            switch (member)
+            {
+                case IFieldSymbol { IsConst: false, IsFixedSizeBuffer: false, RefKind: RefKind.None } f when shown == ignored:
+                    stmt = f.IsReadOnly ? Contents(e, f.Type, label, target) : Statement(e, f.Type, "visitor", label, target, 0);
+                    break;
+                case IPropertySymbol { IsIndexer: false, RefKind: RefKind.None, SetMethod: { IsInitOnly: false } set, GetMethod: not null } p when ReplicationGenerator.IsAutoProperty(p):
+                    var data = shown && !ignored && set.DeclaredAccessibility == Accessibility.Public && p.GetMethod.DeclaredAccessibility == Accessibility.Public;
+                    if (data || (!shown && ignored)) continue;
+                    stmt = Statement(e, p.Type, "visitor", label, "__t", 0) is { } inner ? $"{{ var __t = {target}; {inner} {target} = __t; }}" : null;
+                    break;
+                default:
+                    continue;
+            }
+            if (stmt is not null) body.Append("        ").AppendLine(stmt);
+        }
+        return body.ToString();
+    }
+
+    /// <summary>A readonly collection keeps being the same one: what is in it is replaced.</summary>
+    private static string? Contents(Emitter e, ITypeSymbol type, string label, string target)
+    {
+        if (type is not INamedTypeSymbol { IsGenericType: true }) return null;
+        var add = type.OriginalDefinition.ToDisplayString() switch
+        {
+            "System.Collections.Generic.List<T>" or "System.Collections.Generic.HashSet<T>" => $"{target}.Add(__x);",
+            "System.Collections.Generic.Dictionary<TKey, TValue>" => $"{target}[__x.Key] = __x.Value;",
+            _ => null,
+        };
+        if (add is null || Statement(e, type, "visitor", label, "__c", 0) is not { } inner) return null;
+        return $"if ({target} is not null) {{ var __c = {target}; {inner} if (__c is not null && !object.ReferenceEquals(__c, {target})) {{ {target}.Clear(); foreach (var __x in __c) {add} }} }}";
+    }
+
+    /// <summary>
+    /// The types only a saved game holds: objects and components of the scene (by number), values that can be missing, and
+    /// more kinds of collections. The same code writes and reads, so it changes a field only when the visitor changed something.
+    /// </summary>
+    private static string? StateStatement(Emitter e, ITypeSymbol type, string visitor, string label, string target, int depth)
+    {
+        const string S = "global::Rose.Scenes.SavedState.";
+        var name = type.OriginalDefinition.ToDisplayString();
+        var full = type.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        if (name == SceneObjectClass || name == BehaviourClass || DerivesFrom(type, BehaviourClass))
+        {
+            var find = name == SceneObjectClass ? "Object(" : $"Component<{full}>(";
+            return $"{{ var __o{depth} = {S}NameOf({target}); var __n{depth} = __o{depth}; {visitor}.Field({label}, ref __n{depth}); if (__n{depth} != __o{depth}) {target} = {S}{find}this, __n{depth}); }}";
+        }
+
+        string h = "__h" + depth, v = "__v" + depth, l = "__l" + depth, was = "__w" + depth;
+        // Within a list a missing collection becomes an empty one.
+        string? Optional(string has, string some, string? inner, string back) => inner is null ? null
+            : depth > 0 ? $"{{ var {v} = {some}; {inner} {back} }}"
+            : $"{{ bool {h} = {has}; {visitor}.Field({label} + \"?\", ref {h}); if ({h}) {{ var {v} = {some}; {inner} {back} }} else {target} = null; }}";
+
+        // A value that can be missing is a list of one or none, because a list's item is written as a single thing.
+        if (type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T || (type.SpecialType == SpecialType.System_String && depth == 0))
+        {
+            var isText = type.SpecialType == SpecialType.System_String;
+            var some = isText ? type.WithNullableAnnotation(NullableAnnotation.NotAnnotated) : ((INamedTypeSymbol)type).TypeArguments[0];
+            var someType = some.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            return List(e, some, visitor, label, l, depth) is not { } one ? null
+                : $"{{ var {l} = new global::System.Collections.Generic.List<{someType}>(); if ({target} is {{ }} {v}) {l}.Add({v}); var {was} = {l}; {one} if (!object.ReferenceEquals({l}, {was})) {target} = {l}.Count > 0 ? {l}[0] : null; }}";
+        }
+
+        var arguments = type is INamedTypeSymbol { IsGenericType: true } g ? g.TypeArguments : default;
+        // Everything else becomes a list on the way, and is made again only from a list that is not the one it gave.
+        string? AsList(ITypeSymbol item, string from, string make)
+        {
+            var itemType = item.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var list = List(e, item, visitor, label, l, depth);
+            return list is null ? null : Optional($"{target} is not null", target, $"var {l} = {v} is null ? new global::System.Collections.Generic.List<{itemType}>() : {from}; var {was} = {l}; {list} if ({v} is null || !object.ReferenceEquals({l}, {was})) {target} = {make};", "");
+        }
+        switch (name)
+        {
+            case "System.Collections.Generic.List<T>":
+                return AsList(arguments[0], v, l);
+            case "System.Collections.Generic.HashSet<T>":
+                return AsList(arguments[0], $"global::System.Linq.Enumerable.ToList({v})", $"new {full}({l})");
+            case "System.Collections.Generic.Dictionary<TKey, TValue>":
+            {
+                string k = "__k" + depth, x = "__x" + depth;
+                var keys = List(e, arguments[0], visitor, $"{label} + \".keys\"", k, depth);
+                var values = List(e, arguments[1], visitor, $"{label} + \".values\"", x, depth);
+                if (keys is null || values is null || depth > 0) return null; // two things, not one
+                return Optional($"{target} is not null", $"{target} ?? new {full}()",
+                    $"var {k} = global::System.Linq.Enumerable.ToList({v}.Keys); var {x} = global::System.Linq.Enumerable.ToList({v}.Values); var {was} = {k}; {keys} {values} "
+                    + $"if ({target} is null || !object.ReferenceEquals({k}, {was})) {{ {v} = new {full}(); for (int __i{depth} = 0; __i{depth} < {k}.Count && __i{depth} < {x}.Count; __i{depth}++) {v}[{k}[__i{depth}]] = {x}[__i{depth}]; {target} = {v}; }}", "");
+            }
+        }
+        if (type is IArrayTypeSymbol { Rank: 1 } array)
+            return AsList(array.ElementType, $"global::System.Linq.Enumerable.ToList({v})", $"{l}.ToArray()");
+        return null;
+    }
+
+    private static string? List(Emitter e, ITypeSymbol item, string visitor, string label, string target, int depth)
+    {
+        string v = "v" + depth, l = "l" + depth, x = "item" + depth;
+        var inner = Statement(e, item, v, l, x, depth + 1);
+        if (inner is null) return null;
+        var itemType = item.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        return $"{visitor}.List<{itemType}>({label}, ref {target}, {(e.State ? "" : "static ")}({V}IDataVisitor {v}, string {l}, ref {itemType} {x}) => {{ {inner} }});";
     }
 
     /// <summary>Before a wide number goes back into a narrow field: ask the visitor what to do if it does not fit. Empty when it always does.</summary>
@@ -202,6 +332,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     /// <summary>The statement that visits <paramref name="target"/> (something that can be passed by ref), or null when its type cannot be data.</summary>
     private static string? Statement(Emitter e, ITypeSymbol type, string visitor, string label, string target, int depth)
     {
+        if (e.State && StateStatement(e, type, visitor, label, target, depth) is { } more) return more;
         if (type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T) return null; // int? and the like: a field always has a value
         switch (type.SpecialType)
         {
@@ -239,14 +370,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
                 || st.AllInterfaces.Any(i => i.OriginalDefinition.ToDisplayString().StartsWith(StructInterface + "<", StringComparison.Ordinal))))
             return $"{visitor}.Struct<{full}>({label}, ref {target});";
         if (type is INamedTypeSymbol { IsGenericType: true } list && name == "System.Collections.Generic.List<T>")
-        {
-            var item = list.TypeArguments[0];
-            string v = "v" + depth, l = "l" + depth, x = "item" + depth;
-            var inner = Statement(e, item, v, l, x, depth + 1);
-            if (inner is null) return null;
-            var itemType = item.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            return $"{visitor}.List<{itemType}>({label}, ref {target}, static ({V}IDataVisitor {v}, string {l}, ref {itemType} {x}) => {{ {inner} }});";
-        }
+            return List(e, list.TypeArguments[0], visitor, label, target, depth);
         return null;
     }
 
