@@ -13,6 +13,8 @@ public static class Engine
     {
         ArgumentNullException.ThrowIfNull(game);
         Sdl.Check(SDL.Init(SDL.InitFlags.Video | SDL.InitFlags.Events), "SDL_Init");
+        // A game without them is still a game.
+        if (!SDL.InitSubSystem(SDL.InitFlags.Gamepad)) Log.Warn($"Gamepads do not work: {SDL.GetError()}");
         try
         {
             using var window = new Window(options.Title, options.Width, options.Height, options.HiddenWindow);

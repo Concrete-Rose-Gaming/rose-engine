@@ -11,7 +11,7 @@ public enum ControlStyle
     Platformer,
 }
 
-/// <summary>Lets the player move the object with WASD or the arrow keys, and jump with Space. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a <see cref="Body"/>.</summary>
+/// <summary>Lets the player move the object with the keys or a gamepad, by the controls Left, Right, Up, Down and Jump of the project. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a <see cref="Body"/>.</summary>
 public sealed partial class PlayerControl : Behaviour
 {
     public ControlStyle Style;
@@ -30,23 +30,21 @@ public sealed partial class PlayerControl : Behaviour
     public override void Update(float seconds)
     {
         // A press between two ticks still counts.
-        var down = Input.IsDown(Key.Space);
+        var down = Input.Button("Jump").IsDown;
         if (down && !_held) _jump = true;
         _held = down;
     }
 
     public override void FixedUpdate(float seconds)
     {
-        var walk = Vector2.Zero;
-        if (Input.IsDown(Key.A) || Input.IsDown(Key.Left)) walk.X -= 1;
-        if (Input.IsDown(Key.D) || Input.IsDown(Key.Right)) walk.X += 1;
-        if (Input.IsDown(Key.S) || Input.IsDown(Key.Down)) walk.Y -= 1;
-        if (Input.IsDown(Key.W) || Input.IsDown(Key.Up)) walk.Y += 1;
+        // A stick can be pushed part of the way, to go slower.
+        var walk = new Vector2(Input.Button("Right").Value - Input.Button("Left").Value, Input.Button("Up").Value - Input.Button("Down").Value);
         // A picture drawn facing right looks the way it walks.
         if (!Scene.Is3D && walk.X != 0 && Object.Get<Sprite>() is { } sprite) sprite.FlipX = walk.X < 0;
         var falls = Scene.Is3D || Style == ControlStyle.Platformer;
         if (Style == ControlStyle.Platformer) walk.Y = 0;
-        if (walk != Vector2.Zero) walk = Vector2.Normalize(walk) * Speed * seconds;
+        if (walk.LengthSquared() > 1) walk = Vector2.Normalize(walk);
+        walk *= Speed * seconds;
 
         if (!falls)
         {

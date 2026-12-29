@@ -26,11 +26,11 @@ internal sealed class Saves
         set => (_folder, _all) = (value, null);
     }
 
-    /// <summary>Where this player's games of an exported project belong on this system.</summary>
-    public static string? FolderFor(string game)
+    /// <summary>Where all that an exported game keeps for this player belongs on this system.</summary>
+    public static string? PlayerFolder(string game)
     {
         var name = string.Concat(game.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' ? c : '_')).Trim();
-        return SDL3.SDL.GetPrefPath("Rose", name.Length > 0 ? name : "Game") is { Length: > 0 } own ? Path.Combine(own, "Saves") : null;
+        return SDL3.SDL.GetPrefPath("Rose", name.Length > 0 ? name : "Game") is { Length: > 0 } own ? own : null;
     }
 
     public bool Has(string name) => All.Any(g => g.Name == name);

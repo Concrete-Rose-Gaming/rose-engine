@@ -17,6 +17,7 @@ public sealed class SceneHost : IDisposable
         Prefabs = new Prefabs(this);
         (Assets, Renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
         _version = Assets.Version;
+        Controls = new Controls(Input);
     }
 
     /// <summary>No window: scenes can be read, played and saved, but not drawn. For tests and tools.</summary>
@@ -25,6 +26,7 @@ public sealed class SceneHost : IDisposable
         Prefabs = new Prefabs(this);
         (Assets, Renderer, Input, Audio) = (null!, null!, input, audio ?? Audio.Nothing());
         _fixedData = data;
+        Controls = new Controls(input);
     }
 
     /// <summary>The size of the game's picture in pixels.</summary>
@@ -36,6 +38,10 @@ public sealed class SceneHost : IDisposable
     internal Prefabs Prefabs { get; }
     internal Saves Saves { get; } = new();
     internal Progress Progress { get; } = new();
+    internal Controls Controls { get; }
+    /// <summary>Raised when the player moved a slider that says how loud things are.</summary>
+    internal event Action? VolumeSet;
+    internal void TellVolumeSet() => VolumeSet?.Invoke();
 
     /// <summary>What components' references to assets are looked up in.</summary>
     public Data.DataStore Data => _fixedData ?? Assets.Data;

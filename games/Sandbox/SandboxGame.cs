@@ -67,9 +67,10 @@ public sealed class SandboxGame : IGame
         if (_settings.Movement is { } movement) PlayerMovement.Settings = movement;
         _options = SandboxOptions.Parse(context.Options.Arguments);
 
-        _move = context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up);
-        _wave = context.Input.Button("Wave").Bind(Key.Space);
-        _start = context.Input.Button("Start").Bind(Key.Enter);
+        _move = context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W).Bind(Key.Left, Key.Right, Key.Down, Key.Up)
+            .Bind(PadButton.Left, PadButton.Right, PadButton.Down, PadButton.Up).Bind(PadStick.Left);
+        _wave = context.Input.Button("Wave").Bind(Key.Space, PadButton.South);
+        _start = context.Input.Button("Start").Bind(Key.Enter, PadButton.Start);
         _window = context.Window;
         _name = PlayerName.From(_options.Name);
 

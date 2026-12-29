@@ -191,6 +191,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         _building?.Wait();
         _building = null;
         Stop();
+        StopAsking();
         _watcher?.Dispose();
         _watcher = null;
         _project = project;
@@ -198,6 +199,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         _host.Prefabs.Folder = project.Prefabs;
         _host.Prefabs.Forget();
         _host.Saves.Folder = project.Saves;
+        _host.Controls.Define(project.Info.Controls);
         _openScripts.Clear();
         _unsavedData.Clear();
         _selectedData = null;
@@ -411,6 +413,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             if (Unattended) ExitCode = 1;
             return;
         }
+        StopAsking();
         // The game changes a copy; stopping goes back to the scene as it was.
         _context.Audio.StopAll(); // a sound being tried out
         var current = SceneFile.Write(_scene);

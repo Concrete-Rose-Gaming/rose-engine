@@ -123,7 +123,18 @@ Object.Get<Body>()!.Velocity = new Vector3(0, 900, 0);   // throw it up
 A script moves things that collide in `FixedUpdate`. A 3D model does not collide by its own shape yet: put boxes, balls and ramps on it, or on
 objects that hang on it.
 
-**Saved games.** Give a **Button** Save Game or Load Game in its Does field and the game can be saved, as in the pause menu of both starters. A save
+**Controls.** Project > Settings lists what the player can do, such as Jump, and the keys, mouse buttons and gamepad buttons that do it. Scripts ask by
+name and never know which it was. Gamepads work in both starters and in every menu. A button that Does Change Key lets the player choose another
+key for the control in its Target, as in the starters' Controls menu; the choice is kept for the next time, and so is how loud things are. In any text,
+`{Jump}` becomes the key for it on whatever the player is using.
+
+```csharp
+if (Input.Button("Shoot").TakePress()) Scene.Spawn("Bullet", Object.WorldPosition); // once for each press
+var turn = Input.Button("Right").Value - Input.Button("Left").Value;                 // a stick can be part of the way
+var aim = Input.Stick(PadStick.Right);
+```
+
+**Saved games.** Give a **Button** Save Game or Load Game in its Does field and the game can be saved, as in the starters' pause menus. A save
 is the whole scene as it is at that moment, with everything the scripts remember, private fields too: numbers, text, objects, components, and
 lists of them. When it is loaded, a script gets `OnLoaded` instead of `Start`. `Scene.Progress` remembers things from one scene to the next
 and is part of every save.
@@ -460,7 +471,7 @@ player still needs their own connect token: the code finds a room, it does not l
   tiles a tick (4,000 by default) and carry on next tick; places that do not connect are known at once, without a
   search. See `Wanderers.cs` for the whole pattern. Maps are fixed once loaded, and creatures do not avoid each other yet.
 - **Typed input.** Declare actions once (`context.Input.Axis2D("Move").Bind(Key.A, Key.D, Key.S, Key.W)`,
-  `context.Input.Button("Wave").Bind(Key.Space)`) and read them in `FixedUpdate`. Keys are physical positions;
+  `context.Input.Button("Wave").Bind(Key.Space, PadButton.South)`) and read them in `FixedUpdate`. Keys are physical positions;
   a press is latched until a tick takes it; mouse buttons bind the same way, with
   `Input.Pointer` and `Input.TakeWheel()` beside them; keys the dev tools capture never reach the game.
 

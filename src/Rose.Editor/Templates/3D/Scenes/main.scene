@@ -6,7 +6,7 @@
     "realistic": true,
     "sun": [50, -40]
   },
-  "lastId": 29,
+  "lastId": 39,
   "objects": [
     {
       "id": 1,
@@ -241,7 +241,7 @@
       "components": [
         {
           "$type": "Rose.Scenes.Label",
-          "Text": "Walk with WASD, jump with Space.",
+          "Text": "Walk with {Up,Left,Down,Right}, jump with {Jump}.",
           "Size": 0.32,
           "Color": [0.12, 0.14, 0.2, 1]
         }
@@ -277,7 +277,7 @@
       "id": 18,
       "name": "Paused",
       "parent": 17,
-      "position": [0, 225, 0],
+      "position": [0, 255, 0],
       "components": [
         {
           "$type": "Rose.Scenes.ScreenText",
@@ -291,7 +291,7 @@
       "id": 19,
       "name": "Resume button",
       "parent": 17,
-      "position": [0, 140, 0],
+      "position": [0, 180, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -305,7 +305,7 @@
       "id": 28,
       "name": "Save button",
       "parent": 17,
-      "position": [0, 70, 0],
+      "position": [0, 110, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -319,7 +319,7 @@
       "id": 29,
       "name": "Load button",
       "parent": 17,
-      "position": [0, 0, 0],
+      "position": [0, 40, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -330,10 +330,25 @@
       ]
     },
     {
+      "id": 30,
+      "name": "Controls button",
+      "parent": 17,
+      "position": [0, -30, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Controls",
+          "Does": "OpenMenu",
+          "Target": "Controls menu"
+        }
+      ]
+    },
+    {
       "id": 20,
       "name": "Restart button",
       "parent": 17,
-      "position": [0, -70, 0],
+      "position": [0, -100, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -347,7 +362,7 @@
       "id": 21,
       "name": "Quit button",
       "parent": 17,
-      "position": [0, -140, 0],
+      "position": [0, -170, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -361,7 +376,7 @@
       "id": 22,
       "name": "Volume text",
       "parent": 17,
-      "position": [0, -195, 0],
+      "position": [0, -225, 0],
       "components": [
         {
           "$type": "Rose.Scenes.ScreenText",
@@ -375,7 +390,7 @@
       "id": 23,
       "name": "Volume slider",
       "parent": 17,
-      "position": [0, -225, 0],
+      "position": [0, -255, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Slider",
@@ -420,6 +435,139 @@
         {
           "$type": "Rose.Scenes.RampCollider",
           "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Controls menu",
+      "components": [
+        {
+          "$type": "Rose.Scenes.Menu"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Controls title",
+      "parent": 31,
+      "position": [0, 255, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Text": "Controls",
+          "Size": 56
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Up key",
+      "parent": 31,
+      "position": [0, 180, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Up: {Up}",
+          "Does": "ChangeKey",
+          "Target": "Up",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Down key",
+      "parent": 31,
+      "position": [0, 110, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Down: {Down}",
+          "Does": "ChangeKey",
+          "Target": "Down",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Left key",
+      "parent": 31,
+      "position": [0, 40, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Left: {Left}",
+          "Does": "ChangeKey",
+          "Target": "Left",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Right key",
+      "parent": 31,
+      "position": [0, -30, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Right: {Right}",
+          "Does": "ChangeKey",
+          "Target": "Right",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Jump key",
+      "parent": 31,
+      "position": [0, -100, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Jump: {Jump}",
+          "Does": "ChangeKey",
+          "Target": "Jump",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Reset keys button",
+      "parent": 31,
+      "position": [0, -170, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Reset",
+          "Does": "ResetKeys",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Back button",
+      "parent": 31,
+      "position": [0, -240, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Back",
+          "Does": "CloseMenu",
+          "Size": [360, 56]
         }
       ]
     }
