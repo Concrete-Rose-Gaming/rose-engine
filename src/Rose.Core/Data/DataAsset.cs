@@ -28,7 +28,10 @@ public sealed class DataAssetAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Struct, Inherited = false)]
 public sealed class DataStructAttribute : Attribute;
 
-/// <summary>A public field or property that is not part of the data: not saved, not shown.</summary>
+/// <summary>
+/// A public field or property that is not part of the data: not saved, not shown. In a script, saved games still remember
+/// its value, as they do for private ones; on a private field it means that they do not.
+/// </summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class DataIgnoreAttribute : Attribute;
 

@@ -31,6 +31,7 @@ internal sealed class Physics : IDisposable
         public Vector3 Velocity;
         public float Mass;
         public int Seen;
+        public bool New = true;
     }
 
     private readonly Scene _scene;
@@ -101,7 +102,8 @@ internal sealed class Physics : IDisposable
             entry = new Entry { Rigid = _world.CreateRigidBody(), Position = position, Turn = turn };
             _entries[o] = entry;
             entry.Rigid.Tag = o;
-            entry.Rigid.MotionType = MotionType.Static;
+            // One that becomes dynamic later only wakes up a step after that.
+            if (body is null) entry.Rigid.MotionType = MotionType.Static;
         }
         entry.Seen = _step;
         var rigid = entry.Rigid;
@@ -211,6 +213,9 @@ internal sealed class Physics : IDisposable
             rigid.Orientation = turn;
         }
         if (body.Velocity != entry.Velocity && float.IsFinite(body.Velocity.LengthSquared())) rigid.Velocity = body.Velocity * unit;
+        // The library adds the fall of a step at the end of the one before, which a new body did not have.
+        if (entry.New) rigid.Velocity += new JVector(0, -Gravity * body.Weight * seconds, 0);
+        entry.New = false;
         // Fast enough to jump over a wall between two steps: look at the whole way.
         rigid.EnableCcd = ((Vector3)rigid.Velocity).Length() * seconds > entry.Parts.Min(p => p.Form != Collisions.Form.Capsule ? MathF.Min(p.Half.X, MathF.Min(p.Half.Y, p.Half.Z)) : p.Radius);
     }

@@ -22,6 +22,7 @@ public sealed class ScenePlayer
         _load = load;
         _error = error ?? Log.Error;
         var audio = scene.Host.Audio;
+        scene.Host.Progress.Clear();
         _volumes = [audio.MasterVolume, .. Enum.GetValues<SoundBus>().Select(audio.GetVolume)];
     }
 
@@ -157,22 +158,51 @@ public sealed class ScenePlayer
     private void After()
     {
         Scene.Sweep();
-        if (Scene.Next is not { } next) return;
-        try
+        if (Scene.NextGame is { } game)
         {
-            var before = Scene;
-            Scene = _load(next);
-            before.Physics?.Dispose();
-            before.Physics = null;
-            _touching.Clear();
-            Scene.Host.Audio.StopLoops();
-            _musicBefore = Scene.Host.Audio.MusicAsked;
+            Scene.NextGame = null;
+            try
+            {
+                var saved = SaveFile.Read(Scene.Host.Saves.Read(game), Scene.Host, out var progress);
+                Scene.Host.Progress.Replace(progress);
+                Enter(saved);
+                Resume();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                _error($"Could not load the game '{game}': {ex.Message}");
+            }
+            return;
         }
+        if (Scene.Next is not { } next) return;
+        try { Enter(_load(next)); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             _error($"Could not go to scene '{next}': {ex.Message}");
             Scene.Load(null!);
         }
+    }
+
+    private void Enter(Scene next)
+    {
+        Scene.Physics?.Dispose();
+        Scene.Physics = null;
+        Scene = next;
+        _touching.Clear();
+        Scene.Host.Audio.StopLoops();
+        _musicBefore = Scene.Host.Audio.MusicAsked;
+    }
+
+    /// <summary>A saved game goes on: what touched when it was saved is not told again, and scripts have started long ago.</summary>
+    private void Resume()
+    {
+        Scene.Menus.SkipStart();
+        Collisions.Pairs(Scene, _pairs);
+        foreach (var pair in _pairs) _touching.Add(pair);
+        // What is switched off now started once too.
+        foreach (var (o, _) in Scene.Tree)
+            foreach (var b in o.Behaviours.ToArray())
+                if (b.Started && !o.Destroyed) Try(b, static b => b.OnLoaded());
     }
 
     /// <summary>Look through the scene's first camera. A scene without one is seen from its middle.</summary>

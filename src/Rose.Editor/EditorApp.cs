@@ -197,6 +197,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         (_scene, _isPrefab) = (null, false);
         _host.Prefabs.Folder = project.Prefabs;
         _host.Prefabs.Forget();
+        _host.Saves.Folder = project.Saves;
         _openScripts.Clear();
         _unsavedData.Clear();
         _selectedData = null;

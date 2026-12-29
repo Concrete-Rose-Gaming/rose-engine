@@ -25,6 +25,8 @@ internal sealed class EditorProject
     public string Scripts => Path.Combine(Root, "Scripts");
     /// <summary>Compiled content. Made from the rest, so it is not something to keep in version control.</summary>
     public string Built => Path.Combine(Root, ".rose", "Built");
+    /// <summary>Games saved while playing in the editor. An exported game keeps the player's own somewhere else.</summary>
+    public string Saves => Path.Combine(Root, ".rose", "Saves");
 
     public static EditorProject Open(string folder)
     {

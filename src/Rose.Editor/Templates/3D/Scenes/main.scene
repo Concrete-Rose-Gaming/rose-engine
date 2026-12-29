@@ -6,7 +6,7 @@
     "realistic": true,
     "sun": [50, -40]
   },
-  "lastId": 27,
+  "lastId": 29,
   "objects": [
     {
       "id": 1,
@@ -277,7 +277,7 @@
       "id": 18,
       "name": "Paused",
       "parent": 17,
-      "position": [0, 170, 0],
+      "position": [0, 225, 0],
       "components": [
         {
           "$type": "Rose.Scenes.ScreenText",
@@ -291,7 +291,7 @@
       "id": 19,
       "name": "Resume button",
       "parent": 17,
-      "position": [0, 80, 0],
+      "position": [0, 140, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -302,10 +302,38 @@
       ]
     },
     {
+      "id": 28,
+      "name": "Save button",
+      "parent": 17,
+      "position": [0, 70, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Save game",
+          "Does": "SaveGame"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Load button",
+      "parent": 17,
+      "position": [0, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Load game",
+          "Does": "LoadGame"
+        }
+      ]
+    },
+    {
       "id": 20,
       "name": "Restart button",
       "parent": 17,
-      "position": [0, 10, 0],
+      "position": [0, -70, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -319,7 +347,7 @@
       "id": 21,
       "name": "Quit button",
       "parent": 17,
-      "position": [0, -60, 0],
+      "position": [0, -140, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -333,7 +361,7 @@
       "id": 22,
       "name": "Volume text",
       "parent": 17,
-      "position": [0, -115, 0],
+      "position": [0, -195, 0],
       "components": [
         {
           "$type": "Rose.Scenes.ScreenText",
@@ -347,7 +375,7 @@
       "id": 23,
       "name": "Volume slider",
       "parent": 17,
-      "position": [0, -145, 0],
+      "position": [0, -225, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Slider",

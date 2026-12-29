@@ -75,7 +75,8 @@ public static class SceneFile
         return Encoding.UTF8.GetString(ms.ToArray());
     }
 
-    private static void WriteObject(Utf8JsonWriter w, SceneObject o, DataStore data)
+    /// <param name="whole">For a saved game: also what comes from a prefab, and what scripts remember besides their data.</param>
+    internal static void WriteObject(Utf8JsonWriter w, SceneObject o, DataStore data, bool whole = false)
     {
         w.WriteStartObject();
         w.WriteNumber("id", o.Id);
@@ -87,15 +88,20 @@ public static class SceneFile
         if (o.Scale != Vector3.One) Numbers(w, "scale", o.Scale.X, o.Scale.Y, o.Scale.Z);
         if (o.Prefab is not null)
         {
-            // The rest is in the prefab's file.
             w.WriteString("prefab", o.Prefab);
-            w.WriteEndObject();
-            return;
+            // The rest is in the prefab's file.
+            if (!whole) { w.WriteEndObject(); return; }
         }
         w.WriteStartArray("components");
         foreach (var b in o.Behaviours)
-            w.WriteRawValue(b is MissingBehaviour m ? m.Json : DataJson.Write(b, nameOf: data.NameOf));
+            w.WriteRawValue(b is MissingBehaviour m ? m.Json : DataJson.Write(b, nameOf: data.NameOf, anyNumber: whole));
         w.WriteEndArray();
+        if (whole)
+        {
+            w.WriteStartArray("state");
+            foreach (var b in o.Behaviours) w.WriteRawValue(b.Started ? DataJson.Write(new SavedState(b), nameOf: data.NameOf, anyNumber: true) : "null");
+            w.WriteEndArray();
+        }
         w.WriteEndObject();
     }
 
@@ -154,23 +160,40 @@ public static class SceneFile
     }
 
     /// <summary>Read one object. A use of a prefab is bare until <see cref="Scene.Fill(SceneObject, Action{string})"/> is called, once it is in the scene.</summary>
-    internal static SceneObject ReadObject(JsonElement e, Scene scene, Action<string> warn)
+    /// <param name="whole">From a saved game: with all that a prefab brought. <see cref="ReadState"/> comes after, once every object is there.</param>
+    internal static SceneObject ReadObject(JsonElement e, Scene scene, Action<string> warn, bool whole = false)
     {
-        var o = new SceneObject { Id = Math.Max(0, e.GetProperty("id").GetInt32()), Name = e.GetProperty("name").GetString() ?? "", Scene = scene };
+        var id = e.GetProperty("id").GetInt32();
+        if (!whole) id = Math.Max(0, id);
+        var o = new SceneObject { Id = id, IsPart = id < 0, Name = e.GetProperty("name").GetString() ?? "", Scene = scene };
         if (e.TryGetProperty("active", out var active)) o.Active = active.GetBoolean();
-        if (e.TryGetProperty("parent", out var parent)) o.ParentId = Math.Max(0, parent.GetInt32());
+        if (e.TryGetProperty("parent", out var parent)) o.ParentId = whole ? parent.GetInt32() : Math.Max(0, parent.GetInt32());
         if (e.TryGetProperty("position", out var p)) o.Position = Vector(p);
         if (e.TryGetProperty("rotation", out var r)) o.Rotation = Vector(r);
         if (e.TryGetProperty("scale", out var s)) o.Scale = Vector(s);
         if (e.TryGetProperty("prefab", out var prefab)) o.Prefab = prefab.GetString();
-        else if (e.TryGetProperty("components", out var list))
-            foreach (var c in list.EnumerateArray()) o.Add(ReadBehaviour(c, scene, o.Name, warn));
+        if ((whole || o.Prefab is null) && e.TryGetProperty("components", out var list))
+            foreach (var c in list.EnumerateArray()) o.Add(ReadBehaviour(c, scene, o.Name, warn, whole));
         return o;
+    }
+
+    /// <summary>From a saved game: what the scripts of an object remembered.</summary>
+    internal static void ReadState(JsonElement e, SceneObject o, Action<string> warn)
+    {
+        var i = 0;
+        foreach (var state in e.GetProperty("state").EnumerateArray())
+        {
+            if (i >= o.Behaviours.Count) return;
+            var b = o.Behaviours[i++];
+            if (state.ValueKind == JsonValueKind.Null || b is MissingBehaviour) continue;
+            b.Started = true;
+            Fill(new SavedState(b), state, o.Scene, o.Name, warn, () => new SavedState(b), anyNumber: true);
+        }
     }
 
     private static Vector3 Vector(JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
 
-    private static Behaviour ReadBehaviour(JsonElement e, Scene scene, string on, Action<string> warn)
+    private static Behaviour ReadBehaviour(JsonElement e, Scene scene, string on, Action<string> warn, bool anyNumber)
     {
         var typeName = e.TryGetProperty(DataJson.TypeKey, out var t) ? t.GetString() ?? "" : "";
         if (!DataTypes.TryFind(typeName, out var type, out var create) || !typeof(Behaviour).IsAssignableFrom(type))
@@ -178,25 +201,29 @@ public static class SceneFile
             warn($"{scene.Name}: '{on}' has a component '{typeName}' that no script defines. It is kept, but does nothing.");
             return new MissingBehaviour(typeName, e.GetRawText());
         }
+        return (Behaviour)Fill(create(), e, scene, on, warn, create, anyNumber);
+    }
+
+    private static DataAsset Fill(DataAsset into, JsonElement e, Scene scene, string on, Action<string> warn, Func<DataAsset> again, bool anyNumber)
+    {
         var data = scene.Host.Data;
-        var behaviour = (Behaviour)create();
-        try { DataJson.Read(behaviour, e, Resolve, IdOf); }
+        try { DataJson.Read(into, e, Resolve, IdOf, anyNumber); }
         catch (DataException)
         {
             // Something in it no longer fits the class. Take the fields one at a time and leave out those that fail.
-            behaviour = (Behaviour)create();
+            into = again();
             foreach (var field in e.EnumerateObject())
             {
                 if (field.Name == DataJson.TypeKey) continue;
                 try
                 {
                     using var one = JsonDocument.Parse("{\"" + JsonEncodedText.Encode(field.Name) + "\": " + field.Value.GetRawText() + "}");
-                    DataJson.Read(behaviour, one.RootElement, Resolve, IdOf);
+                    DataJson.Read(into, one.RootElement, Resolve, IdOf, anyNumber);
                 }
                 catch (DataException ex) { warn($"{scene.Name}: '{on}': left out {ex.Message.TrimStart('(')}"); }
             }
         }
-        return behaviour;
+        return into;
 
         DataAsset? Resolve(AssetId id, string? name)
         {

@@ -393,6 +393,9 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.MenuItem("Open folder")) SDL.OpenURL(new Uri(_project!.Root).AbsoluteUri);
             if (ImGui.MenuItem("Build", "", false, _building is null)) StartBuild();
             ImGui.SetItemTooltip("Happens by itself when a file in Content or Scripts changes");
+            if (ImGui.MenuItem("Delete saved games", "", false, _host.Saves.All.Count > 0))
+                foreach (var game in _host.Saves.All.ToList()) _host.Saves.Delete(game.Name);
+            ImGui.SetItemTooltip("Those saved while playing here in the editor");
             ImGui.EndMenu();
         }
         if (ImGui.BeginMenu("View", _scene is not null))

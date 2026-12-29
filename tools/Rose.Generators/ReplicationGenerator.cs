@@ -231,7 +231,7 @@ public sealed class ReplicationGenerator : IIncrementalGenerator
         return model;
     }
 
-    private static bool IsAutoProperty(IPropertySymbol prop) =>
+    internal static bool IsAutoProperty(IPropertySymbol prop) =>
         prop.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, prop));
 
     internal enum FieldKind { Unsupported, Bool, Byte, SByte, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float, Double, Vector2, Vector3, NetId }

@@ -34,6 +34,9 @@ internal sealed class Menus(Scene scene)
     public float NextDepth() => 999 - MathF.Min(_drawn++ * 0.01f, 1998);
     public void BeginDraw() => _drawn = 0;
 
+    /// <summary>A saved game goes on without a menu open, not even its title screen.</summary>
+    public void SkipStart() => _started = true;
+
     /// <summary>Once, when the scene starts playing.</summary>
     public void Start()
     {
@@ -195,6 +198,9 @@ internal sealed class Menus(Scene scene)
             case ButtonAction.GoToScene: scene.Load(button.Target); break;
             case ButtonAction.RestartScene: scene.Load(scene.Name); break;
             case ButtonAction.Quit: scene.Quit(); break;
+            case ButtonAction.SaveGame: button.Save(); break;
+            case ButtonAction.LoadGame: scene.LoadGame(button.Game); break;
+            case ButtonAction.NewGame: scene.Progress.Clear(); scene.Load(button.Target); break;
         }
     }
 
