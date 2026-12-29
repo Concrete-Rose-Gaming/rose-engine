@@ -244,7 +244,7 @@ internal sealed partial class EditorApp
             }
             else if (Hit(o, box, ray) is not { } distance) continue;
             // 2D: what is drawn last is on top. 3D: what is nearest.
-            else score = _scene.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? 0) * 1e5f + o.Position.Z - i * 1e-3f;
+            else score = _scene.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? o.Get<Label>()?.Layer ?? 0) * 1e5f + o.Position.Z - i * 1e-3f;
             if (score <= bestScore) (best, bestScore) = (o, score);
         }
         return best;

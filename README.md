@@ -13,15 +13,15 @@ own samples and tests.
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, pathfinding, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream, lobby messages |
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, and the server command line |
-| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, sound effects and music, the loop, `IGame` |
-| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders) |
+| `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, text, sound effects and music, the loop, `IGame` |
+| `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders, and Noto Sans, the default font) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
 | `src/Rose.Scenes` | What the editor makes: scenes of objects with components, scripts, simple collisions, the scene and project files, and playing them |
 | `src/Rose.Editor` | **Rose Editor** (`RoseEditor`): the application games are made in, with 2D, 3D and empty starter projects |
 | `src/Rose.Player` | The program an exported game runs in |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
-| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, LDtk zone maps, shaders, glTF models (with PNG and JPEG textures), sounds, data assets; cached, parallel, typed accessors, size report |
+| `tools/Forge` | Content pipeline (`forge`): Aseprite and PNG import, atlas packing, LDtk zone maps, shaders, glTF models (with PNG and JPEG textures), sounds, fonts, data assets; cached, parallel, typed accessors, size report |
 | `games/ModelViewer` | Shows every glTF model in its content playing its clips, and crowds of them (`scripts/run-modelviewer.sh`) |
 | `games/Sandbox` | Test game client: draws what replication delivers |
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
@@ -40,7 +40,7 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 
 1. **New project**, and choose a starter: a 2D platformer, a 3D course, or empty. Press **Play** (F5).
 2. Drag things in the scene; W, E and R switch between moving, turning and scaling. Drag pictures, models and sounds in from **Content**, or add
-   shapes, walls, a player, a sound and a camera with **+ Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
+   shapes, walls, a player, text, a sound and a camera with **+ Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
 3. The **Inspector** shows the selected object's components. Everything can be undone (Ctrl+Z). Stopping play puts the scene back as it was.
 4. **New script** makes a component of your own in C#. It compiles when it is saved, errors show beside it and in the **Console**, and
    its public fields show in the Inspector:
@@ -55,7 +55,7 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
    ```
 5. **File > Export game** writes a folder with the finished game and its own executable, for the system the editor runs on.
 
-A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, WAV, OGG, MP3, FLAC, LDtk, data assets), `Scenes/*.scene`
+A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, WAV, OGG, MP3, FLAC, TTF, OTF, LDtk, data assets), `Scenes/*.scene`
 (JSON) and `Scripts/*.cs`. `.rose/` is a cache.
 
 **Sound.** A **Sound Source** component plays a sound or the scene's music, everywhere or from where its object stands. Double-click a sound in
@@ -68,7 +68,17 @@ Audio.PlayMusic(Theme);                       // fades over from the music befor
 Audio.SetVolume(SoundBus.Music, 0.5f);        // Effects, Music and Interface; Audio.MasterVolume is over all of them
 ```
 
-Not in it yet: text and menus inside a game, parent and child objects, prefabs (a switched-off object and
+**Text.** A **Label** component is text in the scene, in the engine's own font or in a TTF or OTF from Content. A script writes on the
+screen when it draws; (0, 0) is the bottom-left corner and a unit is a pixel:
+
+```csharp
+public override void Draw(Renderer renderer) =>
+    renderer.Text.Draw(renderer.Ui, $"Score {Score}", new Vector2(20, 20), new TextStyle(32), anchor: Vector2.Zero);
+```
+
+Letters that join or change shape with their neighbours (Arabic, Hindi) and right-to-left text are not laid out properly.
+
+Not in it yet: menus inside a game, parent and child objects, prefabs (a switched-off object and
 `Scene.Spawn` do that job), painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
 

@@ -30,6 +30,7 @@ internal static unsafe class ScriptCompiler
         global using System.Numerics;
         global using Rose;
         global using Rose.Data;
+        global using Rose.Render;
         global using Rose.Scenes;
         """;
 

@@ -26,7 +26,7 @@ mkdir -p "$out"
 
 publish() { # rid
   for game in Sandbox ModelViewer; do
-    dotnet publish "games/$game" -c Release -r "$1" -p:RoseStatic=true -p:RoseTools=false -o "$work/$1/$game" -nologo
+    dotnet publish "games/$game" -c Release -r "$1" -p:MixerRid="$1" -p:RoseStatic=true -p:RoseTools=false -o "$work/$1/$game" -nologo
   done
   dotnet publish games/Sandbox.Server -c Release -r "$1" -o "$work/$1/server" -nologo
 }

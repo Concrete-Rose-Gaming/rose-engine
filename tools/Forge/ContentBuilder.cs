@@ -37,7 +37,7 @@ public sealed class ContentBuilder
 
     public ContentBuilder(IReadOnlyList<IImporter>? importers = null, IReadOnlyList<ISpriteImporter>? spriteImporters = null)
     {
-        _importers = importers ?? [new TextureImporter(), new ShaderImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter()];
+        _importers = importers ?? [new TextureImporter(), new ShaderImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter(), new FontImporter()];
         _spriteImporters = spriteImporters ?? [new AsepriteImporter(), new PngSpriteImporter()];
     }
 
@@ -416,7 +416,7 @@ public sealed class ContentBuilder
         {
             var name = Path.GetFileName(file);
             if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
-                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmap", StringComparison.Ordinal) || name.EndsWith(".rmodel", StringComparison.Ordinal) || name.EndsWith(".rsound", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
+                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmap", StringComparison.Ordinal) || name.EndsWith(".rmodel", StringComparison.Ordinal) || name.EndsWith(".rsound", StringComparison.Ordinal) || name.EndsWith(".rfont", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
                 File.Delete(file);
         }
     }

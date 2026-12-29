@@ -6,7 +6,7 @@
     "realistic": false,
     "sun": [50, -40]
   },
-  "lastId": 24,
+  "lastId": 25,
   "objects": [
     {
       "id": 1,
@@ -473,6 +473,18 @@
           "Sound": {
             "asset": "Game/Sounds/win"
           }
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Sign",
+      "position": [-420, 60, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Label",
+          "Text": "Run with A and D or the arrow keys.\nJump with Space.",
+          "Size": 22
         }
       ]
     }

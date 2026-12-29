@@ -13,6 +13,8 @@ public sealed class Texture : IDisposable
     public int Width { get; }
     public int Height { get; }
     public string Name { get; }
+    /// <summary>Blend between its pixels when it is drawn bigger, smaller or turned. Off for pixel art, on for letters.</summary>
+    internal bool Smooth { get; private init; }
 
     private Texture(nint device, nint handle, int width, int height, string name)
     {
@@ -51,6 +53,20 @@ public sealed class Texture : IDisposable
             uploader.UploadTexture(handle, (uint)mip, (uint)w, (uint)h, file.Mips[mip]);
         }
         return texture;
+    }
+
+    /// <summary>A texture to fill in piece by piece with <see cref="StagingUploader.UploadTexture"/>. What is not filled in is not defined.</summary>
+    internal static Texture CreateEmpty(GpuDevice device, int width, int height, string name, bool smooth)
+    {
+        var info = new SDL.GPUTextureCreateInfo
+        {
+            Type = SDL.GPUTextureType.TextureType2D,
+            Format = SDL.GPUTextureFormat.R8G8B8A8Unorm,
+            Usage = SDL.GPUTextureUsageFlags.Sampler,
+            Width = (uint)width, Height = (uint)height, LayerCountOrDepth = 1, NumLevels = 1,
+            SampleCount = SDL.GPUSampleCount.SampleCount1,
+        };
+        return new Texture(device.Handle, Sdl.Check(SDL.CreateGPUTexture(device.Handle, in info), $"SDL_CreateGPUTexture({name})"), width, height, name) { Smooth = smooth };
     }
 
     public void Dispose()

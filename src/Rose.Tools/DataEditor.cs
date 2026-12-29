@@ -78,7 +78,9 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
     public void Field(string label, ref string value)
     {
         value ??= "";
-        Mark(ImGui.InputText(label, ref value, (nuint)Math.Max(1024, System.Text.Encoding.UTF8.GetByteCount(value) + 1024)));
+        var room = (nuint)Math.Max(1024, System.Text.Encoding.UTF8.GetByteCount(value) + 1024);
+        if (_hint is { Lines: true }) Mark(ImGui.InputTextMultiline(label, ref value, room, new Vector2(0, ImGui.GetTextLineHeight() * 3.6f)));
+        else Mark(ImGui.InputText(label, ref value, room));
         After();
     }
 

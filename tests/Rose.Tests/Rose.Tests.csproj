@@ -22,6 +22,7 @@
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../src/Rose.Engine/Content/Fonts/default.ttf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Sounds/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

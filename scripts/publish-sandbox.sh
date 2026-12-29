@@ -8,5 +8,5 @@ tools=false
 [[ "${2:-}" == "tools" ]] && tools=true
 scripts/build-content.sh
 rm -rf "artifacts/sandbox-$rid"
-dotnet publish games/Sandbox -c Release -r "$rid" -p:RoseStatic=true -p:RoseTools=$tools -o "artifacts/sandbox-$rid" -nologo
+dotnet publish games/Sandbox -c Release -r "$rid" -p:MixerRid="$rid" -p:RoseStatic=true -p:RoseTools=$tools -o "artifacts/sandbox-$rid" -nologo
 du -sh "artifacts/sandbox-$rid"/* | sort -h
