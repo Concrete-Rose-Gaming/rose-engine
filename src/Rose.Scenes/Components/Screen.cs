@@ -120,6 +120,7 @@ internal readonly struct ScreenPainter(Scene scene, Renderer renderer, Vector2 m
 /// <summary>Text on the screen: a score, a title, a hint. In a script, <c>Object.Get&lt;ScreenText&gt;()!.Text = "Coins: 3"</c>.</summary>
 public sealed partial class ScreenText : ScreenItem
 {
+    [DataTip("{Jump} in it shows the key for that control.")]
     [DataLines] public string Text = "Text";
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
     public AssetId Font;
@@ -132,10 +133,11 @@ public sealed partial class ScreenText : ScreenItem
     public float Wrap;
 
     private TextStyle Style => new(Size) { Font = Font, Color = Color, Align = Align, Wrap = Wrap };
+    private string Filled => Scene.Host.Controls.Fill(Text);
 
     // Never quite 0, which would mean the whole screen.
-    internal override Vector2 Area => Vector2.Max(Scene.Host.Renderer?.Text.Measure(Text, Style) ?? default, new Vector2(0.01f));
-    internal override void DrawAt(in ScreenPainter p) => p.Text(Text, p.Middle, new Vector2(0.5f), Style);
+    internal override Vector2 Area => Vector2.Max(Scene.Host.Renderer?.Text.Measure(Filled, Style) ?? default, new Vector2(0.01f));
+    internal override void DrawAt(in ScreenPainter p) => p.Text(Filled, p.Middle, new Vector2(0.5f), Style);
 }
 
 /// <summary>A coloured box or a picture on the screen: behind text, or as a background.</summary>
@@ -173,6 +175,13 @@ public enum ButtonAction
     LoadGame,
     /// <summary>Forget the <see cref="Progress"/> made so far, and go to the scene named by its target.</summary>
     NewGame,
+    /// <summary>
+    /// Ask the player for a new key, or a button of the gamepad, for the control named by its target. A key that did something
+    /// else changes places with the old one.
+    /// </summary>
+    ChangeKey,
+    /// <summary>Give every control the keys the game was made with.</summary>
+    ResetKeys,
 }
 
 /// <summary>
@@ -181,9 +190,10 @@ public enum ButtonAction
 /// </summary>
 public sealed partial class Button : ScreenItem
 {
+    [DataTip("{Jump} in it shows the key for that control.")]
     public string Text = "Button";
     public ButtonAction Does;
-    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names.")]
+    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.")]
     public string Target = "";
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(260, 56);
@@ -200,6 +210,8 @@ public sealed partial class Button : ScreenItem
     public AssetId Sound;
     [DataTip("What it says for a moment once it has saved the game.")]
     public string SavedText = "Saved";
+    [DataTip("What it says while it waits for the player to press a new key.")]
+    public string WaitingText = "Press a key";
 
     [DataIgnore] private long _saved;
 
@@ -216,7 +228,7 @@ public sealed partial class Button : ScreenItem
     {
         var faint = Usable ? Vector4.One : new Vector4(1, 1, 1, 0.35f);
         // The clock on the wall: the game's own stands still while a menu is open.
-        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Text;
+        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Scene.Host.Controls.Fill(Text);
         p.Box(p.Middle, p.Size, (p.Lit ? LitColor : Color) * faint, Picture);
         p.Text(text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center });
     }
@@ -274,6 +286,7 @@ public sealed partial class Slider : ScreenItem
         if (Controls == SliderUse.Volume) Audio.MasterVolume = Value;
         else if (Controls == SliderUse.MusicVolume) Audio.SetVolume(SoundBus.Music, Value);
         else if (Controls == SliderUse.EffectsVolume) Audio.SetVolume(SoundBus.Effects, Value);
+        if (Controls != SliderUse.Nothing) Scene.Host.TellVolumeSet();
     }
 
     internal override void DrawAt(in ScreenPainter p)

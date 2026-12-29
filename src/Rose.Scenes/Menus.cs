@@ -24,9 +24,12 @@ internal sealed class Menus(Scene scene)
 
     public bool Pausing => _open.Any(m => m.Pauses);
     /// <summary>Escape does something here, so it must not end the game.</summary>
-    public bool TakesEscape => _open.Count > 1 || (Open?.Escape ?? scene.All<Menu>().Any(m => m.Escape));
+    public bool TakesEscape => Waiting is not null || _open.Count > 1 || (Open?.Escape ?? scene.All<Menu>().Any(m => m.Escape));
 
     public bool Shows(ScreenItem item) => !Hidden && (item.Menu is not { } menu || menu == Open);
+    /// <summary>The button that asked the player for a new key.</summary>
+    public Button? Waiting { get; private set; }
+
     public bool IsLit(ScreenItem item) => _lit == item;
     public int DrawLayer(ScreenItem item) => Math.Clamp(item.FullLayer, -400, 400) + (item.Menu is null ? 0 : ShadeLayer + 500);
 
@@ -103,9 +106,25 @@ internal sealed class Menus(Scene scene)
         // from before a menu opened does not press something in it.
         var input = scene.Host.Input;
         var click = Named("mouse", input);
-        bool escape = Taken("escape", Key.Escape), press = Taken("press", Key.Enter, Key.Space),
-            up = Taken("up", Key.Up, Key.W), down = Taken("down", Key.Down, Key.S), left = Taken("left", Key.Left, Key.A), right = Taken("right", Key.Right, Key.D);
+        bool escape = Taken("escape", Key.Escape, PadButton.Start), press = Taken("press", Key.Enter, Key.Space, PadButton.South), back = Taken("back", PadButton.East),
+            up = Taken("up", Key.Up, Key.W, PadButton.Up, PadButton.LeftStickUp), down = Taken("down", Key.Down, Key.S, PadButton.Down, PadButton.LeftStickDown),
+            left = Taken("left", Key.Left, Key.A, PadButton.Left, PadButton.LeftStickLeft), right = Taken("right", Key.Right, Key.D, PadButton.Right, PadButton.LeftStickRight);
         var clicked = click.TakePress();
+
+        if (Waiting is { } waiting)
+        {
+            if (input.TakeCaught() is { } key)
+            {
+                // Escape only leaves it as it was: without the keys of the menu itself there would be no way back.
+                if (key != Key.Escape && key != PadButton.Start && key != PadButton.Guide) scene.Host.Controls.Change(waiting.Target, key);
+            }
+            else if (input.IsCatching && Usable().Contains(waiting)) return;
+            input.StopCatching();
+            Waiting = null;
+            return;
+        }
+        // On a gamepad one button goes back, but unlike Escape it does not open anything.
+        escape |= back && (_open.Count > 1 || Open is { Escape: true });
 
         if (escape)
         {
@@ -159,10 +178,10 @@ internal sealed class Menus(Scene scene)
             Press(chosen, tell);
         }
 
-        bool Taken(string name, params Key[] keys)
+        bool Taken(string name, params InputBinding[] keys)
         {
             var b = input.Button("Rose menu " + name);
-            if (b.Keys.Count == 0) b.Bind(keys);
+            if (b.Bindings.Count == 0) b.Bind(keys);
             return b.TakePress();
         }
 
@@ -200,6 +219,15 @@ internal sealed class Menus(Scene scene)
             case ButtonAction.Quit: scene.Quit(); break;
             case ButtonAction.SaveGame: button.Save(); break;
             case ButtonAction.LoadGame: scene.LoadGame(button.Game); break;
+            case ButtonAction.ChangeKey:
+                if (!scene.Host.Controls.Has(button.Target)) Log.Warn($"There is no control called '{button.Target}'. Project > Settings has the list");
+                else
+                {
+                    Waiting = button;
+                    scene.Host.Input.Catch();
+                }
+                break;
+            case ButtonAction.ResetKeys: scene.Host.Controls.Reset(); break;
             case ButtonAction.NewGame: scene.Progress.Clear(); scene.Load(button.Target); break;
         }
     }

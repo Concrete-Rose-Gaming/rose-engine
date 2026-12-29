@@ -110,6 +110,7 @@ internal sealed unsafe partial class EditorApp
     private void Shortcuts()
     {
         var io = ImGui.GetIO();
+        if (_asksKey is not null) return; // any key may be the answer
         if (ImGui.IsKeyPressed(ImGuiKey.F5, false)) { if (_playing is null) Play(); else Stop(); }
         if (_playing is not null)
         {
@@ -1205,9 +1206,11 @@ internal sealed unsafe partial class EditorApp
     private void DrawProjectSettings()
     {
         var info = _project!.Info;
-        ImGui.SetNextWindowSize(new Vector2(460, 0) * ImGui.GetStyle().FontScaleDpi, ImGuiCond.Appearing);
+        // As high as the list of controls needs, while the screen allows it.
+        ImGui.SetNextWindowSizeConstraints(default, ImGui.GetMainViewport().Size * 0.95f);
+        ImGui.SetNextWindowSize(new Vector2(460, 0) * ImGui.GetStyle().FontScaleDpi);
         ImGui.SetNextWindowPos(ScreenCenter, ImGuiCond.Appearing, new Vector2(0.5f));
-        if (ImGui.Begin("Project settings", ref _showProject, ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoCollapse))
+        if (ImGui.Begin("Project settings", ref _showProject, ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoResize))
         {
             var name = info.Name;
             if (ImGui.InputText("Game name", ref name, 64)) info.Name = name;
@@ -1221,9 +1224,109 @@ internal sealed unsafe partial class EditorApp
             var size = stackalloc int[2] { info.Width, info.Height };
             if (ImGui.InputInt2("Window size", size)) (info.Width, info.Height) = (Math.Clamp(size[0], 160, 7680), Math.Clamp(size[1], 90, 4320));
             changed |= ImGui.IsItemDeactivatedAfterEdit();
+            changed |= DrawControls(info);
             if (changed) Attempt(() => info.Save(_project.FilePath));
         }
         ImGui.End();
+        if (!_showProject) StopAsking();
+    }
+
+    /// <summary>The control that waits for a key to be pressed.</summary>
+    private string? _asksKey;
+    private string _newControl = "";
+
+    private void StopAsking()
+    {
+        if (_asksKey is null) return;
+        _asksKey = null;
+        _context.Input.StopCatching();
+    }
+
+    /// <summary>What the player can do, and with which keys. Returns whether something changed.</summary>
+    private bool DrawControls(GameProject info)
+    {
+        ImGui.SeparatorText("Controls");
+        ImGui.TextWrapped("A script asks for one by its name: Input.Button(\"Jump\").IsDown. Player Control uses the first five.");
+        var changed = false;
+        if (_asksKey is not null && _context.Input.TakeCaught() is { } key)
+        {
+            var at = info.Controls.FindIndex(c => c.Name == _asksKey);
+            if (key != Key.Escape && at >= 0 && !info.Controls[at].Keys.Contains(key)) Set(at, [.. info.Controls[at].Keys, key]);
+            StopAsking();
+        }
+        ImGui.BeginDisabled(_playing is not null);
+        var remove = -1;
+        if (ImGui.BeginTable("controls", 2, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))
+        {
+            ImGui.TableSetupColumn("name");
+            ImGui.TableSetupColumn("keys", ImGuiTableColumnFlags.WidthStretch);
+            for (var i = 0; i < info.Controls.Count; i++)
+            {
+                var (name, keys) = info.Controls[i];
+                ImGui.PushID(name);
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextUnformatted(name);
+                ImGui.TableNextColumn();
+                for (var k = 0; k < keys.Count; k++)
+                {
+                    ImGui.PushID(k);
+                    // A gamepad has an A too.
+                    var called = (keys[k].Pad is >= PadButton.South and <= PadButton.North ? "Gamepad " : "") + _context.Input.NameOf(keys[k]);
+                    if (InLine(called, k == 0)) Set(i, keys.Where((_, n) => n != k).ToList());
+                    ImGui.SetItemTooltip("Click to take it off");
+                    ImGui.PopID();
+                }
+                if (_asksKey == name) { if (InLine("Press a key...", keys.Count == 0)) StopAsking(); }
+                else if (InLine("+", keys.Count == 0))
+                {
+                    _asksKey = name;
+                    _context.Input.Catch();
+                }
+                ImGui.SetItemTooltip("Then press a key, a mouse button or something on a gamepad. Escape leaves it as it was.");
+                if (Control.BuiltIn.FirstOrDefault(b => b.Name == name) is not { } built)
+                {
+                    if (InLine("Remove", false)) remove = i;
+                }
+                else if (!built.Keys.SequenceEqual(keys) && InLine("Reset", false)) Set(i, built.Keys);
+                ImGui.PopID();
+            }
+            ImGui.EndTable();
+        }
+        if (remove >= 0) { info.Controls.RemoveAt(remove); changed = true; }
+        var entered = ImGui.InputTextWithHint("##control", "Another, such as Shoot", ref _newControl, 32, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        var free = _newControl.Trim();
+        ImGui.BeginDisabled(free.Length == 0 || info.Controls.Any(c => c.Name == free));
+        if ((ImGui.Button("Add") || entered) && free.Length > 0 && info.Controls.All(c => c.Name != free))
+        {
+            info.Controls.Add(new Control(free, []));
+            (_newControl, changed) = ("", true);
+        }
+        ImGui.EndDisabled();
+        ImGui.EndDisabled();
+        if (changed) _host.Controls.Define(info.Controls);
+        return changed;
+
+        void Set(int at, IReadOnlyList<InputBinding> keys)
+        {
+            info.Controls[at] = info.Controls[at] with { Keys = keys };
+            changed = true;
+        }
+
+        // Next to the last one while there is room.
+        static bool InLine(string text, bool first)
+        {
+            var style = ImGui.GetStyle();
+            var width = ImGui.CalcTextSize(text).X + style.FramePadding.X * 2;
+            if (!first)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetContentRegionAvail().X < width) ImGui.NewLine();
+            }
+            return ImGui.Button(text);
+        }
     }
 
     private static Vector2 ScreenCenter => ImGui.GetMainViewport().Pos + ImGui.GetMainViewport().Size * 0.5f;

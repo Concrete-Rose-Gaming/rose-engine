@@ -15,6 +15,8 @@ public sealed class GameProject
     public string StartScene { get; set; } = "main";
     public int Width { get; set; } = 1280;
     public int Height { get; set; } = 720;
+    /// <summary>What the player can do, and with which keys. Those every game has come first.</summary>
+    public List<Control> Controls { get; } = Control.BuiltIn.ToList();
 
     public static GameProject Load(string path)
     {
@@ -29,6 +31,14 @@ public sealed class GameProject
                     case "name": p.Name = e.Value.GetString() ?? p.Name; break;
                     case "startScene": p.StartScene = e.Value.GetString() ?? p.StartScene; break;
                     case "width": p.Width = Math.Clamp(e.Value.GetInt32(), 160, 7680); break;
+                    case "controls":
+                        foreach (var c in ReadControls(e.Value))
+                        {
+                            var at = p.Controls.FindIndex(o => o.Name == c.Name);
+                            if (at >= 0) p.Controls[at] = c;
+                            else p.Controls.Add(c);
+                        }
+                        break;
                     case "height": p.Height = Math.Clamp(e.Value.GetInt32(), 90, 4320); break;
                 }
             }
@@ -50,9 +60,40 @@ public sealed class GameProject
             w.WriteString("startScene", StartScene);
             w.WriteNumber("width", Width);
             w.WriteNumber("height", Height);
+            if (Controls.Where(IsOwn).ToList() is { Count: > 0 } own) WriteControls(w, own);
             w.WriteEndObject();
         }
         File.WriteAllText(path, Encoding.UTF8.GetString(ms.ToArray()) + "\n");
+    }
+
+    /// <summary>Not just as every game has it.</summary>
+    private static bool IsOwn(Control c) => Control.BuiltIn.FirstOrDefault(b => b.Name == c.Name) is not { } built || !built.Keys.SequenceEqual(c.Keys);
+
+    /// <summary>As <c>"Shoot": ["Mouse Left", "Pad RightTrigger"]</c>.</summary>
+    internal static void WriteControls(Utf8JsonWriter w, IEnumerable<Control> controls)
+    {
+        w.WriteStartObject("controls");
+        foreach (var c in controls)
+        {
+            w.WriteStartArray(c.Name);
+            foreach (var key in c.Keys) w.WriteStringValue(key.ToString());
+            w.WriteEndArray();
+        }
+        w.WriteEndObject();
+    }
+
+    internal static IEnumerable<Control> ReadControls(JsonElement controls)
+    {
+        foreach (var c in controls.EnumerateObject())
+        {
+            var keys = new List<InputBinding>();
+            foreach (var key in c.Value.EnumerateArray())
+            {
+                if (InputBinding.TryParse(key.GetString() ?? "", out var binding)) keys.Add(binding);
+                else Log.Warn($"'{key}' is not a key, for '{c.Name}'");
+            }
+            yield return new Control(c.Name, keys);
+        }
     }
 
     /// <summary>A scene name is a file name in the Scenes folder: never a path that leads out of it.</summary>

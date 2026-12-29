@@ -62,13 +62,15 @@ public sealed class ScenePlayer
         Scene.Draw(editing: false, Fail);
     }
 
-    /// <summary>Playing is over: silence, no more physics, and the loudness as it was before the game changed it.</summary>
+    /// <summary>Playing is over: silence, no more physics, and loudness and keys as they were before the player changed them.</summary>
     public void Stop()
     {
         Scene.Physics?.Dispose();
         Scene.Physics = null;
         var audio = Scene.Host.Audio;
         audio.StopAll();
+        Scene.Host.Input.StopCatching();
+        Scene.Host.Controls.Reset();
         audio.MasterVolume = _volumes[0];
         foreach (var bus in Enum.GetValues<SoundBus>()) audio.SetVolume(bus, _volumes[1 + (int)bus]);
     }
@@ -189,6 +191,7 @@ public sealed class ScenePlayer
         Scene.Physics = null;
         Scene = next;
         _touching.Clear();
+        Scene.Host.Input.StopCatching(); // a key asked for by a button of the last scene
         Scene.Host.Audio.StopLoops();
         _musicBefore = Scene.Host.Audio.MusicAsked;
     }

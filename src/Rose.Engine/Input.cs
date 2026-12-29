@@ -27,14 +27,13 @@ public enum Key : ushort
 public enum MouseButton : byte { None = 0, Left = 1, Middle = 2, Right = 3, Back = 4, Forward = 5 }
 
 /// <summary>
-/// A named button the game reads instead of raw keys. Any bound key holds it down. A press is
-/// latched until a fixed tick consumes it with <see cref="TakePress"/>, so a tap shorter than one
+/// A named button the game reads instead of raw keys. Anything bound to it holds it down: keys, mouse buttons, and what is on
+/// a gamepad. A press is latched until a fixed tick consumes it with <see cref="TakePress"/>, so a tap shorter than one
 /// 20 Hz tick still counts exactly once.
 /// </summary>
 public sealed class InputButton
 {
-    private readonly List<Key> _keys = new();
-    private readonly List<MouseButton> _mouse = new();
+    private readonly List<InputBinding> _bindings = new();
     private readonly Input _input;
     private bool _latched;
 
@@ -45,32 +44,29 @@ public sealed class InputButton
     }
 
     public string Name { get; }
-    public IReadOnlyList<Key> Keys => _keys;
+    public IReadOnlyList<InputBinding> Bindings => _bindings;
     /// <summary>Held right now.</summary>
     public bool IsDown { get; private set; }
+    /// <summary>How far it is pressed, from 0 to 1: a stick or a trigger can be part of the way, a key is always all the way.</summary>
+    public float Value { get; private set; }
     /// <summary>Where the pointer was when the button last went down: compare with <see cref="Input.Pointer"/> to tell a click from a drag.</summary>
     public Vector2 PressedAt { get; private set; }
 
-    public InputButton Bind(params MouseButton[] buttons)
-    {
-        foreach (var b in buttons)
-            if (b != MouseButton.None && !_mouse.Contains(b)) _mouse.Add(b);
-        Refresh(_input);
-        return this;
-    }
+    public InputButton Bind(params MouseButton[] buttons) => Bind(Array.ConvertAll(buttons, b => (InputBinding)b));
+    public InputButton Bind(params Key[] keys) => Bind(Array.ConvertAll(keys, k => (InputBinding)k));
+    public InputButton Bind(params PadButton[] buttons) => Bind(Array.ConvertAll(buttons, b => (InputBinding)b));
 
-    public InputButton Bind(params Key[] keys)
+    public InputButton Bind(params InputBinding[] bindings)
     {
-        foreach (var k in keys)
-            if (k != Key.None && !_keys.Contains(k)) _keys.Add(k);
+        foreach (var b in bindings)
+            if (!b.IsNone && !_bindings.Contains(b)) _bindings.Add(b);
         Refresh(_input);
         return this;
     }
 
     public void Unbind()
     {
-        _keys.Clear();
-        _mouse.Clear();
+        _bindings.Clear();
         Refresh(_input);
     }
 
@@ -85,8 +81,12 @@ public sealed class InputButton
     internal void Refresh(Input input)
     {
         var down = false;
-        foreach (var k in _keys) down |= input.IsDown(k);
-        foreach (var b in _mouse) down |= input.IsDown(b);
+        Value = 0;
+        foreach (var b in _bindings)
+        {
+            down |= input.IsDown(b);
+            Value = MathF.Max(Value, b.IsPad ? input.Pressed(b.Pad) : input.IsDown(b) ? 1 : 0);
+        }
         if (down && !IsDown)
         {
             _latched = true;
@@ -97,18 +97,19 @@ public sealed class InputButton
 
     internal void Clear()
     {
-        IsDown = false;
+        (IsDown, Value) = (false, 0);
         _latched = false;
     }
 }
 
 /// <summary>
-/// A named direction from four sets of keys (left, right, down, up), for movement. Opposite keys
-/// cancel, and diagonals are normalized so they are not faster. +y is up, like the world.
+/// A named direction from four sets of keys (left, right, down, up) or a gamepad's stick, for movement. Opposite keys
+/// cancel, and diagonals are not faster. +y is up, like the world.
 /// </summary>
 public sealed class InputAxis2D
 {
-    private readonly List<(Key Left, Key Right, Key Down, Key Up)> _bindings = new();
+    private readonly List<(InputBinding Left, InputBinding Right, InputBinding Down, InputBinding Up)> _bindings = new();
+    private readonly List<PadStick> _sticks = new();
     private readonly Input _input;
 
     internal InputAxis2D(string name, Input input)
@@ -118,12 +119,19 @@ public sealed class InputAxis2D
     }
 
     public string Name { get; }
-    /// <summary>Length 0 or 1.</summary>
+    /// <summary>Length 0 to 1. Keys are always all the way; a stick can be part of it.</summary>
     public Vector2 Value { get; private set; }
 
-    public InputAxis2D Bind(Key left, Key right, Key down, Key up)
+    public InputAxis2D Bind(InputBinding left, InputBinding right, InputBinding down, InputBinding up)
     {
         _bindings.Add((left, right, down, up));
+        Refresh(_input);
+        return this;
+    }
+
+    public InputAxis2D Bind(PadStick stick)
+    {
+        if (!_sticks.Contains(stick)) _sticks.Add(stick);
         Refresh(_input);
         return this;
     }
@@ -131,6 +139,7 @@ public sealed class InputAxis2D
     public void Unbind()
     {
         _bindings.Clear();
+        _sticks.Clear();
         Refresh(_input);
     }
 
@@ -145,7 +154,8 @@ public sealed class InputAxis2D
             if (input.IsDown(up)) v.Y += 1;
         }
         v = Vector2.Clamp(v, -Vector2.One, Vector2.One);
-        Value = v == Vector2.Zero ? v : Vector2.Normalize(v);
+        foreach (var stick in _sticks) v += input.Stick(stick);
+        Value = v.LengthSquared() > 1 ? Vector2.Normalize(v) : v;
     }
 
     internal void Clear() => Value = Vector2.Zero;
@@ -155,9 +165,9 @@ public sealed class InputAxis2D
 /// Typed input actions. A game declares its actions once (<see cref="Button"/>, <see cref="Axis2D"/>),
 /// binds keys to them, and reads the actions in <c>FixedUpdate</c>. The engine feeds key events that
 /// overlays (the dev tools) did not take, so typing in an ImGui box does not move the player.
-/// Keys are released when the window loses focus. Rebinding and gamepads build on the same actions.
+/// Keys are released when the window loses focus. All gamepads that are plugged in count as one.
 /// </summary>
-public sealed class Input
+public sealed partial class Input
 {
     private readonly bool[] _down = new bool[(int)SDL.Scancode.Count];
     private readonly bool[] _mouse = new bool[8];
@@ -178,6 +188,8 @@ public sealed class Input
     }
 
     public bool IsDown(Key key) => (uint)key < (uint)_down.Length && _down[(int)key];
+
+    public bool IsDown(InputBinding binding) => IsDown(binding.Key) || IsDown(binding.Mouse) || IsDown(binding.Pad);
 
     public bool IsDown(MouseButton button) => (uint)button < (uint)_mouse.Length && _mouse[(int)button];
 
@@ -208,6 +220,8 @@ public sealed class Input
     public void SetMouseButton(MouseButton button, bool down)
     {
         if (button == MouseButton.None || (uint)button >= (uint)_mouse.Length || _mouse[(int)button] == down) return;
+        if (down) UsesPad = false;
+        if (down && Caught(button)) return;
         _mouse[(int)button] = down;
         Refresh();
     }
@@ -219,6 +233,8 @@ public sealed class Input
     {
         if ((uint)key >= (uint)_down.Length || key == Key.None) return;
         if (_down[(int)key] == down) return;
+        if (down) UsesPad = false;
+        if (down && Caught(key)) return;
         _down[(int)key] = down;
         Refresh();
     }
@@ -228,6 +244,7 @@ public sealed class Input
     {
         Array.Clear(_down);
         Array.Clear(_mouse);
+        ReleasePads();
         _wheel = 0;
         foreach (var b in _buttons.Values) b.Clear();
         foreach (var a in _axes.Values) a.Clear();
@@ -235,6 +252,7 @@ public sealed class Input
 
     private void Refresh()
     {
+        RefreshPads();
         foreach (var b in _buttons.Values) b.Refresh(this);
         foreach (var a in _axes.Values) a.Refresh(this);
     }
@@ -244,7 +262,7 @@ public sealed class Input
     {
         switch ((SDL.EventType)e.Type)
         {
-            case SDL.EventType.KeyDown when !consumedByOverlay && !e.Key.Repeat:
+            case SDL.EventType.KeyDown when (!consumedByOverlay || IsCatching) && !e.Key.Repeat:
                 SetKey((Key)e.Key.Scancode, true);
                 break;
             // Releases always count, or a key pressed before an overlay grabbed focus would stick.
@@ -256,7 +274,7 @@ public sealed class Input
                 break;
             case SDL.EventType.MouseButtonDown:
                 SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity - Origin);
-                if (!consumedByOverlay) SetMouseButton((MouseButton)e.Button.Button, true);
+                if (!consumedByOverlay || IsCatching) SetMouseButton((MouseButton)e.Button.Button, true);
                 break;
             case SDL.EventType.MouseButtonUp:
                 SetPointer(new Vector2(e.Button.X, e.Button.Y) * PixelDensity - Origin);
@@ -264,6 +282,19 @@ public sealed class Input
                 break;
             case SDL.EventType.MouseWheel when !consumedByOverlay:
                 AddWheel(e.Wheel.Direction == SDL.MouseWheelDirection.Flipped ? -e.Wheel.Y : e.Wheel.Y);
+                break;
+            case SDL.EventType.GamepadAdded:
+                AddPad(e.GDevice.Which);
+                break;
+            case SDL.EventType.GamepadRemoved:
+                RemovePad(e.GDevice.Which);
+                break;
+            case SDL.EventType.GamepadButtonDown:
+            case SDL.EventType.GamepadButtonUp:
+                if (e.GButton.Button <= (byte)SDL.GamepadButton.DPadRight) SetPad((PadButton)(e.GButton.Button + 1), e.GButton.Down, e.GButton.Which);
+                break;
+            case SDL.EventType.GamepadAxisMotion:
+                MoveAxis(e.GAxis.Which, (SDL.GamepadAxis)e.GAxis.Axis, e.GAxis.Value);
                 break;
             case SDL.EventType.WindowMouseLeave:
                 HasPointer = false;

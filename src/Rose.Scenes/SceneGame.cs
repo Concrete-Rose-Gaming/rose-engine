@@ -7,6 +7,7 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
     private GameContext? _context;
     private SceneHost? _host;
     private ScenePlayer? _player;
+    private PlayerSettings? _settings;
 
     public void Init(GameContext context)
     {
@@ -14,7 +15,12 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
         _context = context;
         _host = new SceneHost(context) { Quit = context.Quit };
         _host.Prefabs.Folder = Path.Combine(folder, "Prefabs");
-        _host.Saves.Folder = Saves.FolderFor(project.Name);
+        _host.Controls.Define(project.Controls);
+        if (Saves.PlayerFolder(project.Name) is { } own)
+        {
+            _host.Saves.Folder = Path.Combine(own, "Saves");
+            _settings = new PlayerSettings(Path.Combine(own, "settings.json"), _host);
+        }
         _player = new ScenePlayer(Open(project.StartScene), Open);
     }
 
@@ -24,10 +30,15 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
     public void Update(in Time time)
     {
         _player!.Update(time.Delta);
+        _settings?.Update();
         // A game without a pause menu still has a quick way out.
         _context!.EscapeQuits = !_player.Scene.Menus.TakesEscape;
     }
 
     public void Render(in Time time, Render.Renderer renderer) => _player!.Draw();
-    public void Shutdown() => _host?.Dispose();
+    public void Shutdown()
+    {
+        _settings?.Flush();
+        _host?.Dispose();
+    }
 }
