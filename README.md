@@ -127,7 +127,8 @@ it through the real transport. Other flags (they work under the dev host too):
 ### Windows, Mac and Linux executables
 
 Download them from the repository's **Releases** page, under **Rose Engine, latest build**. Every push to main replaces them, once
-they have been built and run on that OS. Unpack the whole file and keep the folder together. They need nothing
+they have been built and run on that OS. The Mac apps are the exception for now: they are only rebuilt on request (**Actions > ci > Run workflow**),
+so the Mac file can be older than the others. Unpack the whole file and keep the folder together. They need nothing
 installed, .NET included.
 
 | File | For | Programs in it |
@@ -136,7 +137,7 @@ installed, .NET included.
 | `RoseEngine-Mac.zip` | macOS 14 or later, Apple silicon and Intel (the editor: Apple silicon only) | `RoseEditor.app`, `Sandbox.app`, `ModelViewer.app`, `sandbox-server` |
 | `RoseEngine-Linux.tar.gz` | 64-bit x64 desktop Linux with glibc 2.38 or later, which the bundled SDL3 needs (Linux Mint 22, Ubuntu 24.04, Debian 13, Fedora 39 or newer), and Vulkan | `RoseEditor`, `Sandbox`, `ModelViewer`, `sandbox-server` |
 
-Pull requests upload the same files as CI artifacts (`rose-win-x64`, `rose-macos`, `rose-linux-x64`), which GitHub wraps in a zip.
+Pull requests upload the same files as CI artifacts (`rose-win-x64`, `rose-linux-x64`), which GitHub wraps in a zip.
 
 The Windows and Mac programs are not signed with a paid developer certificate, so the first launch asks:
 
