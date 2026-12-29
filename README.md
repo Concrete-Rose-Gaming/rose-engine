@@ -100,8 +100,15 @@ Hat.SetParent(Player);                        // stays where it is, and follows 
 Object.WorldPosition += Vector3.UnitX;        // Parent, Children, WorldTurn and WorldScale are there too
 ```
 
-Not in it yet: prefabs (a switched-off object and
-`Scene.Spawn` do that job), painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
+**Prefabs.** Right-click an object and choose Make a prefab to keep it, with all that hangs on it, in the project's `Prefabs` folder. Drag it
+from Content into any scene as often as you like. Double-click it to change it, and every use of it changes. A use has its own name, place,
+turn and size; Unlink makes it an ordinary object with settings of its own. A prefab can have other prefabs in it.
+
+```csharp
+Scene.Spawn("Bullet", Object.WorldPosition);
+```
+
+Not in it yet: painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
 
 ## Requirements

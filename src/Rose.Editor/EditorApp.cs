@@ -194,7 +194,9 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         _watcher?.Dispose();
         _watcher = null;
         _project = project;
-        _scene = null;
+        (_scene, _isPrefab) = (null, false);
+        _host.Prefabs.Folder = project.Prefabs;
+        _host.Prefabs.Forget();
         _openScripts.Clear();
         _unsavedData.Clear();
         _selectedData = null;
@@ -225,7 +227,8 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         {
             var under = Path.GetRelativePath(project.Root, e.FullPath);
             // Our own output changes too: only the sources matter.
-            if (under.StartsWith("Content" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || under.StartsWith("Scripts" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            if (under.StartsWith("Prefabs" + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Environment.TickCount64 - Interlocked.Read(ref _prefabSaved) < 1000) return;
+            if (under.StartsWith("Prefabs" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || under.StartsWith("Content" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || under.StartsWith("Scripts" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
         }
     }
@@ -270,6 +273,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         _dataEditor = new DataEditor(_host.Data, a => _selectedData = a.Id);
         _unsavedData.Clear();
         foreach (var (id, json) in data) RestoreData(id, json);
+        _host.Prefabs.Forget(); // what they hold is made of the old classes
         if (text is not null) _scene = SceneFile.Read(text, _host, name!);
         if (build.Succeeded && text is not null) Log.Info("Content and scripts are up to date.");
     }
@@ -289,11 +293,19 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
 
     // ---- scenes ----
 
-    private void OpenScene(string name)
+    /// <summary>What is open is a prefab and not a scene.</summary>
+    private bool _isPrefab;
+    private long _prefabSaved;
+
+    private void OpenScene(string name) => Open(GameProject.ScenePath(_project!.Scenes, name), isPrefab: false);
+    private void OpenPrefab(string name) => Open(Prefabs.PathOf(_project!.Prefabs, name), isPrefab: true);
+
+    private void Open(string path, bool isPrefab)
     {
-        var scene = SceneFile.Load(GameProject.ScenePath(_project!.Scenes, name), _host);
+        _host.Prefabs.Forget();
+        var scene = SceneFile.Load(path, _host);
         Stop();
-        _scene = scene;
+        (_scene, _isPrefab) = (scene, isPrefab);
         _selected.Clear();
         _history.Clear();
         ResetEditCamera();
@@ -319,11 +331,17 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         return Attempt(() =>
         {
             // Through a second file, so a full disk or a crash never leaves half a scene.
-            var path = Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
+            var path = _isPrefab ? Path.Combine(_project.Prefabs, _scene.Name + Prefabs.Extension) : Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
+            if (_isPrefab) TidyPrefab();
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, SceneFile.Write(_scene));
             File.Move(temporary, path, overwrite: true);
             _history.MarkSaved();
+            if (_isPrefab)
+            {
+                Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);
+                _host.Prefabs.Forget();
+            }
             foreach (var s in _openScripts.Where(s => s.Unsaved)) s.Save();
             foreach (var id in _unsavedData.ToList())
             {
@@ -331,6 +349,44 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
                 _unsavedData.Remove(id);
             }
         });
+    }
+
+    /// <summary>A prefab is one object: what was added beside it is hung on it.</summary>
+    private void TidyPrefab()
+    {
+        var strays = _scene!.Tree.Where(n => n.Depth == 0).Select(n => n.Object).ToList();
+        if (strays.Count == 0) throw new InvalidDataException("A prefab needs an object in it. Undo the last change to get it back.");
+        if (strays.Count == 1) return;
+        Hang(strays.Skip(1), strays[0]);
+        Log.Info($"A prefab is one object and what hangs on it, so {string.Join(", ", strays.Skip(1).Select(o => o.Name))} now hangs on {strays[0].Name}.");
+    }
+
+    /// <summary>Make a prefab of an object and what hangs on it, and a use of the prefab of the object.</summary>
+    private void MakePrefab(SceneObject o) => Attempt(() =>
+    {
+        CommitInspector();
+        var name = EditorProject.SafeName(o.Name).Replace("..", "_");
+        var wanted = name;
+        for (var n = 2; File.Exists(Path.Combine(_project!.Prefabs, name + Prefabs.Extension)); n++) name = $"{wanted} {n}";
+        Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);
+        File.WriteAllText(Path.Combine(_project.Prefabs, name + Prefabs.Extension), SceneFile.WritePrefab(o));
+        _host.Prefabs.Forget();
+        var all = WithHanging([o]);
+        _history.Do($"Make prefab {name}", all, () =>
+        {
+            foreach (var d in all.Where(d => d != o)) _scene!.RemoveNow(d);
+            foreach (var b in o.Behaviours.ToArray()) o.Remove(b);
+            o.Prefab = name;
+            _scene!.Fill(o, Log.Warn);
+        });
+        Log.Info($"Made the prefab {name}. Drag it from Content into a scene to use it again.");
+    });
+
+    private void Unlink(SceneObject o)
+    {
+        CommitInspector();
+        _history.Do($"Unlink {o.Name}", [o], () => _scene!.Unlink(o));
+        if (o.Prefab is not null) Log.Error($"The prefab {o.Prefab} cannot be read, so {o.Name} stays a use of it.");
     }
 
     // ---- playing ----

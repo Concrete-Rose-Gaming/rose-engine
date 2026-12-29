@@ -226,6 +226,7 @@ internal sealed partial class EditorApp
         }
         if (corners is not null && o.ActiveInScene) return;
         if (o.Get<Menu>() is not null) return; // it has no place in the world: it is found in the list
+        if (o.IsPart) return;
         // Nothing to see in the scene itself: a dot and a name, so it can be found and picked.
         if (!InFront(o.WorldPosition)) return;
         var at = ToScreen(o.WorldPosition);
@@ -276,6 +277,8 @@ internal sealed partial class EditorApp
             else score = _scene.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? o.Get<Label>()?.Layer ?? 0) * 1e5f + o.WorldPosition.Z - i * 1e-3f;
             if (score <= bestScore) (best, bestScore) = (o, score);
         }
+        // Part of a prefab: what stands in the scene is the whole of it.
+        while (best is { IsPart: true }) best = best.Parent;
         return best;
     }
 

@@ -14,6 +14,7 @@ public sealed class SceneHost : IDisposable
 
     public SceneHost(GameContext context)
     {
+        Prefabs = new Prefabs(this);
         (Assets, Renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
         _version = Assets.Version;
     }
@@ -21,6 +22,7 @@ public sealed class SceneHost : IDisposable
     /// <summary>No window: scenes can be read, played and saved, but not drawn. For tests and tools.</summary>
     internal SceneHost(Data.DataStore data, Input input, Audio? audio = null)
     {
+        Prefabs = new Prefabs(this);
         (Assets, Renderer, Input, Audio) = (null!, null!, input, audio ?? Audio.Nothing());
         _fixedData = data;
     }
@@ -30,6 +32,8 @@ public sealed class SceneHost : IDisposable
 
     /// <summary>What <see cref="Scene.Quit"/> does. The program that plays the scene sets it.</summary>
     internal Action? Quit { get; set; }
+
+    internal Prefabs Prefabs { get; }
 
     /// <summary>What components' references to assets are looked up in.</summary>
     public Data.DataStore Data => _fixedData ?? Assets.Data;
@@ -126,7 +130,7 @@ public sealed class Scene
     {
         foreach (var o in _objects)
         {
-            if (o.ParentId == 0) continue;
+            if (o.ParentId == 0 || o.IsPart) continue;
             var circle = Above(o);
             if (o.Parent is not null && !circle) continue;
             warn($"{Name}: '{o.Name}' hangs on {(circle ? "itself" : "an object that is not there")}, so it now hangs on nothing");
@@ -177,24 +181,31 @@ public sealed class Scene
 
     internal void Insert(int index, SceneObject o)
     {
-        if (o.Id == 0) o.Id = ++LastId;
+        if (o.IsPart) o.Id = --_lastPart;
+        else if (o.Id == 0) o.Id = ++LastId;
         else LastId = Math.Max(LastId, o.Id);
         o.Scene = this;
         o.Destroyed = false;
-        _objects.Insert(Math.Clamp(index, 0, _objects.Count), o);
+        // What prefabs bring stands after the scene's own objects, whose places in the file then do not depend on it.
+        if (o.IsPart) _objects.Add(o);
+        else _objects.Insert(Math.Clamp(index, 0, _own++), o);
         _byId[o.Id] = o;
         TreeChanged();
     }
 
+    private int _own, _lastPart;
+
     internal void RemoveNow(SceneObject o)
     {
+        if (o.Prefab is not null)
+            foreach (var part in o.Descendants.Where(d => d.IsPart).ToList()) RemoveNow(part);
         Forget(o);
         o.Destroyed = true;
     }
 
     private void Forget(SceneObject o)
     {
-        _objects.Remove(o);
+        if (_objects.Remove(o) && !o.IsPart) _own--;
         if (ById(o.Id) == o) _byId.Remove(o.Id);
         TreeChanged();
     }
@@ -215,11 +226,67 @@ public sealed class Scene
         SceneObject Copy(SceneObject from, int parent)
         {
             var copy = new SceneObject { Name = from.Name, Active = from.Active, Position = from.Position, Rotation = from.Rotation, Scale = from.Scale, ParentId = parent };
-            foreach (var b in from.Behaviours)
-                if (b is not MissingBehaviour) copy.Add(b.Copy<Behaviour>());
+            CopyBehaviours(from, copy);
             Insert(_objects.Count, copy);
             return copy;
         }
+    }
+
+    /// <summary>Put the prefab with this name into the scene.</summary>
+    /// <exception cref="FileNotFoundException">There is no such prefab.</exception>
+    public SceneObject Spawn(string prefab, Vector3 position)
+    {
+        var from = Host.Prefabs.Get(prefab);
+        var o = new SceneObject { Name = from.Name, Prefab = prefab, Position = position, Rotation = from.Rotation, Scale = from.Scale };
+        Insert(_objects.Count, o);
+        Fill(o, from, asParts: true);
+        return o;
+    }
+
+    public SceneObject Spawn(string prefab, Vector2 position) => Spawn(prefab, new Vector3(position, 0));
+
+    /// <summary>Give a use of a prefab the components and the hanging objects that the prefab has. A prefab that is not there leaves it bare, and the scene as it was.</summary>
+    internal void Fill(SceneObject o, Action<string> warn)
+    {
+        if (o.Prefab is null) return;
+        if (Host.Prefabs.TryGet(o.Prefab, out var from, out var problem)) Fill(o, from, asParts: true);
+        else warn($"{Name}: '{o.Name}' is left empty: {problem}");
+    }
+
+    /// <summary>Make a use of a prefab an ordinary object, which no longer changes with the prefab.</summary>
+    /// <returns>The objects that are now the scene's own.</returns>
+    internal IReadOnlyList<SceneObject> Unlink(SceneObject o)
+    {
+        if (o.Prefab is null || !Host.Prefabs.TryGet(o.Prefab, out var from, out _)) return [];
+        foreach (var part in o.Descendants.Where(d => d.IsPart).ToList()) RemoveNow(part);
+        foreach (var b in o.Behaviours.ToArray()) o.Remove(b);
+        o.Prefab = null;
+        return Fill(o, from, asParts: false);
+    }
+
+    private List<SceneObject> Fill(SceneObject o, SceneObject from, bool asParts)
+    {
+        CopyBehaviours(from, o);
+        var made = new List<SceneObject>();
+        var numbers = new Dictionary<int, int> { [from.Id] = o.Id };
+        foreach (var d in from.Descendants)
+        {
+            // As objects of the scene's own, a prefab inside the prefab brings its parts itself.
+            if ((!asParts && d.IsPart) || !numbers.TryGetValue(d.ParentId, out var parent)) continue;
+            var copy = new SceneObject { Name = d.Name, Active = d.Active, Position = d.Position, Rotation = d.Rotation, Scale = d.Scale, ParentId = parent, Prefab = d.Prefab, IsPart = asParts };
+            Insert(_objects.Count, copy);
+            numbers[d.Id] = copy.Id;
+            made.Add(copy);
+            if (asParts || d.Prefab is null) CopyBehaviours(d, copy);
+            else Fill(copy, Log.Warn);
+        }
+        return made;
+    }
+
+    private static void CopyBehaviours(SceneObject from, SceneObject to)
+    {
+        foreach (var b in from.Behaviours)
+            if (b is not MissingBehaviour) to.Add(b.Copy<Behaviour>());
     }
 
     public SceneObject Spawn(SceneObject template, Vector2 position) => Spawn(template, new Vector3(position, template.Position.Z));

@@ -127,6 +127,7 @@ internal sealed class History(Func<Scene> scene, Action<string> warn)
             s.Insert(state.Value.Index, SceneFile.ReadObject(doc.RootElement, s, warn));
             back.Add(id);
         }
+        foreach (var id in back) s.Fill(s.ById(id)!, warn);
         if (settings is not null)
         {
             using var doc = JsonDocument.Parse(settings);

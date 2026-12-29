@@ -13,6 +13,7 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
         context.Assets.Mount(Path.Combine(folder, "Content"));
         _context = context;
         _host = new SceneHost(context) { Quit = context.Quit };
+        _host.Prefabs.Folder = Path.Combine(folder, "Prefabs");
         _player = new ScenePlayer(Open(project.StartScene), Open);
     }
 

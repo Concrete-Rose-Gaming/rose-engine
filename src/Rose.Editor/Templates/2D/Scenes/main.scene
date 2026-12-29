@@ -237,201 +237,49 @@
       "id": 15,
       "name": "Coin",
       "position": [-160, -160, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 16,
       "name": "Coin",
       "position": [110, -20, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 17,
       "name": "Coin",
       "position": [190, -20, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 18,
       "name": "Coin",
       "position": [430, 120, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 19,
       "name": "Coin",
       "position": [600, 40, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 20,
       "name": "Coin",
       "position": [780, -60, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 21,
       "name": "Coin",
       "position": [1010, 60, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 22,
       "name": "Coin",
       "position": [1110, 60, 0],
-      "components": [
-        {
-          "$type": "Rose.Scenes.Sprite",
-          "Picture": {
-            "asset": "Game/coin"
-          },
-          "Layer": 3
-        },
-        {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [40, 40, 1],
-          "Solid": false
-        },
-        {
-          "$type": "Coin",
-          "Sound": {
-            "asset": "Game/Sounds/coin"
-          }
-        }
-      ]
+      "prefab": "Coin"
     },
     {
       "id": 23,
