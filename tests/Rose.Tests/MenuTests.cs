@@ -54,9 +54,10 @@ public sealed class MenuTests : IDisposable
         Frame(player);
     }
 
-    private T Put<T>(string name, T item, float x = 0, float y = 0) where T : Behaviour
+    private T Put<T>(string name, T item, float x = 0, float y = 0, string? on = null) where T : Behaviour
     {
         var o = _scene.Add(name);
+        if (on is not null) o.SetParent(_scene.Find(on), stay: false);
         o.Position = new Vector3(x, y, 0);
         return o.Add(item);
     }
@@ -67,13 +68,28 @@ public sealed class MenuTests : IDisposable
     public void KeepsToItsSpotOnTheScreen()
     {
         var corner = Put("a", new Panel { Spot = ScreenSpot.TopRight, Size = new(100, 40) }, -10, -20);
-        Assert.Equal((new Vector2(1280 - 60, 720 - 40), new Vector2(100, 40)), corner.Place());
+        Assert.Equal((new Vector2(1280 - 60, 720 - 40), new Vector2(100, 40), Vector2.One), corner.Place());
         var middle = Put("b", new Panel { Spot = ScreenSpot.Middle, Size = new(100, 40) }, 5, 6);
         middle.Object.Scale = new Vector3(2, 3, 1);
-        Assert.Equal((new Vector2(645, 366), new Vector2(200, 120)), middle.Place());
-        Assert.Equal((new Vector2(640, 20), new Vector2(1280, 40)), Put("c", new Panel { Spot = ScreenSpot.Bottom, Size = new(0, 40) }).Place());
+        Assert.Equal((new Vector2(645, 366), new Vector2(200, 120), new Vector2(2, 3)), middle.Place());
+        Assert.Equal((new Vector2(640, 20), new Vector2(1280, 40), Vector2.One), Put("c", new Panel { Spot = ScreenSpot.Bottom, Size = new(0, 40) }).Place());
         Assert.Equal(1.5f, ScreenItem.Unit(new Vector2(1920, 1080)));
         Assert.Equal(0.5f, ScreenItem.Unit(new Vector2(480, 720))); // narrow: made to fit across
+    }
+
+    [Fact]
+    public void KeepsToASpotOfWhatItHangsOn()
+    {
+        Put("box", new Panel { Spot = ScreenSpot.Middle, Size = new(400, 200), Layer = 2 }).Object.Scale = new Vector3(0.5f, 0.5f, 1);
+        var title = Put("title", new Panel { Spot = ScreenSpot.Top, Size = new(100, 20), Layer = 1 }, 0, -10, on: "box");
+        Assert.Equal((new Vector2(640, 360 + 50 - 10), new Vector2(50, 10), new Vector2(0.5f)), title.Place());
+        Assert.Equal(new Vector2(200, 100), Put("all", new Panel { Size = default }, on: "box").Place().Size);
+        Assert.Equal(3, title.FullLayer);
+        Assert.Null(title.Menu);
+        title.Object.Parent!.Add(new Menu());
+        Assert.False(title.Shown);
+        _scene.OpenMenu("box");
+        Assert.True(title.Shown);
     }
 
     [Fact]
@@ -118,7 +134,7 @@ public sealed class MenuTests : IDisposable
     public void EscapeOpensThePauseMenuAndTheGameStandsStill()
     {
         Put("Pause", new Menu { Escape = true });
-        var text = Put("Title", new ScreenText { Menu = "Pause" });
+        var text = Put("Title", new ScreenText(), on: "Pause");
         var still = Log(Put("game", new Panel()));
         var always = Log(Put("always", new Panel()));
         always.Always = true;
@@ -155,10 +171,10 @@ public sealed class MenuTests : IDisposable
     {
         var hud = Log(Put("hud", new Button { Spot = ScreenSpot.Top }));
         Put("Title", new Menu { OpenAtStart = true });
-        Put("play", new Button { Spot = ScreenSpot.Middle, Menu = "Title", Does = ButtonAction.CloseMenu }, 0, 50);
-        Put("more", new Button { Spot = ScreenSpot.Middle, Menu = "Title", Does = ButtonAction.OpenMenu, Target = "Options" }, 0, -50);
+        Put("play", new Button { Spot = ScreenSpot.Middle, Does = ButtonAction.CloseMenu }, 0, 50, on: "Title");
+        Put("more", new Button { Spot = ScreenSpot.Middle, Does = ButtonAction.OpenMenu, Target = "Options" }, 0, -50, on: "Title");
         Put("Options", new Menu());
-        var volume = Put("slide", new Slider { Spot = ScreenSpot.Middle, Menu = "Options", Value = 0.5f });
+        var volume = Put("slide", new Slider { Spot = ScreenSpot.Middle, Value = 0.5f }, on: "Options");
         var slid = Log(volume);
         var player = Play();
         Assert.Equal("Title", _scene.OpenedMenu);
@@ -192,7 +208,7 @@ public sealed class MenuTests : IDisposable
         floor.Position = new Vector3(0, -64, 0);
         floor.Add(new BoxCollider { Size = new(500, 64, 1) });
         Put("Pause", new Menu { Escape = true });
-        Put("go", new Button { Menu = "Pause", Does = ButtonAction.CloseMenu });
+        Put("go", new Button { Does = ButtonAction.CloseMenu }, on: "Pause");
         var playing = Play();
         for (var i = 0; i < 10; i++) Frame(playing);
         var height = player.Position.Y;
@@ -274,8 +290,8 @@ public sealed class MenuTests : IDisposable
     [Fact]
     public void ScreenComponentsAreSavedWithTheScene()
     {
-        Put("b", new Button { Text = "Hi", Spot = ScreenSpot.BottomRight, Menu = "Pause", Layer = 3, Does = ButtonAction.Quit });
+        Put("b", new Button { Text = "Hi", Spot = ScreenSpot.BottomRight, Layer = 3, Does = ButtonAction.Quit });
         var back = SceneFile.Read(SceneFile.Write(_scene), _host, "test").Objects[0].Get<Button>()!;
-        Assert.Equal(("Hi", ScreenSpot.BottomRight, "Pause", 3, ButtonAction.Quit), (back.Text, back.Spot, back.Menu, back.Layer, back.Does));
+        Assert.Equal(("Hi", ScreenSpot.BottomRight, 3, ButtonAction.Quit), (back.Text, back.Spot, back.Layer, back.Does));
     }
 }

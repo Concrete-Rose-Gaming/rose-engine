@@ -38,7 +38,7 @@ public sealed partial class Model3D : Behaviour
     private ModelPose? _pose;
     private Formats.ModelFile? _posed;
 
-    public override void Update(float seconds) => _motion.Update(Object.Position, seconds);
+    public override void Update(float seconds) => _motion.Update(Object.WorldPosition, seconds);
 
     private Formats.ModelFile? File() =>
         Model != default && Scene.Host.Assets.Manifest.Find(Model) is { Kind: AssetKind.Model } ? Scene.Host.Assets.LoadModel(Model) : null;

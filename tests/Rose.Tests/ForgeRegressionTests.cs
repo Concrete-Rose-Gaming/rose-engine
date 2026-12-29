@@ -53,6 +53,31 @@ public sealed class ForgeRegressionTests : IDisposable
     [InlineData("a\nb.txt")]                // newline in a file name breaks the /// comment line
     public void GeneratedAccessorsCompile(string file) => Assert.Empty(CompileErrors(Codegen(file)));
 
+    /// <summary>A log that notices two threads writing at once, which breaks a StringWriter (the editor's log is one).</summary>
+    private sealed class OneAtATime : StringWriter
+    {
+        private int _inside;
+        public bool Clashed;
+        public override void WriteLine(string? value)
+        {
+            if (Interlocked.Increment(ref _inside) > 1) Clashed = true;
+            Thread.Sleep(2);
+            lock (this) base.WriteLine(value);
+            Interlocked.Decrement(ref _inside);
+        }
+    }
+
+    [Fact] // it failed a build now and then with "Destination is too short" on an asset that was fine
+    public void AssetsBuiltAtTheSameTimeWriteToTheLogOneByOne()
+    {
+        for (var i = 0; i < 64; i++) Write($"{i}.txt", "x");
+        var log = new OneAtATime();
+        var result = new ContentBuilder([new FakeImporter()]).Build(new BuildOptions { Roots = [new ContentRoot("Game", Content)], OutputDirectory = Out }, log);
+        Assert.True(result.Succeeded);
+        Assert.False(log.Clashed);
+        Assert.Equal(64, log.ToString().Split('\n').Count(l => l.Contains("imported  ")));
+    }
+
     [Fact]
     public void ShaderIncludeResolves()
     {

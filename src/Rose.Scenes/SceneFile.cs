@@ -64,6 +64,7 @@ public static class SceneFile
         w.WriteNumber("id", o.Id);
         w.WriteString("name", o.Name);
         if (!o.Active) w.WriteBoolean("active", false);
+        if (o.ParentId != 0) w.WriteNumber("parent", o.ParentId);
         Numbers(w, "position", o.Position.X, o.Position.Y, o.Position.Z);
         if (o.Rotation != Vector3.Zero) Numbers(w, "rotation", o.Rotation.X, o.Rotation.Y, o.Rotation.Z);
         if (o.Scale != Vector3.One) Numbers(w, "scale", o.Scale.X, o.Scale.Y, o.Scale.Z);
@@ -107,6 +108,7 @@ public static class SceneFile
                 scene.Insert(scene.Objects.Count, o);
                 used.Add(o.Id);
             }
+            scene.MendParents(warn);
             return scene;
         }
         catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException)
@@ -130,6 +132,7 @@ public static class SceneFile
     {
         var o = new SceneObject { Id = Math.Max(0, e.GetProperty("id").GetInt32()), Name = e.GetProperty("name").GetString() ?? "", Scene = scene };
         if (e.TryGetProperty("active", out var active)) o.Active = active.GetBoolean();
+        if (e.TryGetProperty("parent", out var parent)) o.ParentId = Math.Max(0, parent.GetInt32());
         if (e.TryGetProperty("position", out var p)) o.Position = Vector(p);
         if (e.TryGetProperty("rotation", out var r)) o.Rotation = Vector(r);
         if (e.TryGetProperty("scale", out var s)) o.Scale = Vector(s);

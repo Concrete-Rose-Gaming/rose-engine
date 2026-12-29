@@ -89,7 +89,58 @@ public sealed class Scene
     /// <summary>3D: where the sun stands, in degrees: up from the horizon, then around.</summary>
     public Vector2 Sun = new(50, -40);
 
+    /// <summary>Every object, in the order of the scene file.</summary>
     public IReadOnlyList<SceneObject> Objects => _objects;
+
+    private readonly Dictionary<int, SceneObject> _byId = new();
+    private (SceneObject Object, int Depth)[]? _tree;
+
+    internal SceneObject? ById(int id) => _byId.GetValueOrDefault(id);
+    internal void TreeChanged() => _tree = null;
+
+    /// <summary>
+    /// Every object, each followed by what hangs on it, and how deep it hangs. Things are updated and drawn in this order.
+    /// It is made anew when the scene changes, so going through it while adding or removing objects is safe.
+    /// </summary>
+    internal (SceneObject Object, int Depth)[] Tree
+    {
+        get
+        {
+            if (_tree is not null) return _tree;
+            var children = _objects.Where(o => o.Parent is not null).ToLookup(o => o.ParentId);
+            var tree = new List<(SceneObject, int)>(_objects.Count);
+            foreach (var o in _objects)
+                if (o.Parent is null) Visit(o, 0);
+            return _tree = tree.ToArray();
+
+            void Visit(SceneObject o, int depth)
+            {
+                tree.Add((o, depth));
+                foreach (var child in children[o.Id]) Visit(child, depth + 1);
+            }
+        }
+    }
+
+    /// <summary>After reading a file someone may have changed by hand: objects that hang on nothing that is there, or in a circle, hang on nothing.</summary>
+    internal void MendParents(Action<string> warn)
+    {
+        foreach (var o in _objects)
+        {
+            if (o.ParentId == 0) continue;
+            var circle = Above(o);
+            if (o.Parent is not null && !circle) continue;
+            warn($"{Name}: '{o.Name}' hangs on {(circle ? "itself" : "an object that is not there")}, so it now hangs on nothing");
+            o.ParentId = 0;
+        }
+
+        bool Above(SceneObject o)
+        {
+            var p = o.Parent;
+            for (var i = 0; p is not null && i <= _objects.Count; i++, p = p.Parent)
+                if (p == o) return true;
+            return false; // under a circle it is not part of, which is broken when its own turn comes
+        }
+    }
     /// <summary>Seconds since the scene started playing.</summary>
     public double Seconds { get; internal set; }
     /// <summary>The last number given to an object. New objects count on from here, so a number is never used twice.</summary>
@@ -101,7 +152,7 @@ public sealed class Scene
     public SceneObject? Find(string name)
     {
         foreach (var o in _objects)
-            if (o.Active && !o.Destroyed && o.Name == name) return o;
+            if (o.Name == name && !o.Destroyed && o.ActiveInScene) return o;
         return null;
     }
 
@@ -111,8 +162,8 @@ public sealed class Scene
     /// <summary>Every component of a kind on active objects.</summary>
     public IEnumerable<T> All<T>() where T : Behaviour
     {
-        foreach (var o in _objects.ToArray())
-            if (o.Active && !o.Destroyed)
+        foreach (var (o, _) in Tree)
+            if (!o.Destroyed && o.ActiveInScene)
                 foreach (var b in o.Behaviours.ToArray())
                     if (b is T t) yield return t;
     }
@@ -131,23 +182,44 @@ public sealed class Scene
         o.Scene = this;
         o.Destroyed = false;
         _objects.Insert(Math.Clamp(index, 0, _objects.Count), o);
+        _byId[o.Id] = o;
+        TreeChanged();
     }
 
     internal void RemoveNow(SceneObject o)
     {
-        _objects.Remove(o);
+        Forget(o);
         o.Destroyed = true;
     }
 
-    /// <summary>Put a copy of <paramref name="template"/>, components and all, into the scene, switched on.</summary>
+    private void Forget(SceneObject o)
+    {
+        _objects.Remove(o);
+        if (ById(o.Id) == o) _byId.Remove(o.Id);
+        TreeChanged();
+    }
+
+    /// <summary>Put a copy of <paramref name="template"/>, with its components and all that hangs on it, into the scene, switched on. The copy hangs on nothing.</summary>
     public SceneObject Spawn(SceneObject template, Vector3 position)
     {
         ArgumentNullException.ThrowIfNull(template);
-        var o = new SceneObject { Name = template.Name, Position = position, Rotation = template.Rotation, Scale = template.Scale };
-        foreach (var b in template.Behaviours)
-            if (b is not MissingBehaviour) o.Add(b.Copy<Behaviour>());
-        Insert(_objects.Count, o);
+        var hanging = template.Descendants.Where(d => !d.Destroyed).ToList();
+        var o = Copy(template, 0);
+        (o.Active, o.Position) = (true, position);
+        var copies = new Dictionary<int, int> { [template.Id] = o.Id };
+        // Parents come before what hangs on them.
+        foreach (var d in hanging)
+            if (copies.TryGetValue(d.ParentId, out var parent)) copies[d.Id] = Copy(d, parent).Id;
         return o;
+
+        SceneObject Copy(SceneObject from, int parent)
+        {
+            var copy = new SceneObject { Name = from.Name, Active = from.Active, Position = from.Position, Rotation = from.Rotation, Scale = from.Scale, ParentId = parent };
+            foreach (var b in from.Behaviours)
+                if (b is not MissingBehaviour) copy.Add(b.Copy<Behaviour>());
+            Insert(_objects.Count, copy);
+            return copy;
+        }
     }
 
     public SceneObject Spawn(SceneObject template, Vector2 position) => Spawn(template, new Vector3(position, template.Position.Z));
@@ -155,13 +227,20 @@ public sealed class Scene
     public void Destroy(SceneObject o)
     {
         if (o.Destroyed) return;
+        var hanging = o.Descendants.ToList();
         o.Destroyed = true;
         _doomed.Add(o);
+        foreach (var d in hanging)
+        {
+            if (d.Destroyed) continue;
+            d.Destroyed = true;
+            _doomed.Add(d);
+        }
     }
 
     internal void Sweep()
     {
-        foreach (var o in _doomed) _objects.Remove(o);
+        foreach (var o in _doomed) Forget(o);
         _doomed.Clear();
     }
 
@@ -182,9 +261,9 @@ public sealed class Scene
         for (var i = _sounding.Count - 1; i >= 0; i--)
         {
             var (source, sound) = _sounding[i];
-            var here = source.Object is { Destroyed: false, Active: true };
+            var here = source.Object is { Destroyed: false, ActiveInScene: true };
             if (!here && source.Loop) Host.Audio.Stop(sound, 0.1f);
-            else if (here) Host.Audio.SetPosition(sound, source.Object.Position);
+            else if (here) Host.Audio.SetPosition(sound, source.Object.WorldPosition);
             if (!Host.Audio.IsPlaying(sound)) _sounding.RemoveAt(i);
         }
     }
@@ -231,9 +310,9 @@ public sealed class Scene
             var (up, around) = (Sun.X * MathF.PI / 180f, Sun.Y * MathF.PI / 180f);
             light.ToLight = new Vector3(MathF.Sin(around) * MathF.Cos(up), MathF.Sin(up), -MathF.Cos(around) * MathF.Cos(up));
         }
-        foreach (var o in _objects.ToArray())
+        foreach (var (o, _) in Tree)
         {
-            if (!o.Active || o.Destroyed) continue;
+            if (o.Destroyed || !o.ActiveInScene) continue;
             foreach (var b in o.Behaviours.ToArray())
             {
                 if (b.Faulted || (editing && b.GetType().Assembly != typeof(Behaviour).Assembly)) continue;

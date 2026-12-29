@@ -79,8 +79,8 @@ public override void Draw(Renderer renderer) =>
 Letters that join or change shape with their neighbours (Arabic, Hindi) and right-to-left text are not laid out properly.
 
 **On the screen.** **Screen Text**, **Panel**, **Button** and **Slider** stay on the screen while the game moves behind them (Add > On the screen).
-Each keeps to a corner, an edge or the middle, and grows with the window. An object with a **Menu** component is a menu: things that name
-it as their menu show only while it is open, and the game stands still behind it. Escape can open it, buttons work with the mouse or with
+Each keeps to a corner, an edge or the middle, and grows with the window. An object with a **Menu** component is a menu: the things that
+hang on it show only while it is open, and the game stands still behind it. Escape can open it, buttons work with the mouse or with
 the arrow keys and Enter, and they can open menus, change scene or quit without a script. Add > On the screen > Pause menu makes a whole one.
 
 ```csharp
@@ -91,7 +91,16 @@ public override void OnPress() => Scene.OpenMenu("Shop"); // the Button on this 
 
 While playing in the editor, Escape goes to a game that has a menu for it; F5 stops.
 
-Not in it yet: parent and child objects, prefabs (a switched-off object and
+**Parents.** Drag an object onto another in the Objects list to hang it there: it then moves, turns, grows, switches off and goes away with
+it, and a copy brings it along. Let go below the list to take it off. Its position counts from its parent; `WorldPosition` does not. On the
+screen, a button hung on a panel keeps to a spot of the panel.
+
+```csharp
+Hat.SetParent(Player);                        // stays where it is, and follows from now on
+Object.WorldPosition += Vector3.UnitX;        // Parent, Children, WorldTurn and WorldScale are there too
+```
+
+Not in it yet: prefabs (a switched-off object and
 `Scene.Spawn` do that job), painting tile maps (LDtk does that), and physics beyond straight boxes. Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
 

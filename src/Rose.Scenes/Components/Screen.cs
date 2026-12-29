@@ -12,37 +12,67 @@ public enum ScreenSpot { TopLeft, Top, TopRight, Left, Middle, Right, BottomLeft
 /// <summary>
 /// Something on the screen instead of in the world: a score, a health bar, a button. The object's position says how far
 /// from its <see cref="Spot"/> it is, right and up, on a screen that counts as 720 high: it grows with the window. The
-/// object's scale makes it bigger; its rotation is not used.
+/// object's scale makes it bigger; its rotation is not used. What hangs on another thing of the screen keeps to a spot of
+/// that instead, and what hangs on an object with a <see cref="Menu"/> shows only while that menu is open.
 /// </summary>
 public abstract partial class ScreenItem : Behaviour
 {
-    [DataTip("The part of the screen it keeps to. The object's position moves it from there, right and up; the screen counts as 720 high.")]
+    [DataTip("The part of the screen it keeps to, or of what it hangs on if that is on the screen too. The object's position moves it from there, right and up; the screen counts as 720 high.")]
     public ScreenSpot Spot;
-    [DataTip("The name of an object with a Menu component: it then shows only while that menu is open. Empty shows it all the time.")]
-    public string Menu = "";
-    [DataTip("Higher layers are drawn over lower ones. Within a layer, things further down the object list are on top.")]
+    [DataTip("Higher layers are drawn over lower ones. Within a layer, things further down the object list are on top. What it hangs on counts with it.")]
     public int Layer;
 
-    /// <summary>Width and height, before the object's scale. 0 is all of the screen that way.</summary>
+    /// <summary>Width and height, before the object's scale. 0 is all there is that way: of the screen, or of what it hangs on.</summary>
     internal abstract Vector2 Area { get; }
     internal abstract void DrawAt(in ScreenPainter painter);
 
     /// <summary>The player can point at it and use it now.</summary>
     internal virtual bool Usable => false;
 
+    /// <summary>The menu it is part of, or null: the nearest one among its object and what that hangs on.</summary>
+    public Menu? Menu
+    {
+        get
+        {
+            for (var o = Object; o is not null; o = o.Parent)
+                if (o.Get<Menu>() is { } menu) return menu;
+            return null;
+        }
+    }
+
+    /// <summary>The nearest thing of the screen that it hangs on.</summary>
+    private ScreenItem? Above
+    {
+        get
+        {
+            for (var o = Object.Parent; o is not null; o = o.Parent)
+                if (o.Get<ScreenItem>() is { } item) return item;
+            return null;
+        }
+    }
+
+    /// <summary>Its own layer and that of what it hangs on.</summary>
+    internal int FullLayer => Layer + (Above?.FullLayer ?? 0);
+
     /// <summary>It is on the screen now: its menu is open, or it needs none.</summary>
     public bool Shown => Scene.Menus.Shows(this);
 
-    /// <summary>Where it is on the screen: its middle and its size in pixels, from the bottom-left corner.</summary>
-    internal (Vector2 Middle, Vector2 Size) Place()
+    /// <summary>Where it is on the screen: its middle and size in pixels, from the bottom-left corner, and how many pixels its own units are.</summary>
+    internal (Vector2 Middle, Vector2 Size, Vector2 Unit) Place()
     {
+        var (middle, room, unit) = Room();
+        var own = unit * new Vector2(MathF.Abs(Object.Scale.X), MathF.Abs(Object.Scale.Y));
+        var area = Area;
+        var size = new Vector2(area.X > 0 ? area.X * own.X : room.X, area.Y > 0 ? area.Y * own.Y : room.Y);
+        return (middle + (Corner(Spot) - new Vector2(0.5f)) * (room - size) + new Vector2(Object.Position.X, Object.Position.Y) * unit, size, own);
+    }
+
+    /// <summary>What it is placed in: the screen, or the thing of the screen that it hangs on.</summary>
+    internal (Vector2 Middle, Vector2 Size, Vector2 Unit) Room()
+    {
+        if (Above is { } above) return above.Place();
         var screen = Scene.Host.ViewSize;
-        var unit = Unit(screen);
-        var size = Area;
-        var scale = new Vector2(MathF.Abs(Object.Scale.X), MathF.Abs(Object.Scale.Y));
-        size = new Vector2(size.X > 0 ? size.X * scale.X * unit : screen.X, size.Y > 0 ? size.Y * scale.Y * unit : screen.Y);
-        var spot = Corner(Spot);
-        return (spot * screen + (new Vector2(0.5f) - spot) * size + new Vector2(Object.Position.X, Object.Position.Y) * unit, size);
+        return (screen * 0.5f, screen, new Vector2(Unit(screen)));
     }
 
     /// <summary>Pixels in one unit. A window much narrower than most shrinks things, so they do not run into each other.</summary>
@@ -53,7 +83,7 @@ public abstract partial class ScreenItem : Behaviour
     /// <param name="pointer">Pixels from the top-left corner, as <see cref="Input.Pointer"/> is.</param>
     internal bool Contains(Vector2 pointer)
     {
-        var (middle, size) = Place();
+        var (middle, size, _) = Place();
         var away = Vector2.Abs(new Vector2(pointer.X, Scene.Host.ViewSize.Y - pointer.Y) - middle);
         return away.X <= size.X * 0.5f && away.Y <= size.Y * 0.5f;
     }
@@ -61,9 +91,8 @@ public abstract partial class ScreenItem : Behaviour
     public override void Draw(Renderer renderer)
     {
         if (!Shown) return;
-        var (middle, size) = Place();
-        var scale = MathF.Abs(Object.Scale.Y) * Unit(Scene.Host.ViewSize);
-        DrawAt(new ScreenPainter(Scene, renderer, middle, size, scale, Scene.Menus.DrawLayer(this), Scene.Menus.IsLit(this)));
+        var (middle, size, unit) = Place();
+        DrawAt(new ScreenPainter(Scene, renderer, middle, size, unit.Y, Scene.Menus.DrawLayer(this), Scene.Menus.IsLit(this)));
     }
 }
 
@@ -112,7 +141,7 @@ public sealed partial class ScreenText : ScreenItem
 /// <summary>A coloured box or a picture on the screen: behind text, or as a background.</summary>
 public sealed partial class Panel : ScreenItem
 {
-    [DataTip("Width and height on a screen that counts as 720 high. 0 fills the screen that way.")]
+    [DataTip("Width and height on a screen that counts as 720 high. 0 fills the screen that way, or what it hangs on.")]
     public Vector2 Size = new(400, 300);
     [DataTip("The last number is how solid it is. A picture's colours are multiplied by it.")]
     public Vector4 Color = new(0.10f, 0.09f, 0.14f, 0.85f);
@@ -234,8 +263,8 @@ public sealed partial class Slider : ScreenItem
 }
 
 /// <summary>
-/// A menu: what shows while it is open is every screen component that names this object as its menu. Buttons and
-/// <see cref="Scene.OpenMenu"/> open it, and Escape can.
+/// A menu: the things of the screen that hang on its object show only while it is open. Buttons and
+/// <see cref="Scene.OpenMenu"/> open it by the object's name, and Escape can.
 /// </summary>
 public sealed partial class Menu : Behaviour
 {

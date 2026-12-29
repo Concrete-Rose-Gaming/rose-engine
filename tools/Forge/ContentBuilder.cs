@@ -46,7 +46,8 @@ public sealed class ContentBuilder
 
     public BuildResult Build(BuildOptions options, TextWriter? log = null)
     {
-        log ??= TextWriter.Null;
+        // Assets are imported on several threads, and a StringWriter does not take that.
+        log = TextWriter.Synchronized(log ?? TextWriter.Null);
         var sw = Stopwatch.StartNew();
         var outDir = Path.GetFullPath(options.OutputDirectory);
         Directory.CreateDirectory(outDir);

@@ -33,16 +33,16 @@ public sealed partial class Label : Behaviour
     public override void Draw(Renderer renderer)
     {
         var camera = renderer.Camera;
-        var scale = new Vector2(Object.Scale.X, Object.Scale.Y);
+        var scale = new Vector2(Object.WorldScale.X, Object.WorldScale.Y);
         if (!Scene.Is3D)
         {
-            renderer.Text.Draw(renderer.Sprites, Text, Object.Position, Style, layer: Layer, rotation: Object.Rotation.Z * MathF.PI / 180f, pixelsPerUnit: camera.Zoom, scale: scale);
+            renderer.Text.Draw(renderer.Sprites, Text, Object.WorldPosition, Style, layer: Layer, rotation: Object.WorldTurn * MathF.PI / 180f, pixelsPerUnit: camera.Zoom, scale: scale);
             return;
         }
-        var away = Vector3.Dot(Object.Position - camera.Position, camera.Forward);
+        var away = Vector3.Dot(Object.WorldPosition - camera.Position, camera.Forward);
         if (away <= camera.Near) return;
         var (width, height) = renderer.ViewSize;
-        var at = camera.WorldToScreen(Object.Position, width, height);
+        var at = camera.WorldToScreen(Object.WorldPosition, width, height);
         var pixels = height / (2 * MathF.Tan(camera.FieldOfViewY * 0.5f) * away); // in one unit, that far away
         // Under the game's menus, and nearer text over text behind it.
         renderer.Text.Draw(renderer.Ui, Text, new Vector3(at.X, height - at.Y, MathF.Min(away, 999)), Style, layer: Layer - 1000, scale: scale * pixels);

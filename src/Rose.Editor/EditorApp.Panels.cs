@@ -150,18 +150,44 @@ internal sealed unsafe partial class EditorApp
     private void Delete()
     {
         CommitInspector();
-        var doomed = Selection.ToList();
+        var doomed = WithHanging(Selection);
         if (doomed.Count == 0) return;
         _history.Do("Delete", doomed, () => doomed.ForEach(_scene!.RemoveNow));
         _selected.Clear();
     }
 
+    /// <summary>The objects and all that hangs on them, each once, parents first.</summary>
+    private List<SceneObject> WithHanging(IEnumerable<SceneObject> objects)
+    {
+        var chosen = objects.ToHashSet();
+        return _scene!.Tree.Select(n => n.Object).Where(o => chosen.Contains(o) || chosen.Any(o.IsUnder)).ToList();
+    }
+
+    /// <summary>Hang objects on another one, or on nothing, without them moving.</summary>
+    private void Hang(IEnumerable<SceneObject> objects, SceneObject? on)
+    {
+        CommitInspector();
+        var list = objects.Where(o => o != on && o.Parent != on && on?.IsUnder(o) != true).ToList();
+        if (list.Count == 0) return;
+        _history.Do(on is null ? "Take off" : $"Hang on {on.Name}", list, () =>
+        {
+            foreach (var o in list)
+            {
+                // Things of the screen are placed in what they hang on, so "where it was" has no meaning there.
+                var screen = o.Get<ScreenItem>() is not null;
+                o.SetParent(on, stay: !screen);
+            }
+        });
+    }
+
     private void Duplicate()
     {
         CommitInspector();
-        var from = Selection.ToList();
+        var chosen = Selection.ToHashSet();
+        var from = WithHanging(chosen);
         if (from.Count == 0) return;
         List<SceneObject> copies = [];
+        var numbers = new Dictionary<int, int>();
         _history.Do("Duplicate", [], () =>
         {
             foreach (var o in from)
@@ -169,24 +195,30 @@ internal sealed unsafe partial class EditorApp
                 using var doc = System.Text.Json.JsonDocument.Parse(SceneFile.WriteObject(o));
                 var copy = SceneFile.ReadObject(doc.RootElement, _scene!, Log.Warn);
                 copy.Id = 0;
+                // Copies hang on each other as the originals do.
+                if (numbers.TryGetValue(copy.ParentId, out var parent)) copy.ParentId = parent;
                 // Beside the original, or it looks as if nothing happened.
-                copy.Position += _scene!.Is3D ? new Vector3(1, 0, 0) : new Vector3(32, -32, 0);
-                _scene.Insert(_scene.Objects.Count, copy);
+                else copy.Position += _scene!.Is3D && copy.Get<ScreenItem>() is null ? new Vector3(1, 0, 0) : new Vector3(32, -32, 0);
+                _scene!.Insert(_scene.Objects.Count, copy);
+                numbers[o.Id] = copy.Id;
                 copies.Add(copy);
             }
             return copies;
         });
         _selected.Clear();
-        _selected.UnionWith(copies.Select(o => o.Id));
+        _selected.UnionWith(from.Where(chosen.Contains).Select(o => numbers[o.Id]));
     }
 
-    private void Add(string name, Vector3 position, params Behaviour[] components)
+    private void Add(string name, Vector3 position, params Behaviour[] components) => AddOn(null, name, position, components);
+
+    private void AddOn(SceneObject? parent, string name, Vector3 position, params Behaviour[] components)
     {
         CommitInspector();
         SceneObject? made = null;
         _history.Do($"Add {name}", [], () =>
         {
             made = _scene!.Add(Unique(name));
+            made.SetParent(parent, stay: false);
             made.Position = position;
             foreach (var c in components) made.Add(c);
             return [made];
@@ -401,8 +433,8 @@ internal sealed unsafe partial class EditorApp
     private void AddScreenMenu()
     {
         _showScreen = true;
-        var menu = _scene!.Menus.Preview?.Object.Name ?? "";
-        if (menu.Length > 0) ImGui.TextDisabled($"In {menu}");
+        var menu = _scene!.Menus.Preview?.Object;
+        if (menu is not null) ImGui.TextDisabled($"In {menu.Name}");
         if (ImGui.MenuItem("Text##screen")) AddOnScreen("Text", new ScreenText { Spot = ScreenSpot.Top }, new Vector3(0, -40, 0));
         if (ImGui.MenuItem("Button")) AddOnScreen("Button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle }, default);
         if (ImGui.MenuItem("Slider or bar")) AddOnScreen("Slider", new Rose.Scenes.Slider { Spot = ScreenSpot.Middle }, default);
@@ -416,27 +448,25 @@ internal sealed unsafe partial class EditorApp
         _history.Do("Add " + name, [], () =>
         {
             var first = _scene.Objects.Count;
-            Make(name, new Menu { Escape = true });
-            Make("Paused", new ScreenText { Spot = ScreenSpot.Middle, Menu = name, Text = "Paused", Size = 56 }, 150);
-            Make("Resume button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Menu = name, Text = "Resume", Does = ButtonAction.CloseMenu }, 60);
-            Make("Restart button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Menu = name, Text = "Start again", Does = ButtonAction.RestartScene }, -10);
-            Make("Quit button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Menu = name, Text = "Quit", Does = ButtonAction.Quit }, -80);
+            var on = Make(name, new Menu { Escape = true }, null);
+            Make("Paused", new ScreenText { Spot = ScreenSpot.Middle, Text = "Paused", Size = 56 }, on, 150);
+            Make("Resume button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Text = "Resume", Does = ButtonAction.CloseMenu }, on, 60);
+            Make("Restart button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Text = "Start again", Does = ButtonAction.RestartScene }, on, -10);
+            Make("Quit button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Text = "Quit", Does = ButtonAction.Quit }, on, -80);
             return _scene.Objects.Skip(first).ToList();
+
+            SceneObject Make(string called, Behaviour what, SceneObject? parent, float up = 0)
+            {
+                var o = _scene.Add(called);
+                o.SetParent(parent, stay: false);
+                o.Position = new Vector3(0, up, 0);
+                o.Add(what);
+                return o;
+            }
         });
         Select(_scene.Objects.First(o => o.Name == name));
 
-        void Make(string called, Behaviour what, float up = 0)
-        {
-            var o = _scene.Add(called);
-            o.Position = new Vector3(0, up, 0);
-            o.Add(what);
-        }
-
-        void AddOnScreen(string called, ScreenItem item, Vector3 place)
-        {
-            item.Menu = menu;
-            Add(called, place, item);
-        }
+        void AddOnScreen(string called, ScreenItem item, Vector3 place) => AddOn(menu, called, place, item);
     }
 
     private void DrawToolbar()
@@ -486,7 +516,7 @@ internal sealed unsafe partial class EditorApp
 
     // ---- objects ----
 
-    private void DrawObjects()
+    private unsafe void DrawObjects()
     {
         var scene = _playing?.Scene ?? _scene!;
         ImGui.SetNextItemWidth(-1);
@@ -496,32 +526,92 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.Button("+ Add", new Vector2(-1, 0))) ImGui.OpenPopup("add");
             if (ImGui.BeginPopup("add")) { AddMenu(); ImGui.EndPopup(); }
         }
+        var (hung, hangOn) = (false, (SceneObject?)null);
         if (ImGui.BeginChild("list"))
         {
-            foreach (var o in scene.Objects.ToArray())
+            var tree = scene.Tree;
+            var hidden = int.MaxValue; // what is deeper than this is folded away
+            for (var i = 0; i < tree.Length; i++)
             {
-                if (_filter.Length > 0 && !o.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase)) continue;
+                var (o, depth) = tree[i];
+                var searching = _filter.Length > 0;
+                if (searching ? !o.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) : depth > hidden) continue;
+                hidden = int.MaxValue;
                 ImGui.PushID(o.Id);
-                if (!o.Active) ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+                var row = ImGui.GetFrameHeight() * 0.8f;
+                if (!searching)
+                {
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + depth * row);
+                    if (i + 1 < tree.Length && tree[i + 1].Depth > depth)
+                    {
+                        var folded = _folded.Contains(o.Id);
+                        if (Fold(folded, new Vector2(row, ImGui.GetTextLineHeight())) && !_folded.Remove(o.Id)) _folded.Add(o.Id);
+                        if (folded) hidden = depth;
+                    }
+                    else ImGui.Dummy(new Vector2(row, 1));
+                    ImGui.SameLine(0, 0);
+                }
+                var on = o.ActiveInScene;
+                if (!on) ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
                 if (ImGui.Selectable(o.Name.Length == 0 ? "(no name)" : o.Name, _selected.Contains(o.Id), ImGuiSelectableFlags.AllowDoubleClick))
                 {
                     if (ImGui.GetIO().KeyCtrl) { CommitInspector(); if (!_selected.Remove(o.Id)) _selected.Add(o.Id); }
                     else Select(o);
                     if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null) FocusSelection();
                 }
-                if (!o.Active) ImGui.PopStyleColor();
+                if (!on) ImGui.PopStyleColor();
+                if (_playing is null && ImGui.BeginDragDropSource())
+                {
+                    byte any = 0;
+                    ImGui.SetDragDropPayload("object", &any, 1);
+                    if (!_selected.Contains(o.Id)) Select(o);
+                    ImGui.TextUnformatted(_selected.Count > 1 ? $"{_selected.Count} objects" : o.Name);
+                    ImGui.EndDragDropSource();
+                }
+                if (_playing is null && ImGui.BeginDragDropTarget())
+                {
+                    if (!ImGui.AcceptDragDropPayload("object").IsNull) (hung, hangOn) = (true, o);
+                    ImGui.EndDragDropTarget();
+                }
                 if (_playing is null && ImGui.BeginPopupContextItem("object"))
                 {
                     if (!_selected.Contains(o.Id)) Select(o);
                     if (ImGui.MenuItem("Duplicate")) Duplicate();
                     if (ImGui.MenuItem("Delete")) Delete();
+                    if (o.Parent is { } parent && ImGui.MenuItem($"Take off {parent.Name}")) (hung, hangOn) = (true, null);
                     ImGui.EndPopup();
                 }
                 ImGui.PopID();
             }
             if (_playing is null && ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) Select(null);
+            // Letting go under the list hangs them on nothing.
+            var left = ImGui.GetContentRegionAvail();
+            if (_playing is null && left.Y > 4)
+            {
+                ImGui.Dummy(new Vector2(MathF.Max(1, left.X), left.Y));
+                if (ImGui.BeginDragDropTarget())
+                {
+                    if (!ImGui.AcceptDragDropPayload("object").IsNull) (hung, hangOn) = (true, null);
+                    ImGui.EndDragDropTarget();
+                }
+            }
         }
         ImGui.EndChild();
+        if (hung) Hang(Selection.ToList(), hangOn);
+    }
+
+    private readonly HashSet<int> _folded = new();
+
+    /// <summary>The little triangle before an object that others hang on.</summary>
+    private static bool Fold(bool folded, Vector2 size)
+    {
+        var at = ImGui.GetCursorScreenPos() + size * 0.5f;
+        var pressed = ImGui.InvisibleButton("fold", size);
+        var r = size.Y * 0.22f;
+        var color = ImGui.GetColorU32(ImGui.IsItemHovered() ? ImGuiCol.Text : ImGuiCol.TextDisabled);
+        if (folded) ImGui.GetWindowDrawList().AddTriangleFilled(at + new Vector2(-r, -r), at + new Vector2(r, 0), at + new Vector2(-r, r), color);
+        else ImGui.GetWindowDrawList().AddTriangleFilled(at + new Vector2(-r, -r), at + new Vector2(r, -r), at + new Vector2(0, r), color);
+        return pressed;
     }
 
     // ---- inspector ----
@@ -595,6 +685,7 @@ internal sealed unsafe partial class EditorApp
         var onScreen = o.Get<ScreenItem>() is not null;
         changed |= ImGui.DragFloat3("Position", ref o.Position, is3D && !onScreen ? 0.05f : 1);
         if (onScreen) ImGui.SetItemTooltip("Right and up from its spot on the screen, which counts as 720 high");
+        else if (o.Parent is { } parent) ImGui.SetItemTooltip($"From {parent.Name}, which it hangs on");
         else if (!is3D) ImGui.SetItemTooltip("Right, up, and depth: things with a bigger depth are drawn further back");
         if (is3D) changed |= ImGui.DragFloat3("Rotation", ref o.Rotation, 0.5f);
         else changed |= ImGui.DragFloat("Rotation", ref o.Rotation.Z, 0.5f);

@@ -15,9 +15,10 @@ internal static class Collisions
 
     public static Box? BoxOf(SceneObject o)
     {
-        if (!o.Active || o.Destroyed || o.Get<BoxCollider>() is not { } c) return null;
-        var half = Vector3.Abs(c.Size * o.Scale) * 0.5f;
-        var center = o.Position + c.Offset * o.Scale;
+        if (o.Destroyed || o.Get<BoxCollider>() is not { } c || !o.ActiveInScene) return null;
+        var scale = o.WorldScale;
+        var half = Vector3.Abs(c.Size * scale) * 0.5f;
+        var center = o.WorldPosition + c.Offset * scale;
         // 2D has no depth: everything reaches everything.
         if (!o.Scene.Is3D) (half.Z, center.Z) = (1e6f, 0);
         return new Box(center - half, center + half);
@@ -26,10 +27,11 @@ internal static class Collisions
     public static Blocked Move(SceneObject o, Vector3 delta)
     {
         if (!float.IsFinite(delta.X + delta.Y + delta.Z)) return Blocked.None;
-        if (BoxOf(o) is null) { o.Position += delta; return Blocked.None; }
+        if (BoxOf(o) is null) { o.WorldPosition += delta; return Blocked.None; }
         var walls = new List<Box>();
         foreach (var other in o.Scene.Objects)
-            if (other != o && other.Get<BoxCollider>() is { Solid: true } && BoxOf(other) is { } b) walls.Add(b);
+            // What hangs on it comes along, and is not in its way.
+            if (other != o && other.Get<BoxCollider>() is { Solid: true } && !other.IsUnder(o) && BoxOf(other) is { } b) walls.Add(b);
         var skin = Skin(o.Scene);
         var blocked = Blocked.None;
         for (var axis = 0; axis < 3; axis++)
@@ -47,7 +49,9 @@ internal static class Collisions
                 if (gap < -skin * 2) continue;
                 allowed = wanted > 0 ? MathF.Min(allowed, MathF.Max(0, gap)) : MathF.Max(allowed, -MathF.Max(0, gap));
             }
-            o.Position[axis] += allowed;
+            var step = Vector3.Zero;
+            step[axis] = allowed;
+            o.WorldPosition += step;
             if (allowed != wanted) blocked |= axis switch { 0 => Blocked.X, 2 => Blocked.Z, _ => wanted > 0 ? Blocked.Above : Blocked.Below };
         }
         return blocked;
@@ -70,6 +74,7 @@ internal static class Collisions
             {
                 var (b, second) = boxes[k];
                 if (a.Min.Y > b.Max.Y + skin || a.Max.Y + skin < b.Min.Y || a.Min.Z > b.Max.Z + skin || a.Max.Z + skin < b.Min.Z) continue;
+                if (first.IsUnder(second) || second.IsUnder(first)) continue; // parts of one thing
                 into.Add(first.Id < second.Id ? (first, second) : (second, first));
             }
         }
