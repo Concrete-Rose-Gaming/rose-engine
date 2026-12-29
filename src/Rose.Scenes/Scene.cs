@@ -4,7 +4,7 @@ using Rose.Render;
 namespace Rose.Scenes;
 
 /// <summary>
-/// What a scene draws and listens with: the engine's assets, renderer and input, and the models and shapes loaded so far.
+/// What a scene draws, sounds and listens with: the engine's assets, renderer, sound and input, and the models and shapes loaded so far.
 /// One per program; it outlives scenes.
 /// </summary>
 public sealed class SceneHost : IDisposable
@@ -12,16 +12,16 @@ public sealed class SceneHost : IDisposable
     private readonly Data.DataStore? _fixedData;
     private int _version;
 
-    public SceneHost(Assets.AssetStore assets, Renderer renderer, Input input)
+    public SceneHost(GameContext context)
     {
-        (Assets, Renderer, Input) = (assets, renderer, input);
-        _version = assets.Version;
+        (Assets, Renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
+        _version = Assets.Version;
     }
 
     /// <summary>No window: scenes can be read, played and saved, but not drawn. For tests and tools.</summary>
-    internal SceneHost(Data.DataStore data, Input input)
+    internal SceneHost(Data.DataStore data, Input input, Audio? audio = null)
     {
-        (Assets, Renderer, Input) = (null!, null!, input);
+        (Assets, Renderer, Input, Audio) = (null!, null!, input, audio ?? Audio.Nothing());
         _fixedData = data;
     }
 
@@ -34,6 +34,7 @@ public sealed class SceneHost : IDisposable
     public Assets.AssetStore Assets { get; }
     public Renderer Renderer { get; }
     public Input Input { get; }
+    public Audio Audio { get; }
 
     public Handle<Model> Model(AssetId id)
     {
@@ -156,6 +157,30 @@ public sealed class Scene
     {
         foreach (var o in _doomed) _objects.Remove(o);
         _doomed.Clear();
+    }
+
+    private readonly List<(SoundSource Source, Playing Sound)> _sounding = new();
+
+    /// <summary>Keep a sound with the object that makes it: <see cref="MoveSounds"/>.</summary>
+    internal void Sounding(SoundSource source, Playing sound)
+    {
+        if (Host.Audio.IsPlaying(sound)) _sounding.Add((source, sound));
+    }
+
+    /// <summary>
+    /// Sounds go where their object goes. When it is gone or switched off, one that would never end stops; a short one is
+    /// heard out, so a coin still rings after it is taken.
+    /// </summary>
+    internal void MoveSounds()
+    {
+        for (var i = _sounding.Count - 1; i >= 0; i--)
+        {
+            var (source, sound) = _sounding[i];
+            var here = source.Object is { Destroyed: false, Active: true };
+            if (!here && source.Loop) Host.Audio.Stop(sound, 0.1f);
+            else if (here) Host.Audio.SetPosition(sound, source.Object.Position);
+            if (!Host.Audio.IsPlaying(sound)) _sounding.RemoveAt(i);
+        }
     }
 
     /// <summary>Go to another scene of the project by name (or this one again, to restart it) after this update.</summary>

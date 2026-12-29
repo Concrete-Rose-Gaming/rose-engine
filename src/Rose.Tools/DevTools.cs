@@ -521,6 +521,13 @@ public sealed unsafe class DevTools : IOverlay
                 }
                 break;
             }
+            case AssetKind.Sound:
+                if (ImGui.Button("Play")) _context.Audio.Play(a.Id, SoundBus.Interface);
+                ImGui.SameLine();
+                if (ImGui.Button("Stop all sounds")) _context.Audio.StopAll();
+                ImGui.SameLine();
+                ImGui.TextDisabled($"{a.Bytes} bytes");
+                break;
             case AssetKind.Data:
                 ImGui.TextDisabled(TypeOf(_context.Assets.Data, a.Id));
                 if (ImGui.Button("Edit in the Data window")) (_showData, _dataSelected, _dataMessage) = (true, a.Id, "");

@@ -10,7 +10,7 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
     public void Init(GameContext context)
     {
         context.Assets.Mount(Path.Combine(folder, "Content"));
-        _host = new SceneHost(context.Assets, context.Renderer, context.Input);
+        _host = new SceneHost(context);
         _player = new ScenePlayer(Open(project.StartScene), Open);
     }
 

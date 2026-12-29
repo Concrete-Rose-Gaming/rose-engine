@@ -82,12 +82,18 @@ plist() { # executable, display name, bundle id, bundle folder
 PLIST
 }
 
+link_mixer() { # folder: SDL_mixer looks for SDL under a name of its own; point it at the file beside it (before signing)
+  install_name_tool -change @rpath/libSDL3.0.dylib @loader_path/libSDL3.dylib "$1/libSDL3_mixer.dylib"
+}
+
 make_editor_app() { # Apple silicon only: a self-contained .NET file can't be merged with lipo
   local app="$out/RoseEditor.app/Contents" from="$work/osx-arm64/editor"
   mkdir -p "$app/MacOS" "$app/Resources"
   mv "$from/Built" "$app/Resources/Built"
   cp -R "$from/." "$app/MacOS/"
   plist RoseEditor "Rose Editor" com.concreterosegaming.rose.editor "$app"
+  link_mixer "$app/MacOS"
+  link_mixer "$app/Resources/Built/Editor/Player"
   local file
   for file in "$app"/MacOS/*.dylib "$app"/Resources/Built/Editor/Player/*.dylib "$app/Resources/Built/Editor/Player/RosePlayer"; do
     codesign --force --sign - "$file"
@@ -100,14 +106,15 @@ make_app() { # game, display name, bundle id
   local app="$out/$1.app/Contents"
   mkdir -p "$app/MacOS" "$app/Resources"
   local file
-  for file in "$1" libSDL3.dylib; do
+  for file in "$1" libSDL3.dylib libSDL3_mixer.dylib; do
     lipo -create "$work/osx-arm64/$1/$file" "$work/osx-x64/$1/$file" -output "$app/MacOS/$file"
   done
   chmod +x "$app/MacOS/$1"
+  link_mixer "$app/MacOS"
   cp -R "$work/osx-arm64/$1/Built" "$app/Resources/Built"
   plist "$1" "$2" "$3" "$app"
   # Ad-hoc signature: Apple silicon refuses unsigned code. Not notarized, so Gatekeeper still asks on first launch.
-  codesign --force --sign - "$app/MacOS/libSDL3.dylib"
+  codesign --force --sign - "$app/MacOS/libSDL3.dylib" "$app/MacOS/libSDL3_mixer.dylib"
   codesign --force --sign - "$out/$1.app"
   codesign --verify --deep --strict "$out/$1.app"
 }

@@ -28,6 +28,8 @@ public abstract class Behaviour : DataAsset
     public Scene Scene => Object.Scene;
     /// <summary>Keys and mouse: <c>Input.IsDown(Key.Space)</c>, or named actions.</summary>
     protected Input Input => Scene.Host.Input;
+    /// <summary>Sounds and music: <c>Audio.Play(CoinSound)</c>, where <c>CoinSound</c> is a public <see cref="AssetId"/> field.</summary>
+    protected Audio Audio => Scene.Host.Audio;
 
     internal bool Started { get; set; }
     /// <summary>It threw while playing, so it is left alone until the scene starts again.</summary>

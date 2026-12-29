@@ -24,7 +24,9 @@ show() { # run something that opens a window
 for kind in 2D 3D; do
   game="Smoke $kind" # with a space, as people name things
   show "$editor" "$work/projects/$game" --new "$kind" --play --export "$work/exports" $flags --capture "$frames/editor-$kind.png"
-  show "$work/exports/$game/$game$exe" $flags --capture "$frames/game-$kind.png"
+  show "$work/exports/$game/$game$exe" $flags --capture "$frames/game-$kind.png" 2>&1 | tee "$work/log.txt"
+  # A test machine has no speakers, but the sound library still has to be there and start.
+  grep -q "sound on [a-z]" "$work/log.txt" && ! grep -Eq "sound on nothing|no sound|cannot be played" "$work/log.txt" || { echo "the exported $kind game could not start sound" >&2; exit 1; }
 done
 "$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png"
 rm -rf "$work"

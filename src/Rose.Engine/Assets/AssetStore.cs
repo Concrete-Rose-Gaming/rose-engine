@@ -125,6 +125,9 @@ public sealed class AssetStore : IDisposable
         return _modelById[id] = ModelFile.Read(ReadBytes(entry));
     }
 
+    /// <summary>Read a sound built by Forge. <see cref="Audio"/> does this, and keeps what it loaded: play sounds by id there.</summary>
+    public SoundFile LoadSound(AssetId id) => SoundFile.Read(ReadBytes(Expect(Entry(id), AssetKind.Sound)));
+
     private Handle<Texture> _white;
 
     /// <summary>One white pixel, for drawing plain coloured rectangles with the sprite batch.</summary>
