@@ -345,6 +345,7 @@ internal sealed partial class EditorApp
             Drag(target, io, mouse);
             if (ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
             _handle = null;
+            RecordDrag();
             _history.End(target is not null && OnScreen(target) is not null ? "Move" : _tool switch { Tool.Turn => "Turn", Tool.Scale => "Scale", _ => "Move" });
             return;
         }
@@ -368,7 +369,7 @@ internal sealed partial class EditorApp
         // What hangs on something else that is selected comes along by itself.
         var all = Selection.ToList();
         _dragged = all.Where(o => !all.Any(o.IsUnder)).Select(o => (o, o.WorldPosition, o.Position, o.Rotation, o.Scale)).ToList();
-        _history.Begin(Selection);
+        _history.Begin(_recording && _posed is { } root ? Selection.Append(root).Distinct() : Selection);
     }
 
     private void Select(SceneObject? o)
@@ -390,7 +391,7 @@ internal sealed partial class EditorApp
             Tool.Scale => Vector3.Transform(unit, o.WorldOrientation),
             _ => axis switch
             {
-                0 => Vector3.Transform(unit, on * Quaternion.CreateFromYawPitchRoll(o.Rotation.Y * MathF.PI / 180, 0, 0)),
+                0 => Vector3.Transform(unit, on * Quaternion.CreateFromYawPitchRoll((o.Rotation.Y + o.Turned.Y) * MathF.PI / 180, 0, 0)),
                 1 => Vector3.Transform(unit, on),
                 _ => Vector3.Transform(unit, o.WorldOrientation),
             },

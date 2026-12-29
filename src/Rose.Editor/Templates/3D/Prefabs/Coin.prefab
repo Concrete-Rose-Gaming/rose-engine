@@ -36,6 +36,36 @@
           "Sound": {
             "asset": "Game/Sounds/coin"
           }
+        },
+        {
+          "$type": "Rose.Scenes.Animations",
+          "StartWith": "bob",
+          "Clips": [
+            {
+              "Name": "bob",
+              "Length": 1.6,
+              "Loop": true,
+              "Tracks": [
+                {
+                  "What": "Position",
+                  "Keys": [
+                    {
+                      "At": 0,
+                      "Value": [0, 0, 0, 0]
+                    },
+                    {
+                      "At": 0.8,
+                      "Value": [0, 0.12, 0, 0]
+                    },
+                    {
+                      "At": 1.6,
+                      "Value": [0, 0, 0, 0]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ]
     }

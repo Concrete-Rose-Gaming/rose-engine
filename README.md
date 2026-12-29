@@ -123,6 +123,18 @@ Object.Get<Body>()!.Velocity = new Vector3(0, 900, 0);   // throw it up
 A script moves things that collide in `FixedUpdate`. A 3D model does not collide by its own shape yet: put boxes, balls and ramps on it, or on
 objects that hang on it.
 
+**Animation.** Select an object, open the **Animation** panel beside Content and press Animate. Choose a moment on the ruler, press **Record**, and move,
+turn or scale the object, or anything that hangs on it: each change becomes a key at that moment, and the engine fills in the way between them.
+**+ Animate** adds colours, sizes, pictures and other fields of components, your own scripts' too. Double-click a line for another key, drag a key to
+another moment, and right-click it to choose how it goes on to the next. Movement comes on top of the object's own place, so all copies of a coin
+bob where they stand. Clips can start with the scene or be played by a script:
+
+```csharp
+Object.Get<Animations>()!.Play("open");       // Playing says which one is, Stop leaves it where it is
+```
+
+Characters move with the clips of their own glTF or Aseprite file: the Animation field of a Model or Sprite names one.
+
 **Controls.** Project > Settings lists what the player can do, such as Jump, and the keys, mouse buttons and gamepad buttons that do it. Scripts ask by
 name and never know which it was. Gamepads work in both starters and in every menu. A button that Does Change Key lets the player choose another
 key for the control in its Target, as in the starters' Controls menu; the choice is kept for the next time, and so is how loud things are. In any text,
@@ -149,7 +161,7 @@ public override void OnLoaded() => FindWay(); // what a save cannot hold, such a
 A finished game keeps its saves in the player's own folder on that computer. Those made while playing in the editor are in the project's `.rose/Saves`
 (Project > Delete saved games). A script that changed since loads what still fits.
 
-Not in it yet: painting tile maps (LDtk does that). Scripts run with the same rights as any
+Not in it yet: painting tile maps (LDtk does that), going smoothly from one animation over into another. Scripts run with the same rights as any
 program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
 
 ## Requirements

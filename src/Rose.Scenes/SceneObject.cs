@@ -31,6 +31,12 @@ public sealed class SceneObject
     /// <summary>Times the parent's.</summary>
     public Vector3 Scale = Vector3.One;
 
+    /// <summary>
+    /// What <see cref="Animations"/> put on top of the three above. It is kept apart, so that animating an object never
+    /// loses its own place, and the editor can show an animation without changing the scene.
+    /// </summary>
+    internal Vector3 Moved, Turned, Grown = Vector3.One;
+
     public Scene Scene { get; internal set; } = null!;
     public bool Destroyed { get; internal set; }
     public IReadOnlyList<Behaviour> Behaviours => _behaviours;
@@ -89,16 +95,18 @@ public sealed class SceneObject
         ParentId = parent?.Id ?? 0;
         if (!stay) return;
         WorldPosition = position;
-        Scale = parent is null ? scale : Divide(scale, parent.WorldScale);
+        scale = Divide(parent is null ? scale : Divide(scale, parent.WorldScale), Grown);
+        for (var i = 0; i < 3; i++)
+            if (Grown[i] != 0) Scale[i] = scale[i]; // shrunk to nothing by an animation, it says nothing about its own size
         if (Scene.Is3D) TurnTo(orientation);
         else TurnTo(turn);
     }
 
     /// <summary>2D: turn it so that <see cref="WorldTurn"/> is this.</summary>
-    internal void TurnTo(float degrees) => Rotation.Z = Parent is { } p ? (degrees - p.WorldTurn) * Flip(p.WorldScale) : degrees;
+    internal void TurnTo(float degrees) => Rotation.Z = (Parent is { } p ? (degrees - p.WorldTurn) * Flip(p.WorldScale) : degrees) - Turned.Z;
 
     /// <summary>3D: turn it so that <see cref="WorldOrientation"/> is this.</summary>
-    internal void TurnTo(Quaternion orientation) => Rotation = Degrees(Parent is { } p ? Quaternion.Inverse(p.WorldOrientation) * orientation : orientation);
+    internal void TurnTo(Quaternion orientation) => Rotation = Degrees(Parent is { } p ? Quaternion.Inverse(p.WorldOrientation) * orientation : orientation) - Turned;
 
     /// <summary>Switched on, and so is everything it hangs on.</summary>
     public bool ActiveInScene
@@ -114,17 +122,17 @@ public sealed class SceneObject
     /// <summary>Where it is in the scene, whatever it hangs on.</summary>
     public Vector3 WorldPosition
     {
-        get => Parent is { } p ? p.WorldPosition + Vector3.Transform(Position * p.WorldScale, p.WorldOrientation) : Position;
-        set => Position = Parent is { } p ? Divide(Vector3.Transform(value - p.WorldPosition, Quaternion.Inverse(p.WorldOrientation)), p.WorldScale) : value;
+        get => Parent is { } p ? p.WorldPosition + Vector3.Transform((Position + Moved) * p.WorldScale, p.WorldOrientation) : Position + Moved;
+        set => Position = (Parent is { } p ? Divide(Vector3.Transform(value - p.WorldPosition, Quaternion.Inverse(p.WorldOrientation)), p.WorldScale) : value) - Moved;
     }
 
     /// <summary>Its size, times that of everything it hangs on. Things are never skewed: each axis only gets longer or shorter.</summary>
-    public Vector3 WorldScale => Parent is { } p ? p.WorldScale * Scale : Scale;
+    public Vector3 WorldScale => Parent is { } p ? p.WorldScale * Scale * Grown : Scale * Grown;
 
     /// <summary>2D: how it is turned in the scene, in degrees.</summary>
-    public float WorldTurn => Parent is { } p ? p.WorldTurn + Rotation.Z * Flip(p.WorldScale) : Rotation.Z;
+    public float WorldTurn => Parent is { } p ? p.WorldTurn + (Rotation.Z + Turned.Z) * Flip(p.WorldScale) : Rotation.Z + Turned.Z;
 
-    public Quaternion Orientation => FromDegrees(Rotation);
+    public Quaternion Orientation => FromDegrees(Rotation + Turned);
 
     /// <summary>How it is turned in the scene, whatever it hangs on.</summary>
     public Quaternion WorldOrientation => Parent is not { } p ? Orientation

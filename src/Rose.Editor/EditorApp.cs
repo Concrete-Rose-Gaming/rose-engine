@@ -125,7 +125,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             var shown = Selection.LastOrDefault(o => o.Get<Menu>() is not null || o.Get<ScreenItem>() is not null);
             _scene.Menus.Preview = shown?.Get<Menu>() ?? shown?.Get<ScreenItem>()?.Menu;
             _scene.Menus.Hidden = !_showScreen;
-            _scene.Draw(editing: true, (b, ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}"));
+            DrawPosed(() => _scene.Draw(editing: true, (b, ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}")));
         }
         else renderer.ClearColor = new Vector4(0.10f, 0.09f, 0.12f, 1);
     }
@@ -155,6 +155,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     {
         _ui.NewFrame(time.Delta);
         Shortcuts();
+        Pose();
         DrawLayout();
         _ui.EndFrame();
     }
