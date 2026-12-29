@@ -28,11 +28,28 @@ public static class SceneFile
             w.WriteRawValue(WriteSettings(scene));
             w.WriteNumber("lastId", scene.LastId);
             w.WriteStartArray("objects");
-            foreach (var o in scene.Objects) WriteObject(w, o, scene.Host.Data);
+            foreach (var o in scene.Objects)
+                if (!o.IsPart) WriteObject(w, o, scene.Host.Data);
             w.WriteEndArray();
             w.WriteEndObject();
         }
         return DataJson.Tidy(Encoding.UTF8.GetString(ms.ToArray())) + "\n";
+    }
+
+    /// <summary>The text of a prefab file: an object and what hangs on it, without the rest of its scene.</summary>
+    internal static string WritePrefab(SceneObject root)
+    {
+        var from = root.Scene;
+        var scene = new Scene(from.Host) { Name = root.Name, Is3D = from.Is3D, Background = from.Background, Realistic = from.Realistic, Sun = from.Sun };
+        foreach (var o in root.Descendants.Prepend(root))
+        {
+            if (o.IsPart) continue;
+            using var doc = JsonDocument.Parse(WriteObject(o));
+            var copy = ReadObject(doc.RootElement, scene, static _ => { });
+            if (o == root) (copy.ParentId, copy.Position) = (0, Vector3.Zero);
+            scene.Insert(scene.Objects.Count, copy);
+        }
+        return Write(scene);
     }
 
     /// <summary>The scene's own settings, without its objects.</summary>
@@ -68,6 +85,13 @@ public static class SceneFile
         Numbers(w, "position", o.Position.X, o.Position.Y, o.Position.Z);
         if (o.Rotation != Vector3.Zero) Numbers(w, "rotation", o.Rotation.X, o.Rotation.Y, o.Rotation.Z);
         if (o.Scale != Vector3.One) Numbers(w, "scale", o.Scale.X, o.Scale.Y, o.Scale.Z);
+        if (o.Prefab is not null)
+        {
+            // The rest is in the prefab's file.
+            w.WriteString("prefab", o.Prefab);
+            w.WriteEndObject();
+            return;
+        }
         w.WriteStartArray("components");
         foreach (var b in o.Behaviours)
             w.WriteRawValue(b is MissingBehaviour m ? m.Json : DataJson.Write(b, nameOf: data.NameOf));
@@ -109,6 +133,7 @@ public static class SceneFile
                 used.Add(o.Id);
             }
             scene.MendParents(warn);
+            foreach (var o in scene.Objects.ToArray()) scene.Fill(o, warn);
             return scene;
         }
         catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException)
@@ -128,6 +153,7 @@ public static class SceneFile
         if (e.TryGetProperty("sun", out var s)) scene.Sun = new Vector2(s[0].GetSingle(), s[1].GetSingle());
     }
 
+    /// <summary>Read one object. A use of a prefab is bare until <see cref="Scene.Fill(SceneObject, Action{string})"/> is called, once it is in the scene.</summary>
     internal static SceneObject ReadObject(JsonElement e, Scene scene, Action<string> warn)
     {
         var o = new SceneObject { Id = Math.Max(0, e.GetProperty("id").GetInt32()), Name = e.GetProperty("name").GetString() ?? "", Scene = scene };
@@ -136,7 +162,8 @@ public static class SceneFile
         if (e.TryGetProperty("position", out var p)) o.Position = Vector(p);
         if (e.TryGetProperty("rotation", out var r)) o.Rotation = Vector(r);
         if (e.TryGetProperty("scale", out var s)) o.Scale = Vector(s);
-        if (e.TryGetProperty("components", out var list))
+        if (e.TryGetProperty("prefab", out var prefab)) o.Prefab = prefab.GetString();
+        else if (e.TryGetProperty("components", out var list))
             foreach (var c in list.EnumerateArray()) o.Add(ReadBehaviour(c, scene, o.Name, warn));
         return o;
     }

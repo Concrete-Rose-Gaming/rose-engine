@@ -231,6 +231,7 @@ public sealed class EditorTests : IDisposable
             var scripts = new ScriptHost();
             scripts.Load(build.Scripts);
             var host = new SceneHost(new DataStore(project.Built), _input);
+            host.Prefabs.Folder = project.Prefabs;
             var scene = SceneFile.Load(GameProject.ScenePath(project.Scenes, project.Info.StartScene), host, m => Assert.Fail(m));
             Assert.Contains(scene.Objects, o => o.Get<GameCamera>() is not null);
             var player = Play(scene);

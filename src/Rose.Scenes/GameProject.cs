@@ -56,11 +56,13 @@ public sealed class GameProject
     }
 
     /// <summary>A scene name is a file name in the Scenes folder: never a path that leads out of it.</summary>
-    public static string ScenePath(string scenesFolder, string scene)
+    public static string ScenePath(string scenesFolder, string scene) => PathIn(scenesFolder, scene, SceneFile.Extension, "scene");
+
+    internal static string PathIn(string folder, string name, string extension, string kind)
     {
-        if (scene.Length == 0 || scene.IndexOfAny(['/', '\\', ':']) >= 0 || scene.Contains("..", StringComparison.Ordinal))
-            throw new InvalidDataException($"'{scene}' is not a scene name");
-        var path = Path.Combine(scenesFolder, scene + SceneFile.Extension);
-        return File.Exists(path) ? path : throw new FileNotFoundException($"there is no scene called '{scene}'", path);
+        if (name.Length == 0 || name.IndexOfAny(['/', '\\', ':']) >= 0 || name.Contains("..", StringComparison.Ordinal))
+            throw new InvalidDataException($"'{name}' is not a {kind} name");
+        var path = Path.Combine(folder, name + extension);
+        return File.Exists(path) ? path : throw new FileNotFoundException($"there is no {kind} called '{name}'", path);
     }
 }

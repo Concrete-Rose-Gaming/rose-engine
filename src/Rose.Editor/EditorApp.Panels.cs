@@ -45,6 +45,7 @@ internal sealed unsafe partial class EditorApp
     private ImFontPtr _codeFont;
     private string _filter = "", _message = "";
     private AssetId? _draggedAsset;
+    private string? _draggedPrefab;
 
     // Dialogs: the one asked for this frame, and what has been typed in it.
     private string? _dialog;
@@ -126,7 +127,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.IsKeyPressed(ImGuiKey.Z)) { if (io.KeyShift) Redo(); else Undo(); }
             if (ImGui.IsKeyPressed(ImGuiKey.Y)) Redo();
             if (ImGui.IsKeyPressed(ImGuiKey.D, false)) Duplicate();
-            if (ImGui.IsKeyPressed(ImGuiKey.A, false)) foreach (var o in _scene.Objects) _selected.Add(o.Id);
+            if (ImGui.IsKeyPressed(ImGuiKey.A, false)) foreach (var o in _scene.Objects) if (!o.IsPart) _selected.Add(o.Id);
             return;
         }
         if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) Delete();
@@ -160,7 +161,7 @@ internal sealed unsafe partial class EditorApp
     private List<SceneObject> WithHanging(IEnumerable<SceneObject> objects)
     {
         var chosen = objects.ToHashSet();
-        return _scene!.Tree.Select(n => n.Object).Where(o => chosen.Contains(o) || chosen.Any(o.IsUnder)).ToList();
+        return _scene!.Tree.Select(n => n.Object).Where(o => !o.IsPart && (chosen.Contains(o) || chosen.Any(o.IsUnder))).ToList();
     }
 
     /// <summary>Hang objects on another one, or on nothing, without them moving.</summary>
@@ -201,6 +202,7 @@ internal sealed unsafe partial class EditorApp
                 else copy.Position += _scene!.Is3D && copy.Get<ScreenItem>() is null ? new Vector3(1, 0, 0) : new Vector3(32, -32, 0);
                 _scene!.Insert(_scene.Objects.Count, copy);
                 numbers[o.Id] = copy.Id;
+                _scene.Fill(copy, Log.Warn);
                 copies.Add(copy);
             }
             return copies;
@@ -243,6 +245,21 @@ internal sealed unsafe partial class EditorApp
         else if (entry.Kind == AssetKind.Sound) Add(name, at, new SoundSource { Sound = id });
         else Log.Warn($"{name} is not something that can stand in a scene.");
     }
+
+    /// <summary>Put a use of a prefab into the scene.</summary>
+    private void AddPrefab(string prefab, Vector3 at) => Attempt(() =>
+    {
+        if (_isPrefab && prefab == _scene!.Name) throw new InvalidDataException("A prefab cannot have itself inside it.");
+        CommitInspector();
+        SceneObject? made = null;
+        _history.Do($"Add {prefab}", [], () =>
+        {
+            made = _scene!.Spawn(prefab, at);
+            made.Name = Unique(made.Name);
+            return [made];
+        });
+        Select(made);
+    });
 
     /// <summary>The middle of the scene view, on the ground in 3D.</summary>
     private Vector3 InFrontOfView()
@@ -346,7 +363,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.BeginMenu("Open scene", editing))
             {
                 foreach (var name in _project!.SceneNames)
-                    if (ImGui.MenuItem(name, "", name == _scene!.Name)) AskToSave(() => Attempt(() => OpenScene(name)));
+                    if (ImGui.MenuItem(name, "", !_isPrefab && name == _scene!.Name)) AskToSave(() => Attempt(() => OpenScene(name)));
                 ImGui.EndMenu();
             }
             if (ImGui.MenuItem("Save all", "Ctrl+S", false, editing)) SaveAll();
@@ -535,6 +552,7 @@ internal sealed unsafe partial class EditorApp
             {
                 var (o, depth) = tree[i];
                 var searching = _filter.Length > 0;
+                if (o.IsPart && _playing is null) continue; // the prefab's own business
                 if (searching ? !o.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) : depth > hidden) continue;
                 hidden = int.MaxValue;
                 ImGui.PushID(o.Id);
@@ -542,7 +560,7 @@ internal sealed unsafe partial class EditorApp
                 if (!searching)
                 {
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + depth * row);
-                    if (i + 1 < tree.Length && tree[i + 1].Depth > depth)
+                    if (HasRowsUnder(i))
                     {
                         var folded = _folded.Contains(o.Id);
                         if (Fold(folded, new Vector2(row, ImGui.GetTextLineHeight())) && !_folded.Remove(o.Id)) _folded.Add(o.Id);
@@ -552,6 +570,8 @@ internal sealed unsafe partial class EditorApp
                     ImGui.SameLine(0, 0);
                 }
                 var on = o.ActiveInScene;
+                var blue = o.Prefab is not null && on;
+                if (blue) ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.55f, 0.78f, 1, 1));
                 if (!on) ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
                 if (ImGui.Selectable(o.Name.Length == 0 ? "(no name)" : o.Name, _selected.Contains(o.Id), ImGuiSelectableFlags.AllowDoubleClick))
                 {
@@ -559,7 +579,7 @@ internal sealed unsafe partial class EditorApp
                     else Select(o);
                     if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null) FocusSelection();
                 }
-                if (!on) ImGui.PopStyleColor();
+                if (!on || blue) ImGui.PopStyleColor();
                 if (_playing is null && ImGui.BeginDragDropSource())
                 {
                     byte any = 0;
@@ -578,6 +598,12 @@ internal sealed unsafe partial class EditorApp
                     if (!_selected.Contains(o.Id)) Select(o);
                     if (ImGui.MenuItem("Duplicate")) Duplicate();
                     if (ImGui.MenuItem("Delete")) Delete();
+                    if (o.Prefab is null)
+                    {
+                        if (ImGui.MenuItem("Make a prefab")) MakePrefab(o);
+                        ImGui.SetItemTooltip("Keep it in Content, to use many times and change in one place");
+                    }
+                    else if (ImGui.MenuItem("Unlink from prefab")) Unlink(o);
                     if (o.Parent is { } parent && ImGui.MenuItem($"Take off {parent.Name}")) (hung, hangOn) = (true, null);
                     ImGui.EndPopup();
                 }
@@ -598,6 +624,14 @@ internal sealed unsafe partial class EditorApp
         }
         ImGui.EndChild();
         if (hung) Hang(Selection.ToList(), hangOn);
+
+        bool HasRowsUnder(int row)
+        {
+            var tree = scene.Tree;
+            for (var i = row + 1; i < tree.Length && tree[i].Depth > tree[row].Depth; i++)
+                if (_playing is not null || !tree[i].Object.IsPart) return true;
+            return false;
+        }
     }
 
     private readonly HashSet<int> _folded = new();
@@ -657,7 +691,7 @@ internal sealed unsafe partial class EditorApp
     private bool DrawSceneSettings()
     {
         var s = _scene!;
-        ImGui.TextUnformatted($"Scene: {s.Name}");
+        ImGui.TextUnformatted($"{(_isPrefab ? "Prefab" : "Scene")}: {s.Name}");
         ImGui.Separator();
         var changed = ImGui.ColorEdit3("Background", ref s.Background);
         if (s.Is3D)
@@ -691,6 +725,20 @@ internal sealed unsafe partial class EditorApp
         else changed |= ImGui.DragFloat("Rotation", ref o.Rotation.Z, 0.5f);
         changed |= ImGui.DragFloat3("Scale", ref o.Scale, 0.01f);
         ImGui.Spacing();
+
+        if (o.Prefab is { } prefab)
+        {
+            ImGui.TextWrapped($"From the prefab {prefab}. What it is made of is changed there, for every use of it at once.");
+            if (_playing is null)
+            {
+                if (ImGui.Button("Open prefab")) _pending = () => AskToSave(() => Attempt(() => OpenPrefab(prefab)));
+                ImGui.SameLine();
+                if (ImGui.Button("Unlink")) _pending = () => Unlink(o);
+                ImGui.SetItemTooltip("Make this one an ordinary object, which no longer changes with the prefab");
+                ImGui.PopID();
+                return changed;
+            }
+        }
 
         Behaviour? remove = null;
         (int From, int To)? reorder = null;
@@ -792,14 +840,17 @@ internal sealed unsafe partial class EditorApp
         ImGui.SameLine();
         if (ImGui.Button("New script...")) Ask("New script");
         ImGui.SameLine();
-        ImGui.TextDisabled("Drag things into the scene. Double-click a sound to hear it, a script to edit it.");
+        ImGui.TextDisabled("Drag things into the scene. Double-click a sound to hear it, a script or prefab to change it.");
         if (!ImGui.BeginChild("files")) { ImGui.EndChild(); return; }
         var size = 72 * ImGui.GetStyle().FontScaleDpi;
         var perRow = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / (size + ImGui.GetStyle().ItemSpacing.X)));
         var n = 0;
         foreach (var name in _project!.SceneNames)
-            if (Tile($"scene {name}", name, "Scene", size, null, name == _scene!.Name) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null)
+            if (Tile($"scene {name}", name, "Scene", size, null, !_isPrefab && name == _scene!.Name) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null)
                 AskToSave(() => Attempt(() => OpenScene(name)));
+        foreach (var name in _project.PrefabNames)
+            if (Tile($"prefab {name}", name, "Prefab", size, null, _isPrefab && name == _scene!.Name) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null)
+                AskToSave(() => Attempt(() => OpenPrefab(name)));
         foreach (var path in _project.ScriptFiles)
             if (Tile(path, Path.GetFileNameWithoutExtension(path), _problems.Any(p => p.File == path) ? "Script (errors)" : "Script", size, null, false) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 EditScript(path);
@@ -828,6 +879,14 @@ internal sealed unsafe partial class EditorApp
                 ImGui.SetDragDropPayload("asset", &any, 1);
                 ImGui.TextUnformatted(label);
                 _draggedAsset = asset.Id;
+                ImGui.EndDragDropSource();
+            }
+            if (kind == "Prefab" && _playing is null && ImGui.BeginDragDropSource())
+            {
+                byte any = 0;
+                ImGui.SetDragDropPayload("prefab", &any, 1);
+                ImGui.TextUnformatted(label);
+                _draggedPrefab = label;
                 ImGui.EndDragDropSource();
             }
             var draw = ImGui.GetWindowDrawList();
@@ -885,11 +944,15 @@ internal sealed unsafe partial class EditorApp
     /// <summary>A tile let go over the scene view becomes an object there.</summary>
     private void DropAsset()
     {
-        if (_draggedAsset is not { } id || ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
-        _draggedAsset = null;
+        if ((_draggedAsset is null && _draggedPrefab is null) || ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
+        var (asset, prefab) = (_draggedAsset, _draggedPrefab);
+        (_draggedAsset, _draggedPrefab) = (null, null);
         var mouse = ImGui.GetIO().MousePos;
         if (_playing is null && mouse.X >= _viewMin.X && mouse.Y >= _viewMin.Y && mouse.X < _viewMin.X + _viewSize.X && mouse.Y < _viewMin.Y + _viewSize.Y)
-            AddAsset(id, MouseInWorld(mouse));
+        {
+            if (prefab is not null) AddPrefab(prefab, MouseInWorld(mouse));
+            else AddAsset(asset!.Value, MouseInWorld(mouse));
+        }
     }
 
     // ---- scripts and console ----

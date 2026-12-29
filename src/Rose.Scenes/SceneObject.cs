@@ -13,6 +13,15 @@ public sealed class SceneObject
     /// <summary>Off: not drawn, updated or touched. A template to <see cref="Scene.Spawn"/> copies of is usually off.</summary>
     public bool Active = true;
     /// <summary>
+    /// The prefab it is a use of, or null. Its components and most of what hangs on it then come from the prefab's file;
+    /// its name, place, and whether it is switched on are its own.
+    /// </summary>
+    public string? Prefab { get; internal set; }
+
+    /// <summary>It came along with a prefab that is used in the scene, so the scene's file does not have it. Its number is below 0.</summary>
+    internal bool IsPart { get; init; }
+
+    /// <summary>
     /// In a 2D scene x is right, y is up and z only sorts (bigger is further back). In a 3D scene z goes forward. An
     /// object with a <see cref="Parent"/> counts from there, turned and scaled with it; <see cref="WorldPosition"/> does not.
     /// </summary>

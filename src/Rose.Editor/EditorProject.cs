@@ -21,6 +21,7 @@ internal sealed class EditorProject
     public string FilePath => Path.Combine(Root, GameProject.FileName);
     public string Content => Path.Combine(Root, "Content");
     public string Scenes => Path.Combine(Root, "Scenes");
+    public string Prefabs => Path.Combine(Root, "Prefabs");
     public string Scripts => Path.Combine(Root, "Scripts");
     /// <summary>Compiled content. Made from the rest, so it is not something to keep in version control.</summary>
     public string Built => Path.Combine(Root, ".rose", "Built");
@@ -33,7 +34,7 @@ internal sealed class EditorProject
         var file = Path.Combine(root, GameProject.FileName);
         if (!File.Exists(file)) throw new FileNotFoundException($"{root} is not a Rose project: it has no {GameProject.FileName}");
         var project = new EditorProject(root, GameProject.Load(file));
-        foreach (var dir in new[] { project.Content, project.Scenes, project.Scripts }) Directory.CreateDirectory(dir);
+        foreach (var dir in new[] { project.Content, project.Scenes, project.Prefabs, project.Scripts }) Directory.CreateDirectory(dir);
         return project;
     }
 
@@ -50,7 +51,10 @@ internal sealed class EditorProject
         return project;
     }
 
-    public IReadOnlyList<string> SceneNames => Directory.EnumerateFiles(Scenes, "*" + SceneFile.Extension)
+    public IReadOnlyList<string> SceneNames => Names(Scenes, SceneFile.Extension);
+    public IReadOnlyList<string> PrefabNames => Names(Prefabs, Rose.Scenes.Prefabs.Extension);
+
+    private static IReadOnlyList<string> Names(string folder, string extension) => Directory.EnumerateFiles(folder, "*" + extension)
         .Select(p => Path.GetFileNameWithoutExtension(p)!).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     public IReadOnlyList<string> ScriptFiles => Directory.EnumerateFiles(Scripts, "*.cs", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase).ToList();
@@ -158,6 +162,7 @@ internal sealed class EditorProject
             File.Copy(file, Path.Combine(target, file == player ? name + Path.GetExtension(player) : Path.GetFileName(file)), overwrite: true);
         Info.Save(Path.Combine(game, GameProject.FileName));
         CopyFolder(Scenes, Path.Combine(game, "Scenes"), f => f.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase));
+        CopyFolder(Prefabs, Path.Combine(game, "Prefabs"), f => f.EndsWith(Rose.Scenes.Prefabs.Extension, StringComparison.OrdinalIgnoreCase));
         CopyFolder(Built, Path.Combine(game, "Content"), IsContent);
         CopyFolder(engineContent, Path.Combine(game, "Engine"), IsContent, recurse: false);
         if (build.Scripts is not null) File.WriteAllBytes(Path.Combine(game, "Scripts.dll"), build.Scripts);
