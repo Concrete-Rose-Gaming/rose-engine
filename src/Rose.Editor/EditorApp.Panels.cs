@@ -424,19 +424,27 @@ internal sealed unsafe partial class EditorApp
                 {
                     var ground = kind == ShapeKind.Ground;
                     Add(kind.ToString(), at + (ground ? default : new Vector3(0, 0.5f, 0)), new Shape3D { Shape = kind },
-                        ground ? new BoxCollider { Size = new(1, 0.2f, 1), Offset = new(0, -0.1f, 0) } : new BoxCollider { Size = Vector3.One });
+                        kind switch
+                        {
+                            ShapeKind.Ground => new BoxCollider { Size = new(1, 0.2f, 1), Offset = new(0, -0.1f, 0) },
+                            ShapeKind.Ball => new BallCollider { Radius = 0.5f },
+                            ShapeKind.Ramp => new RampCollider { Size = Vector3.One },
+                            _ => new BoxCollider { Size = Vector3.One },
+                        });
                     if (ground) _scene.Objects[^1].Scale = new Vector3(20, 1, 20);
                 }
             if (ImGui.MenuItem("3D model")) Add("Model", at, new Model3D());
+            if (ImGui.MenuItem("Crate to push")) Add("Crate", at + new Vector3(0, 0.5f, 0), new Shape3D { Color = new(0.72f, 0.52f, 0.33f, 1) }, new BoxCollider { Size = Vector3.One }, new Body());
         }
         else
         {
             if (ImGui.MenuItem("Sprite")) Add("Sprite", at, new Sprite());
             if (ImGui.MenuItem("Wall or floor")) Add("Wall", at, new Sprite { Color = new(0.45f, 0.42f, 0.55f, 1), Size = new(256, 48) }, new BoxCollider { Size = new(256, 48, 1) });
+            if (ImGui.MenuItem("Crate to push")) Add("Crate", at, new Sprite { Color = new(0.72f, 0.52f, 0.33f, 1), Size = new(64, 64) }, new BoxCollider(), new Body());
         }
         if (ImGui.MenuItem("Player"))
         {
-            if (_scene.Is3D) Add("Player", at + new Vector3(0, 0.5f, 0), new Shape3D { Shape = ShapeKind.Cylinder, Color = new(0.9f, 0.45f, 0.55f, 1) }, new BoxCollider { Size = Vector3.One }, new PlayerControl { Speed = 5, JumpHeight = 1.5f, Gravity = 20 });
+            if (_scene.Is3D) Add("Player", at + new Vector3(0, 0.5f, 0), new Shape3D { Shape = ShapeKind.Cylinder, Color = new(0.9f, 0.45f, 0.55f, 1) }, new CapsuleCollider { Radius = 0.5f, Height = 1 }, new PlayerControl { Speed = 5, JumpHeight = 1.5f, Gravity = 20 });
             else Add("Player", at, new Sprite { Color = new(0.9f, 0.45f, 0.55f, 1) }, new BoxCollider(), new PlayerControl());
         }
         if (ImGui.MenuItem("Camera")) Add("Camera", at + (_scene.Is3D ? new Vector3(0, 3, -8) : default), new GameCamera());
@@ -786,10 +794,7 @@ internal sealed unsafe partial class EditorApp
                 try
                 {
                     var made = (Behaviour)create();
-                    // A box the size of what it is on is nearly always what is wanted.
-                    if (made is BoxCollider box)
-                        box.Size = LocalBounds(o) is { } fit ? Vector3.Max(fit.Max - fit.Min, new Vector3(is3D ? 0.05f : 1)) : is3D ? Vector3.One : box.Size;
-                    if (made is BoxCollider at && LocalBounds(o) is { } around) at.Offset = (around.Min + around.Max) * 0.5f;
+                    if (made is Collider collider) Fit(collider, o, is3D);
                     if (made is PlayerControl control && is3D) (control.Speed, control.JumpHeight, control.Gravity) = (5, 1.5f, 20);
                     if (made is Label label && is3D) label.Size = 0.5f;
                     o.Add(made);
@@ -803,6 +808,25 @@ internal sealed unsafe partial class EditorApp
         }
         ImGui.PopID();
         return changed;
+    }
+
+    /// <summary>A collider as large as what it is on is nearly always what is wanted.</summary>
+    private static void Fit(Collider collider, SceneObject o, bool is3D)
+    {
+        var size = is3D ? Vector3.One : new Vector3(64, 64, 1);
+        if (LocalBounds(o) is { } fit)
+        {
+            size = Vector3.Max(fit.Max - fit.Min, new Vector3(is3D ? 0.05f : 1));
+            collider.Offset = (fit.Min + fit.Max) * 0.5f;
+        }
+        var wide = is3D ? MathF.Max(size.X, size.Z) : size.X;
+        switch (collider)
+        {
+            case BoxCollider box: box.Size = size; break;
+            case RampCollider ramp: ramp.Size = size; break;
+            case BallCollider ball: ball.Radius = MathF.Max(wide, size.Y) / 2; break;
+            case CapsuleCollider capsule: (capsule.Radius, capsule.Height) = (wide / 2, size.Y); break;
+        }
     }
 
     private static string ShortName(string typeName) => typeName[(typeName.LastIndexOf('.') + 1)..];

@@ -44,8 +44,10 @@ public abstract class Behaviour : DataAsset
     public virtual void Update(float seconds) { }
     /// <summary>60 times a second while playing, however fast frames are drawn. Move things that collide here.</summary>
     public virtual void FixedUpdate(float seconds) { }
-    /// <summary>This object's <see cref="BoxCollider"/> started touching another's.</summary>
+    /// <summary>This object's <see cref="Collider"/> started touching another's.</summary>
     public virtual void OnTouch(SceneObject other) { }
+    /// <summary>They no longer touch, perhaps because <paramref name="other"/> is gone from the scene.</summary>
+    public virtual void OnLeave(SceneObject other) { }
     /// <summary>The <see cref="Button"/> on this object was pressed.</summary>
     public virtual void OnPress() { }
     /// <summary>The player moved the <see cref="Slider"/> on this object, to <paramref name="value"/>, 0 to 1.</summary>

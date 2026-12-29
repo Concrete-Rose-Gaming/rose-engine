@@ -3,16 +3,6 @@ using Rose.Data;
 
 namespace Rose.Scenes;
 
-/// <summary>A box other colliders notice. Solid ones stop whatever moves; others only report being touched, like a coin or a doorway.</summary>
-public sealed partial class BoxCollider : Behaviour
-{
-    [DataTip("Before the object's scale. The object's turn is ignored: the box always stands straight.")]
-    public Vector3 Size = new(64, 64, 1);
-    public Vector3 Offset;
-    [DataTip("Stops moving objects. Turn it off for things to touch or walk into, like coins.")]
-    public bool Solid = true;
-}
-
 public enum ControlStyle
 {
     /// <summary>Walks in every direction, seen from above (2D) or over the ground (3D).</summary>
@@ -21,7 +11,7 @@ public enum ControlStyle
     Platformer,
 }
 
-/// <summary>Lets the player move the object with WASD or the arrow keys, and jump with Space. Stops at solid colliders if it has one of its own.</summary>
+/// <summary>Lets the player move the object with WASD or the arrow keys, and jump with Space. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a <see cref="Body"/>.</summary>
 public sealed partial class PlayerControl : Behaviour
 {
     public ControlStyle Style;
@@ -71,7 +61,7 @@ public sealed partial class PlayerControl : Behaviour
         }
         _jump = false;
         _fall -= Gravity * seconds;
-        var hit = Object.Move(new Vector3(walk.X, _fall * seconds, Scene.Is3D ? walk.Y : 0));
+        var hit = Object.Walk(new Vector3(walk.X, _fall * seconds, Scene.Is3D ? walk.Y : 0));
         _grounded = (hit & Blocked.Below) != 0;
         if (_grounded || ((hit & Blocked.Above) != 0 && _fall > 0)) _fall = 0;
         // Models face the way they walk.

@@ -10,7 +10,7 @@ public sealed class ScenePlayer
 {
     private readonly Func<string, Scene> _load;
     private readonly Action<string> _error;
-    private HashSet<(int, int)> _touching = new(), _before = new();
+    private HashSet<(SceneObject A, SceneObject B)> _touching = new(), _before = new();
     private readonly List<(SceneObject A, SceneObject B)> _pairs = new();
 
     /// <param name="scene">The scene to start in. It is changed by playing: give it a copy to keep the original.</param>
@@ -33,8 +33,14 @@ public sealed class ScenePlayer
     {
         StartNew();
         var still = Scene.StandsStill;
+        Scene.StepSeconds = seconds;
         Each(b => { if (!still || b.RunsWhilePaused) b.FixedUpdate(seconds); });
-        if (!still) Touch();
+        if (!still)
+        {
+            if (Scene.Physics is null && Scene.All<Body>().Any()) Scene.Physics = new Physics(Scene);
+            Scene.Physics?.Step(seconds);
+            Touch();
+        }
         After();
     }
 
@@ -55,9 +61,11 @@ public sealed class ScenePlayer
         Scene.Draw(editing: false, Fail);
     }
 
-    /// <summary>Playing is over: silence, and the loudness as it was before the game changed it.</summary>
+    /// <summary>Playing is over: silence, no more physics, and the loudness as it was before the game changed it.</summary>
     public void Stop()
     {
+        Scene.Physics?.Dispose();
+        Scene.Physics = null;
         var audio = Scene.Host.Audio;
         audio.StopAll();
         audio.MasterVolume = _volumes[0];
@@ -120,22 +128,28 @@ public sealed class ScenePlayer
     private void Touch()
     {
         Collisions.Pairs(Scene, _pairs);
+        Scene.Physics?.AddPairs(_pairs);
         (_before, _touching) = (_touching, _before);
         _touching.Clear();
         foreach (var (a, b) in _pairs)
         {
-            _touching.Add((a.Id, b.Id));
-            if (_before.Contains((a.Id, b.Id))) continue;
-            Tell(a, b);
-            Tell(b, a);
+            if (!_touching.Add((a, b)) || _before.Contains((a, b))) continue;
+            Tell(a, b, static (me, other) => me.OnTouch(other));
+            Tell(b, a, static (me, other) => me.OnTouch(other));
+        }
+        foreach (var (a, b) in _before)
+        {
+            if (_touching.Contains((a, b))) continue;
+            Tell(a, b, static (me, other) => me.OnLeave(other));
+            Tell(b, a, static (me, other) => me.OnLeave(other));
         }
 
-        void Tell(SceneObject me, SceneObject other)
+        void Tell(SceneObject me, SceneObject other, Action<Behaviour, SceneObject> what)
         {
             foreach (var b in me.Behaviours.ToArray())
             {
-                if (me.Destroyed || other.Destroyed) return;
-                if (!b.Faulted && b.Started) Try(b, x => x.OnTouch(other));
+                if (me.Destroyed) return;
+                if (!b.Faulted && b.Started) Try(b, x => what(x, other));
             }
         }
     }
@@ -146,7 +160,10 @@ public sealed class ScenePlayer
         if (Scene.Next is not { } next) return;
         try
         {
+            var before = Scene;
             Scene = _load(next);
+            before.Physics?.Dispose();
+            before.Physics = null;
             _touching.Clear();
             Scene.Host.Audio.StopLoops();
             _musicBefore = Scene.Host.Audio.MusicAsked;

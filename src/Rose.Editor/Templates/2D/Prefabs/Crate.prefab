@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": false,
+    "background": [0.16, 0.14, 0.24],
+    "realistic": false,
+    "sun": [50, -40]
+  },
+  "lastId": 1,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Crate",
+      "position": [0, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [48, 48],
+          "Color": [0.72, 0.52, 0.33, 1],
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [48, 48, 1]
+        },
+        {
+          "$type": "Rose.Scenes.Body"
+        },
+        {
+          "$type": "Respawn",
+          "FallLimit": -600
+        }
+      ]
+    }
+  ]
+}

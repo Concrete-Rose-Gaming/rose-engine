@@ -6,7 +6,7 @@
     "realistic": true,
     "sun": [50, -40]
   },
-  "lastId": 23,
+  "lastId": 27,
   "objects": [
     {
       "id": 1,
@@ -36,8 +36,9 @@
           "MovingAnimation": "walk"
         },
         {
-          "$type": "Rose.Scenes.BoxCollider",
-          "Size": [0.5, 0.8, 0.5],
+          "$type": "Rose.Scenes.CapsuleCollider",
+          "Radius": 0.25,
+          "Height": 0.8,
           "Offset": [0, 0.4, 0]
         },
         {
@@ -353,6 +354,44 @@
           "Spot": "Middle",
           "Value": 1,
           "Controls": "Volume"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Crate",
+      "position": [-3.6, 0.3, 0.4],
+      "scale": [0.6, 0.6, 0.6],
+      "prefab": "Crate"
+    },
+    {
+      "id": 25,
+      "name": "Crate",
+      "position": [-2.9, 0.3, 0.4],
+      "scale": [0.6, 0.6, 0.6],
+      "prefab": "Crate"
+    },
+    {
+      "id": 26,
+      "name": "Crate",
+      "position": [-3.25, 0.9, 0.4],
+      "scale": [0.6, 0.6, 0.6],
+      "prefab": "Crate"
+    },
+    {
+      "id": 27,
+      "name": "Ramp",
+      "position": [2.5, 0.4, 2.2],
+      "scale": [1.6, 0.8, 2],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Ramp",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.RampCollider",
+          "Size": [1, 1, 1]
         }
       ]
     }

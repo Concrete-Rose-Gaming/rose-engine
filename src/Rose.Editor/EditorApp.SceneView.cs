@@ -196,6 +196,38 @@ internal sealed partial class EditorApp
                 if ((i & bit) == 0 && (_scene.Is3D || i < 4)) Line3(draw, c[i], c[i | bit], color, thickness);
     }
 
+    /// <summary>The space a collider takes up.</summary>
+    private void Outline(ImDrawListPtr draw, in Collisions.Volume volume, uint color)
+    {
+        var v = volume;
+        var unit = Collisions.Unit(_scene!);
+        Vector3 At(Vector3 local)
+        {
+            var p = (v.Center + Vector3.Transform(local, v.Turn)) / unit;
+            return _scene!.Is3D ? p : p with { Z = 0 };
+        }
+        if (v.Form != Collisions.Form.Capsule)
+        {
+            BoxLines(draw, v.Corners().Select(At).ToArray(), color, 1);
+            return;
+        }
+        // Two rounds and the lines between them. In 3D it is seen from three sides.
+        Around(Vector3.UnitX);
+        if (!_scene!.Is3D) return;
+        Around(Vector3.UnitZ);
+        foreach (var y in v.Reach > 0 ? new[] { v.Reach, -v.Reach } : [0])
+            for (var i = 0; i < 32; i++) Line3(draw, At(Flat(i, y)), At(Flat(i + 1, y)), color);
+
+        Vector3 Flat(int i, float y) => new(MathF.Cos(i * MathF.Tau / 32) * v.Radius, y, MathF.Sin(i * MathF.Tau / 32) * v.Radius);
+        void Around(Vector3 side)
+        {
+            for (var i = 0; i < 32; i++) Line3(draw, At(Point(i, i < 16)), At(Point(i + 1, i < 16)), color);
+            Line3(draw, At(side * v.Radius + Vector3.UnitY * v.Reach), At(side * v.Radius - Vector3.UnitY * v.Reach), color);
+            Line3(draw, At(-side * v.Radius + Vector3.UnitY * v.Reach), At(-side * v.Radius - Vector3.UnitY * v.Reach), color);
+            Vector3 Point(int i, bool upper) => side * (MathF.Cos(i * MathF.Tau / 32) * v.Radius) + Vector3.UnitY * (MathF.Sin(i * MathF.Tau / 32) * v.Radius + (upper ? v.Reach : -v.Reach));
+        }
+    }
+
     private void DrawMarks(ImDrawListPtr draw, SceneObject o)
     {
         var selected = _selected.Contains(o.Id);
@@ -209,14 +241,8 @@ internal sealed partial class EditorApp
         }
         var corners = Corners(o);
         if (selected && corners is not null) BoxLines(draw, corners, accent, 2);
-        if (selected && o.Get<BoxCollider>() is { } box)
-        {
-            // Straight whatever way the object is turned, because that is how it collides.
-            var half = Vector3.Abs(box.Size * o.WorldScale) * 0.5f;
-            var middle = o.WorldPosition + box.Offset * o.WorldScale;
-            var c = Enumerable.Range(0, 8).Select(i => middle + half * new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1)).ToArray();
-            BoxLines(draw, c, ImGui.GetColorU32(new Vector4(0.35f, 0.95f, 0.5f, 0.9f)), 1);
-        }
+        if (selected)
+            foreach (ref readonly var v in Collisions.VolumesOf(o)) Outline(draw, v, ImGui.GetColorU32(new Vector4(0.35f, 0.95f, 0.5f, 0.9f)));
         if (o.Get<GameCamera>() is { } camera && !_scene!.Is3D)
         {
             // What the game's window will show.

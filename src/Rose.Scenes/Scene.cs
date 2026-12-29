@@ -311,6 +311,24 @@ public sealed class Scene
         _doomed.Clear();
     }
 
+    // ---- colliders ----
+
+    /// <summary>How long one <see cref="Behaviour.FixedUpdate"/> stands for.</summary>
+    internal float StepSeconds { get; set; } = 1 / 60f;
+
+    /// <summary>Made when the first <see cref="Body"/> needs it.</summary>
+    internal Physics? Physics { get; set; }
+
+    /// <summary>
+    /// Look along a line for the first solid collider: whether a guard sees the player, what a shot hits, how far the ground is.
+    /// </summary>
+    /// <param name="direction">Which way. Its length does not matter.</param>
+    /// <param name="except">Not this one, nor what hangs on it: usually the object that looks.</param>
+    /// <returns>What is there, or null when the way is free.</returns>
+    public Seen? Look(Vector3 from, Vector3 direction, float distance, SceneObject? except = null) => Collisions.Look(this, from, direction, distance, except);
+
+    public Seen? Look(Vector2 from, Vector2 direction, float distance, SceneObject? except = null) => Look(new Vector3(from, 0), new Vector3(direction, 0), distance, except);
+
     private readonly List<(SoundSource Source, Playing Sound)> _sounding = new();
 
     /// <summary>Keep a sound with the object that makes it: <see cref="MoveSounds"/>.</summary>

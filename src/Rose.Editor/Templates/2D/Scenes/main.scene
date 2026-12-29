@@ -6,7 +6,7 @@
     "realistic": false,
     "sun": [50, -40]
   },
-  "lastId": 33,
+  "lastId": 37,
   "objects": [
     {
       "id": 1,
@@ -449,6 +449,41 @@
           "Spot": "Middle",
           "Value": 1,
           "Controls": "Volume"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Crate",
+      "position": [-70, -176, 0],
+      "prefab": "Crate"
+    },
+    {
+      "id": 35,
+      "name": "Crate",
+      "position": [-18, -176, 0],
+      "prefab": "Crate"
+    },
+    {
+      "id": 36,
+      "name": "Crate",
+      "position": [-44, -128, 0],
+      "prefab": "Crate"
+    },
+    {
+      "id": 37,
+      "name": "Plank",
+      "position": [641.7, -160, 1],
+      "rotation": [0, 0, 33.69],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Size": [180, 24],
+          "Color": [0.55, 0.4, 0.3, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [180, 24, 1]
         }
       ]
     }

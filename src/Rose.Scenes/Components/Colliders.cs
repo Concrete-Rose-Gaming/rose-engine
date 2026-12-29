@@ -1,0 +1,46 @@
+using System.Numerics;
+using Rose.Data;
+
+namespace Rose.Scenes;
+
+/// <summary>
+/// The space an object takes up for others. Solid ones stop whatever moves; others only report being touched, like a coin
+/// or a doorway. It turns and grows with the object. An object can have several.
+/// </summary>
+public abstract partial class Collider : Behaviour
+{
+    [DataTip("Where its middle is, from the object's. Before the object's scale.")]
+    public Vector3 Offset;
+    [DataTip("Stops moving objects. Turn it off for things to touch or walk into, like coins.")]
+    public bool Solid = true;
+}
+
+/// <summary>A box: walls, floors, crates, and with the object turned, ramps.</summary>
+public sealed partial class BoxCollider : Collider
+{
+    [DataTip("Before the object's scale. In 2D only x and y count.")]
+    public Vector3 Size = new(64, 64, 1);
+}
+
+/// <summary>A box with a sloping top, which can be walked up: it climbs forwards, like the Ramp shape, and in 2D to the right.</summary>
+public sealed partial class RampCollider : Collider
+{
+    [DataTip("Before the object's scale. In 2D only x and y count.")]
+    public Vector3 Size = new(64, 64, 1);
+}
+
+/// <summary>A ball, or in 2D a circle.</summary>
+public sealed partial class BallCollider : Collider
+{
+    [DataTip("Before the object's scale. A ball stays round: the largest side of the scale counts.")]
+    public float Radius = 32;
+}
+
+/// <summary>An upright post with round ends. It slips past corners and over small steps, which suits people and animals.</summary>
+public sealed partial class CapsuleCollider : Collider
+{
+    [DataTip("Before the object's scale.")]
+    public float Radius = 24;
+    [DataTip("From end to end, with the round ends. Before the object's scale.")]
+    public float Height = 64;
+}

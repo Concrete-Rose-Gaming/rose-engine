@@ -7,6 +7,10 @@
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Physics, in plain C#: what falls and tumbles, and the geometry behind every collider, in 2D and 3D alike. MIT licensed. -->
+    <PackageReference Include="Jitter2" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Rose.Tests" />
     <InternalsVisibleTo Include="RoseEditor" />
   </ItemGroup>
