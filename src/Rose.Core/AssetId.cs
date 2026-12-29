@@ -23,4 +23,8 @@ public enum AssetKind : byte
     Data = 5,
     /// <summary>Zone map: tiles on stacked floors (walls, ground, stairs).</summary>
     Map = 6,
+    /// <summary>A sound effect or a piece of music.</summary>
+    Sound = 7,
+    /// <summary>A typeface to write text with.</summary>
+    Font = 8,
 }

@@ -6,7 +6,7 @@
     "realistic": false,
     "sun": [50, -40]
   },
-  "lastId": 24,
+  "lastId": 25,
   "objects": [
     {
       "id": 1,
@@ -42,7 +42,10 @@
           "Style": "Platformer",
           "Speed": 300,
           "JumpHeight": 170,
-          "Gravity": 1900
+          "Gravity": 1900,
+          "JumpSound": {
+            "asset": "Game/Sounds/jump"
+          }
         },
         {
           "$type": "Respawn",
@@ -242,7 +245,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -264,7 +270,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -286,7 +295,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -308,7 +320,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -330,7 +345,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -352,7 +370,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -374,7 +395,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -396,7 +420,10 @@
           "Solid": false
         },
         {
-          "$type": "Coin"
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
         }
       ]
     },
@@ -442,7 +469,22 @@
           "Solid": false
         },
         {
-          "$type": "Goal"
+          "$type": "Goal",
+          "Sound": {
+            "asset": "Game/Sounds/win"
+          }
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Sign",
+      "position": [-420, 60, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Label",
+          "Text": "Run with A and D or the arrow keys.\nJump with Space.",
+          "Size": 22
         }
       ]
     }

@@ -5,6 +5,25 @@
     <PackageReference Include="SDL3-CS.Linux" />
     <PackageReference Include="SDL3-CS.Windows" />
     <PackageReference Include="SDL3-CS.MacOS" />
+    <!-- Draws the letters of TrueType and OpenType fonts. Plain C#, nothing native. -->
+    <PackageReference Include="StbTrueTypeSharp" />
+    <!-- SDL_mixer. Its own library reads WAV, Ogg Vorbis, MP3 and FLAC; the packages also bring 4 MB of libraries for
+         formats we don't use, so the one file is picked out below instead of taking everything. -->
+    <PackageReference Include="SDL3-CS.Linux.Mixer" ExcludeAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="SDL3-CS.Windows.Mixer" ExcludeAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="SDL3-CS.MacOS.Mixer" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- The system built for, or this one. .NET does not tell a library which system the program using it is published for
+         (-r), so publishing for another one needs -p:MixerRid=<rid> as well, or this system's file goes along instead. -->
+    <MixerRid Condition="'$(MixerRid)' == ''">$(RuntimeIdentifier)</MixerRid>
+    <MixerRid Condition="'$(MixerRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</MixerRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <MixerLibrary Condition="$(MixerRid.StartsWith('linux'))" Include="$(PkgSDL3-CS_Linux_Mixer)/runtimes/$(MixerRid)/native/libSDL3_mixer.so" />
+    <MixerLibrary Condition="$(MixerRid.StartsWith('win'))" Include="$(PkgSDL3-CS_Windows_Mixer)/runtimes/$(MixerRid)/native/SDL3_mixer.dll" />
+    <MixerLibrary Condition="$(MixerRid.StartsWith('osx'))" Include="$(PkgSDL3-CS_MacOS_Mixer)/runtimes/$(MixerRid)/native/libSDL3_mixer.dylib" />
+    <None Include="@(MixerLibrary)" Link="%(Filename)%(Extension)" Visible="false" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rose.Tests" />

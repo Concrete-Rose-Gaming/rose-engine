@@ -33,17 +33,20 @@ public sealed class RoseGameAttribute(
 
 public sealed class GameContext
 {
-    internal GameContext(AssetStore assets, Renderer renderer, Window window, EngineOptions options)
+    internal GameContext(AssetStore assets, Renderer renderer, Window window, Audio audio, EngineOptions options)
     {
         Assets = assets;
         Renderer = renderer;
         Window = window;
+        Audio = audio;
         Options = options;
     }
 
     public AssetStore Assets { get; }
     public Renderer Renderer { get; }
     public Window Window { get; }
+    /// <summary>Sound effects and music.</summary>
+    public Audio Audio { get; }
     public EngineOptions Options { get; }
     /// <summary>Typed input actions (keyboard and mouse). Declare them in Init. Read them in FixedUpdate for the simulation, or in Update for the camera.</summary>
     public Input Input { get; } = new();

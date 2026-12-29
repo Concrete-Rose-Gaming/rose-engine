@@ -206,6 +206,8 @@ internal sealed unsafe partial class EditorApp
         var name = entry.Name[(entry.Name.LastIndexOf('/') + 1)..];
         if (entry.Kind is AssetKind.Sprite or AssetKind.Texture) Add(name, at, new Sprite { Picture = id });
         else if (entry.Kind == AssetKind.Model) Add(name, at, new Model3D { Model = id });
+        else if (entry.Kind == AssetKind.Font) Add("Text", at, new Label { Font = id, Size = _scene!.Is3D ? 0.5f : 32 });
+        else if (entry.Kind == AssetKind.Sound) Add(name, at, new SoundSource { Sound = id });
         else Log.Warn($"{name} is not something that can stand in a scene.");
     }
 
@@ -386,6 +388,8 @@ internal sealed unsafe partial class EditorApp
             else Add("Player", at, new Sprite { Color = new(0.9f, 0.45f, 0.55f, 1) }, new BoxCollider(), new PlayerControl());
         }
         if (ImGui.MenuItem("Camera")) Add("Camera", at + (_scene.Is3D ? new Vector3(0, 3, -8) : default), new GameCamera());
+        if (ImGui.MenuItem("Text")) Add("Text", at + (_scene.Is3D ? new Vector3(0, 1, 0) : default), new Label { Size = _scene.Is3D ? 0.5f : 32 });
+        if (ImGui.MenuItem("Sound")) Add("Sound", at, new SoundSource());
         if (ImGui.MenuItem("Empty object")) Add("Object", at);
     }
 
@@ -600,6 +604,7 @@ internal sealed unsafe partial class EditorApp
                         box.Size = LocalBounds(o) is { } fit ? Vector3.Max(fit.Max - fit.Min, new Vector3(is3D ? 0.05f : 1)) : is3D ? Vector3.One : box.Size;
                     if (made is BoxCollider at && LocalBounds(o) is { } around) at.Offset = (around.Min + around.Max) * 0.5f;
                     if (made is PlayerControl control && is3D) (control.Speed, control.JumpHeight, control.Gravity) = (5, 1.5f, 20);
+                    if (made is Label label && is3D) label.Size = 0.5f;
                     o.Add(made);
                     changed = true;
                 }
@@ -644,11 +649,11 @@ internal sealed unsafe partial class EditorApp
     private void DrawContent()
     {
         if (ImGui.Button("Open folder")) SDL.OpenURL(new Uri(_project!.Content).AbsoluteUri);
-        ImGui.SetItemTooltip("Put pictures (.png, .aseprite) and models (.glb, .gltf) here, or drop them on this window");
+        ImGui.SetItemTooltip("Put pictures (.png, .aseprite), models (.glb, .gltf), sounds (.wav, .ogg, .mp3, .flac) and fonts (.ttf, .otf) here, or drop them on this window");
         ImGui.SameLine();
         if (ImGui.Button("New script...")) Ask("New script");
         ImGui.SameLine();
-        ImGui.TextDisabled("Drag a picture or model into the scene. Double-click a script to edit it.");
+        ImGui.TextDisabled("Drag things into the scene. Double-click a sound to hear it, a script to edit it.");
         if (!ImGui.BeginChild("files")) { ImGui.EndChild(); return; }
         var size = 72 * ImGui.GetStyle().FontScaleDpi;
         var perRow = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / (size + ImGui.GetStyle().ItemSpacing.X)));
@@ -665,7 +670,8 @@ internal sealed unsafe partial class EditorApp
             if (!e.Name.StartsWith("Game/", StringComparison.Ordinal)) continue;
             var clicked = Tile(e.Id.ToString(), e.Name[(e.Name.LastIndexOf('/') + 1)..], e.Kind.ToString(), size, e, _selectedData == e.Id);
             if (clicked && e.Kind == AssetKind.Data) { Select(null); _selectedData = e.Id; }
-            if (clicked && e.Kind != AssetKind.Data && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null) AddAsset(e.Id, InFrontOfView());
+            if (clicked && e.Kind == AssetKind.Sound && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) TryOut(e.Id);
+            if (clicked && e.Kind is not (AssetKind.Data or AssetKind.Sound) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null) AddAsset(e.Id, InFrontOfView());
         }
         ImGui.EndChild();
 
@@ -677,7 +683,7 @@ internal sealed unsafe partial class EditorApp
             var from = ImGui.GetCursorScreenPos();
             var clicked = ImGui.Selectable("##tile", on, ImGuiSelectableFlags.AllowDoubleClick, new Vector2(side, side));
             ImGui.SetItemTooltip(asset is null ? $"{label} ({kind})" : $"{asset.Name} ({kind})");
-            if (asset is { Kind: AssetKind.Sprite or AssetKind.Texture or AssetKind.Model } && _playing is null && ImGui.BeginDragDropSource())
+            if (asset is { Kind: AssetKind.Sprite or AssetKind.Texture or AssetKind.Model or AssetKind.Sound or AssetKind.Font } && _playing is null && ImGui.BeginDragDropSource())
             {
                 byte any = 0;
                 ImGui.SetDragDropPayload("asset", &any, 1);
@@ -701,6 +707,19 @@ internal sealed unsafe partial class EditorApp
             return clicked;
         }
     }
+
+    private Playing _tryingOut;
+
+    /// <summary>Play a sound, or stop it if it is playing.</summary>
+    private void TryOut(AssetId sound)
+    {
+        var audio = _context.Audio;
+        var again = audio.IsPlaying(_tryingOut) && _triedOut == sound;
+        audio.Stop(_tryingOut);
+        if (!again) (_tryingOut, _triedOut) = (audio.Play(sound, SoundBus.Interface), sound);
+    }
+
+    private AssetId _triedOut;
 
     private bool Thumbnail(ImDrawListPtr draw, Formats.ManifestEntry e, Vector2 at, float side)
     {

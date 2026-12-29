@@ -37,7 +37,7 @@ public sealed class ContentBuilder
 
     public ContentBuilder(IReadOnlyList<IImporter>? importers = null, IReadOnlyList<ISpriteImporter>? spriteImporters = null)
     {
-        _importers = importers ?? [new TextureImporter(), new ShaderImporter(), new GltfImporter(), new LdtkImporter()];
+        _importers = importers ?? [new TextureImporter(), new ShaderImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter(), new FontImporter()];
         _spriteImporters = spriteImporters ?? [new AsepriteImporter(), new PngSpriteImporter()];
     }
 
@@ -150,7 +150,7 @@ public sealed class ContentBuilder
         manifest.Entries.AddRange(entries.OrderBy(e => e.Name, StringComparer.Ordinal));
 
         var duplicateNames = manifest.Entries.GroupBy(e => e.Name).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
-        foreach (var dup in duplicateNames) errors.Add($"Two assets map to the name '{dup}' (same file name, different extension?)");
+        foreach (var dup in duplicateNames) errors.Add($"Two assets map to the name '{dup}' (same file name, different extension?). Rename one, or put it in another folder.");
 
         var byKind = manifest.Entries.GroupBy(e => e.Kind).ToDictionary(g => g.Key, g => g.Sum(e => e.Bytes));
         var total = byKind.Values.Sum();
@@ -416,7 +416,7 @@ public sealed class ContentBuilder
         {
             var name = Path.GetFileName(file);
             if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
-                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmap", StringComparison.Ordinal) || name.EndsWith(".rmodel", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
+                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmap", StringComparison.Ordinal) || name.EndsWith(".rmodel", StringComparison.Ordinal) || name.EndsWith(".rsound", StringComparison.Ordinal) || name.EndsWith(".rfont", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
                 File.Delete(file);
         }
     }

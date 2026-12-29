@@ -19,6 +19,8 @@ public sealed record EngineOptions
     public double TickRate { get; init; } = 60;
     public bool HiddenWindow { get; init; }
     public bool GpuDebug { get; init; }
+    /// <summary>Play sounds to nobody: everything behaves the same, but the speakers are left alone.</summary>
+    public bool NoSound { get; init; }
     /// <summary>Open the developer tools (F1) at startup, in builds that include them.</summary>
     public bool ShowDevTools { get; init; }
     /// <summary>The whole command line, so a game can read its own flags under either host.</summary>
@@ -70,6 +72,7 @@ public sealed record EngineOptions
                 case "--tick-rate": o = o with { TickRate = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--hidden": o = o with { HiddenWindow = true }; break;
                 case "--gpu-debug": o = o with { GpuDebug = true }; break;
+                case "--no-sound": o = o with { NoSound = true }; break;
                 case "--dev-tools": o = o with { ShowDevTools = true }; break;
                 case "--size":
                     var parts = Next().Split('x');

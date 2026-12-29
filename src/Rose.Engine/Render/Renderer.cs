@@ -20,7 +20,7 @@ public sealed unsafe class Renderer : IDisposable
     private readonly StagingUploader _uploader;
     private nint _vertexShader;
     private nint _fragmentShader;
-    private nint _sampler;
+    private nint _sampler, _smoothSampler;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
     private readonly InstanceBuffer _spriteInstances;
     private readonly InstanceBuffer _uiInstances;
@@ -40,6 +40,8 @@ public sealed unsafe class Renderer : IDisposable
     public SpriteBatch Sprites { get; } = new();
     /// <summary>Sprites on the screen: one unit is one pixel, (0,0) is the bottom-left corner, +y is up.</summary>
     public SpriteBatch Ui { get; } = new();
+    /// <summary>Writes text into <see cref="Ui"/> or <see cref="Sprites"/>.</summary>
+    public TextPainter Text { get; }
     /// <summary>Drawn after the sprites, in order. Managed through <see cref="GameContext.AddOverlay"/>.</summary>
     internal List<IOverlay> Overlays { get; } = new();
     /// <summary>Sprites submitted in the frame being built (before <see cref="EndFrame"/>), or in the last one after it.</summary>
@@ -78,13 +80,15 @@ public sealed unsafe class Renderer : IDisposable
         _uploader = uploader;
         _spriteInstances = new InstanceBuffer(device, "sprites");
         _uiInstances = new InstanceBuffer(device, "ui");
+        Text = new TextPainter(device, assets, uploader);
         Meshes = new MeshBatch(device, uploader);
         Models = new ModelBatch(device, uploader);
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.vert"), "sprite.vert");
             _fragmentShader = device.CreateShader(assets.LoadShader("Engine/Shaders/sprite.frag"), "sprite.frag");
-            _sampler = CreateSampler(device);
+            _sampler = CreateSampler(device, SDL.GPUFilter.Nearest);
+            _smoothSampler = CreateSampler(device, SDL.GPUFilter.Linear);
             // Create pipelines up front so nothing that can fail runs inside an open render pass.
             Pipeline(device.SwapchainFormat);
             Pipeline(CaptureFormat);
@@ -101,13 +105,13 @@ public sealed unsafe class Renderer : IDisposable
 
     private const SDL.GPUTextureFormat CaptureFormat = SDL.GPUTextureFormat.R8G8B8A8Unorm;
 
-    private static nint CreateSampler(GpuDevice device)
+    private static nint CreateSampler(GpuDevice device, SDL.GPUFilter filter)
     {
         var samplerInfo = new SDL.GPUSamplerCreateInfo
         {
-            // Nearest: sprites are pixel art at 128 px; filtering is a per-asset setting later.
-            MinFilter = SDL.GPUFilter.Nearest,
-            MagFilter = SDL.GPUFilter.Nearest,
+            // Nearest for sprites, which are pixel art at 128 px (filtering is a per-asset setting later); linear for text.
+            MinFilter = filter,
+            MagFilter = filter,
             MipmapMode = SDL.GPUSamplerMipmapMode.Nearest,
             AddressModeU = SDL.GPUSamplerAddressMode.ClampToEdge,
             AddressModeV = SDL.GPUSamplerAddressMode.ClampToEdge,
@@ -209,6 +213,7 @@ public sealed unsafe class Renderer : IDisposable
         {
             Sprites.Clear();
             Ui.Clear();
+            Text.Trim();
             Meshes.Clear();
             Models.Clear();
             Flags.Clear();
@@ -270,7 +275,7 @@ public sealed unsafe class Renderer : IDisposable
                 Rose.Log.Warn($"Skipping {batch.Count} sprite(s) with stale texture handle {batch.Texture}");
                 continue;
             }
-            var binding = new SDL.GPUTextureSamplerBinding { Texture = texture.Handle, Sampler = _sampler };
+            var binding = new SDL.GPUTextureSamplerBinding { Texture = texture.Handle, Sampler = texture.Smooth ? _smoothSampler : _sampler };
             SDL.BindGPUFragmentSamplers(pass, 0, (nint)(&binding), 1);
             uniforms.BaseInstance = (uint)batch.First;
             SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
@@ -350,8 +355,9 @@ public sealed unsafe class Renderer : IDisposable
         Flags?.Dispose();
         Meshes.DisposeAll();
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
+        if (_smoothSampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _smoothSampler);
         if (_vertexShader != 0) SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
         if (_fragmentShader != 0) SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);
-        _sampler = _vertexShader = _fragmentShader = 0;
+        _sampler = _smoothSampler = _vertexShader = _fragmentShader = 0;
     }
 }

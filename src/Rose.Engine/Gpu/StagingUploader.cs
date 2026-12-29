@@ -16,17 +16,17 @@ public sealed unsafe class StagingUploader : IDisposable
     private nint _transfer;
     private uint _transferSize;
 
-    private readonly record struct Pending(bool IsTexture, nint Target, uint Mip, uint Width, uint Height, uint DstOffset, int SrcOffset, int Length);
+    private readonly record struct Pending(bool IsTexture, nint Target, uint Mip, uint X, uint Y, uint Width, uint Height, uint DstOffset, int SrcOffset, int Length);
 
     public StagingUploader(GpuDevice device) => _device = device;
 
     public bool HasWork => _pending.Count > 0;
 
-    public void UploadTexture(nint texture, uint mip, uint width, uint height, ReadOnlySpan<byte> pixels) =>
-        Enqueue(new Pending(true, texture, mip, width, height, 0, 0, pixels.Length), pixels);
+    public void UploadTexture(nint texture, uint mip, uint width, uint height, ReadOnlySpan<byte> pixels, uint x = 0, uint y = 0) =>
+        Enqueue(new Pending(true, texture, mip, x, y, width, height, 0, 0, pixels.Length), pixels);
 
     public void UploadBuffer(nint buffer, uint dstOffset, ReadOnlySpan<byte> data) =>
-        Enqueue(new Pending(false, buffer, 0, 0, 0, dstOffset, 0, data.Length), data);
+        Enqueue(new Pending(false, buffer, 0, 0, 0, 0, 0, dstOffset, 0, data.Length), data);
 
     /// <summary>Drop queued uploads into a resource that is about to be released.</summary>
     public void Forget(nint target) => _pending.RemoveAll(p => p.Target == target);
@@ -60,7 +60,7 @@ public sealed unsafe class StagingUploader : IDisposable
             if (p.IsTexture)
             {
                 var src = new SDL.GPUTextureTransferInfo { TransferBuffer = _transfer, Offset = (uint)p.SrcOffset, PixelsPerRow = p.Width, RowsPerLayer = p.Height };
-                var dst = new SDL.GPUTextureRegion { Texture = p.Target, MipLevel = p.Mip, W = p.Width, H = p.Height, D = 1 };
+                var dst = new SDL.GPUTextureRegion { Texture = p.Target, MipLevel = p.Mip, X = p.X, Y = p.Y, W = p.Width, H = p.Height, D = 1 };
                 SDL.UploadToGPUTexture(pass, in src, in dst, false);
             }
             else

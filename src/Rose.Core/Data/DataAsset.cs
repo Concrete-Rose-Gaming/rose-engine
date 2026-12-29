@@ -39,6 +39,10 @@ public sealed class DataTipAttribute(string text) : Attribute
     public string Text { get; } = text;
 }
 
+/// <summary>Text of several lines: the inspector gives it room, and Enter starts a new one.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class DataLinesAttribute : Attribute;
+
 /// <summary>The range the inspector offers for a number: a slider between the two.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class DataRangeAttribute(float min, float max) : Attribute
@@ -84,8 +88,8 @@ public interface IDataStruct<T> where T : struct, IDataStruct<T>
 /// <summary>How a list hands one of its items to a visitor.</summary>
 public delegate void ItemVisitor<T>(IDataVisitor visitor, string label, ref T item);
 
-/// <summary>Extra information about the next field, from <see cref="DataTipAttribute"/> and <see cref="DataRangeAttribute"/>.</summary>
-public readonly record struct DataHint(string? Tip, float Min, float Max, bool HasRange);
+/// <summary>Extra information about the next field, from <see cref="DataTipAttribute"/>, <see cref="DataRangeAttribute"/> and <see cref="DataLinesAttribute"/>.</summary>
+public readonly record struct DataHint(string? Tip, float Min, float Max, bool HasRange, bool Lines = false);
 
 /// <summary>The names and values of an enum, written by the generator so nothing reflects at runtime.</summary>
 public sealed class DataEnum(string[] names, long[] values, bool flags = false)

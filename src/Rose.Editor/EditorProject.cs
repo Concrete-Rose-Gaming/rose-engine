@@ -70,7 +70,7 @@ internal sealed class EditorProject
         IReadOnlyList<string> errors;
         try
         {
-            var builder = new ContentBuilder([new TextureImporter(), new GltfImporter(), new LdtkImporter()]);
+            var builder = new ContentBuilder([new TextureImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter(), new FontImporter()]);
             errors = builder.Build(new BuildOptions { Roots = [new ContentRoot("Game", Content)], OutputDirectory = Built }, log).Errors;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors = [ex.Message]; }
