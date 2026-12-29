@@ -119,7 +119,7 @@ internal sealed partial class EditorApp
 
     private void FocusSelection()
     {
-        if (_scene is null || Selection.ToList() is not { Count: > 0 } list) return;
+        if (_scene is null || Selection.Where(o => OnScreen(o) is null).ToList() is not { Count: > 0 } list) return;
         var middle = list.Aggregate(Vector3.Zero, (sum, o) => sum + o.Position) / list.Count;
         if (!_scene.Is3D) { _eye = middle; return; }
         var size = list.Max(o => Corners(o) is { } c ? (c[7] - c[0]).Length() : 1);
@@ -200,6 +200,13 @@ internal sealed partial class EditorApp
     {
         var selected = _selected.Contains(o.Id);
         var accent = ImGui.GetColorU32(new Vector4(1f, 0.62f, 0.2f, 1));
+        if (OnScreen(o) is { } item)
+        {
+            if (!selected || !o.Active || !item.Shown) return;
+            var (from, to) = ScreenBox(item);
+            draw.AddRect(from, to, accent, 0, 0, 2);
+            return;
+        }
         var corners = Corners(o);
         if (selected && corners is not null) BoxLines(draw, corners, accent, 2);
         if (selected && o.Get<BoxCollider>() is { } box)
@@ -218,12 +225,24 @@ internal sealed partial class EditorApp
             draw.AddRect(ToScreen(o.Position + new Vector3(-half.X, half.Y, 0)), ToScreen(o.Position + new Vector3(half.X, -half.Y, 0)), ImGui.GetColorU32(new Vector4(0.5f, 0.75f, 1, selected ? 0.9f : 0.35f)));
         }
         if (corners is not null && o.Active) return;
+        if (o.Get<Menu>() is not null) return; // it has no place in the world: it is found in the list
         // Nothing to see in the scene itself: a dot and a name, so it can be found and picked.
         if (!InFront(o.Position)) return;
         var at = ToScreen(o.Position);
         var color = selected ? accent : ImGui.GetColorU32(new Vector4(0.6f, 0.8f, 1, o.Active ? 0.9f : 0.45f));
         draw.AddCircleFilled(at, 5, color);
         draw.AddText(at + new Vector2(9, -8), color, o.Active ? o.Name : o.Name + " (off)");
+    }
+
+    /// <summary>What an object has on the screen, if it is a thing of the screen and not of the world.</summary>
+    private static ScreenItem? OnScreen(SceneObject o) => o.Get<ScreenItem>();
+
+    /// <summary>Its top-left and bottom-right corners in UI units.</summary>
+    private (Vector2 From, Vector2 To) ScreenBox(ScreenItem item)
+    {
+        var (middle, size) = item.Place();
+        middle.Y = _context.Renderer.ViewSize.Height - middle.Y;
+        return (_viewMin + (middle - size * 0.5f) / UnitZoom, _viewMin + (middle + size * 0.5f) / UnitZoom);
     }
 
     // ---- picking ----
@@ -237,8 +256,18 @@ internal sealed partial class EditorApp
         {
             var o = _scene.Objects[i];
             float score;
+            if (OnScreen(o) is { } item)
+            {
+                // Over the whole world, the last drawn on top.
+                var (from, to) = ScreenBox(item);
+                if (!o.Active || !item.Shown || mouse.X < from.X || mouse.Y < from.Y || mouse.X > to.X || mouse.Y > to.Y) continue;
+                score = -1e30f * (1 + _scene.Menus.DrawLayer(item) * 1e-3f + i * 1e-6f);
+                if (score <= bestScore) (best, bestScore) = (o, score);
+                continue;
+            }
             if (LocalBounds(o) is not { } box || !o.Active)
             {
+                if (o.Get<Menu>() is not null) continue;
                 if (!InFront(o.Position) || Vector2.Distance(ToScreen(o.Position), mouse) > 10) continue;
                 score = float.NegativeInfinity;
             }
@@ -279,7 +308,7 @@ internal sealed partial class EditorApp
     private void Handles(ImDrawListPtr draw, ImGuiIOPtr io, Vector2 mouse)
     {
         var target = _scene!.Objects.LastOrDefault(o => _selected.Contains(o.Id));
-        var over = target is not null && InFront(target.Position) ? DrawHandles(draw, target, mouse) : null;
+        var over = target is not null && OnScreen(target) is null && target.Get<Menu>() is null && InFront(target.Position) ? DrawHandles(draw, target, mouse) : null;
         if (_handle is not null)
         {
             // An undo or a build may have replaced the objects; the drag then has nothing to hold on to.
@@ -287,7 +316,7 @@ internal sealed partial class EditorApp
             Drag(target, io, mouse);
             if (ImGui.IsMouseDown(ImGuiMouseButton.Left)) return;
             _handle = null;
-            _history.End(_tool switch { Tool.Turn => "Turn", Tool.Scale => "Scale", _ => "Move" });
+            _history.End(target is not null && OnScreen(target) is not null ? "Move" : _tool switch { Tool.Turn => "Turn", Tool.Scale => "Scale", _ => "Move" });
             return;
         }
         if (!_overView || !ImGui.IsMouseClicked(ImGuiMouseButton.Left)) return;
@@ -301,7 +330,7 @@ internal sealed partial class EditorApp
             }
             if (picked is null || !_selected.Contains(picked.Id)) Select(picked);
             // Pressing on an object and dragging moves it, without aiming for a handle.
-            if (picked is null || _tool != Tool.Move) return;
+            if (picked is null || (_tool != Tool.Move && OnScreen(picked) is null)) return;
             over = 3;
         }
         _handle = over;
@@ -403,6 +432,15 @@ internal sealed partial class EditorApp
         var start = _dragged.First(d => d.Object == target);
         var snap = _snap != io.KeyCtrl;
         var handle = _handle!.Value;
+        if (OnScreen(target) is not null)
+        {
+            var moved = (mouse - _dragFrom) * UnitZoom / ScreenItem.Unit(new Vector2(_context.Renderer.ViewSize.Width, _context.Renderer.ViewSize.Height));
+            var way = new Vector3(moved.X, -moved.Y, 0);
+            for (var i = 0; i < 2; i++) way[i] = Round(start.Position[i] + way[i], snap ? 10 : 1) - start.Position[i];
+            // Things of the world that happen to be selected too are measured differently, and stay.
+            foreach (var d in _dragged) if (OnScreen(d.Object) is not null) d.Object.Position = d.Position + way;
+            return;
+        }
         if (_tool == Tool.Turn)
         {
             var center = ToScreen(start.Position);

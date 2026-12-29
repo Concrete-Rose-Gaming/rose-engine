@@ -6,7 +6,7 @@
     "realistic": true,
     "sun": [50, -40]
   },
-  "lastId": 15,
+  "lastId": 23,
   "objects": [
     {
       "id": 1,
@@ -358,6 +358,116 @@
           "Text": "Walk with WASD, jump with Space.",
           "Size": 0.32,
           "Color": [0.12, 0.14, 0.2, 1]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Coin counter",
+      "position": [24, -20, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Text": "Coins",
+          "Size": 36,
+          "Color": [0.12, 0.14, 0.2, 1]
+        },
+        {
+          "$type": "CoinCounter"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Pause menu",
+      "components": [
+        {
+          "$type": "Rose.Scenes.Menu",
+          "Escape": true
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Paused",
+      "position": [0, 170, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Menu": "Pause menu",
+          "Text": "Paused",
+          "Size": 56
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Resume button",
+      "position": [0, 80, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Menu": "Pause menu",
+          "Text": "Resume",
+          "Does": "CloseMenu"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Restart button",
+      "position": [0, 10, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Menu": "Pause menu",
+          "Text": "Start again",
+          "Does": "RestartScene"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Quit button",
+      "position": [0, -60, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Menu": "Pause menu",
+          "Text": "Quit",
+          "Does": "Quit"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Volume text",
+      "position": [0, -115, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Menu": "Pause menu",
+          "Text": "Volume",
+          "Size": 24
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Volume slider",
+      "position": [0, -145, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Slider",
+          "Spot": "Middle",
+          "Menu": "Pause menu",
+          "Value": 1,
+          "Controls": "Volume"
         }
       ]
     }

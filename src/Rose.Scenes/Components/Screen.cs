@@ -1,0 +1,258 @@
+using System.Numerics;
+using Rose.Assets;
+using Rose.Data;
+using Rose.Formats;
+using Rose.Render;
+
+namespace Rose.Scenes;
+
+/// <summary>The part of the screen something keeps to, whatever the shape of the window.</summary>
+public enum ScreenSpot { TopLeft, Top, TopRight, Left, Middle, Right, BottomLeft, Bottom, BottomRight }
+
+/// <summary>
+/// Something on the screen instead of in the world: a score, a health bar, a button. The object's position says how far
+/// from its <see cref="Spot"/> it is, right and up, on a screen that counts as 720 high: it grows with the window. The
+/// object's scale makes it bigger; its rotation is not used.
+/// </summary>
+public abstract partial class ScreenItem : Behaviour
+{
+    [DataTip("The part of the screen it keeps to. The object's position moves it from there, right and up; the screen counts as 720 high.")]
+    public ScreenSpot Spot;
+    [DataTip("The name of an object with a Menu component: it then shows only while that menu is open. Empty shows it all the time.")]
+    public string Menu = "";
+    [DataTip("Higher layers are drawn over lower ones. Within a layer, things further down the object list are on top.")]
+    public int Layer;
+
+    /// <summary>Width and height, before the object's scale. 0 is all of the screen that way.</summary>
+    internal abstract Vector2 Area { get; }
+    internal abstract void DrawAt(in ScreenPainter painter);
+
+    /// <summary>The player can point at it and use it now.</summary>
+    internal virtual bool Usable => false;
+
+    /// <summary>It is on the screen now: its menu is open, or it needs none.</summary>
+    public bool Shown => Scene.Menus.Shows(this);
+
+    /// <summary>Where it is on the screen: its middle and its size in pixels, from the bottom-left corner.</summary>
+    internal (Vector2 Middle, Vector2 Size) Place()
+    {
+        var screen = Scene.Host.ViewSize;
+        var unit = Unit(screen);
+        var size = Area;
+        var scale = new Vector2(MathF.Abs(Object.Scale.X), MathF.Abs(Object.Scale.Y));
+        size = new Vector2(size.X > 0 ? size.X * scale.X * unit : screen.X, size.Y > 0 ? size.Y * scale.Y * unit : screen.Y);
+        var spot = Corner(Spot);
+        return (spot * screen + (new Vector2(0.5f) - spot) * size + new Vector2(Object.Position.X, Object.Position.Y) * unit, size);
+    }
+
+    /// <summary>Pixels in one unit. A window much narrower than most shrinks things, so they do not run into each other.</summary>
+    internal static float Unit(Vector2 screen) => MathF.Min(screen.Y / 720, screen.X / 960);
+
+    private static Vector2 Corner(ScreenSpot spot) => new((int)spot % 3 * 0.5f, 1 - (int)spot / 3 * 0.5f);
+
+    /// <param name="pointer">Pixels from the top-left corner, as <see cref="Input.Pointer"/> is.</param>
+    internal bool Contains(Vector2 pointer)
+    {
+        var (middle, size) = Place();
+        var away = Vector2.Abs(new Vector2(pointer.X, Scene.Host.ViewSize.Y - pointer.Y) - middle);
+        return away.X <= size.X * 0.5f && away.Y <= size.Y * 0.5f;
+    }
+
+    public override void Draw(Renderer renderer)
+    {
+        if (!Shown) return;
+        var (middle, size) = Place();
+        var scale = MathF.Abs(Object.Scale.Y) * Unit(Scene.Host.ViewSize);
+        DrawAt(new ScreenPainter(Scene, renderer, middle, size, scale, Scene.Menus.DrawLayer(this), Scene.Menus.IsLit(this)));
+    }
+}
+
+/// <summary>Draws one <see cref="ScreenItem"/>, each thing over the last.</summary>
+internal readonly struct ScreenPainter(Scene scene, Renderer renderer, Vector2 middle, Vector2 size, float scale, int layer, bool lit)
+{
+    public Vector2 Middle => middle;
+    public Vector2 Size => size;
+    /// <summary>Pixels in one of the item's own units.</summary>
+    public float Scale => scale;
+    /// <summary>Pointed at, or chosen with the keyboard.</summary>
+    public bool Lit => lit;
+
+    public void Box(Vector2 middle, Vector2 size, Vector4 color, AssetId picture = default)
+    {
+        var assets = scene.Host.Assets;
+        var texture = picture != default && assets.Manifest.Find(picture) is { Kind: AssetKind.Texture } ? assets.LoadTexture(picture) : assets.White;
+        renderer.Ui.Draw(texture, new Vector3(middle, scene.Menus.NextDepth()), size, null, new Vector4(new Vector3(color.X, color.Y, color.Z) * color.W, color.W), 0, null, layer);
+    }
+
+    public void Text(string text, Vector2 at, Vector2 anchor, in TextStyle style) =>
+        renderer.Text.Draw(renderer.Ui, text, new Vector3(at, scene.Menus.NextDepth()), style with { Size = style.Size * scale, Wrap = style.Wrap * scale }, anchor, layer);
+}
+
+/// <summary>Text on the screen: a score, a title, a hint. In a script, <c>Object.Get&lt;ScreenText&gt;()!.Text = "Coins: 3"</c>.</summary>
+public sealed partial class ScreenText : ScreenItem
+{
+    [DataLines] public string Text = "Text";
+    [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
+    public AssetId Font;
+    [DataTip("How high a line of letters is, on a screen that counts as 720 high.")]
+    public float Size = 32;
+    public Vector4 Color = Vector4.One;
+    [DataTip("How the lines of longer text line up with each other.")]
+    public TextAlign Align;
+    [DataTip("Where a line goes on in the next. 0 never breaks a line by itself.")]
+    public float Wrap;
+
+    private TextStyle Style => new(Size) { Font = Font, Color = Color, Align = Align, Wrap = Wrap };
+
+    // Never quite 0, which would mean the whole screen.
+    internal override Vector2 Area => Vector2.Max(Scene.Host.Renderer?.Text.Measure(Text, Style) ?? default, new Vector2(0.01f));
+    internal override void DrawAt(in ScreenPainter p) => p.Text(Text, p.Middle, new Vector2(0.5f), Style);
+}
+
+/// <summary>A coloured box or a picture on the screen: behind text, or as a background.</summary>
+public sealed partial class Panel : ScreenItem
+{
+    [DataTip("Width and height on a screen that counts as 720 high. 0 fills the screen that way.")]
+    public Vector2 Size = new(400, 300);
+    [DataTip("The last number is how solid it is. A picture's colours are multiplied by it.")]
+    public Vector4 Color = new(0.10f, 0.09f, 0.14f, 0.85f);
+    [DataTip("A PNG file in Content, stretched to the size. Leave empty for a plain box.")]
+    public AssetId Picture;
+
+    internal override Vector2 Area => Vector2.Max(Size, default);
+    internal override void DrawAt(in ScreenPainter p) => p.Box(p.Middle, p.Size, Color, Picture);
+}
+
+/// <summary>What a <see cref="Button"/> does by itself.</summary>
+public enum ButtonAction
+{
+    /// <summary>Nothing: a script on the same object acts in <see cref="Behaviour.OnPress"/>.</summary>
+    Nothing,
+    /// <summary>Open the menu named by its target.</summary>
+    OpenMenu,
+    /// <summary>Close the open menu, back to the one before it or to the game.</summary>
+    CloseMenu,
+    /// <summary>Go to the scene named by its target.</summary>
+    GoToScene,
+    /// <summary>Start this scene again.</summary>
+    RestartScene,
+    /// <summary>End the game.</summary>
+    Quit,
+}
+
+/// <summary>
+/// Something to press on the screen, with the mouse, or with the arrow keys and Enter in a menu. It can open menus and
+/// change scenes by itself; scripts on the same object are told in <see cref="Behaviour.OnPress"/>.
+/// </summary>
+public sealed partial class Button : ScreenItem
+{
+    public string Text = "Button";
+    public ButtonAction Does;
+    [DataTip("The name of the menu or scene, if what it does needs one.")]
+    public string Target = "";
+    [DataTip("Width and height on a screen that counts as 720 high.")]
+    public Vector2 Size = new(260, 56);
+    public Vector4 Color = new(0.29f, 0.25f, 0.40f, 1);
+    [DataTip("Its colour while it is pointed at, or chosen with the keyboard.")]
+    public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
+    [DataTip("A PNG file in Content, stretched to the size. Leave empty for a plain box.")]
+    public AssetId Picture;
+    public Vector4 TextColor = Vector4.One;
+    public float TextSize = 28;
+    [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
+    public AssetId Font;
+    [DataTip("Played when it is pressed. Leave empty for none.")]
+    public AssetId Sound;
+
+    internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
+    internal override bool Usable => true;
+
+    internal override void DrawAt(in ScreenPainter p)
+    {
+        p.Box(p.Middle, p.Size, p.Lit ? LitColor : Color, Picture);
+        p.Text(Text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor, Align = TextAlign.Center });
+    }
+}
+
+/// <summary>What a <see cref="Slider"/> changes by itself.</summary>
+public enum SliderUse
+{
+    /// <summary>Nothing: scripts read or set its value.</summary>
+    Nothing,
+    /// <summary>How loud everything is.</summary>
+    Volume,
+    MusicVolume,
+    EffectsVolume,
+}
+
+/// <summary>
+/// A bar that is part full. The player can drag it, or it only shows something, like health. Scripts set and read
+/// <see cref="Value"/>, and are told in <see cref="Behaviour.OnSlide"/> when the player moves it.
+/// </summary>
+public sealed partial class Slider : ScreenItem
+{
+    [DataRange(0, 1)] public float Value = 0.5f;
+    [DataTip("Turn it off for a bar that only shows something, like health.")]
+    public bool PlayerMovesIt = true;
+    [DataTip("The loudness it sets by itself.")]
+    public SliderUse Controls;
+    [DataTip("Width and height on a screen that counts as 720 high.")]
+    public Vector2 Size = new(260, 24);
+    public Vector4 Color = new(0.29f, 0.25f, 0.40f, 1);
+    public Vector4 FullColor = new(0.95f, 0.78f, 0.35f, 1);
+    [DataTip("The full part's colour while it is pointed at, or chosen with the keyboard.")]
+    public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
+
+    internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
+    internal override bool Usable => PlayerMovesIt;
+
+    public override void Start()
+    {
+        // It shows how loud things are, also after another scene's slider changed that.
+        Value = Controls switch
+        {
+            SliderUse.Volume => Audio.MasterVolume,
+            SliderUse.MusicVolume => Audio.GetVolume(SoundBus.Music),
+            SliderUse.EffectsVolume => Audio.GetVolume(SoundBus.Effects),
+            _ => Value,
+        };
+    }
+
+    internal void Apply()
+    {
+        if (Controls == SliderUse.Volume) Audio.MasterVolume = Value;
+        else if (Controls == SliderUse.MusicVolume) Audio.SetVolume(SoundBus.Music, Value);
+        else if (Controls == SliderUse.EffectsVolume) Audio.SetVolume(SoundBus.Effects, Value);
+    }
+
+    internal override void DrawAt(in ScreenPainter p)
+    {
+        p.Box(p.Middle, p.Size, Color);
+        var full = p.Size.X * (float.IsFinite(Value) ? Math.Clamp(Value, 0, 1) : 0);
+        if (full > 0) p.Box(p.Middle - new Vector2((p.Size.X - full) * 0.5f, 0), p.Size with { X = full }, p.Lit ? LitColor : FullColor);
+    }
+}
+
+/// <summary>
+/// A menu: what shows while it is open is every screen component that names this object as its menu. Buttons and
+/// <see cref="Scene.OpenMenu"/> open it, and Escape can.
+/// </summary>
+public sealed partial class Menu : Behaviour
+{
+    [DataTip("Escape opens it, and closes it again: a pause menu.")]
+    public bool Escape;
+    [DataTip("It is open when the scene starts: a title screen.")]
+    public bool OpenAtStart;
+    [DataTip("The game stands still while it is open.")]
+    public bool Pauses = true;
+    [DataTip("Drawn over the game, behind the menu. The last number is how solid it is; 0 is none.")]
+    public Vector4 Shade = new(0.04f, 0.03f, 0.07f, 0.6f);
+
+    public override void Draw(Renderer renderer)
+    {
+        if (Shade.W <= 0 || Scene.Menus.Hidden || Scene.Menus.Open != this) return;
+        var screen = Scene.Host.ViewSize;
+        var color = new Vector4(new Vector3(Shade.X, Shade.Y, Shade.Z) * Shade.W, Shade.W);
+        renderer.Ui.Draw(Scene.Host.Assets.White, new Vector3(screen * 0.5f, 0), screen, null, color, 0, null, Menus.ShadeLayer);
+    }
+}

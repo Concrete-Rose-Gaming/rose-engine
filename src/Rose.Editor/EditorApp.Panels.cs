@@ -40,7 +40,7 @@ internal sealed unsafe partial class EditorApp
     private string? _focusScript;
     private readonly HashSet<AssetId> _unsavedData = new();
     private AssetId? _selectedData;
-    private bool _showGrid = true, _showConsole, _resetLayout = true, _showProject;
+    private bool _showGrid = true, _showScreen = true, _stopping, _showConsole, _resetLayout = true, _showProject;
     private int _frontContent;
     private ImFontPtr _codeFont;
     private string _filter = "", _message = "";
@@ -112,7 +112,8 @@ internal sealed unsafe partial class EditorApp
         if (ImGui.IsKeyPressed(ImGuiKey.F5, false)) { if (_playing is null) Play(); else Stop(); }
         if (_playing is not null)
         {
-            if (ImGui.IsKeyPressed(ImGuiKey.Escape, false)) Stop();
+            // The game's own pause menu needs Escape.
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape, false) && (_paused || !_playing.Scene.Menus.TakesEscape)) { Stop(); return; }
             if (ImGui.IsKeyPressed(ImGuiKey.F6, false)) _paused = !_paused;
             return;
         }
@@ -348,6 +349,8 @@ internal sealed unsafe partial class EditorApp
         if (ImGui.BeginMenu("View", _scene is not null))
         {
             ImGui.MenuItem("Grid", "", ref _showGrid);
+            ImGui.MenuItem("Things on the screen", "", ref _showScreen);
+            ImGui.SetItemTooltip("Scores, buttons and other things that stay on the screen while the game moves behind them");
             if (ImGui.MenuItem("Look at selection", "F", false, editing && _selected.Count > 0)) FocusSelection();
             if (ImGui.MenuItem("Reset panels")) _resetLayout = true;
             ImGui.EndMenu();
@@ -389,8 +392,51 @@ internal sealed unsafe partial class EditorApp
         }
         if (ImGui.MenuItem("Camera")) Add("Camera", at + (_scene.Is3D ? new Vector3(0, 3, -8) : default), new GameCamera());
         if (ImGui.MenuItem("Text")) Add("Text", at + (_scene.Is3D ? new Vector3(0, 1, 0) : default), new Label { Size = _scene.Is3D ? 0.5f : 32 });
+        if (ImGui.BeginMenu("On the screen")) { AddScreenMenu(); ImGui.EndMenu(); }
         if (ImGui.MenuItem("Sound")) Add("Sound", at, new SoundSource());
         if (ImGui.MenuItem("Empty object")) Add("Object", at);
+    }
+
+    /// <summary>What is added goes into the menu that is showing, so a menu can be filled one thing after another.</summary>
+    private void AddScreenMenu()
+    {
+        _showScreen = true;
+        var menu = _scene!.Menus.Preview?.Object.Name ?? "";
+        if (menu.Length > 0) ImGui.TextDisabled($"In {menu}");
+        if (ImGui.MenuItem("Text##screen")) AddOnScreen("Text", new ScreenText { Spot = ScreenSpot.Top }, new Vector3(0, -40, 0));
+        if (ImGui.MenuItem("Button")) AddOnScreen("Button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle }, default);
+        if (ImGui.MenuItem("Slider or bar")) AddOnScreen("Slider", new Rose.Scenes.Slider { Spot = ScreenSpot.Middle }, default);
+        if (ImGui.MenuItem("Panel or picture")) AddOnScreen("Panel", new Panel { Spot = ScreenSpot.Middle }, default);
+        ImGui.Separator();
+        if (!ImGui.MenuItem("Pause menu")) return;
+        // References are by name, so a second one needs a name of its own.
+        var name = "Pause menu";
+        for (var i = 2; _scene.Objects.Any(o => o.Name == name); i++) name = $"Pause menu {i}";
+        CommitInspector();
+        _history.Do("Add " + name, [], () =>
+        {
+            var first = _scene.Objects.Count;
+            Make(name, new Menu { Escape = true });
+            Make("Paused", new ScreenText { Spot = ScreenSpot.Middle, Menu = name, Text = "Paused", Size = 56 }, 150);
+            Make("Resume button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Menu = name, Text = "Resume", Does = ButtonAction.CloseMenu }, 60);
+            Make("Restart button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Menu = name, Text = "Start again", Does = ButtonAction.RestartScene }, -10);
+            Make("Quit button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle, Menu = name, Text = "Quit", Does = ButtonAction.Quit }, -80);
+            return _scene.Objects.Skip(first).ToList();
+        });
+        Select(_scene.Objects.First(o => o.Name == name));
+
+        void Make(string called, Behaviour what, float up = 0)
+        {
+            var o = _scene.Add(called);
+            o.Position = new Vector3(0, up, 0);
+            o.Add(what);
+        }
+
+        void AddOnScreen(string called, ScreenItem item, Vector3 place)
+        {
+            item.Menu = menu;
+            Add(called, place, item);
+        }
     }
 
     private void DrawToolbar()
@@ -410,7 +456,7 @@ internal sealed unsafe partial class EditorApp
             if (_playing is null) { if (ToolButton("Play", false, "Play this scene (F5)")) Play(); }
             else
             {
-                if (ToolButton("Stop", true, "Back to editing, with everything as it was (F5 or Esc)")) Stop();
+                if (ToolButton("Stop", true, "Back to editing, with everything as it was (F5, or Esc if the game does not use it)")) Stop();
                 if (ToolButton("Pause", _paused, "F6")) _paused = !_paused;
                 if (ToolButton("Step", false, "One frame at a time")) (_paused, _step) = (true, true);
             }
@@ -546,8 +592,10 @@ internal sealed unsafe partial class EditorApp
         changed |= ImGui.InputText("##name", ref o.Name, 128);
         if (_selected.Count > 1) ImGui.TextDisabled($"{_selected.Count} selected; this changes {o.Name}");
         var is3D = o.Scene.Is3D;
-        changed |= ImGui.DragFloat3("Position", ref o.Position, is3D ? 0.05f : 1);
-        if (!is3D) ImGui.SetItemTooltip("Right, up, and depth: things with a bigger depth are drawn further back");
+        var onScreen = o.Get<ScreenItem>() is not null;
+        changed |= ImGui.DragFloat3("Position", ref o.Position, is3D && !onScreen ? 0.05f : 1);
+        if (onScreen) ImGui.SetItemTooltip("Right and up from its spot on the screen, which counts as 720 high");
+        else if (!is3D) ImGui.SetItemTooltip("Right, up, and depth: things with a bigger depth are drawn further back");
         if (is3D) changed |= ImGui.DragFloat3("Rotation", ref o.Rotation, 0.5f);
         else changed |= ImGui.DragFloat("Rotation", ref o.Rotation.Z, 0.5f);
         changed |= ImGui.DragFloat3("Scale", ref o.Scale, 0.01f);

@@ -54,6 +54,7 @@ def game2d(px, frames):
     def count(ref, tol=12): return sum(1 for x in range(0, 1280, 4) for y in range(0, 720, 4) if near(px(x, y), ref, tol))
     return {
         'game: background': near(px(20, 20), (41, 36, 61), 6),
+        'game: the coin counter (white letters)': 200 < sum(1 for x in range(20, 220) for y in range(20, 75) if min(px(x, y)) > 200) < 4000,
         'game: grass': count((115, 184, 107)) > 100,
         'game: gold coins (sprites came along)': sum(1 for x in range(0, 1280, 2) for y in range(0, 720, 2) if near(px(x, y), (250, 205, 80), 30)) > 30,
         'game: the sign over the player (white letters, dark between them)': 300 < sum(1 for x in range(450, 830) for y in range(100, 165) if min(px(x, y)) > 200) < 5000,
@@ -68,7 +69,20 @@ def game3d(px, frames):
         'game: lit ground': count(lambda c: c[1] > c[0] + 40 and c[1] > c[2] + 40) > 10000,
         'game: the character (purple limbs)': count(lambda c: c[2] > c[1] + 60 and c[2] > 90) > 30,
         'game: the sign on the ground (dark letters)': 300 < sum(1 for x in range(350, 930) for y in range(430, 620) if max(px(x, y)) < 90) < 8000,
+        'game: the coin counter (dark letters)': 200 < sum(1 for x in range(20, 220) for y in range(20, 75) if max(px(x, y)) < 90) < 4000,
         'game: gold coins': count(lambda c: c[0] > c[2] + 90 and c[1] > c[2] + 50) > 20,
+    }
+
+
+def menu(px, frames):
+    # The mouse, wherever it is, may have lit one of the buttons.
+    def button(y): return near(px(520, y), (74, 64, 102), 8) or near(px(520, y), (204, 77, 107), 8)
+    return {
+        'menu: the game is darker behind it': max(px(20, 700)) < 110 and max(px(1260, 20)) < 110,
+        'menu: three buttons': all(button(y) for y in (280, 350, 420)),
+        'menu: nothing between them': not button(315) and not button(385),
+        'menu: white letters on the first': sum(1 for x in range(560, 720) for y in range(262, 300) if min(px(x, y)) > 200) > 150,
+        'menu: a full volume slider': all(near(px(x, 505), (242, 199, 89), 8) or near(px(x, 505), (204, 77, 107), 8) for x in (520, 640, 760)),
     }
 
 
@@ -78,7 +92,7 @@ for kind, path in zip(sys.argv[1::2], sys.argv[2::2], strict=True):
     w, h, px = read_png(path)
     assert (w, h) == (1280, 720), f'{path}: unexpected size {w}x{h}'
     frames[kind] = px
-    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models, 'editor2d': editor2d, 'game2d': game2d, 'game3d': game3d}[kind](px, frames).items():
+    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models, 'editor2d': editor2d, 'game2d': game2d, 'game3d': game3d, 'menu': menu}[kind](px, frames).items():
         print(('PASS ' if ok else 'FAIL ') + name)
         passed &= ok
 sys.exit(0 if passed else 1)

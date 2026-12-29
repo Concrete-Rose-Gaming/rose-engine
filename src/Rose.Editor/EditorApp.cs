@@ -67,7 +67,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             }
             if (level == LogLevel.Error) _showConsole = true;
         };
-        _host = new SceneHost(context);
+        _host = new SceneHost(context) { Quit = () => _stopping = true };
         _history = new History(() => _scene!, Log.Warn);
         _ui = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
         SetUpLook();
@@ -95,6 +95,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         {
             _playing.Update(_step ? 1f / 60f : time.Delta);
             _step = false;
+            if (_stopping) Stop();
         }
         TakeBuild();
         if (Interlocked.Read(ref _filesChanged) is var changed and > 0 && Environment.TickCount64 - changed > 400 && _playing is null && !_history.IsOpen)
@@ -120,6 +121,10 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         else if (_scene is not null)
         {
             PlaceEditCamera(renderer);
+            // A menu shows while it, or something in it, is selected.
+            var shown = Selection.LastOrDefault(o => o.Get<Menu>() is not null || o.Get<ScreenItem>() is not null);
+            _scene.Menus.Preview = shown is null ? null : shown.Get<Menu>() ?? _scene.All<Menu>().FirstOrDefault(m => m.Object.Name == shown.Get<ScreenItem>()!.Menu);
+            _scene.Menus.Hidden = !_showScreen;
             _scene.Draw(editing: true, (b, ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}"));
         }
         else renderer.ClearColor = new Vector4(0.10f, 0.09f, 0.12f, 1);
@@ -360,7 +365,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             Log.Error(text);
             if (Unattended) ExitCode = 1;
         });
-        _paused = false;
+        (_paused, _stopping) = (false, false);
         _context.Input.ReleaseAll();
         ImGui.SetWindowFocus((string?)null!);
     }
