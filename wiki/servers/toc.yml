@@ -1,0 +1,12 @@
+- name: A server for a game in C#
+  href: index.md
+- name: On a Raspberry Pi at home
+  href: raspberry-pi.md
+- name: Accounts and backups
+  href: accounts.md
+- name: Rooms, private or open
+  href: rooms.md
+- name: In a container
+  href: container.md
+- name: How the server is doing
+  href: status.md

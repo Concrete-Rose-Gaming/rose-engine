@@ -53,8 +53,8 @@ public sealed class StatusTests
         var bots = Task.Factory.StartNew(() => SandboxZone.RunBots(new BotOptions { Port = host.Net.Port, Count = 6, Seconds = 300, JoinPerSecond = 100, ProtocolId = SandboxZone.ProtocolId, TokenKey = _key }, leave.Token), TaskCreationOptions.LongRunning);
         try
         {
-            // The first look at somebody has no traffic to compare with yet, so wait for one that has.
-            Assert.True(SpinWait.SpinUntil(() => board.Now is { Players: 6 } s && s.Who.All(p => p is { OutKB: > 0, Room: not null }), 10_000));
+            // The first look at somebody has no traffic to compare with yet, and a room has nothing in it until its game starts, so wait for one with both.
+            Assert.True(SpinWait.SpinUntil(() => board.Now is { Players: 6, RoomsPlaying: 2 } s && s.Who.All(p => p is { OutKB: > 0, Room: not null }), 10_000));
             var answer = Ask(page.EndPoint, "/status.json");
             Assert.StartsWith("HTTP/1.1 200 OK", answer);
             using var json = JsonDocument.Parse(answer[(answer.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..]);

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "..",
+          "files": [
+            "src/Rose.Core/*.csproj",
+            "src/Rose.Editing/*.csproj",
+            "src/Rose.Engine/*.csproj",
+            "src/Rose.Multiplayer/*.csproj",
+            "src/Rose.Net/*.csproj",
+            "src/Rose.Scenes/*.csproj",
+            "src/Rose.Server/*.csproj",
+            "src/Rose.Sim/*.csproj",
+            "src/Rose.Tools/*.csproj"
+          ]
+        }
+      ],
+      "output": "obj/api",
+      "filter": "filter.yml",
+      "properties": { "TargetFramework": "net10.0" }
+    }
+  ],
+  "build": {
+    "content": [
+      { "files": [ "**/*.{md,yml}" ], "exclude": [ "obj/**", "_site/**", "api/**", "template/**", "filter.yml" ] },
+      { "src": "../docs", "files": [ "*.md" ], "dest": "guide" },
+      { "src": "obj/api", "files": [ "*.yml" ], "dest": "api" }
+    ],
+    "overwrite": [ { "files": [ "api/*.md" ] } ],
+    "resource": [ { "files": [ "images/**" ] } ],
+    "output": "_site",
+    "template": [ "default", "modern", "template" ],
+    "sitemap": { "baseUrl": "https://concrete-rose-gaming.github.io/rose-engine/" },
+    "globalMetadata": {
+      "_appName": "Rose Engine",
+      "_appTitle": "Rose Engine",
+      "_appFooter": "Rose Engine, by Concrete Rose Gaming",
+      "_appLogoPath": "images/logo.svg",
+      "_appFaviconPath": "images/logo.svg",
+      "_enableSearch": true,
+      "_gitContribute": { "repo": "https://github.com/Concrete-Rose-Gaming/rose-engine", "branch": "main" }
+    }
+  }
+}
