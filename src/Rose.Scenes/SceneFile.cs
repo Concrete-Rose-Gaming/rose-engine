@@ -98,6 +98,9 @@ public static class SceneFile
         w.WriteEndArray();
         if (whole)
         {
+            if (o.Moved != Vector3.Zero) Numbers(w, "moved", o.Moved.X, o.Moved.Y, o.Moved.Z);
+            if (o.Turned != Vector3.Zero) Numbers(w, "turned", o.Turned.X, o.Turned.Y, o.Turned.Z);
+            if (o.Grown != Vector3.One) Numbers(w, "grown", o.Grown.X, o.Grown.Y, o.Grown.Z);
             w.WriteStartArray("state");
             foreach (var b in o.Behaviours) w.WriteRawValue(b.Started ? DataJson.Write(new SavedState(b), nameOf: data.NameOf, anyNumber: true) : "null");
             w.WriteEndArray();
@@ -171,6 +174,12 @@ public static class SceneFile
         if (e.TryGetProperty("position", out var p)) o.Position = Vector(p);
         if (e.TryGetProperty("rotation", out var r)) o.Rotation = Vector(r);
         if (e.TryGetProperty("scale", out var s)) o.Scale = Vector(s);
+        if (whole)
+        {
+            if (e.TryGetProperty("moved", out var moved)) o.Moved = Vector(moved);
+            if (e.TryGetProperty("turned", out var turned)) o.Turned = Vector(turned);
+            if (e.TryGetProperty("grown", out var grown)) o.Grown = Vector(grown);
+        }
         if (e.TryGetProperty("prefab", out var prefab)) o.Prefab = prefab.GetString();
         if ((whole || o.Prefab is null) && e.TryGetProperty("components", out var list))
             foreach (var c in list.EnumerateArray()) o.Add(ReadBehaviour(c, scene, o.Name, warn, whole));

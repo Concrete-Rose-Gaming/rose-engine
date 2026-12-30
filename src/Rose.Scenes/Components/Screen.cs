@@ -61,10 +61,11 @@ public abstract partial class ScreenItem : Behaviour
     internal (Vector2 Middle, Vector2 Size, Vector2 Unit) Place()
     {
         var (middle, room, unit) = Room();
-        var own = unit * new Vector2(MathF.Abs(Object.Scale.X), MathF.Abs(Object.Scale.Y));
+        var (scale, position) = (Object.Scale * Object.Grown, Object.Position + Object.Moved);
+        var own = unit * new Vector2(MathF.Abs(scale.X), MathF.Abs(scale.Y));
         var area = Area;
         var size = new Vector2(area.X > 0 ? area.X * own.X : room.X, area.Y > 0 ? area.Y * own.Y : room.Y);
-        return (middle + (Corner(Spot) - new Vector2(0.5f)) * (room - size) + new Vector2(Object.Position.X, Object.Position.Y) * unit, size, own);
+        return (middle + (Corner(Spot) - new Vector2(0.5f)) * (room - size) + new Vector2(position.X, position.Y) * unit, size, own);
     }
 
     /// <summary>What it is placed in: the screen, or the thing of the screen that it hangs on.</summary>

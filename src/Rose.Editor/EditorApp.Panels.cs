@@ -35,7 +35,7 @@ internal sealed unsafe partial class EditorApp
         }
     }
 
-    private const string Objects = "Objects", Inspector = "Inspector", ContentPanel = "Content", ConsolePanel = "Console", ScriptsPanel = "Script";
+    private const string Objects = "Objects", Inspector = "Inspector", ContentPanel = "Content", AnimationPanel = "Animation", ConsolePanel = "Console", ScriptsPanel = "Script";
     private readonly List<OpenScript> _openScripts = new();
     private string? _focusScript;
     private readonly HashSet<AssetId> _unsavedData = new();
@@ -131,7 +131,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.IsKeyPressed(ImGuiKey.A, false)) foreach (var o in _scene.Objects) if (!o.IsPart) _selected.Add(o.Id);
             return;
         }
-        if (ImGui.IsKeyPressed(ImGuiKey.Delete, false)) Delete();
+        if (ImGui.IsKeyPressed(ImGuiKey.Delete, false) && !DeleteKey()) Delete();
         if (_looking) return; // W and E fly
         if (ImGui.IsKeyPressed(ImGuiKey.W, false)) _tool = Tool.Move;
         if (ImGui.IsKeyPressed(ImGuiKey.E, false)) _tool = Tool.Turn;
@@ -295,9 +295,13 @@ internal sealed unsafe partial class EditorApp
         Panel(Objects, DrawObjects);
         Panel(Inspector, DrawInspector);
         Panel(ContentPanel, DrawContent);
+        _animationShown = false;
+        Panel(AnimationPanel, DrawAnimation);
+        if (!_animationShown) CommitAnimation();
         Panel(ConsolePanel, DrawConsole);
         DrawScripts();
         if (_frontContent > 0 && --_frontContent == 0) ImGui.SetWindowFocus(ContentPanel);
+        if (_frontAnimation) { ImGui.SetWindowFocus(AnimationPanel); _frontAnimation = false; }
         if (_showConsole)
         {
             // Never take the keyboard from someone typing: what they type next would be shortcuts.
@@ -340,6 +344,7 @@ internal sealed unsafe partial class EditorApp
         ImGuiP.DockBuilderDockWindow(Objects, left);
         ImGuiP.DockBuilderDockWindow(Inspector, right);
         ImGuiP.DockBuilderDockWindow(ContentPanel, bottom);
+        ImGuiP.DockBuilderDockWindow(AnimationPanel, bottom);
         ImGuiP.DockBuilderDockWindow(ConsolePanel, bottom);
         ImGuiP.DockBuilderDockWindow(ScriptsPanel, bottom);
         ImGuiP.DockBuilderFinish(dock);
@@ -668,6 +673,7 @@ internal sealed unsafe partial class EditorApp
     /// <summary>An edit in the inspector is one step from the first change until the mouse or the field is let go.</summary>
     private void CommitInspector()
     {
+        CommitAnimation();
         if (!_inspecting) return;
         _inspecting = false;
         _history.End(_inspectLabel);
@@ -688,7 +694,7 @@ internal sealed unsafe partial class EditorApp
             var target = Selection.LastOrDefault();
             // Remember how things are before any widget can change them.
             if (!_inspecting && !_history.IsOpen) _history.Begin(target is null ? [] : [target]);
-            var mine = _history.IsOpen && _handle is null;
+            var mine = _history.IsOpen && _handle is null && !_animating;
             var changed = target is null ? DrawSceneSettings() : DrawObject(target);
             if (mine)
             {
@@ -775,7 +781,8 @@ internal sealed unsafe partial class EditorApp
                 else
                 {
                     _dataEditor!.Changed = false;
-                    b.VisitData(_dataEditor);
+                    if (b is Animations animations) DrawAnimations(animations);
+                    else b.VisitData(_dataEditor);
                     if (_dataEditor.Changed)
                     {
                         changed = true;

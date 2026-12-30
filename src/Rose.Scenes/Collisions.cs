@@ -162,8 +162,9 @@ internal static class Collisions
     {
         var made = o.Colliding ??= new Made();
         var parent = o.Parent is { } p ? Stamp(p) : 0;
-        if (made.Stamp != 0 && made.Parent == parent && made.Position == o.Position && made.Rotation == o.Rotation && made.Scale == o.Scale) return made.Stamp;
-        (made.Parent, made.Position, made.Rotation, made.Scale) = (parent, o.Position, o.Rotation, o.Scale);
+        var (position, rotation, scale) = (o.Position + o.Moved, o.Rotation + o.Turned, o.Scale * o.Grown);
+        if (made.Stamp != 0 && made.Parent == parent && made.Position == position && made.Rotation == rotation && made.Scale == scale) return made.Stamp;
+        (made.Parent, made.Position, made.Rotation, made.Scale) = (parent, position, rotation, scale);
         return made.Stamp = Interlocked.Increment(ref _stamps);
     }
 
