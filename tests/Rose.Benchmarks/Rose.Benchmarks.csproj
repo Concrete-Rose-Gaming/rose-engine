@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- How long the engine's heavy work takes, against what it took before: scripts/benchmark.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RoseJitOnly>true</RoseJitOnly>
+    <!-- Recompiling while it measures would show as noise. -->
+    <TieredCompilation>false</TieredCompilation>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="baseline.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Rose.Scenes/Rose.Scenes.csproj" />
+    <ProjectReference Include="../../games/Sandbox.Sim/Sandbox.Sim.csproj" />
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

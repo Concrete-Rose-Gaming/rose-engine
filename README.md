@@ -92,6 +92,7 @@ scripts/smoke.sh                       # headless: render 30 frames (with and wi
 scripts/smoke-models.sh                # headless: render the Model Viewer's glTF models with shadows, check pixels
 scripts/run-modelviewer.sh             # look at glTF models; --extra DIR adds a folder of your own
 dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
+scripts/benchmark.sh                   # how long heavy work takes (scripts, physics, walking, scenes, snapshots, paths) next to before
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
 scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~7 MB file)
 scripts/two-players.sh                 # the M3 gate on one machine: AOT server + two AOT bot clients must see each other

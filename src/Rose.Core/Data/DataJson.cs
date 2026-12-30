@@ -45,15 +45,44 @@ public static class DataJson
         return Tidy(Encoding.UTF8.GetString(buffer.Written)) + "\n";
     }
 
-    private static readonly System.Text.RegularExpressions.Regex NumberList =
-        new(@"""(?:[^""\\]|\\.)*""|\[\s*(-?[0-9][0-9.eE+-]*(?:\s*,\s*-?[0-9][0-9.eE+-]*)*)\s*\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
     /// <summary>The file without the byte order mark some editors put first, which the JSON parser refuses.</summary>
     public static ReadOnlyMemory<byte> SkipBom(byte[] json) => json.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? json.AsMemory(3) : json;
 
     /// <summary>Indented JSON with lists of plain numbers (vectors, colours) kept on one line. Text in quotes is left alone.</summary>
-    public static string Tidy(string json) =>
-        NumberList.Replace(json, m => !m.Groups[1].Success ? m.Value : "[" + string.Join(", ", m.Groups[1].Value.Split(',').Select(x => x.Trim())) + "]");
+    public static string Tidy(string json)
+    {
+        var text = new StringBuilder(json.Length);
+        var done = 0;
+        for (var i = 0; i < json.Length; i++)
+        {
+            if (json[i] == '"')
+            {
+                for (i++; i < json.Length && json[i] != '"'; i++)
+                    if (json[i] == '\\') i++;
+            }
+            else if (json[i] == '[' && EndOfNumbers(json, i + 1) is var end && end > 0)
+            {
+                text.Append(json, done, i - done);
+                foreach (var c in json.AsSpan(i, end - i))
+                    if (!char.IsWhiteSpace(c)) text.Append(c).Append(c == ',' ? " " : "");
+                (done, i) = (end, end - 1);
+            }
+        }
+        return text.Append(json, done, json.Length - done).ToString();
+    }
+
+    /// <summary>Where a list that begins here ends, when it holds at least one number and nothing else. Otherwise 0.</summary>
+    private static int EndOfNumbers(string json, int i)
+    {
+        var any = false;
+        for (; i < json.Length && json[i] != ']'; i++)
+        {
+            var c = json[i];
+            if (char.IsAsciiDigit(c)) any = true;
+            else if (!char.IsWhiteSpace(c) && c is not ('-' or '+' or '.' or 'e' or 'E' or ',')) return 0;
+        }
+        return any && i < json.Length ? i + 1 : 0;
+    }
 
     /// <summary>Is this JSON value a reference: an object with only "asset" and/or "guid"?</summary>
     public static bool IsReference(JsonElement e)

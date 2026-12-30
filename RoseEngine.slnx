@@ -19,6 +19,7 @@
     <Project Path="src/Rose.Tools/Rose.Tools.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Rose.Benchmarks/Rose.Benchmarks.csproj" />
     <Project Path="tests/Rose.Tests/Rose.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
