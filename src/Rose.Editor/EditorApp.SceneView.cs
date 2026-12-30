@@ -87,6 +87,7 @@ internal sealed partial class EditorApp
         var mouse = io.MousePos;
         _overView = !io.WantCaptureMouse && mouse.X >= _viewMin.X && mouse.Y >= _viewMin.Y && mouse.X < _viewMin.X + _viewSize.X && mouse.Y < _viewMin.Y + _viewSize.Y;
         Navigate(io, mouse);
+        DrawToolsInScene(draw, mouse);
         Handles(draw, io, mouse);
         draw.PopClipRect();
     }
@@ -364,6 +365,7 @@ internal sealed partial class EditorApp
         if (!_overView || !ImGui.IsMouseClicked(ImGuiMouseButton.Left)) return;
         if (over is null)
         {
+            if (ToolsTakeClick(mouse)) return;
             var picked = Pick(mouse);
             if (io.KeyCtrl)
             {

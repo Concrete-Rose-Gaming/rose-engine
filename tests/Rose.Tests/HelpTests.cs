@@ -31,11 +31,11 @@ public sealed class HelpTests
                     Assert.InRange(shader.NumSamplers, 1u, 2u);
                     continue;
                 }
-                var script = Regex.Match(block.Text, @"public partial class (\w+) : Behaviour").Groups[1].Value;
+                var script = Regex.Match(block.Text, @"public partial class (\w+) : (Behaviour|EditorTool)").Groups[1].Value;
                 Assert.True(script.Length > 0, "not a whole script, which could be pasted into a new one:\n" + block.Text);
                 File.WriteAllText(Path.Combine(folder, script + ".cs"), block.Text);
             }
-            var problems = ScriptCompiler.Compile(folder).Problems;
+            var problems = ScriptCompiler.Compile([folder], forEditor: name == "tools").Problems;
             Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
         finally { Directory.Delete(folder, recursive: true); }

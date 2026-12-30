@@ -311,6 +311,7 @@ internal sealed unsafe partial class EditorApp
         _speedShown = false;
         Panel(SpeedPanel, DrawSpeed);
         DrawScripts();
+        DrawTools();
         if (_frontContent > 0 && --_frontContent == 0) ImGui.SetWindowFocus(ContentPanel);
         if (_frontAnimation) { ImGui.SetWindowFocus(AnimationPanel); _frontAnimation = false; }
         if (_showConsole)
@@ -429,6 +430,7 @@ internal sealed unsafe partial class EditorApp
             ImGui.SetItemTooltip("Those saved while playing here in the editor");
             ImGui.EndMenu();
         }
+        if (ImGui.BeginMenu("Tools", editing)) { ToolsMenu(); ImGui.EndMenu(); }
         if (ImGui.BeginMenu("View", _scene is not null))
         {
             ImGui.MenuItem("Grid", "", ref _showGrid);
@@ -868,6 +870,7 @@ internal sealed unsafe partial class EditorApp
                         _dataEditor.Choices = null;
                     }
                     if (_playing is not null) DrawRemembered(b);
+                    changed |= ToolsInspect(b);
                     if (_dataEditor.Changed)
                     {
                         changed = true;
@@ -1011,6 +1014,9 @@ internal sealed unsafe partial class EditorApp
         if (ImGui.Button("New shader...")) Ask("New shader");
         ImGui.SetItemTooltip("Changes the whole picture of a camera, with a Picture Shader on it");
         ImGui.SameLine();
+        if (ImGui.Button("Plugins...")) _showPlugins = true;
+        ImGui.SetItemTooltip("Scripts, tools, content and prefabs that somebody made for more than one game");
+        ImGui.SameLine();
         ImGui.TextDisabled("Drag things into the scene. Double-click a sound to hear it, a script or prefab to change it.");
         if (!ImGui.BeginChild("files")) { ImGui.EndChild(); return; }
         var size = 72 * ImGui.GetStyle().FontScaleDpi;
@@ -1025,6 +1031,9 @@ internal sealed unsafe partial class EditorApp
         foreach (var path in _project.ScriptFiles)
             if (Tile(path, Path.GetFileNameWithoutExtension(path), _problems.Any(p => p.File == path) ? "Script (errors)" : "Script", size, null, false) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 EditScript(path);
+        foreach (var path in _project.ToolFiles)
+            if (Tile(path, Path.GetFileNameWithoutExtension(path), _toolProblems.Any(p => p.File == path) ? "Tool (errors)" : "Tool", size, null, false) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                EditScript(path);
         foreach (var path in _project.ShaderFiles)
             if (Tile(path, EditorProject.ShaderName(path), _shaderProblems.Any(p => p.File == path) ? "Shader (errors)" : "Shader", size, null, false) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 EditScript(path);
@@ -1032,7 +1041,7 @@ internal sealed unsafe partial class EditorApp
         {
             if (e.Kind == AssetKind.Shader) continue; // its file is there already, also when it does not compile
             // Atlas pages are how sprites are stored, not something to use.
-            if (!e.Name.StartsWith("Game/", StringComparison.Ordinal)) continue;
+            if (e.Name.Split('/')[0] is var from && from != "Game" && _project.Plugins.All(p => p.Key != from)) continue;
             var kind = e.Kind == AssetKind.Data ? ShortName(_host.Data.TypeNameOf(e.Id)) : e.Kind.ToString();
             var clicked = Tile(e.Id.ToString(), e.Name[(e.Name.LastIndexOf('/') + 1)..], kind, size, e, (_selectedData ?? _selectedAsset) == e.Id);
             if (clicked)
@@ -1144,7 +1153,7 @@ internal sealed unsafe partial class EditorApp
     private bool Thumbnail(ImDrawListPtr draw, string kind, string name, Vector2 at, float side)
     {
         if (kind is not ("Scene" or "Prefab")) return false;
-        var path = kind == "Prefab" ? Path.Combine(_project!.Prefabs, name + Prefabs.Extension) : Path.Combine(_project!.Scenes, name + SceneFile.Extension);
+        var path = kind == "Prefab" ? _project!.PrefabFile(name) : Path.Combine(_project!.Scenes, name + SceneFile.Extension);
         if (_previews.Of(path, _previews.Scene(path, kind == "Prefab")) is not { } picture) return false;
         draw.AddImageRounded(ImGuiBackend.TextureRef(picture), at, at + new Vector2(side), default, Vector2.One, uint.MaxValue, 4);
         return true;
@@ -1316,7 +1325,7 @@ internal sealed unsafe partial class EditorApp
                     if (ImGui.Button("Save") || (s.Unsaved && ImGui.GetIO().KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.S, false))) Attempt(s.Save);
                     ImGui.SameLine();
                     if (ImGui.Button("Open in another program")) SDL.OpenURL(new Uri(s.Path).AbsoluteUri);
-                    if (_problems.Concat(_shaderProblems).FirstOrDefault(p => p.File == s.Path) is { } problem)
+                    if (_problems.Concat(_shaderProblems).Concat(_toolProblems).FirstOrDefault(p => p.File == s.Path) is { } problem)
                     {
                         ImGui.SameLine();
                         ImGui.TextColored(new Vector4(1, 0.5f, 0.45f, 1), $"Line {problem.Line}: {problem.Message}");
@@ -1434,7 +1443,7 @@ internal sealed unsafe partial class EditorApp
 
     private void Ask(string dialog)
     {
-        (_dialog, _message, _newName) = (dialog, "", dialog switch { "New project" => "My Game", "New scene" => "level", "New material" => "Material", "New shader" => "Shader", _ => "MyScript" });
+        (_dialog, _message, _newName) = (dialog, "", dialog switch { "New project" => "My Game", "New scene" => "level", "New material" => "Material", "New shader" => "Shader", "New tool" => "MyTool", "New plugin" => "My Plugin", _ => "MyScript" });
         if (_newFolder.Length == 0)
         {
             var documents = SDL.GetUserFolder(SDL.Folder.Documents);
@@ -1542,6 +1551,29 @@ internal sealed unsafe partial class EditorApp
             }
             ImGui.EndPopup();
         }
+        if (Modal("New tool", width))
+        {
+            var enter = NameField();
+            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateTool(_newName.Trim()))))
+            {
+                ImGui.CloseCurrentPopup();
+                _openTools.Add(_newName.Trim());
+                StartBuild();
+            }
+            ImGui.EndPopup();
+        }
+        if (Modal("New plugin", width))
+        {
+            var enter = NameField();
+            ImGui.TextWrapped("Makes a folder for it in this project. Copy that folder to give the plugin to others.");
+            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => _project!.CreatePlugin(_newName.Trim())))
+            {
+                ImGui.CloseCurrentPopup();
+                ChangePlugins(() => SDL.OpenURL(new Uri(_project!.Plugins.First(p => p.Name == _newName.Trim()).Folder).AbsoluteUri));
+            }
+            ImGui.EndPopup();
+        }
+        DrawOffered(width);
         DrawFound(width);
         if (Modal("Save changes?", width))
         {

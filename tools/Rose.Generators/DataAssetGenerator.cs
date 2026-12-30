@@ -22,6 +22,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     public const string StructAttribute = "Rose.Data.DataStructAttribute";
     private const string BaseClass = "Rose.Data.DataAsset";
     private const string BehaviourClass = "Rose.Scenes.Behaviour";
+    private const string ToolClass = "Rose.Editing.EditorTool";
     private const string SharedAttribute = "Rose.Scenes.SharedAttribute";
     private const string StructInterface = "Rose.Data.IDataStruct";
     private const string IgnoreAttribute = "Rose.Data.DataIgnoreAttribute";
@@ -44,11 +45,11 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
             StructAttribute,
             static (node, _) => node is StructDeclarationSyntax or RecordDeclarationSyntax,
             static (ctx, _) => Analyze((INamedTypeSymbol)ctx.TargetSymbol, ctx.TargetNode, isStruct: true));
-        // A script needs no attribute: every class deriving from Behaviour is one.
+        // A script needs no attribute: every class deriving from Behaviour is one, or from EditorTool.
         var behaviours = context.SyntaxProvider.CreateSyntaxProvider(
             static (node, _) => node is ClassDeclarationSyntax { BaseList: not null },
             static (ctx, ct) => ctx.SemanticModel.GetDeclaredSymbol((ClassDeclarationSyntax)ctx.Node, ct) is INamedTypeSymbol t
-                && DerivesFrom(t, BehaviourClass)
+                && (DerivesFrom(t, BehaviourClass) || DerivesFrom(t, ToolClass))
                 && !t.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == AssetAttribute)
                 && t.GetMembers("DataTypeName").IsEmpty // written by hand
                 // Written in several parts, only one of them makes the code.
@@ -87,7 +88,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
         var location = LocationInfo.From(node is TypeDeclarationSyntax td ? td.Identifier.GetLocation() : node.GetLocation());
         var model = new DataModel { HintName = SafeHint(fullName) + "." + ReplicationGenerator.Fnv1a32(fullName).ToString("x8") + ".Data.g.cs" };
-        var what = isStruct ? "[DataStruct] struct" : DerivesFrom(type, BehaviourClass) ? "Script" : "[DataAsset] class";
+        var what = isStruct ? "[DataStruct] struct" : DerivesFrom(type, BehaviourClass) || DerivesFrom(type, ToolClass) ? "Script" : "[DataAsset] class";
 
         var partial = type.DeclaringSyntaxReferences.All(r => r.GetSyntax() is TypeDeclarationSyntax t && t.Modifiers.Any(SyntaxKind.PartialKeyword));
         if (!partial) model.Diagnostics.Add(new DiagnosticInfo(DataDiagnostics.NotPartial, location, what, type.Name));

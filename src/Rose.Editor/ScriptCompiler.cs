@@ -33,15 +33,28 @@ internal static unsafe class ScriptCompiler
         global using Rose.Render;
         global using Rose.Scenes;
         """;
+    private const string ToolUsings = """
 
-    private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(FindReferences);
+        global using System.IO;
+        global using Hexa.NET.ImGui;
+        global using Rose.Editing;
+        """;
 
-    public static (byte[]? Assembly, IReadOnlyList<ScriptProblem> Problems) Compile(string folder)
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(() => FindReferences(
+        "System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Collections.Concurrent", "System.Collections.Immutable", "System.Console",
+        "System.Linq", "System.Memory", "System.Numerics.Vectors", "System.ObjectModel", "System.Runtime.Extensions", "System.Runtime.InteropServices",
+        "System.Text.Json", "System.Text.RegularExpressions", "System.Threading", "System.Threading.Tasks", "System.Diagnostics.Debug", "netstandard",
+        "Rose.Core", "Rose.Engine", "Rose.Scenes", "SDL3-CS"));
+    private static readonly Lazy<IReadOnlyList<MetadataReference>> ToolReferences = new(() => FindReferences("Rose.Editing", "Hexa.NET.ImGui", "HexaGen.Runtime"));
+
+    /// <param name="forEditor">Tools, which may use the editor as well.</param>
+    /// <param name="scripts">The project's scripts, for tools to use.</param>
+    public static (byte[]? Assembly, IReadOnlyList<ScriptProblem> Problems) Compile(IEnumerable<string> folders, bool forEditor = false, byte[]? scripts = null)
     {
         var parse = new CSharpParseOptions(LanguageVersion.Latest);
-        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(Usings, parse) };
+        var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(forEditor ? Usings + ToolUsings : Usings, parse) };
         var walk = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden };
-        var files = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.cs", walk).Order(StringComparer.Ordinal).ToList() : [];
+        var files = folders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", walk).Order(StringComparer.Ordinal)).ToList();
         if (files.Count == 0) return (null, []);
         foreach (var file in files)
             trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(File.ReadAllText(file), System.Text.Encoding.UTF8), parse, file));
@@ -49,7 +62,10 @@ internal static unsafe class ScriptCompiler
         // Named by what is in it: two versions of an assembly with one name confuse the debugger, and a server and its players
         // tell by the name whether they have the same scripts, also when each was built on another computer.
         var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\0', trees.Select(t => t.ToString().ReplaceLineEndings("\n")))));
-        var compilation = CSharpCompilation.Create($"Scripts_{Convert.ToHexStringLower(hash.AsSpan(0, 16))}", trees, References.Value,
+        IEnumerable<MetadataReference> references = References.Value;
+        if (forEditor) references = references.Concat(ToolReferences.Value);
+        if (scripts is not null) references = references.Append(MetadataReference.CreateFromImage(scripts));
+        var compilation = CSharpCompilation.Create($"{(forEditor ? "Tools" : "Scripts")}_{Convert.ToHexStringLower(hash.AsSpan(0, 16))}", trees, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug, nullableContextOptions: NullableContextOptions.Annotations));
         CSharpGeneratorDriver.Create([new DataAssetGenerator().AsSourceGenerator()], parseOptions: parse)
             .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var generatorProblems);
@@ -69,15 +85,8 @@ internal static unsafe class ScriptCompiler
     /// The runtime's and engine's assemblies as the compiler wants them, read from memory: in the released editor they
     /// are packed inside its executable, with no files to point at.
     /// </summary>
-    private static List<MetadataReference> FindReferences()
+    private static List<MetadataReference> FindReferences(params string[] names)
     {
-        string[] names =
-        [
-            "System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Collections.Concurrent", "System.Collections.Immutable", "System.Console",
-            "System.Linq", "System.Memory", "System.Numerics.Vectors", "System.ObjectModel", "System.Runtime.Extensions", "System.Runtime.InteropServices",
-            "System.Text.Json", "System.Text.RegularExpressions", "System.Threading", "System.Threading.Tasks", "System.Diagnostics.Debug", "netstandard",
-            "Rose.Core", "Rose.Engine", "Rose.Scenes", "SDL3-CS",
-        ];
         var list = new List<MetadataReference>();
         foreach (var name in names)
         {
@@ -95,23 +104,31 @@ internal static unsafe class ScriptCompiler
 internal sealed class ScriptHost
 {
     private AssemblyLoadContext? _context;
-    private Assembly? _assembly;
 
-    public Assembly? Assembly => _assembly;
+    public Assembly? Assembly { get; private set; }
+    /// <summary>The project's tools for the editor.</summary>
+    public Assembly? Tools { get; private set; }
 
-    public void Load(byte[]? assembly)
+    public void Load(byte[]? scripts, byte[]? tools)
     {
         Unload();
-        if (assembly is null) return;
         _context = new AssemblyLoadContext("scripts", isCollectible: true);
-        _assembly = _context.LoadFromStream(new MemoryStream(assembly));
-        RuntimeHelpers.RunModuleConstructor(_assembly.ManifestModule.ModuleHandle);
+        Assembly = Add(scripts);
+        Tools = Add(tools);
+
+        Assembly? Add(byte[]? bytes)
+        {
+            if (bytes is null) return null;
+            var assembly = _context.LoadFromStream(new MemoryStream(bytes));
+            RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+            return assembly;
+        }
     }
 
     public void Unload()
     {
-        if (_assembly is not null) DataTypes.Forget(_assembly);
-        _assembly = null;
+        foreach (var assembly in new[] { Assembly, Tools }) if (assembly is not null) DataTypes.Forget(assembly);
+        (Assembly, Tools) = (null, null);
         _context?.Unload();
         _context = null;
     }

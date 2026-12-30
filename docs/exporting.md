@@ -11,5 +11,5 @@ A game that is played online also needs a [server](online.md): **File > Export s
 
 ## Keeping your work safe
 
-A project is an ordinary folder: `project.rose`, `Content`, `Scenes`, `Prefabs` and `Scripts`. Copy it to keep it, or put it in Git, for which it is
+A project is an ordinary folder: `project.rose`, `Content`, `Scenes`, `Prefabs`, `Scripts`, and `Tools` and `Plugins` if there are any. Copy it to keep it, or put it in Git, for which it is
 suited: scenes are text files. The `.rose` folder in it is only a cache, with the games you saved while testing, and can stay out.
