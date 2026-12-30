@@ -246,6 +246,6 @@ public sealed class AnimationTests : IDisposable
         replaced.Reverse();
         foreach (var (on, field, value, asset) in replaced) FieldReach.Set(on, field, value, asset);
         Assert.Equal(before, SceneFile.Write(scene));
-        Assert.Equal([("Picture", FieldKind.Asset), ("Size", FieldKind.Two), ("Color", FieldKind.Four), ("Layer", FieldKind.Whole), ("FlipX", FieldKind.Switch)], FieldReach.All(sprite));
+        Assert.Equal([("Picture", FieldKind.Asset), ("Size", FieldKind.Two), ("Color", FieldKind.Four), ("Layer", FieldKind.Whole), ("FlipX", FieldKind.Switch), ("FastSpeed", FieldKind.Number)], FieldReach.All(sprite));
     }
 }

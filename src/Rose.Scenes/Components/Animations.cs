@@ -77,13 +77,16 @@ public partial struct AnimationClip
     /// <summary>Put an object, and what hangs on it, as the clip has it at a moment.</summary>
     /// <param name="replaced">Told what a component's field was before. The place of an object needs no such thing: that is kept apart from its own.</param>
     /// <param name="fields">Also the fields of components and what is active; otherwise only places.</param>
-    internal readonly void Apply(SceneObject root, float seconds, List<(Behaviour On, string Field, Vector4 Value, AssetId Asset)>? replaced = null, bool fields = true)
+    internal readonly void Apply(SceneObject root, float seconds, List<(Behaviour On, string Field, Vector4 Value, AssetId Asset)>? replaced = null, bool fields = true, List<Vector4?>? from = null, float part = 1)
     {
+        var index = -1;
         if (Tracks is null) return;
         foreach (ref readonly var track in CollectionsMarshal.AsSpan(Tracks))
         {
+            index++;
             if (track.Keys is not { Count: > 0 } || Target(root, track.Object) is not { } o) continue;
             var value = track.At(seconds).Value;
+            if (part < 1 && from?[index] is { } was0) value = Vector4.Lerp(was0, value, part);
             switch (track.What)
             {
                 case "Position": o.Moved = value.AsVector3(); break;
@@ -96,12 +99,33 @@ public partial struct AnimationClip
                 default:
                     if (!fields || Field(o, track.What) is not var (on, field)) break;
                     var was = FieldReach.Get(on, field);
-                    var (to, asset) = track.At(seconds, was.Kind is FieldKind.Asset or FieldKind.Switch);
+                    var steps = was.Kind is FieldKind.Asset or FieldKind.Switch;
+                    var (to, asset) = track.At(seconds, steps);
+                    if (!steps) to = value;
                     replaced?.Add((on, field, was.Value, was.Asset));
                     FieldReach.Set(on, field, to, asset);
                     break;
             }
         }
+    }
+
+    /// <summary>What each track's thing is now, to go on from there. Null where nothing is in between, such as for a picture.</summary>
+    internal readonly List<Vector4?> Now(SceneObject root)
+    {
+        var all = new List<Vector4?>();
+        foreach (var track in Tracks ?? [])
+        {
+            var o = Target(root, track.Object);
+            all.Add(o is null ? null : track.What switch
+            {
+                "Position" => new Vector4(o.Moved, 0),
+                "Rotation" => new Vector4(o.Turned, 0),
+                "Scale" => new Vector4(o.Grown, 0),
+                "Active" => null,
+                _ => Field(o, track.What) is var (on, field) && FieldReach.Get(on, field) is { Kind: not (FieldKind.Asset or FieldKind.Switch) } was ? was.Value : null,
+            });
+        }
+        return all;
     }
 
     /// <summary>The object a track is about: the first with the name that hangs on <paramref name="root"/>.</summary>
@@ -143,7 +167,8 @@ public sealed partial class Animations : Behaviour
     public List<AnimationClip> Clips = new();
 
     private string? _playing;
-    private float _time;
+    private float _time, _fade, _since;
+    [DataIgnore] private List<Vector4?>? _from;
 
     /// <summary>The clip that is playing, or null when none is, or it is over.</summary>
     public string? Playing => _playing;
@@ -156,16 +181,21 @@ public sealed partial class Animations : Behaviour
     /// Play a clip from its start, instead of the one that is playing. What the new one does not move stays as the last one
     /// left it: a door that has opened stays open.
     /// </summary>
-    public void Play(string clip)
+    /// <param name="fade">Seconds to go over into it from how things are now, without a jump.</param>
+    public void Play(string clip, float fade = 0)
     {
         if (Find(clip) < 0)
         {
             Log.Warn($"{Object.Name} has no animation called '{clip}'");
             return;
         }
-        (_playing, _time) = (clip, 0);
-        Clips[Find(clip)].Apply(Object, 0);
+        (_playing, _time, _fade, _since) = (clip, 0, fade, 0);
+        _from = fade > 0 ? Clips[Find(clip)].Now(Object) : null;
+        Mix(Clips[Find(clip)]);
     }
+
+    private void Mix(in AnimationClip clip) =>
+        clip.Apply(Object, _time, from: _from, part: _from is null || _since >= _fade ? 1 : ClipMixer.Gently(_since / _fade));
 
     /// <summary>Stop where it is.</summary>
     public void Stop() => _playing = null;
@@ -183,12 +213,13 @@ public sealed partial class Animations : Behaviour
         if (Find(_playing) is not (>= 0 and var index)) { _playing = null; return; }
         var clip = Clips[index];
         _time += seconds;
+        _since += seconds;
         if (_time >= clip.Length)
         {
             if (clip.Loop && clip.Length > 0) _time %= clip.Length;
-            else (_playing, _time) = (null, clip.Length);
+            else (_playing, _time, _since) = (null, clip.Length, float.MaxValue);
         }
-        clip.Apply(Object, _time);
+        Mix(clip);
     }
 }
 

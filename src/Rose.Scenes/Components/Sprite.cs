@@ -23,9 +23,42 @@ public sealed partial class Sprite : Behaviour
     [DataTip("The animation while it is moving, if it has one of its own.")]
     public string MovingAnimation = "";
 
-    private readonly Motion _motion = new();
+    [DataTip("The animation while it goes at least as fast as FastSpeed, such as running.")]
+    public string FastAnimation = "";
+    [DataTip("In units per second.")]
+    public float FastSpeed = 200;
+    [DataTip("The animation while it jumps or falls. It is played once, and stays at its end until it lands.")]
+    public string AirAnimation = "";
 
-    public override void Update(float seconds) => _motion.Update(Object.WorldPosition, seconds);
+    private readonly Motion _motion = new();
+    [DataIgnore] private Once? _once;
+
+    public override void Update(float seconds) => _motion.Update(Object, seconds);
+
+    /// <summary>Play an animation once, in place of the others: an attack, a wave.</summary>
+    /// <param name="stay">It stays at its end until <see cref="Stop"/>: lying down.</param>
+    public void Play(string animation, bool stay = false)
+    {
+        if (Sheet() is not { } sheet) return;
+        if (sheet.FindTag(animation) is { } tag) _once = new Once(animation, Scene.Seconds, SpriteAnimation.Length(sheet.Frames, tag), 0, stay);
+        else Log.Warn($"The picture of {Object.Name} has no animation called '{animation}'");
+    }
+
+    /// <summary>Go back from what <see cref="Play"/> started, before it is over.</summary>
+    public void Stop() => _once = null;
+
+    /// <summary>The animation that <see cref="Play"/> started, or null when it is over.</summary>
+    public string? Playing => _once is { } o && Scene.Seconds < o.End ? o.Clip : null;
+
+    private int FrameOf(SpriteSheet sheet)
+    {
+        if (_once is { } once && !once.Over(Scene.Seconds)) return sheet.FrameAt(Whole(once.Clip), Scene.Seconds - once.Start);
+        var name = _motion.Choose(Animation, MovingAnimation, FastAnimation, FastSpeed, AirAnimation);
+        return name.Length > 0 && name == AirAnimation ? sheet.FrameAt(Whole(name), _motion.AirSeconds) : sheet.FrameAt(sheet.FindTag(name), Scene.Seconds);
+
+        // One that would go on for ever is played once.
+        SpriteTag? Whole(string tag) => sheet.FindTag(tag) is { } t ? t with { Repeat = Math.Max(1, t.Repeat) } : null;
+    }
 
     private SpriteSheet? Sheet() =>
         Picture != default && Scene.Host.Assets.Manifest.Find(Picture) is { Kind: AssetKind.Sprite } ? Scene.Host.Assets.LoadSprite(Picture) : null;
@@ -56,7 +89,7 @@ public sealed partial class Sprite : Behaviour
         var scale = new Vector2(Object.WorldScale.X * (FlipX ? -1 : 1), Object.WorldScale.Y);
         if (Sheet() is { } sheet)
         {
-            var frame = sheet.Frame(sheet.FrameAt(sheet.FindTag(_motion.Moving && MovingAnimation.Length > 0 ? MovingAnimation : Animation), Scene.Seconds));
+            var frame = sheet.Frame(FrameOf(sheet));
             if (frame.IsEmpty) return;
             var pivot = sheet.Pivot * sheet.CanvasSize - frame.Offset;
             renderer.Sprites.Draw(frame.Texture, Object.WorldPosition, frame.Size * scale, frame.Uv, tint, turn,
@@ -64,21 +97,5 @@ public sealed partial class Sprite : Behaviour
         }
         else if (Texture() is { } t) renderer.Sprites.Draw(t.Handle, Object.WorldPosition, new Vector2(t.Texture.Width, t.Texture.Height) * scale, null, tint, turn, null, Layer);
         else renderer.Sprites.Draw(Scene.Host.Assets.White, Object.WorldPosition, Size * scale, null, tint, turn, null, Layer);
-    }
-}
-
-/// <summary>Notices whether something is moving, whatever moves it.</summary>
-internal sealed class Motion
-{
-    private Vector3? _last;
-    private float _still = 1;
-
-    public bool Moving => _still < 0.1f;
-
-    public void Update(Vector3 position, float seconds)
-    {
-        // Positions change on fixed ticks, which not every drawn frame has: a short wait keeps it from flickering.
-        _still = _last is { } last && Vector3.DistanceSquared(new(last.X, 0, last.Z), new(position.X, 0, position.Z)) > 1e-8f ? 0 : _still + seconds;
-        _last = position;
     }
 }

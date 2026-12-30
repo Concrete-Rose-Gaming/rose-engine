@@ -830,7 +830,7 @@ internal sealed unsafe partial class EditorApp
                     else
                     {
                         if (b is Sprite sprite && _host.Assets.Manifest.Find(sprite.Picture) is { Kind: AssetKind.Sprite })
-                            _dataEditor.Choices = field => field is nameof(Sprite.Animation) or nameof(Sprite.MovingAnimation) ? _host.Assets.LoadSprite(sprite.Picture).Tags.Select(t => t.Name) : null;
+                            _dataEditor.Choices = field => field is nameof(Sprite.Animation) or nameof(Sprite.MovingAnimation) or nameof(Sprite.FastAnimation) or nameof(Sprite.AirAnimation) ? _host.Assets.LoadSprite(sprite.Picture).Tags.Select(t => t.Name) : null;
                         if (b is CameraPicture)
                             _dataEditor.Choices = field => field == nameof(CameraPicture.Camera) ? Shown.Objects.Where(c => c.Get<GameCamera>() is not null).Select(c => c.Name).Distinct() : null;
                         b.VisitData(_dataEditor);
@@ -939,7 +939,7 @@ internal sealed unsafe partial class EditorApp
     {
         var file = _host.Assets.Manifest.Find(model.Model) is { Kind: AssetKind.Model } ? _host.Assets.LoadModel(model.Model) : null;
         _dataEditor!.LeaveOut = nameof(Model3D.Parts);
-        if (file is not null) _dataEditor.Choices = field => field is nameof(Model3D.Animation) or nameof(Model3D.MovingAnimation) ? file.Clips.Select(c => c.Name) : null;
+        if (file is not null) _dataEditor.Choices = field => field is nameof(Model3D.Animation) or nameof(Model3D.MovingAnimation) or nameof(Model3D.FastAnimation) or nameof(Model3D.AirAnimation) ? file.Clips.Select(c => c.Name) : null;
         model.VisitData(_dataEditor);
         (_dataEditor.LeaveOut, _dataEditor.Choices) = (null, null);
         var names = file?.Materials.Select(m => m.Name).Distinct().ToList() ?? [];

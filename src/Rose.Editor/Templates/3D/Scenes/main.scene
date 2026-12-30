@@ -33,7 +33,8 @@
             "asset": "Game/character"
           },
           "Animation": "idle",
-          "MovingAnimation": "walk"
+          "MovingAnimation": "walk",
+          "AirAnimation": "jump"
         },
         {
           "$type": "Rose.Scenes.CapsuleCollider",
