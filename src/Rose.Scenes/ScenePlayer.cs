@@ -24,10 +24,25 @@ public sealed class ScenePlayer
         _error = error ?? Log.Error;
         var audio = scene.Host.Audio;
         scene.Host.Progress.Clear();
+        BringMe();
         _volumes = [audio.MasterVolume, .. Enum.GetValues<SoundBus>().Select(audio.GetVolume)];
     }
 
     private readonly float[] _volumes;
+
+    /// <summary>In a game for one, the one comes in as soon as the scene starts.</summary>
+    private void BringMe()
+    {
+        if (Scene.Role != SceneRole.Alone || Scene.Me is not null || !Scene.All<PlayerStart>().Any()) return;
+        var me = new Player(1, "Player", Scene.Host.Input) { IsMe = true };
+        Scene.PlayerList.Add(me);
+        try { Scene.Bring(me); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { _error($"No player came in: {ex.Message}"); }
+    }
+
+    /// <summary>Somebody came or left. Every script that runs hears it once.</summary>
+    internal void TellJoined(Player player) => Each(b => { if (b.Started) b.OnJoin(player); });
+    internal void TellQuit(Player player) => Each(b => { if (b.Started) b.OnQuit(player); });
 
     public Scene Scene { get; private set; }
     /// <summary>Set to have the time of everything measured.</summary>
@@ -96,6 +111,7 @@ public sealed class ScenePlayer
             if (b.Started) return;
             b.Started = true;
             b.Start();
+            foreach (var player in b.Scene.Players.ToArray()) b.OnJoin(player);
         });
         Scene.Menus.Start();
         if (_musicBefore is not { } asked) return;
@@ -123,7 +139,7 @@ public sealed class ScenePlayer
             foreach (var b in o.Behaviours.ToArray())
             {
                 if (o.Destroyed) break;
-                if (!b.Faulted) Try(b, action);
+                if (!b.Faulted && Scene.Runs(b)) Try(b, action);
             }
         }
     }
@@ -172,7 +188,7 @@ public sealed class ScenePlayer
             foreach (var b in me.Behaviours.ToArray())
             {
                 if (me.Destroyed) return;
-                if (!b.Faulted && b.Started) Try(b, x => what(x, other));
+                if (!b.Faulted && b.Started && Scene.Runs(b)) Try(b, x => what(x, other));
             }
         }
     }
@@ -197,7 +213,11 @@ public sealed class ScenePlayer
             return;
         }
         if (Scene.Next is not { } next) return;
-        try { Enter(_load(next)); }
+        try
+        {
+            Enter(_load(next));
+            BringMe();
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             _error($"Could not go to scene '{next}': {ex.Message}");

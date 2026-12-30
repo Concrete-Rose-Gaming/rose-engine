@@ -39,6 +39,27 @@ public sealed class SceneObject
 
     public Scene Scene { get; internal set; } = null!;
     public bool Destroyed { get; internal set; }
+
+    /// <summary>
+    /// Whose it is, or null. <see cref="PlayerStart"/> sets it; a script on the server can too, for what a player makes: a shot, a
+    /// tower. What hangs on it belongs to the same player. When they leave the game, it goes.
+    /// </summary>
+    public Player? Player
+    {
+        get => field ?? Parent?.Player;
+        set;
+    }
+
+    /// <summary>It is <see cref="Rose.Scenes.Online"/>, or hangs on something that is.</summary>
+    internal bool IsOnline
+    {
+        get
+        {
+            for (var o = this; o is not null; o = o.Parent)
+                if (o.Get<Online>() is not null) return true;
+            return false;
+        }
+    }
     public IReadOnlyList<Behaviour> Behaviours => _behaviours;
 
     /// <summary>x and y of the position, for 2D.</summary>

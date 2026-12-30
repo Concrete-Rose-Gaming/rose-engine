@@ -137,6 +137,8 @@ public sealed partial class Particles : Behaviour
         one.Turn += one.Turning * seconds;
     }
 
+    public override RunsOn RunsOn => RunsOn.Players;
+
     public override void Update(float seconds)
     {
         Run(seconds);

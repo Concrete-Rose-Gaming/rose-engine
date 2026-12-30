@@ -284,3 +284,15 @@ Makes a sound: by itself when the game starts, or when a script calls `Play`. On
 - **InWorld**: Comes from where the object is: quieter further from the camera, and from its side.
 - **Reach**: In the world: how far away it can still be heard. 0 is 1200 in a 2D scene and 30 in a 3D one.
 
+## Players
+
+### Player Start
+
+A place where players come into the game. When the game starts, the player gets a copy of a prefab here, which belongs to them: a script on it finds
+them as `Player`. A scene without a Player Start is played with whatever you put into it yourself.
+
+- **Prefab**: the name of the prefab that a player gets.
+
+### Online
+
+For what everybody sees the same: players, monsters, doors, what lies around to be taken. In a game for one player it changes nothing.

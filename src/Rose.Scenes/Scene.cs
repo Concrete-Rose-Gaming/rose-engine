@@ -176,6 +176,44 @@ public sealed class Scene
             return false; // under a circle it is not part of, which is broken when its own turn comes
         }
     }
+    // ---- players ----
+
+    internal SceneRole Role { get; init; }
+    internal ISceneWire? Wire { get; set; }
+    internal List<Player> PlayerList { get; init; } = new();
+    /// <summary>Everybody who plays, in the order they came.</summary>
+    public IReadOnlyList<Player> Players => PlayerList;
+    /// <summary>The player at this computer. Null on a server, and in a scene without a <see cref="PlayerStart"/>.</summary>
+    public Player? Me => PlayerList.Find(p => p.IsMe);
+    /// <summary>What happens is decided here: on the server, or in a game for one.</summary>
+    public bool Decides => Role != SceneRole.Player;
+
+    /// <summary>Whether a component runs in this copy of the scene.</summary>
+    internal bool Runs(Behaviour b)
+    {
+        if (Role == SceneRole.Alone) return true;
+        if (!b.Object.IsOnline) return Role == SceneRole.Player;
+        return b.RunsOn switch
+        {
+            RunsOn.Players => Role == SceneRole.Player,
+            RunsOn.ServerAndOwner => Role == SceneRole.Server || b.Object.Player is { IsMe: true },
+            _ => Role == SceneRole.Server,
+        };
+    }
+
+    private int _starts;
+
+    /// <summary>Give a player what they play with, at the next <see cref="PlayerStart"/>.</summary>
+    internal void Bring(Player player)
+    {
+        var starts = All<PlayerStart>().ToList();
+        if (starts.Count == 0) return;
+        var start = starts[_starts++ % starts.Count];
+        var o = Spawn(start.Prefab, start.Object.WorldPosition);
+        o.Rotation += start.Object.Rotation;
+        (o.Player, player.Object) = (player, o);
+    }
+
     /// <summary>Seconds since the scene started playing.</summary>
     public double Seconds { get; internal set; }
     /// <summary>The last number given to an object. New objects count on from here, so a number is never used twice.</summary>
@@ -189,6 +227,15 @@ public sealed class Scene
         foreach (var o in _objects)
             if (o.Name == name && !o.Destroyed && o.ActiveInScene) return o;
         return null;
+    }
+
+    /// <summary>The same, but rather one of the player at this computer than anybody else's.</summary>
+    internal SceneObject? FindMine(string name)
+    {
+        if (Role == SceneRole.Player)
+            foreach (var o in _objects)
+                if (o.Name == name && !o.Destroyed && o.Player is { IsMe: true } && o.ActiveInScene) return o;
+        return Find(name);
     }
 
     /// <summary>The object with this name, switched off ones too: how a script gets a template to <see cref="Spawn"/>.</summary>

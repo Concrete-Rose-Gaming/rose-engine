@@ -30,6 +30,8 @@ public sealed partial class SoundSource : Behaviour
 
     private Playing _last;
 
+    public override RunsOn RunsOn => RunsOn.Players;
+
     public override void Start()
     {
         if (PlayOnStart) Play();

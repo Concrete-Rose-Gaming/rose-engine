@@ -159,7 +159,14 @@ internal static class SaveFile
                 objects.Add((o, e));
             }
             // They remember each other, so all have to be there first.
-            foreach (var (o, e) in objects) SceneFile.ReadState(e, o, Log.Warn);
+            foreach (var (o, e) in objects)
+            {
+                SceneFile.ReadState(e, o, Log.Warn);
+                if (!e.TryGetProperty("mine", out var played)) continue;
+                if (scene.Me is not { } me) scene.PlayerList.Add(me = new Player(1, "Player", host.Input) { IsMe = true });
+                o.Player = me;
+                if (played.GetBoolean()) me.Object = o;
+            }
             return scene;
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException or ArgumentException)
