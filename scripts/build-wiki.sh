@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dotnet tool restore >/dev/null
+# DocFX reads the code with the generator that writes part of it, so the generator has to exist first.
+dotnet build tools/Rose.Generators -c Release -v quiet --nologo
 rm -rf wiki/obj/api wiki/_site
 dotnet docfx metadata wiki/docfx.json
 dotnet docfx build wiki/docfx.json --warningsAsErrors
