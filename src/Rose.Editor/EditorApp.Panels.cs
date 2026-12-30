@@ -41,6 +41,8 @@ internal sealed unsafe partial class EditorApp
     private readonly HashSet<AssetId> _unsavedData = new();
     private string? _madeData;
     private AssetId? _selectedData;
+    /// <summary>The picture, model or sound from Content that the inspector shows.</summary>
+    private AssetId? _selectedAsset;
     private bool _showGrid = true, _showScreen = true, _stopping, _showConsole, _resetLayout = true, _showProject;
     private int _frontContent;
     private ImFontPtr _codeFont;
@@ -685,6 +687,7 @@ internal sealed unsafe partial class EditorApp
     {
         ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X * 0.58f);
         if (_selectedData is { } data && _host.Data.Contains(data)) DrawData(_host.Data.Load(data));
+        else if (_selectedAsset is { } chosen && _host.Assets.Manifest.Find(chosen) is { } entry) DrawAsset(entry);
         else if (_playing is not null)
         {
             // The running copy: look, and try things. Stopping puts it all back.
@@ -785,7 +788,13 @@ internal sealed unsafe partial class EditorApp
                     _dataEditor!.Changed = false;
                     if (b is Animations animations) DrawAnimations(animations);
                     else if (b is Model3D model) DrawModel(model);
-                    else b.VisitData(_dataEditor);
+                    else
+                    {
+                        if (b is Sprite sprite && _host.Assets.Manifest.Find(sprite.Picture) is { Kind: AssetKind.Sprite })
+                            _dataEditor.Choices = field => field is nameof(Sprite.Animation) or nameof(Sprite.MovingAnimation) ? _host.Assets.LoadSprite(sprite.Picture).Tags.Select(t => t.Name) : null;
+                        b.VisitData(_dataEditor);
+                        _dataEditor.Choices = null;
+                    }
                     if (_dataEditor.Changed)
                     {
                         changed = true;
@@ -862,10 +871,11 @@ internal sealed unsafe partial class EditorApp
         ImGui.TextUnformatted(asset.AssetName + (_unsavedData.Contains(asset.Id) ? " *" : ""));
         ImGui.TextDisabled(ShortName(asset.DataTypeName));
         ImGui.Separator();
+        if (asset is Material material) DrawLive(_previews.Material(material, _turn), turns: true, most: 170);
         if (_changingData is null) _dataBefore = _host.Data.ToJson(asset);
         _dataEditor!.Changed = false;
         asset.VisitData(_dataEditor);
-        if (_dataEditor.Changed) { _unsavedData.Add(asset.Id); _changingData = asset.Id; }
+        if (_dataEditor.Changed) { _unsavedData.Add(asset.Id); _changingData = asset.Id; _previews.Changed(asset.Id.ToString()); }
         if (!ImGui.IsAnyItemActive()) CommitData();
         ImGui.Spacing();
         ImGui.TextDisabled("Everything that uses it changes with it. Ctrl+S saves it.");
@@ -885,10 +895,12 @@ internal sealed unsafe partial class EditorApp
     /// <summary>A model, with a place for a material on each part that its file has.</summary>
     private void DrawModel(Model3D model)
     {
+        var file = _host.Assets.Manifest.Find(model.Model) is { Kind: AssetKind.Model } ? _host.Assets.LoadModel(model.Model) : null;
         _dataEditor!.LeaveOut = nameof(Model3D.Parts);
+        if (file is not null) _dataEditor.Choices = field => field is nameof(Model3D.Animation) or nameof(Model3D.MovingAnimation) ? file.Clips.Select(c => c.Name) : null;
         model.VisitData(_dataEditor);
-        _dataEditor.LeaveOut = null;
-        var names = _host.Assets.Manifest.Find(model.Model) is { Kind: AssetKind.Model } ? _host.Assets.LoadModel(model.Model).Materials.Select(m => m.Name).Distinct().ToList() : [];
+        (_dataEditor.LeaveOut, _dataEditor.Choices) = (null, null);
+        var names = file?.Materials.Select(m => m.Name).Distinct().ToList() ?? [];
         // Those that a changed file no longer has are shown too, to take them off.
         names.AddRange(model.Parts.Where(p => p.Material is not null && !names.Contains(p.Part)).Select(p => p.Part ?? "").Distinct().ToList());
         if (names.Count < 2 && model.Parts.Count == 0) return;
@@ -942,8 +954,13 @@ internal sealed unsafe partial class EditorApp
             // Atlas pages are how sprites are stored, not something to use.
             if (!e.Name.StartsWith("Game/", StringComparison.Ordinal)) continue;
             var kind = e.Kind == AssetKind.Data ? ShortName(_host.Data.TypeNameOf(e.Id)) : e.Kind.ToString();
-            var clicked = Tile(e.Id.ToString(), e.Name[(e.Name.LastIndexOf('/') + 1)..], kind, size, e, _selectedData == e.Id);
-            if (clicked && e.Kind == AssetKind.Data) { Select(null); _selectedData = e.Id; }
+            var clicked = Tile(e.Id.ToString(), e.Name[(e.Name.LastIndexOf('/') + 1)..], kind, size, e, (_selectedData ?? _selectedAsset) == e.Id);
+            if (clicked)
+            {
+                Select(null);
+                if (e.Kind == AssetKind.Data) _selectedData = e.Id;
+                else (_selectedAsset, _shownClip) = (e.Id, "");
+            }
             if (clicked && e.Kind == AssetKind.Sound && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) TryOut(e.Id);
             if (clicked && e.Kind is not (AssetKind.Data or AssetKind.Sound) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null) AddAsset(e.Id, InFrontOfView());
         }
@@ -975,7 +992,9 @@ internal sealed unsafe partial class EditorApp
             }
             var draw = ImGui.GetWindowDrawList();
             draw.AddRect(from, from + new Vector2(side), ImGui.GetColorU32(ImGuiCol.Border), 4);
-            if (asset is null || !Thumbnail(draw, asset, from + new Vector2(6), side - 12))
+            // Only for what is on the screen: a picture of each thing in a big project would take long.
+            var seen = ImGui.IsItemVisible();
+            if (!seen || !(asset is null ? Thumbnail(draw, kind, label, from + new Vector2(6), side - 12) : Thumbnail(draw, asset, from + new Vector2(6), side - 12)))
             {
                 var text = kind.Split(' ')[0];
                 draw.AddText(from + (new Vector2(side) - ImGui.CalcTextSize(text)) * 0.5f, ImGui.GetColorU32(kind.EndsWith(')') ? new Vector4(1, 0.45f, 0.45f, 1) : new Vector4(0.65f, 0.6f, 0.72f, 1)), text);
@@ -1011,13 +1030,11 @@ internal sealed unsafe partial class EditorApp
         var (uv0, uv1, size) = (Vector2.Zero, Vector2.One, Vector2.One);
         if (IsMaterial(e))
         {
-            var material = _host.Data.Load<Material>(e.Id);
-            var color = ImGui.GetColorU32(new Vector4(Vector3.Clamp(material.Color, default, Vector3.One), 1));
-            if (_host.Assets.Manifest.Find(material.Picture) is { Kind: AssetKind.Texture })
-                draw.AddImage(ImGuiBackend.TextureRef(_host.Assets.Get(_host.Assets.LoadTexture(material.Picture))), at, at + new Vector2(side), default, Vector2.One, color);
-            else draw.AddRectFilled(at, at + new Vector2(side), color, 4);
-            return true;
+            var id = e.Id;
+            return Show(e.Id.ToString(), renderer => _previews.Material(_host.Data.Load<Material>(id))(renderer));
         }
+        if (e.Kind == AssetKind.Model) return Show(e.Id.ToString(), _previews.Model(e.Id));
+        if (e.Kind == AssetKind.Font) return Show(e.Id.ToString(), Previews.Font(e.Id, "Aa", 0.5f));
         if (e.Kind == AssetKind.Texture)
         {
             texture = _host.Assets.Get(_host.Assets.LoadTexture(e.Id));
@@ -1034,6 +1051,118 @@ internal sealed unsafe partial class EditorApp
         at += (new Vector2(side) - size) * 0.5f;
         draw.AddImage(ImGuiBackend.TextureRef(texture), at, at + size, uv0, uv1);
         return true;
+
+        bool Show(string key, Action<Render.Renderer> make)
+        {
+            if (_previews.Of(key, make) is not { } picture) return false;
+            draw.AddImageRounded(ImGuiBackend.TextureRef(picture), at, at + new Vector2(side), default, Vector2.One, uint.MaxValue, 4);
+            return true;
+        }
+    }
+
+    /// <summary>A scene or prefab, as it was last saved.</summary>
+    private bool Thumbnail(ImDrawListPtr draw, string kind, string name, Vector2 at, float side)
+    {
+        if (kind is not ("Scene" or "Prefab")) return false;
+        var path = kind == "Prefab" ? Path.Combine(_project!.Prefabs, name + Prefabs.Extension) : Path.Combine(_project!.Scenes, name + SceneFile.Extension);
+        if (_previews.Of(path, _previews.Scene(path, kind == "Prefab")) is not { } picture) return false;
+        draw.AddImageRounded(ImGuiBackend.TextureRef(picture), at, at + new Vector2(side), default, Vector2.One, uint.MaxValue, 4);
+        return true;
+    }
+
+    // ---- something from Content in the inspector ----
+
+    /// <summary>How far the big picture was turned with the mouse, and the clip or animation it plays.</summary>
+    private Vector2 _turn;
+    private string _shownClip = "";
+
+    private double Now => Environment.TickCount64 / 1000.0;
+
+    private void DrawAsset(Formats.ManifestEntry e)
+    {
+        ImGui.TextUnformatted(e.Name);
+        ImGui.TextDisabled(e.Kind.ToString());
+        ImGui.Separator();
+        var assets = _host.Assets;
+        switch (e.Kind)
+        {
+            case AssetKind.Texture:
+                var texture = assets.Get(assets.LoadTexture(e.Id));
+                Picture(texture, Vector2.Zero, Vector2.One, new Vector2(texture.Width, texture.Height), default);
+                ImGui.TextUnformatted($"{texture.Width} x {texture.Height} pixels");
+                break;
+            case AssetKind.Sprite:
+                var sheet = assets.LoadSprite(e.Id);
+                var frame = sheet.Frame(sheet.FrameAt(sheet.FindTag(_shownClip), Now));
+                if (!frame.IsEmpty) Picture(assets.Get(frame.Texture), new(frame.Uv.X, frame.Uv.Y), new(frame.Uv.X + frame.Uv.Z, frame.Uv.Y + frame.Uv.W), frame.Size, frame.Offset, sheet.CanvasSize);
+                Clips(sheet.Tags.Select(t => t.Name), "(all frames)");
+                ImGui.TextUnformatted($"{sheet.CanvasSize.X:0} x {sheet.CanvasSize.Y:0} pixels, {Count(sheet.Frames.Count, "frame")}");
+                break;
+            case AssetKind.Model:
+                var model = assets.LoadModel(e.Id);
+                DrawLive(_previews.Model(e.Id, _shownClip, Now, _turn), turns: true);
+                Clips(model.Clips.Select(c => c.Name), "(standing still)");
+                var size = model.BoundsMax - model.BoundsMin;
+                ImGui.TextUnformatted($"{size.X:0.##} wide, {size.Y:0.##} high, {size.Z:0.##} deep");
+                ImGui.TextUnformatted($"{Count(model.TriangleCount, "triangle")}, {Count(model.Materials.Count, "material")}, {Count(model.Clips.Count, "clip")}");
+                break;
+            case AssetKind.Font:
+                DrawLive(Previews.Font(e.Id, "ABCDEFGHIJKLM\nNOPQRSTUVWXYZ\nabcdefghijklm\nnopqrstuvwxyz\n0123456789\n.,:;!?&@()", 0.09f), turns: false);
+                break;
+            case AssetKind.Sound:
+                var playing = _triedOut == e.Id && _context.Audio.IsPlaying(_tryingOut);
+                if (ImGui.Button(playing ? "Stop" : "Play", new Vector2(ImGui.GetContentRegionAvail().X, 0))) TryOut(e.Id);
+                var length = _context.Audio.Length(e.Id);
+                ImGui.ProgressBar(playing && length > 0 ? (float)(_context.Audio.Seconds(_tryingOut) / length) : 0, new Vector2(-1, 6 * ImGui.GetStyle().FontScaleDpi), "");
+                if (length > 0) ImGui.TextUnformatted($"{length:0.0} seconds");
+                break;
+        }
+        ImGui.Spacing();
+        if (e.Kind != AssetKind.Map) ImGui.TextDisabled("Drag it from Content into the scene.");
+
+        static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n:N0} {what}s";
+
+        void Clips(IEnumerable<string> names, string none)
+        {
+            var all = names.ToList();
+            if (all.Count == 0 || !ImGui.BeginCombo("Animation", _shownClip.Length == 0 ? none : _shownClip)) return;
+            if (ImGui.Selectable(none, _shownClip.Length == 0)) _shownClip = "";
+            foreach (var name in all)
+                if (ImGui.Selectable(name, name == _shownClip)) _shownClip = name;
+            ImGui.EndCombo();
+        }
+
+        // In the middle of a square, bigger if it is small. A frame keeps its place in the whole picture.
+        void Picture(Gpu.Texture from, Vector2 uv0, Vector2 uv1, Vector2 size, Vector2 offset, Vector2? whole = null)
+        {
+            var side = LiveSide(320);
+            var all = whole ?? size;
+            var scale = side / Math.Max(all.X, all.Y);
+            var at = ImGui.GetCursorScreenPos();
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(new Vector4(0.17f, 0.15f, 0.22f, 1)), 4);
+            var corner = at + (new Vector2(side) - all * scale) / 2 + offset * scale;
+            draw.AddImage(ImGuiBackend.TextureRef(from), corner, corner + size * scale, uv0, uv1);
+            ImGui.Dummy(new Vector2(side));
+        }
+    }
+
+    private static float LiveSide(float most) => Math.Min(ImGui.GetContentRegionAvail().X, most * ImGui.GetStyle().FontScaleDpi);
+
+    /// <summary>A big picture that the renderer draws each frame, and that turns when it is dragged.</summary>
+    private void DrawLive(Action<Render.Renderer> make, bool turns, float most = 320)
+    {
+        var side = LiveSide(most);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (ImGui.GetContentRegionAvail().X - side) / 2);
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.InvisibleButton("##live", new Vector2(side));
+        if (turns)
+        {
+            if (ImGui.IsItemActive()) _turn = new(_turn.X + ImGui.GetIO().MouseDelta.X * 0.5f, Math.Clamp(_turn.Y + ImGui.GetIO().MouseDelta.Y * 0.5f, -100, 70));
+            else ImGui.SetItemTooltip("Drag to turn it");
+        }
+        if (_previews.Live(make) is { } picture)
+            ImGui.GetWindowDrawList().AddImageRounded(ImGuiBackend.TextureRef(picture), at, at + new Vector2(side), default, Vector2.One, uint.MaxValue, 4);
     }
 
     /// <summary>A tile let go over the scene view becomes an object there.</summary>

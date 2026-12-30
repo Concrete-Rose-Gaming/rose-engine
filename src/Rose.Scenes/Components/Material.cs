@@ -16,7 +16,7 @@ public sealed partial class Material : DataAsset
     [DataColor] [DataTip("Multiplies the picture's colours.")]
     public Vector3 Color = Vector3.One;
     [DataTip("A PNG file in Content. Leave empty for a plain colour.")]
-    public AssetId Picture;
+    [DataKind(AssetKind.Texture)] public AssetId Picture;
     [DataTip("How wide and high one copy of the picture is in the scene. On a model: how much of the layout in its file one copy covers.")]
     public Vector2 PictureSize = Vector2.One;
     [DataTip("One picture on each side of a shape, however big it is, instead of copies of the same size.")]
@@ -28,11 +28,11 @@ public sealed partial class Material : DataAsset
     [DataRange(0, 1)] [DataTip("1 for metal, 0 for everything else.")]
     public float Metallic;
     [DataTip("A normal map: a PNG, mostly light blue, that makes the surface look bumpy. Those made for OpenGL are right.")]
-    public AssetId Bumps;
+    [DataKind(AssetKind.Texture)] public AssetId Bumps;
     [DataRange(0, 3)] [DataTip("How deep the bumps look.")]
     public float BumpDepth = 1;
     [DataTip("A PNG that says how rough (green), metallic (blue) and shaded (red) each spot is. It multiplies Roughness and Metallic.")]
-    public AssetId Details;
+    [DataKind(AssetKind.Texture)] public AssetId Details;
     [DataColor] [DataTip("The colour of the light it gives off itself.")]
     public Vector3 Glow = Vector3.One;
     [DataRange(0, 10)] [DataTip("How strongly it glows. It does not light up what is around it.")]

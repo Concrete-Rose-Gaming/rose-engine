@@ -10,7 +10,7 @@ public sealed partial class Label : Behaviour
     [DataTip("{Jump} in it shows the key for that control.")]
     [DataLines] public string Text = "Text";
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
-    public AssetId Font;
+    [DataKind(AssetKind.Font)] public AssetId Font;
     [DataTip("How high a line of letters is. Around 32 suits a 2D scene, around 0.5 a 3D one.")]
     public float Size = 32;
     public Vector4 Color = Vector4.One;

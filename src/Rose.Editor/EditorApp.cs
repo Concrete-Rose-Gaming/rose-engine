@@ -17,6 +17,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     private GameContext _context = null!;
     private ImGuiBackend _ui = null!;
     private SceneHost _host = null!;
+    private Previews _previews = null!;
     private readonly ScriptHost _scripts = new();
     private History _history = null!;
     private EditorProject? _project;
@@ -69,6 +70,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         };
         _host = new SceneHost(context) { Quit = () => _stopping = true };
         _history = new History(() => _scene!, Log.Warn, RestoreData);
+        _previews = new Previews(_host);
         _ui = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
         SetUpLook();
         context.AddOverlay(this);
@@ -117,6 +119,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
 
     public void Render(in Time time, Render.Renderer renderer)
     {
+        _previews.Make(renderer);
         if (_playing is not null) _playing.Draw();
         else if (_scene is not null)
         {
@@ -134,6 +137,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     {
         Log.Sink = null;
         _watcher?.Dispose();
+        _previews.Dispose();
         _host.Dispose();
         _settings.Save();
     }
@@ -203,7 +207,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         _host.Controls.Define(project.Info.Controls);
         _openScripts.Clear();
         _unsavedData.Clear();
-        _selectedData = null;
+        (_selectedData, _selectedAsset) = (null, null);
         _settings.Opened(project.Root);
         lock (_consoleGate) _console.Clear();
         ApplyBuild(project.Build());
@@ -274,6 +278,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         var data = _unsavedData.Select(id => (Id: id, Json: _host.Data.ToJson(_host.Data.Load(id)))).ToList();
         if (build.ScriptProblems.Count == 0) _scripts.Load(build.Scripts);
         _context.Assets.Mount(_project!.Built);
+        _previews.Forget();
         _dataEditor = new DataEditor(_host.Data, a => _selectedData = a.Id);
         _unsavedData.Clear();
         foreach (var (id, json) in data) RestoreData(id, json);
@@ -297,6 +302,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             DataJson.Read(_host.Data.Load(id), doc.RootElement, (other, _) => _host.Data.Contains(other) ? _host.Data.Load(other) : null);
             _unsavedData.Add(id);
+            _previews.Changed(id.ToString());
         }
         catch (DataException ex) { Log.Warn(ex.Message); }
     }
@@ -347,6 +353,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             File.WriteAllText(temporary, SceneFile.Write(_scene));
             File.Move(temporary, path, overwrite: true);
             _history.MarkSaved();
+            _previews.Changed(path);
             if (_isPrefab)
             {
                 Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);

@@ -62,6 +62,19 @@ public sealed class SceneHost : IDisposable
         return handle;
     }
 
+    internal IReadOnlySet<AssetId> LoadedModels => _models.Keys.ToHashSet();
+
+    /// <summary>Let go of every model but these. What still needs one loads it again.</summary>
+    internal void KeepOnly(IReadOnlySet<AssetId> models)
+    {
+        foreach (var (id, handle) in _models.ToList())
+        {
+            if (models.Contains(id)) continue;
+            Renderer.Models.Destroy(handle);
+            _models.Remove(id);
+        }
+    }
+
     public Handle<Mesh> Shape(ShapeKind kind)
     {
         if (!_shapes.TryGetValue(kind, out var handle)) _shapes[kind] = handle = Renderer.Meshes.Create(Shapes.Build(kind), kind.ToString());

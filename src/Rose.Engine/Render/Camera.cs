@@ -18,6 +18,9 @@ public sealed class Camera
     public float Near { get; set; } = -1000f;
     public float Far { get; set; } = 1000f;
 
+    internal Camera Copy() => (Camera)MemberwiseClone();
+    internal void Set(Camera c) => (Position, Rotation, Zoom, Orthographic, FieldOfViewY, Near, Far) = (c.Position, c.Rotation, c.Zoom, c.Orthographic, c.FieldOfViewY, c.Near, c.Far);
+
     public Vector3 Forward => Vector3.Transform(Vector3.UnitZ, Rotation);
 
     public Matrix4x4 View => Rotation.IsIdentity

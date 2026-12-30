@@ -411,6 +411,14 @@ public sealed unsafe class Audio : IDisposable
         if (sound != default && Available) Load(sound);
     }
 
+    /// <summary>How long a sound is in seconds; 0 when it cannot be played or has no end.</summary>
+    public double Length(AssetId sound)
+    {
+        if (!Available || Load(sound) is not (not 0 and var audio)) return 0;
+        var frames = Mixer.GetAudioDuration(audio);
+        return frames <= 0 ? 0 : Mixer.AudioFramesToMS(audio, frames) / 1000.0;
+    }
+
     /// <summary>The loaded sound, or 0 when it cannot be played: that is said once, and is no reason to stop a game.</summary>
     private nint Load(AssetId id)
     {

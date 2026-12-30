@@ -58,6 +58,9 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, WAV, OGG, MP3, FLAC, TTF, OTF, LDtk, data assets), `Scenes/*.scene`
 (JSON) and `Scripts/*.cs`. `.rose/` is a cache, with the games saved while testing.
 
+**Content** shows a small picture of each thing in it: models, materials, prefabs and scenes too. Click one and the Inspector shows it big, with its size
+and its animations; drag a model or material there to turn it.
+
 **Sound.** A **Sound Source** component plays a sound or the scene's music, everywhere or from where its object stands. Double-click a sound in
 Content to hear it. In a script, a public `AssetId` field picks a sound and `Audio` plays it:
 

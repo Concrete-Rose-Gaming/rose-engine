@@ -31,15 +31,21 @@ internal sealed unsafe class MeshRenderer : IDisposable
     private readonly SDL.GPUTextureFormat _shadowFormat;
     private readonly SDL.GPUSampleCount _samples;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
-    private readonly Dictionary<SDL.GPUTextureFormat, nint> _multisampled = new();
+    /// <summary>What the 3D pass draws into before the finished picture: one set for the window and one for smaller pictures, so that neither is made anew each frame.</summary>
+    private readonly Targets _window = new(), _picture = new();
     private readonly InstanceBuffer _instances;
     private readonly nint[] _storageBinding = new nint[1];
     private readonly nint _shadowSampler;
     private nint _shadowPipeline;
     private nint _shadowMap, _noShadow;
     private int _shadowSize;
-    private nint _depth;
-    private (uint Width, uint Height) _size;
+
+    private sealed class Targets
+    {
+        public readonly Dictionary<SDL.GPUTextureFormat, nint> Multisampled = new();
+        public nint Depth;
+        public (uint Width, uint Height) Size;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FrameUniforms
@@ -191,12 +197,12 @@ internal sealed unsafe class MeshRenderer : IDisposable
         return Sdl.Check(SDL.CreateGPUTexture(_device.Handle, in info), $"SDL_CreateGPUTexture({format} target)");
     }
 
-    private void ReleaseTargets()
+    private void Release(Targets targets)
     {
-        if (_depth != 0) SDL.ReleaseGPUTexture(_device.Handle, _depth);
-        _depth = 0;
-        foreach (var t in _multisampled.Values) SDL.ReleaseGPUTexture(_device.Handle, t);
-        _multisampled.Clear();
+        if (targets.Depth != 0) SDL.ReleaseGPUTexture(_device.Handle, targets.Depth);
+        targets.Depth = 0;
+        foreach (var t in targets.Multisampled.Values) SDL.ReleaseGPUTexture(_device.Handle, t);
+        targets.Multisampled.Clear();
     }
 
     /// <summary>
@@ -246,14 +252,15 @@ internal sealed unsafe class MeshRenderer : IDisposable
 
     /// <summary>Clear <paramref name="target"/> and draw the meshes, models and flags into it. Returns the number of draw calls.</summary>
     public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, SDL.Rect view, MeshBatch meshes, ModelBatch models, ModelRenderer modelRenderer,
-        FlagRenderer flags, Camera camera, SceneLighting lighting, Vector4 clear)
+        FlagRenderer flags, Camera camera, SceneLighting lighting, Vector4 clear, bool picture)
     {
-        if (_size != (width, height))
+        var targets = picture ? _picture : _window;
+        if (targets.Size != (width, height))
         {
-            ReleaseTargets();
-            _size = (width, height);
+            Release(targets);
+            targets.Size = (width, height);
         }
-        if (_depth == 0) _depth = CreateTarget(_depthFormat, SDL.GPUTextureUsageFlags.DepthStencilTarget, width, height);
+        if (targets.Depth == 0) targets.Depth = CreateTarget(_depthFormat, SDL.GPUTextureUsageFlags.DepthStencilTarget, width, height);
         var drawn = 0;
 
         var realistic = lighting.Style == LightingStyle.Realistic;
@@ -281,8 +288,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
         };
         if (_samples != SDL.GPUSampleCount.SampleCount1)
         {
-            if (!_multisampled.TryGetValue(format, out var texture))
-                _multisampled[format] = texture = CreateTarget(format, SDL.GPUTextureUsageFlags.ColorTarget, width, height);
+            if (!targets.Multisampled.TryGetValue(format, out var texture))
+                targets.Multisampled[format] = texture = CreateTarget(format, SDL.GPUTextureUsageFlags.ColorTarget, width, height);
             color.Texture = texture;
             color.ResolveTexture = target;
             color.StoreOp = SDL.GPUStoreOp.Resolve;
@@ -290,7 +297,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         }
         var depth = new SDL.GPUDepthStencilTargetInfo
         {
-            Texture = _depth, ClearDepth = 1f, LoadOp = SDL.GPULoadOp.Clear, StoreOp = SDL.GPUStoreOp.DontCare,
+            Texture = targets.Depth, ClearDepth = 1f, LoadOp = SDL.GPULoadOp.Clear, StoreOp = SDL.GPUStoreOp.DontCare,
             StencilLoadOp = SDL.GPULoadOp.DontCare, StencilStoreOp = SDL.GPUStoreOp.DontCare, Cycle = 1,
         };
 
@@ -382,7 +389,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
 
     public void Dispose()
     {
-        ReleaseTargets();
+        Release(_window);
+        Release(_picture);
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
         _pipelines.Clear();
         if (_shadowPipeline != 0) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, _shadowPipeline);
