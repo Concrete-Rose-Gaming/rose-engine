@@ -20,6 +20,8 @@ internal sealed class History(Func<Scene> scene, Action<string> warn, Action<Ass
     private int _done;
     private Step? _saved;
     private bool _savedLost;
+    /// <summary>The last <see cref="End"/> made a step.</summary>
+    private bool _ended;
     private Dictionary<int, State?>? _open;
     private string _openSettings = "";
 
@@ -79,7 +81,8 @@ internal sealed class History(Func<Scene> scene, Action<string> warn, Action<Ass
         }
         var settings = SceneFile.WriteSettings(s);
         var same = settings == _openSettings;
-        if (changes.Count == 0 && same) return;
+        _ended = changes.Count > 0 || !same;
+        if (!_ended) return;
         Add(new Step(label, changes, same ? null : _openSettings, same ? null : settings));
     }
 
@@ -113,6 +116,15 @@ internal sealed class History(Func<Scene> scene, Action<string> warn, Action<Ass
         for (var i = 0; i < scene().Objects.Count; i++)
             if (scene().Objects[i] == o) return i;
         return -1;
+    }
+
+    /// <summary>Undo the last step for good: something went wrong half way through it.</summary>
+    public void TakeBack()
+    {
+        // What it did may have left nothing different.
+        if (_done != _steps.Count || !_ended) return;
+        Undo();
+        _steps.RemoveAt(_done);
     }
 
     /// <summary>Returns the numbers of the objects that changed, to select them.</summary>

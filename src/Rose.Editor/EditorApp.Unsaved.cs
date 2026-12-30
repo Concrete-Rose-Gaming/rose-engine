@@ -91,7 +91,7 @@ internal sealed partial class EditorApp
     {
         var text = File.ReadAllText(found.Path);
         // It may be a scene that is gone since.
-        var file = found.IsPrefab ? Prefabs.PathOf(_project!.Prefabs, found.Name) : GameProject.ScenePath(_project!.Scenes, found.Name);
+        var file = found.IsPrefab ? _project!.PrefabFile(found.Name) : GameProject.ScenePath(_project!.Scenes, found.Name);
         if (File.Exists(file)) Open(file, found.IsPrefab);
         var scene = SceneFile.Read(text, _host, found.Name);
         (_scene, _isPrefab, _found) = (scene, found.IsPrefab, null);

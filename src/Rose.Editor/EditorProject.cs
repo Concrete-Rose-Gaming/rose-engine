@@ -6,7 +6,8 @@ using Rose.Scenes;
 namespace Rose.Editor;
 
 /// <summary>What a build of a project produced. Content that failed leaves the last good build in place.</summary>
-internal sealed record ProjectBuild(IReadOnlyList<string> ContentErrors, byte[]? Scripts, IReadOnlyList<ScriptProblem> ScriptProblems)
+/// <param name="Tools">The project's tools for the editor. A game doesn't need them, so it can be played and exported when they have problems.</param>
+internal sealed record ProjectBuild(IReadOnlyList<string> ContentErrors, byte[]? Scripts, IReadOnlyList<ScriptProblem> ScriptProblems, byte[]? Tools, IReadOnlyList<ScriptProblem> ToolProblems)
 {
     public bool Succeeded => ContentErrors.Count == 0 && ScriptProblems.Count == 0;
 }
@@ -44,6 +45,7 @@ internal sealed partial class EditorProject
         var project = new EditorProject(root, GameProject.Load(file));
         foreach (var dir in new[] { project.Content, project.Scenes, project.Prefabs, project.Scripts }) Directory.CreateDirectory(dir);
         project.MoveToThisVersion();
+        project.ReadPlugins();
         return project;
     }
 
@@ -72,7 +74,7 @@ internal sealed partial class EditorProject
             {
                 var part = copy + ".part"; // so that half a copy is never taken for one
                 if (Directory.Exists(part)) Directory.Delete(part, recursive: true);
-                foreach (var folder in new[] { Scenes, Prefabs, Scripts }) CopyFolder(folder, Path.Combine(part, Path.GetFileName(folder)));
+                foreach (var folder in new[] { Scenes, Prefabs, Scripts, Tools, PluginsFolder }.Where(Directory.Exists)) CopyFolder(folder, Path.Combine(part, Path.GetFileName(folder)));
                 File.Copy(FilePath, Path.Combine(part, GameProject.FileName));
                 Directory.Move(part, copy);
             }
@@ -99,12 +101,20 @@ internal sealed partial class EditorProject
     }
 
     public IReadOnlyList<string> SceneNames => Names(Scenes, SceneFile.Extension);
-    public IReadOnlyList<string> PrefabNames => Names(Prefabs, Rose.Scenes.Prefabs.Extension);
+    public IReadOnlyList<string> PrefabNames => With(Prefabs, p => p.Prefabs).SelectMany(f => Names(f, Rose.Scenes.Prefabs.Extension)).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
+    /// <summary>Where prefabs are: the project's own come before those of plugins with the same name.</summary>
+    public IReadOnlyList<string> PrefabFolders => With(Prefabs, p => p.Prefabs).ToList();
+    /// <summary>The file of a prefab, or where a new one of that name goes.</summary>
+    public string PrefabFile(string name) => PrefabFolders.Select(f => Path.Combine(f, name + Rose.Scenes.Prefabs.Extension)).FirstOrDefault(File.Exists) ?? Path.Combine(Prefabs, name + Rose.Scenes.Prefabs.Extension);
 
     private static IReadOnlyList<string> Names(string folder, string extension) => Directory.EnumerateFiles(folder, "*" + extension)
         .Select(p => Path.GetFileNameWithoutExtension(p)!).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
-    public IReadOnlyList<string> ScriptFiles => Directory.EnumerateFiles(Scripts, "*.cs", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    public IReadOnlyList<string> ScriptFiles => Sources(With(Scripts, p => p.Scripts));
+    public IReadOnlyList<string> ToolFiles => Sources(With(Tools, p => p.Tools));
+
+    private static List<string> Sources(IEnumerable<string> folders) =>
+        folders.SelectMany(f => Directory.EnumerateFiles(f, "*.cs", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)).ToList();
 
     /// <summary>Compile content and scripts. Safe to run off the main thread: it only touches files.</summary>
     public ProjectBuild Build()
@@ -117,12 +127,13 @@ internal sealed partial class EditorProject
 
     private ProjectBuild BuildNow()
     {
+        ReadPlugins();
         var log = new StringWriter();
         IReadOnlyList<string> errors;
         try
         {
             var builder = new ContentBuilder([new TextureImporter(), new ShaderImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter(), new FontImporter()]);
-            errors = builder.Build(new BuildOptions { Roots = [new ContentRoot("Game", Content)], OutputDirectory = Built }, log).Errors;
+            errors = builder.Build(new BuildOptions { Roots = [new ContentRoot("Game", Content), .. Plugins.Where(p => Directory.Exists(p.Content)).Select(p => new ContentRoot(p.Key, p.Content))], OutputDirectory = Built }, log).Errors;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors = [ex.Message]; }
         errors = errors.Select(e => e.Replace(Content + Path.DirectorySeparatorChar, "", StringComparison.Ordinal)).ToList();
@@ -134,11 +145,16 @@ internal sealed partial class EditorProject
             using var stream = File.Create(manifest);
             new Manifest().Write(stream);
         }
-        byte[]? scripts;
-        IReadOnlyList<ScriptProblem> problems;
-        try { (scripts, problems) = ScriptCompiler.Compile(Scripts); }
+        byte[]? scripts, tools = null;
+        IReadOnlyList<ScriptProblem> problems, toolProblems = [];
+        try
+        {
+            (scripts, problems) = ScriptCompiler.Compile(With(Scripts, p => p.Scripts));
+            // Tools use the scripts, so they have to wait until those are right.
+            if (problems.Count == 0) (tools, toolProblems) = ScriptCompiler.Compile(With(Tools, p => p.Tools), forEditor: true, scripts);
+        }
         catch (IOException ex) { (scripts, problems) = (null, [new ScriptProblem("", 0, ex.Message)]); }
-        return new ProjectBuild(errors, scripts, problems);
+        return new ProjectBuild(errors, scripts, problems, tools, toolProblems);
     }
 
     public const string NewScript = """
@@ -168,7 +184,7 @@ internal sealed partial class EditorProject
 
     public string CreateScript(string name)
     {
-        if (!Microsoft.CodeAnalysis.CSharp.SyntaxFacts.IsValidIdentifier(name)) throw new InvalidDataException($"'{name}' cannot be a script name: use letters and digits, starting with a letter");
+        CheckScriptName(name, "script");
         var path = Path.Combine(Scripts, name + ".cs");
         if (File.Exists(path)) throw new IOException($"there is already a script called {name}");
         File.WriteAllText(path, NewScript.Replace("NAME", name, StringComparison.Ordinal));
@@ -213,7 +229,8 @@ internal sealed partial class EditorProject
 
     private const string ShaderExtension = ".frag.hlsl";
 
-    public IReadOnlyList<string> ShaderFiles => Directory.EnumerateFiles(Content, "*" + ShaderExtension, SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    public IReadOnlyList<string> ShaderFiles => With(Content, p => p.Content)
+        .SelectMany(f => Directory.EnumerateFiles(f, "*" + ShaderExtension, SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)).ToList();
 
     /// <summary>What to call a shader where people see it.</summary>
     public static string ShaderName(string path) => Path.GetFileName(path) is var f && f.EndsWith(ShaderExtension, StringComparison.OrdinalIgnoreCase) ? f[..^ShaderExtension.Length] : f;
@@ -293,6 +310,8 @@ internal sealed partial class EditorProject
             throw new IOException($"{target} has other files in it. Choose another folder.");
         if (Directory.Exists(game)) Directory.Delete(game, recursive: true);
         var program = Path.Combine(target, (engineContent is null ? "Server" : name) + Path.GetExtension(player));
+        // Without an ending, as on Linux, the program of a game called Game would have the name of the folder beside it.
+        if (program.Equals(game, StringComparison.OrdinalIgnoreCase)) program = Path.Combine(target, "Play " + name);
         Directory.CreateDirectory(target);
         File.Copy(player, program, overwrite: true);
         if (engineContent is null) MakeConsoleProgram(program);
@@ -342,7 +361,8 @@ internal sealed partial class EditorProject
         Directory.CreateDirectory(game);
         Info.Save(Path.Combine(game, GameProject.FileName));
         CopyFolder(Scenes, Path.Combine(game, "Scenes"), f => f.EndsWith(SceneFile.Extension, StringComparison.OrdinalIgnoreCase));
-        CopyFolder(Prefabs, Path.Combine(game, "Prefabs"), f => f.EndsWith(Rose.Scenes.Prefabs.Extension, StringComparison.OrdinalIgnoreCase));
+        // A game has one folder of them. The project's own come last, over those of plugins with the same name.
+        foreach (var folder in PrefabFolders.Reverse()) CopyFolder(folder, Path.Combine(game, "Prefabs"), f => f.EndsWith(Rose.Scenes.Prefabs.Extension, StringComparison.OrdinalIgnoreCase));
         CopyFolder(Built, Path.Combine(game, "Content"), IsContent);
         if (engineContent is not null) CopyFolder(engineContent, Path.Combine(game, "Engine"), IsContent, recurse: false);
         if (scripts is not null) File.WriteAllBytes(Path.Combine(game, "Scripts.dll"), scripts);

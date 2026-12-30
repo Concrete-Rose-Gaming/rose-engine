@@ -15,6 +15,8 @@ internal sealed class Prefabs(SceneHost host)
 
     /// <summary>Where the files are. Null when there are none.</summary>
     public string? Folder { get; set; }
+    /// <summary>Where to look for one that is not in there: the folders of plugins.</summary>
+    public IReadOnlyList<string> More { get; set; } = [];
 
     /// <summary>Read the files again when they are next needed: they, or the scripts in them, changed.</summary>
     public void Forget() => _loaded.Clear();
@@ -29,7 +31,8 @@ internal sealed class Prefabs(SceneHost host)
         if (!_loading.Add(name)) throw new InvalidDataException($"the prefab {name} has itself inside it");
         try
         {
-            var scene = SceneFile.Read(File.ReadAllText(PathOf(Folder, name)), host, name);
+            var folder = More.Prepend(Folder).FirstOrDefault(f => File.Exists(Path.Combine(f, name + Extension))) ?? Folder;
+            var scene = SceneFile.Read(File.ReadAllText(PathOf(folder, name)), host, name);
             if (scene.Objects.Count == 0) throw new InvalidDataException($"the prefab {name} is empty");
             _loaded[name] = scene;
             return Root(scene);

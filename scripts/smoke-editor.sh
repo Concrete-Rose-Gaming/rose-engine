@@ -50,6 +50,17 @@ SHADER
   ls "$work/projects/Smoke 2D/.rose/Built"/*.rshader > /dev/null || { echo "the editor did not compile a shader" >&2; exit 1; }
   echo "PASS editor: compiles a shader"
 fi
+# A plugin with a component and a tool that uses it: the editor compiles both, runs the tool, and the game has what it made.
+plugin="$work/projects/Smoke 2D/Plugins/Smoke"
+mkdir -p "$plugin/Scripts" "$plugin/Tools"
+echo '{ "name": "Smoke", "version": "1.0" }' > "$plugin/plugin.rose"
+echo 'namespace Smoke; public partial class Mark : Behaviour { public int Number; }' > "$plugin/Scripts/Mark.cs"
+echo 'namespace Smoke; public partial class PutMark : EditorTool { public override void Run() => Editor.Scene.Add("Marked by a tool").Add(new Mark { Number = ImGui.GetVersionS().Length }); }' > "$plugin/Tools/PutMark.cs"
+show "$editor" "$work/projects/Smoke 2D" --tool PutMark --export "$work/exports" $flags
+grep -q "Marked by a tool" "$work/exports/Smoke 2D/Game/Scenes/main.scene" || { echo "the tool of a plugin did not run" >&2; exit 1; }
+show "$work/exports/Smoke 2D/Smoke 2D$exe" $flags 2>&1 | tee "$work/log.txt"
+! grep -q "Smoke.Mark" "$work/log.txt" || { echo "the exported game lacks the plugin's component" >&2; exit 1; }
+echo "PASS editor: runs the tool of a plugin"
 # A game online: a server and another player's window start beside the editor, and everybody meets. Then the exported server.
 online="--seconds 25 --size 1280x720 ${ROSE_FLAGS:-}"
 show "$editor" "$work/projects/Smoke Online" --new Online --play --players 2 --export-server "$work/exports" $online 2>&1 | tee "$work/log.txt"

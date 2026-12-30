@@ -38,6 +38,8 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 - [Games online](online.md)
 - [Finding out what is wrong](debugging.md)
 - [Giving your game to people](exporting.md)
+- [Tools of your own](tools.md) for the editor
+- [Plugins](plugins.md)
 
 ## To look things up
 

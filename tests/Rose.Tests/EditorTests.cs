@@ -250,7 +250,7 @@ public sealed class EditorTests : IDisposable
             var build = project.Build();
             Assert.True(build.Succeeded, string.Join("\n", build.ContentErrors.Concat(build.ScriptProblems.Select(p => p.ToString()))));
             var scripts = new ScriptHost();
-            scripts.Load(build.Scripts);
+            scripts.Load(build.Scripts, build.Tools);
             var host = new SceneHost(new DataStore(project.Built), _input);
             host.Prefabs.Folder = project.Prefabs;
             var scene = SceneFile.Load(GameProject.ScenePath(project.Scenes, project.Info.StartScene), host, m => Assert.Fail(m));
@@ -287,7 +287,7 @@ public sealed class EditorTests : IDisposable
             var build = project.Build();
             Assert.True(build.Succeeded, kind + ": " + string.Join("\n", build.ContentErrors.Concat(build.ScriptProblems.Select(p => p.ToString()))));
             var scripts = new ScriptHost();
-            scripts.Load(build.Scripts);
+            scripts.Load(build.Scripts, build.Tools);
             var host = new SceneHost(new DataStore(project.Built), _input);
             host.Prefabs.Folder = project.Prefabs;
             foreach (var name in project.SceneNames)
@@ -347,10 +347,140 @@ public sealed class EditorTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_folder, "Bad.cs"), "public partial class Bad : Behaviour\n{\n    int x = \"no\";\n}\n");
         File.WriteAllText(Path.Combine(_folder, "Closed.cs"), "public class Closed : Behaviour { }\n");
-        var (assembly, problems) = ScriptCompiler.Compile(_folder);
+        var (assembly, problems) = ScriptCompiler.Compile([_folder]);
         Assert.Null(assembly);
         Assert.Contains(problems, p => p.File.EndsWith("Bad.cs", StringComparison.Ordinal) && p.Line == 3);
         Assert.Contains(problems, p => p.File.EndsWith("Closed.cs", StringComparison.Ordinal) && p.Message.Contains("partial", StringComparison.Ordinal));
+    }
+
+    /// <summary>A plugin with a bit of everything, and a tool that uses its script.</summary>
+    private string Forest(string engine = "0.4.0")
+    {
+        var folder = Path.Combine(_folder, "downloads", "forest-main");
+        foreach (var part in new[] { "Scripts", "Tools", "Content", "Prefabs" }) Directory.CreateDirectory(Path.Combine(folder, part));
+        File.WriteAllText(Path.Combine(folder, "plugin.rose"), $$"""{ "name": "Forest", "version": "1.2", "author": "Ann", "about": "Trees", "engine": "{{engine}}" }""");
+        File.WriteAllText(Path.Combine(folder, "Scripts", "Tree.cs"), "namespace Forest;\npublic partial class Tree : Behaviour { public float Height = 3; }\n");
+        File.WriteAllText(Path.Combine(folder, "Tools", "Plant.cs"), "namespace Forest;\npublic partial class Plant : EditorTool { public int Trees = 2; public override void Run() { for (var i = 0; i < Trees; i++) Editor.Scene.Add(\"Tree\").Add(new Tree()); } }\n");
+        File.Copy(Directory.EnumerateFiles(Template("2D"), "*.png", SearchOption.AllDirectories).First(), Path.Combine(folder, "Content", "leaf.png"), overwrite: true);
+        File.WriteAllText(Path.Combine(folder, "Prefabs", "Oak.prefab"), """{ "version": 1, "scene": { "3d": false }, "lastId": 1, "objects": [{ "id": 1, "name": "Oak", "position": [0, 0, 0], "components": [{ "$type": "Forest.Tree", "Height": 7 }] }] }""");
+        return folder;
+    }
+
+    [Fact]
+    public void APluginBringsScriptsToolsContentAndPrefabs()
+    {
+        var project = EditorProject.Create(Path.Combine(_folder, "game"), "Game", Template("2D"));
+        var zip = Path.Combine(_folder, "forest.zip");
+        System.IO.Compression.ZipFile.CreateFromDirectory(Forest(), zip, System.IO.Compression.CompressionLevel.Fastest, includeBaseDirectory: true);
+        var offered = project.LookAtPlugin(zip);
+        Assert.Equal(("Forest 1.2", "Ann", true), (offered.Text, offered.Author, offered.HasPrograms));
+        Assert.Empty(project.Plugins); // looking is not adding
+        project.AddPlugin(offered);
+        Assert.Equal("Forest", Assert.Single(project.Plugins).Key);
+
+        var build = project.Build();
+        Assert.True(build.Succeeded, string.Join("\n", build.ContentErrors.Concat(build.ScriptProblems.Select(p => p.ToString()))));
+        Assert.Empty(build.ToolProblems);
+        Assert.NotNull(build.Tools);
+        Assert.Contains(Formats.Manifest.Read(File.ReadAllBytes(Path.Combine(project.Built, Formats.Manifest.FileName))).Entries, e => e.Name == "Forest/leaf");
+        Assert.Contains("Oak", project.PrefabNames);
+        Assert.StartsWith(project.PluginsFolder, project.PrefabFile("Oak"));
+        Assert.StartsWith(project.Prefabs + Path.DirectorySeparatorChar, project.PrefabFile("new"));
+
+        // The scripts, the tools that use them, and prefabs made of them work together.
+        var scripts = new ScriptHost();
+        scripts.Load(build.Scripts, build.Tools);
+        try
+        {
+            _host.Prefabs.Folder = project.Prefabs;
+            _host.Prefabs.More = project.PrefabFolders.Skip(1).ToList();
+            var scene = NewScene();
+            var oak = scene.Spawn("Oak", Vector2.Zero);
+            Assert.Equal("Forest.Tree", oak.Behaviours.Single().DataTypeName);
+            Assert.True(DataTypes.TryFind("Forest.Plant", out _, out var make));
+            var plant = (Editing.EditorTool)make();
+            plant.Editor = new OnlyAScene(scene);
+            plant.Run();
+            Assert.Equal(2, scene.Objects.Count(o => o.Name == "Tree"));
+        }
+        finally { scripts.Unload(); }
+
+        // The game has it all but the tools.
+        var player = Directory.CreateDirectory(Path.Combine(_folder, "player")).FullName;
+        File.WriteAllText(Path.Combine(player, "RosePlayer"), "program");
+        Assert.EndsWith(Path.Combine("Game", "Play Game"), project.Export(Path.Combine(_folder, "out"), player, player)); // the folder is called Game already
+        var game = Path.Combine(_folder, "out", "Game", "Game");
+        Assert.True(File.Exists(Path.Combine(game, "Prefabs", "Oak.prefab")));
+        Assert.DoesNotContain("Plant", System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(game, "Scripts.dll"))));
+
+        // Again over itself, and out: what was there is never lost.
+        project.AddPlugin(project.LookAtPlugin(Forest()));
+        Assert.Single(project.Plugins);
+        Assert.True(File.Exists(Path.Combine(project.RemovePlugin(project.Plugins[0]), "Tools", "Plant.cs")));
+        Assert.Empty(project.Plugins);
+        Assert.Equal(["Plugin Forest 1.2", "Plugin Forest 1.2 (2)"], Directory.EnumerateDirectories(project.Backups).Select(Path.GetFileName).Order());
+        Assert.DoesNotContain("Oak", project.PrefabNames);
+    }
+
+    private sealed class OnlyAScene(Scene scene) : Editing.IEditor
+    {
+        public Scene Scene => scene;
+        public IReadOnlyList<SceneObject> Selected => [];
+        public void Select(IEnumerable<SceneObject> objects) { }
+        public void Change(string what, Action change) => change();
+        public string Folder => "";
+        public IReadOnlyList<string> Scenes => [];
+        public IReadOnlyList<string> Prefabs => [];
+        public Scene ReadScene(string name) => throw new FileNotFoundException();
+    }
+
+    [Fact]
+    public void WhatIsNoPluginOrFromTheFutureIsNotAdded()
+    {
+        var project = EditorProject.Create(Path.Combine(_folder, "game"), "Game", Template("Empty"));
+        Assert.Throws<FileNotFoundException>(() => project.LookAtPlugin(_folder));
+        Assert.Contains("999.0", Assert.Throws<InvalidDataException>(() => project.LookAtPlugin(Forest("999.0"))).Message);
+        Assert.Throws<InvalidDataException>(() => project.CreatePlugin("Game"));
+        Assert.Throws<InvalidDataException>(() => project.CreatePlugin("../out"));
+        project.CreatePlugin("Mine");
+        Assert.Throws<IOException>(() => project.CreatePlugin("Mine"));
+        Assert.True(project.Build().Succeeded);
+    }
+
+    [Fact]
+    public void AToolThatDoesNotCompileKeepsNobodyFromPlaying()
+    {
+        var project = EditorProject.Create(Path.Combine(_folder, "game"), "Game", Template("2D"));
+        project.CreateTool("LineUp");
+        Assert.Empty(project.Build().ToolProblems);
+        File.WriteAllText(Path.Combine(project.Tools, "Bad.cs"), "public partial class Bad : EditorTool\n{\n    int x = \"no\";\n}\n");
+        var build = project.Build();
+        Assert.True(build.Succeeded);
+        Assert.NotNull(build.Scripts);
+        Assert.Null(build.Tools);
+        Assert.Equal(3, Assert.Single(build.ToolProblems).Line);
+    }
+
+    [Fact]
+    public void AStepThatWentWrongIsTakenBackForGood()
+    {
+        var scene = NewScene();
+        var a = scene.Add("a");
+        var history = new History(() => scene, _ => { });
+        history.Do("Rename", [a], () => a.Name = "b");
+        history.Begin(scene.Objects);
+        a.Position = new(5, 0, 0);
+        var added = scene.Add("half");
+        history.End("Broken", [added]);
+        history.TakeBack();
+        Assert.Equal((0f, "b"), (Assert.Single(scene.Objects).Position.X, scene.Objects[0].Name));
+        Assert.Null(history.RedoLabel);
+        Assert.Equal("Rename", history.UndoLabel);
+        // One that changed nothing left no step, so nothing else is taken back for it.
+        history.Begin(scene.Objects);
+        history.End("Nothing");
+        history.TakeBack();
+        Assert.Equal("Rename", history.UndoLabel);
     }
 
     [Fact]

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What tools for Rose Editor are written against: a project's own, and those of plugins. The editor has the other side of it. -->
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RoseEditor" />
+    <InternalsVisibleTo Include="Rose.Tests" />
+  </ItemGroup>
+</Project>

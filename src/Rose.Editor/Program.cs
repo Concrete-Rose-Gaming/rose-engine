@@ -6,6 +6,7 @@ using SDL3;
 //   --new TEMPLATE                  make the project there first (2D, 3D, Online or Empty)
 //   --play                          start playing at once
 //   --players N                     as N players, on a server that starts beside the editor
+//   --tool NAME                     run one of the project's tools and save, before the rest
 //   --export FOLDER                 export the finished game
 //   --export-server FOLDER          export its server, for this kind of computer or for another:
 //   --server-for linux-arm64        a Raspberry Pi, or linux-x64
@@ -33,13 +34,13 @@ catch (Exception ex)
     return 1;
 }
 
-internal sealed record StartOptions(string? Project, string? Template, bool Play, string? Export, string? ExportServer, string? ServerFor, int Players)
+internal sealed record StartOptions(string? Project, string? Template, bool Play, string? Export, string? ExportServer, string? ServerFor, int Players, string? Tool)
 {
     private static readonly string[] EngineFlagsWithValue = ["--content", "--frames", "--seconds", "--capture", "--fixed-delta", "--tick-rate", "--size"];
 
     public static StartOptions Parse(string[] args)
     {
-        var o = new StartOptions(null, null, false, null, null, null, 1);
+        var o = new StartOptions(null, null, false, null, null, null, 1, null);
         for (var i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -48,11 +49,12 @@ internal sealed record StartOptions(string? Project, string? Template, bool Play
             else if (args[i] == "--players") o = o with { Players = Math.Clamp(int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture), 1, Trial.MostPlayers) };
             else if (args[i] == "--export") o = o with { Export = Next() };
             else if (args[i] == "--export-server") o = o with { ExportServer = Next() };
+            else if (args[i] == "--tool") o = o with { Tool = Next() };
             else if (args[i] == "--server-for") o = o with { ServerFor = Next() };
             else if (EngineFlagsWithValue.Contains(args[i])) i++;
             else if (!args[i].StartsWith('-')) o = o with { Project = args[i] };
         }
-        if ((o.Template ?? o.Export ?? o.ExportServer) is not null && o.Project is null) throw new ArgumentException("--new and --export need a project folder");
+        if ((o.Template ?? o.Tool ?? o.Export ?? o.ExportServer) is not null && o.Project is null) throw new ArgumentException("--new, --tool and --export need a project folder");
         return o;
     }
 }

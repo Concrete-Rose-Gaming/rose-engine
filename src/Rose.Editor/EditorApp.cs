@@ -82,6 +82,8 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         if (start.Template is { } template) Attempt(() => OpenProject(EditorProject.Create(folder, Path.GetFileName(Path.GetFullPath(folder)), Path.Combine(AppFolder, "Templates", template))));
         else Attempt(() => OpenProject(EditorProject.Open(folder)));
         if (_project is null || (Unattended && _lastBuild is not { Succeeded: true })) ExitCode = 1;
+        if (_project is not null && start.Tool is { } tool && !RunTool(tool)) ExitCode = 1;
+        if (_project is not null && (start.Export ?? start.ExportServer) is not null && !ToolsLetExport()) (start, ExitCode) = (start with { Export = null, ExportServer = null }, 1);
         if (_project is not null && start.Export is { } output && !Attempt(() => Log.Info("Exported " + _project.Export(output, PlayerFolder, AppFolder)))) ExitCode = 1;
         if (_project is not null && start.ExportServer is { } serverOutput && !Attempt(() => Log.Info("Exported " + _project.ExportServer(serverOutput, start.ServerFor is { } system ? Path.Combine(ServersFolder, system) : PlayerFolder)))) ExitCode = 1;
         if (start.Play) Play();
@@ -253,7 +255,9 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         _project = project;
         (_scene, _isPrefab) = (null, false);
         _host.Prefabs.Folder = project.Prefabs;
+        _host.Prefabs.More = project.PrefabFolders.Skip(1).ToList();
         _host.Prefabs.Forget();
+        (_openTools, _showPlugins) = (new(StringComparer.Ordinal), false);
         _host.Saves.Folder = project.Saves;
         _host.Controls.Define(project.Info.Controls);
         _openScripts.Clear();
@@ -290,7 +294,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             var under = Path.GetRelativePath(project.Root, e.FullPath);
             // Our own output changes too: only the sources matter.
             if (under.StartsWith("Prefabs" + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Environment.TickCount64 - Interlocked.Read(ref _prefabSaved) < 1000) return;
-            if (under.StartsWith("Prefabs" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || under.StartsWith("Content" + Path.DirectorySeparatorChar, StringComparison.Ordinal) || under.StartsWith("Scripts" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            if (new[] { "Prefabs", "Content", "Scripts", "Tools", "Plugins" }.Contains(under.Split(Path.DirectorySeparatorChar)[0]))
                 Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
         }
     }
@@ -326,19 +330,22 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         _lastBuild = build;
         foreach (var e in build.ContentErrors) Log.Error(e);
         foreach (var p in build.ScriptProblems) Log.Error(p.ToString());
-        _problems = build.ScriptProblems;
+        foreach (var p in build.ToolProblems) Log.Error(p.ToString());
+        (_problems, _toolProblems) = (build.ScriptProblems, build.ToolProblems);
         _shaderProblems = _project!.ShaderProblems(build.ContentErrors);
         var name = _scene?.Name;
         var text = _scene is null ? null : SceneFile.Write(_scene);
         var data = _unsavedData.Select(id => (Id: id, Json: _host.Data.ToJson(_host.Data.Load(id)))).ToList();
-        if (build.ScriptProblems.Count == 0) _scripts.Load(build.Scripts);
+        if (build.ScriptProblems.Count == 0) _scripts.Load(build.Scripts, build.Tools);
         _context.Assets.Mount(_project!.Built);
         _previews.Forget();
         _dataEditor = new DataEditor(_host.Data, a => _selectedData = a.Id);
         _unsavedData.Clear();
         foreach (var (id, json) in data) RestoreData(id, json);
+        _host.Prefabs.More = _project.PrefabFolders.Skip(1).ToList();
         _host.Prefabs.Forget(); // what they hold is made of the old classes
         if (text is not null) _scene = SceneFile.Read(text, _host, name!);
+        FindTools();
         if (build.Succeeded && text is not null) Log.Info("Content and scripts are up to date.");
         // A material that was just made is there now: show it.
         if (_madeData is { } made && _host.Assets.Manifest.Entries.FirstOrDefault(e => e.Name == made && e.Kind == AssetKind.Data) is { } entry)
@@ -369,7 +376,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private long _prefabSaved;
 
     private void OpenScene(string name) => Open(GameProject.ScenePath(_project!.Scenes, name), isPrefab: false);
-    private void OpenPrefab(string name) => Open(Prefabs.PathOf(_project!.Prefabs, name), isPrefab: true);
+    private void OpenPrefab(string name) => Open(_project!.PrefabFile(name), isPrefab: true);
 
     private void Open(string path, bool isPrefab)
     {
@@ -399,10 +406,11 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private bool SaveAll()
     {
         if (_project is null || _scene is null) return true;
+        ToolsBeforeSave();
         return Attempt(() =>
         {
             // Through a second file, so a full disk or a crash never leaves half a scene.
-            var path = _isPrefab ? Path.Combine(_project.Prefabs, _scene.Name + Prefabs.Extension) : Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
+            var path = _isPrefab ? _project.PrefabFile(_scene.Name) : Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
             if (_isPrefab) TidyPrefab();
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, SceneFile.Write(_scene));
@@ -536,7 +544,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
 
     private void Export(Func<EditorProject, string> export)
     {
-        if (_project is not { } project || _exporting is not null || !SaveAll()) return;
+        if (_project is not { } project || _exporting is not null || !ToolsLetExport() || !SaveAll()) return;
         _building?.Wait();
         Log.Info("Exporting...");
         _exporting = Task.Run(() => export(project));
@@ -549,6 +557,8 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             if (Directory.Exists(file) || Path.GetFileName(file) == GameProject.FileName) Attempt(() => OpenProject(EditorProject.Open(file)));
             return;
         }
+        var isPlugin = Directory.Exists(file) ? File.Exists(Path.Combine(file, Plugin.FileName)) : Path.GetFileName(file) == Plugin.FileName || Path.GetExtension(file).Equals(".zip", StringComparison.OrdinalIgnoreCase);
+        if (isPlugin && _playing is null) { OfferPlugin(file); return; }
         if (File.Exists(file)) Attempt(() => Log.Info($"Added {Path.GetFileName(_project.Import(file))} to Content."));
         else Log.Warn("Drop files, not folders. To add a folder, copy it into the project's Content folder.");
         if (_watcher is null) StartBuild();
