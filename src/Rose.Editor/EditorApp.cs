@@ -68,7 +68,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             if (level == LogLevel.Error) _showConsole = true;
         };
         _host = new SceneHost(context) { Quit = () => _stopping = true };
-        _history = new History(() => _scene!, Log.Warn);
+        _history = new History(() => _scene!, Log.Warn, RestoreData);
         _ui = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
         SetUpLook();
         context.AddOverlay(this);
@@ -280,6 +280,12 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         _host.Prefabs.Forget(); // what they hold is made of the old classes
         if (text is not null) _scene = SceneFile.Read(text, _host, name!);
         if (build.Succeeded && text is not null) Log.Info("Content and scripts are up to date.");
+        // A material that was just made is there now: show it.
+        if (_madeData is { } made && _host.Assets.Manifest.Entries.FirstOrDefault(e => e.Name == made && e.Kind == AssetKind.Data) is { } entry)
+        {
+            Select(null);
+            (_selectedData, _madeData) = (entry.Id, null);
+        }
     }
 
     /// <summary>Put edits that were not saved yet back into a data asset after a build read it from disk again.</summary>

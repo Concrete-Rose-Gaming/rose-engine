@@ -13,6 +13,7 @@ public sealed class AssetStore : IDisposable
     private readonly StagingUploader _uploader;
     private readonly HandlePool<Texture> _textures = new();
     private readonly Dictionary<AssetId, Handle<Texture>> _textureById = new();
+    private readonly Dictionary<AssetId, Handle<Texture>> _surfaceById = new();
     private readonly Dictionary<AssetId, SpriteSheet> _spriteById = new();
     private readonly Dictionary<AssetId, ModelFile> _modelById = new();
     private readonly Dictionary<string, ManifestEntry> _byName = new(StringComparer.Ordinal);
@@ -63,9 +64,10 @@ public sealed class AssetStore : IDisposable
 
     private void Remount(string? root, Manifest? added)
     {
-        foreach (var handle in _textureById.Values)
+        foreach (var handle in _textureById.Values.Concat(_surfaceById.Values))
             if (_textures.Contains(handle)) _textures.Remove(handle).Dispose();
         _textureById.Clear();
+        _surfaceById.Clear();
         _spriteById.Clear();
         _modelById.Clear();
         _data = null;
@@ -100,6 +102,21 @@ public sealed class AssetStore : IDisposable
         var handle = _textures.Add(Texture.Create(_device, _uploader, file, entry.Name));
         _textureById[id] = handle;
         return handle;
+    }
+
+    /// <summary>A texture for a <see cref="Render.Surface"/>: with smaller copies for far away, and its colours not yet multiplied by how solid they are.</summary>
+    public Handle<Texture> LoadSurface(AssetId id)
+    {
+        if (_surfaceById.TryGetValue(id, out var existing) && _textures.Contains(existing)) return existing;
+        var entry = Expect(Entry(id), AssetKind.Texture);
+        var file = TextureFile.Read(ReadBytes(entry));
+        var pixels = file.Mips[0];
+        if (file.Format == TexturePixelFormat.Rgba8Premultiplied)
+            for (var i = 0; i < pixels.Length; i += 4)
+                if (pixels[i + 3] is > 0 and < 255 and var solid)
+                    for (var c = 0; c < 3; c++) pixels[i + c] = (byte)Math.Min(255, (pixels[i + c] * 255 + solid / 2) / solid);
+        file = ModelImage.FromRgba(file.Width, file.Height, pixels).Decode(entry.Name);
+        return _surfaceById[id] = _textures.Add(Texture.Create(_device, _uploader, file, entry.Name, forSprites: false));
     }
 
     /// <summary>Load a sprite and the atlas pages it draws from. Loading the same sprite twice returns the same sheet.</summary>
