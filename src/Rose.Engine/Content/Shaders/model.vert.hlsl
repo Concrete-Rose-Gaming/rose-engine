@@ -23,6 +23,9 @@ cbuffer Frame : register(b0, space1)
 {
     float4x4 ViewProj; // row-vector memory, so mul(matrix, vector) here (see mesh.vert.hlsl)
     uint BaseInstance;
+    uint Flags;     // 1: the colour is SurfaceColor and not the vertices'; 2: the size of the thing counts for its texture layout
+    float2 UvScale;
+    float4 SurfaceColor;
 };
 
 struct VSInput
@@ -74,10 +77,16 @@ VSOutput main(VSInput v, uint instanceId : SV_InstanceID)
         dot(cross(m.AxisX.xyz, m.AxisY.xyz), bentNormal));
     // Vertex alpha marks what the instance recolours: skin, a team's paint, or nothing.
     float4 recolour = v.Color.a < 0.25 ? Unpack(m.Skin) : (v.Color.a < 0.75 ? Unpack(m.Paint) : float4(1, 1, 1, 1));
-    o.Color = float4(v.Color.rgb * recolour.rgb, 1.0) * m.Tint;
+    o.Color = float4((Flags & 1) != 0 ? SurfaceColor.rgb : v.Color.rgb * recolour.rgb, 1.0) * m.Tint;
     o.WorldAndUnlit = float4(world, m.Unlit);
-    o.Uv = v.Uv;
     // Tangents run along the surface, so they move like points (no cofactor needed).
     o.Tangent = float4(dot(m.AxisX.xyz, bentTangent), dot(m.AxisY.xyz, bentTangent), dot(m.AxisZ.xyz, bentTangent), v.Tangent.w);
+    o.Uv = v.Uv * UvScale;
+    if ((Flags & 2) != 0)
+    {
+        // How much longer the thing's own turn and size make a step along the picture, across and up.
+        float3 up = cross(bentNormal, bentTangent);
+        o.Uv *= float2(length(o.Tangent.xyz), length(float3(dot(m.AxisX.xyz, up), dot(m.AxisY.xyz, up), dot(m.AxisZ.xyz, up))));
+    }
     return o;
 }

@@ -28,7 +28,7 @@ public sealed class Model : IDisposable
     public ModelFile File { get; }
     public string Name { get; }
     /// <summary>The rest pose, for drawing a model that is not animated.</summary>
-    internal ModelPose Rest { get; }
+    public ModelPose Rest { get; }
 
     private readonly TextureShare _share;
 
@@ -169,7 +169,7 @@ public sealed class ModelBatch
     private readonly StagingUploader _uploader;
     private readonly HandlePool<Model> _models = new();
     private readonly TextureShare _textures;
-    private (Handle<Model> Model, int Lod, ModelInstance Instance)[] _entries = new (Handle<Model>, int, ModelInstance)[64];
+    private (Handle<Model> Model, int Lod, SurfaceSet? Surfaces, ModelInstance Instance)[] _entries = new (Handle<Model>, int, SurfaceSet?, ModelInstance)[64];
     private ModelInstance[] _sorted = new ModelInstance[64];
     private Vector4[] _bones = new Vector4[3 * 256];
     private int _boneRows;
@@ -177,7 +177,7 @@ public sealed class ModelBatch
     private readonly List<Batch> _batches = new();
     private int _count;
 
-    internal readonly record struct Batch(Model Model, int Lod, int First, int Count);
+    internal readonly record struct Batch(Model Model, int Lod, SurfaceSet? Surfaces, int First, int Count);
 
     internal ModelBatch(GpuDevice device, StagingUploader uploader)
     {
@@ -229,8 +229,8 @@ public sealed class ModelBatch
     /// everything; models made for it mark skin and painted parts in their vertex alpha, and <paramref name="skin"/>
     /// and <paramref name="paint"/> colour those (one character model, every skin tone and every team).
     /// </summary>
-    /// <remarks><paramref name="lod"/> picks the level of detail (0 is full; past the model's last level its last is drawn).</remarks>
-    public void Draw(Handle<Model> model, in Matrix4x4 world, ModelPose pose, Vector4? tint = null, float unlit = 0f, Vector4? skin = null, Vector4? paint = null, int lod = 0)
+    /// <remarks><paramref name="lod"/> picks the level of detail (0 is full; past the model's last level its last is drawn). <paramref name="surfaces"/> replace the model's own materials.</remarks>
+    public void Draw(Handle<Model> model, in Matrix4x4 world, ModelPose pose, Vector4? tint = null, float unlit = 0f, Vector4? skin = null, Vector4? paint = null, int lod = 0, SurfaceSet? surfaces = null)
     {
         ArgumentNullException.ThrowIfNull(pose);
         var m = _models.TryGet(model, out var found) ? found : throw new ArgumentException($"Stale or invalid model handle {model}", nameof(model));
@@ -240,7 +240,7 @@ public sealed class ModelBatch
         if (_count == _entries.Length) Array.Resize(ref _entries, _entries.Length * 2);
         var axes = MeshInstance.From(world, tint ?? Vector4.One, unlit);
         lod = Math.Clamp(lod, 0, Math.Max(0, m.File.LodCount - 1));
-        _entries[_count++] = (model, lod, new ModelInstance
+        _entries[_count++] = (model, lod, surfaces, new ModelInstance
         {
             AxisX = axes.AxisX, AxisY = axes.AxisY, AxisZ = axes.AxisZ, Tint = axes.Tint, Unlit = unlit, BoneBase = boneBase,
             Skin = Rose.Geometry.MeshBuilder.Pack(skin ?? Vector4.One), Paint = Rose.Geometry.MeshBuilder.Pack(paint ?? Vector4.One),
@@ -263,14 +263,15 @@ public sealed class ModelBatch
     {
         _batches.Clear();
         if (_count == 0) return;
-        _entries.AsSpan(0, _count).Sort(static (a, b) => a.Model.Index != b.Model.Index ? a.Model.Index.CompareTo(b.Model.Index) : a.Lod.CompareTo(b.Lod));
+        _entries.AsSpan(0, _count).Sort(static (a, b) => a.Model.Index != b.Model.Index ? a.Model.Index.CompareTo(b.Model.Index)
+            : a.Lod != b.Lod ? a.Lod.CompareTo(b.Lod) : (a.Surfaces?.Id ?? 0).CompareTo(b.Surfaces?.Id ?? 0));
         if (_sorted.Length < _count) Array.Resize(ref _sorted, _entries.Length);
         var start = 0;
         for (var i = 0; i < _count; i++)
         {
             _sorted[i] = _entries[i].Instance;
-            if (i + 1 < _count && _entries[i + 1].Model == _entries[i].Model && _entries[i + 1].Lod == _entries[i].Lod) continue;
-            _batches.Add(new Batch(_models.Get(_entries[i].Model), _entries[i].Lod, start, i + 1 - start));
+            if (i + 1 < _count && _entries[i + 1].Model == _entries[i].Model && _entries[i + 1].Lod == _entries[i].Lod && _entries[i + 1].Surfaces == _entries[i].Surfaces) continue;
+            _batches.Add(new Batch(_models.Get(_entries[i].Model), _entries[i].Lod, _entries[i].Surfaces, start, i + 1 - start));
             start = i + 1;
         }
     }
@@ -303,6 +304,7 @@ internal sealed unsafe class ModelRenderer : IDisposable
     private readonly Dictionary<(SDL.GPUTextureFormat, bool), nint> _pipelines = new();
     private readonly InstanceBuffer _instances, _bones;
     private readonly nint[] _storage = new nint[2];
+    private readonly AssetStore _assets;
     private Texture? _white, _flat;
     private nint _shadowPipeline;
 
@@ -311,7 +313,10 @@ internal sealed unsafe class ModelRenderer : IDisposable
     {
         public Matrix4x4 ViewProj;
         public uint BaseInstance;
-        public uint Pad0, Pad1, Pad2;
+        /// <summary>1: the colour is <see cref="Color"/> and not the vertices'. 2: the size of the thing counts for its texture layout.</summary>
+        public uint Flags;
+        public Vector2 UvScale;
+        public Vector4 Color;
     }
 
     /// <summary>model.frag.hlsl's Material block.</summary>
@@ -323,7 +328,7 @@ internal sealed unsafe class ModelRenderer : IDisposable
 
     public ModelRenderer(GpuDevice device, AssetStore assets, StagingUploader uploader)
     {
-        _device = device;
+        (_device, _assets) = (device, assets);
         _instances = new InstanceBuffer(device, "model instances");
         _bones = new InstanceBuffer(device, "model bones");
         try
@@ -481,27 +486,57 @@ internal sealed unsafe class ModelRenderer : IDisposable
         {
             var file = batch.Model.File;
             uniforms.BaseInstance = (uint)batch.First;
-            SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
             foreach (var part in batch.Model.Parts)
             {
                 if (part.Lod != batch.Lod) continue;
                 var material = file.Materials[part.Material];
-                if (bound != material.DoubleSided)
+                var surface = batch.Surfaces?.For(part.Material);
+                var doubleSided = surface?.Holes ?? material.DoubleSided;
+                if (bound != doubleSided)
                 {
-                    SDL.BindGPUGraphicsPipeline(pass, _pipelines[(format, material.DoubleSided)]);
+                    SDL.BindGPUGraphicsPipeline(pass, _pipelines[(format, doubleSided)]);
                     SDL.BindGPUVertexStorageBuffers(pass, 0, _storage, 2);
-                    bound = material.DoubleSided;
+                    bound = doubleSided;
                 }
+                (uniforms.Flags, uniforms.UvScale) = (0, Vector2.One);
+                if (surface is not null)
+                {
+                    var sides = batch.Surfaces!.Sides;
+                    (uniforms.Flags, uniforms.Color) = (1, new Vector4(surface.Color, 1));
+                    if (sides is not null && surface.Stretch) uniforms.UvScale = Vector2.One / sides[part.Material];
+                    else
+                    {
+                        // Nothing divides by a size of 0.
+                        uniforms.UvScale = new(surface.TileSize.X == 0 ? 0 : 1 / surface.TileSize.X, surface.TileSize.Y == 0 ? 0 : 1 / surface.TileSize.Y);
+                        if (sides is not null) uniforms.Flags |= 2;
+                    }
+                }
+                SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
                 var textures = batch.Model.Textures;
                 nint Tex(int index, Texture fallback) => (index >= 0 ? textures[index] : fallback).Handle;
+                nint Own(Handle<Texture> handle, Texture fallback) => (_assets.TryGet(handle, out var own) ? own : fallback).Handle;
                 bindings[0] = shadow;
-                bindings[1] = new() { Texture = Tex(material.Texture, _white!), Sampler = _sampler };
-                bindings[2] = new() { Texture = Tex(material.NormalTexture, _flat!), Sampler = _sampler };
-                bindings[3] = new() { Texture = Tex(material.MetalRoughTexture, _white!), Sampler = _sampler };
-                bindings[4] = new() { Texture = Tex(material.OcclusionTexture, _white!), Sampler = _sampler };
-                bindings[5] = new() { Texture = Tex(material.EmissiveTexture, _white!), Sampler = _sampler };
+                if (surface is not null)
+                {
+                    bindings[1] = new() { Texture = Own(surface.Picture, _white!), Sampler = _sampler };
+                    bindings[2] = new() { Texture = Own(surface.Bumps, _flat!), Sampler = _sampler };
+                    bindings[3] = bindings[4] = new() { Texture = Own(surface.Details, _white!), Sampler = _sampler };
+                    bindings[5] = new() { Texture = _white!.Handle, Sampler = _sampler };
+                }
+                else
+                {
+                    bindings[1] = new() { Texture = Tex(material.Texture, _white!), Sampler = _sampler };
+                    bindings[2] = new() { Texture = Tex(material.NormalTexture, _flat!), Sampler = _sampler };
+                    bindings[3] = new() { Texture = Tex(material.MetalRoughTexture, _white!), Sampler = _sampler };
+                    bindings[4] = new() { Texture = Tex(material.OcclusionTexture, _white!), Sampler = _sampler };
+                    bindings[5] = new() { Texture = Tex(material.EmissiveTexture, _white!), Sampler = _sampler };
+                }
                 SDL.BindGPUFragmentSamplers(pass, 0, (nint)bindings, 6);
-                var materialParams = new MaterialUniforms
+                var materialParams = surface is not null ? new MaterialUniforms
+                {
+                    Params = new(surface.Holes ? 0.5f : 0, surface.Bumps.IsValid ? surface.BumpScale : 0, surface.Metallic, surface.Roughness),
+                    More = new(surface.Details.IsValid ? 1 : 0, surface.Emissive.X, surface.Emissive.Y, surface.Emissive.Z),
+                } : new MaterialUniforms
                 {
                     Params = new(material.AlphaCutoff, material.NormalTexture >= 0 ? material.NormalScale : 0, material.Metallic, material.Roughness),
                     More = new(material.OcclusionTexture >= 0 ? material.OcclusionStrength : 0, material.Emissive.X, material.Emissive.Y, material.Emissive.Z),

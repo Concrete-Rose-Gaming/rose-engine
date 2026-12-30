@@ -14,6 +14,8 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
 {
     /// <summary>Set when any field changed during the last visit.</summary>
     public bool Changed { get; set; }
+    /// <summary>The name of a list that is not shown, because it is drawn in a better way.</summary>
+    public string? LeaveOut { get; set; }
 
     private DataHint? _hint;
     private string _search = "";
@@ -92,7 +94,8 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
 
     public void Field(string label, ref Vector3 value)
     {
-        Mark(ImGui.DragFloat3(label, ref value, 0.1f));
+        if (_hint is { Color: true }) Mark(ImGui.ColorEdit3(label, ref value, ImGuiColorEditFlags.Float));
+        else Mark(ImGui.DragFloat3(label, ref value, 0.1f));
         After();
     }
 
@@ -205,6 +208,7 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
         list ??= new List<T>();
         var hint = _hint;
         _hint = null;
+        if (label == LeaveOut) return;
         var expanded = ImGui.TreeNodeEx($"{label} ({list.Count})###{label}", ImGuiTreeNodeFlags.DefaultOpen);
         if (hint is { Tip: { } tip }) ImGui.SetItemTooltip(tip);
         if (!expanded) return;

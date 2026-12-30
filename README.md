@@ -123,6 +123,16 @@ Object.Get<Body>()!.Velocity = new Vector3(0, 900, 0);   // throw it up
 A script moves things that collide in `FixedUpdate`. A 3D model does not collide by its own shape yet: put boxes, balls and ramps on it, or on
 objects that hang on it.
 
+**Materials.** In a 3D scene, **New material** in Content makes a file that says what things are made of: a colour, a picture and how big it is in the
+scene, how rough and how metallic it is, a normal map for bumps, and glow. Drag it onto a shape or model in the scene, or choose it in the Inspector.
+Everything made of it changes with it. Bricks stay as big as they are however long the wall is, unless the material stretches one picture over each
+side. A model with several materials of its own lists them under Parts, where each can have another. Shine, bumps and glow show in scenes with Realistic light.
+
+```csharp
+public Material? Hurt;                        // choose it in the Inspector
+Object.Get<Shape3D>()!.Material = Hurt;
+```
+
 **Animation.** Select an object, open the **Animation** panel beside Content and press Animate. Choose a moment on the ruler, press **Record**, and move,
 turn or scale the object, or anything that hangs on it: each change becomes a key at that moment, and the engine fills in the way between them.
 **+ Animate** adds colours, sizes, pictures and other fields of components, your own scripts' too. Double-click a line for another key, drag a key to

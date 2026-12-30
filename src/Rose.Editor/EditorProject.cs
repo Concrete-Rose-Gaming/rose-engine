@@ -130,6 +130,17 @@ internal sealed class EditorProject
         return path;
     }
 
+    /// <summary>Make a new material in Content/Materials. Returns the name it has once it is built.</summary>
+    public string CreateMaterial(string name)
+    {
+        if (SafeName(name) != name || name.Contains('.')) throw new InvalidDataException($"'{name}' cannot be the name of a material: leave out dots and signs such as / and ?");
+        var folder = Directory.CreateDirectory(Path.Combine(Content, "Materials")).FullName;
+        var path = Path.Combine(folder, name + DataAssets.Extension);
+        if (File.Exists(path)) throw new IOException($"there is already a material called {name}");
+        File.WriteAllText(path, Rose.Data.DataJson.Write(new Material()));
+        return "Game/Materials/" + name;
+    }
+
     /// <summary>Copy files into Content (one dropped on the window, say), next to what is there: nothing is overwritten.</summary>
     public string Import(string file)
     {

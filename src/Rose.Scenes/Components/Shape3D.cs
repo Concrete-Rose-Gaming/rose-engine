@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rose.Animation;
 using Rose.Data;
+using Rose.Formats;
 using Rose.Geometry;
 using Rose.Render;
 
@@ -12,6 +13,8 @@ public enum ShapeKind { Box, Ball, Cylinder, Cone, Ramp, Ground }
 public sealed partial class Shape3D : Behaviour
 {
     public ShapeKind Shape;
+    [DataTip("What it is made of, from Content. It then takes the place of the three below.")]
+    public Material? Material;
     public Vector4 Color = new(0.75f, 0.75f, 0.78f, 1);
     [DataRange(0, 1)] [DataTip("Used by scenes with realistic light.")] public float Roughness = 0.8f;
     [DataRange(0, 1)] [DataTip("Used by scenes with realistic light.")] public float Metallic;
@@ -19,8 +22,20 @@ public sealed partial class Shape3D : Behaviour
     public override (Vector3 Min, Vector3 Max)? Bounds =>
         Shape == ShapeKind.Ground ? (new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 0, 0.5f)) : (new Vector3(-0.5f), new Vector3(0.5f));
 
-    public override void Draw(Renderer renderer) =>
-        renderer.Meshes.Draw(Scene.Host.Shape(Shape), Object.World, Color, 0f, Roughness, Metallic);
+    public override void Draw(Renderer renderer)
+    {
+        if (Material is null) renderer.Meshes.Draw(Scene.Host.Shape(Shape), Object.World, Color, 0f, Roughness, Metallic);
+        else Scene.Host.Surfaces.Draw(Shape, Material, Object.World);
+    }
+}
+
+/// <summary>What one part of a model is made of.</summary>
+[DataStruct]
+public partial struct ModelPart
+{
+    /// <summary>The name of a material in the model's file.</summary>
+    public string Part;
+    public Material? Material;
 }
 
 /// <summary>An animated 3D model from a glTF file in Content.</summary>
@@ -29,6 +44,10 @@ public sealed partial class Model3D : Behaviour
     [DataTip("A .glb or .gltf file in Content.")]
     public AssetId Model;
     public Vector4 Color = Vector4.One;
+    [DataTip("What it is made of, from Content, in place of all the materials in its file.")]
+    public Material? Material;
+    [DataTip("Other materials for some of its parts.")]
+    public List<ModelPart> Parts = new();
     [DataTip("The clip to play. Empty stands still.")]
     public string Animation = "";
     [DataTip("The clip while it is moving, if it has one of its own.")]
@@ -52,7 +71,7 @@ public sealed partial class Model3D : Behaviour
         _pose.Reset();
         var name = _motion.Moving && MovingAnimation.Length > 0 ? MovingAnimation : Animation;
         if (name.Length > 0 && file.FindClip(name) is { } clip) _pose.Sample(clip, (float)Scene.Seconds);
-        renderer.Models.Draw(Scene.Host.Model(Model), Object.World, _pose, Color);
+        renderer.Models.Draw(Scene.Host.Model(Model), Object.World, _pose, Color, surfaces: Scene.Host.Surfaces.For(file, Material, Parts));
     }
 }
 
@@ -111,6 +130,124 @@ internal static class Shapes
         {
             var (sin, cos) = MathF.SinCos(row * MathF.PI / (sides / 2));
             return Ring(i, cos * h, sin * h);
+        }
+    }
+
+    // ---- with a layout for pictures ----
+
+    /// <summary>How long one side is in the layout, across and up, for the two materials below.</summary>
+    public static Vector2[] Sides(ShapeKind kind) => [Vector2.One, kind switch
+    {
+        ShapeKind.Ball => new(Around, 1.5f),
+        ShapeKind.Ramp => new(1, MathF.Sqrt(2)),
+        _ => new(Around, 1),
+    }];
+
+    /// <summary>Once around something one unit wide, as a whole number of pictures, so that no seam shows.</summary>
+    private const float Around = 3;
+
+    /// <summary>
+    /// The shape as a model whose texture layout is in units, from the top left of each side. Its first material is on the
+    /// flat sides; its second goes around a ball, a cylinder or a cone, and up a ramp. Round sides are smooth.
+    /// </summary>
+    public static ModelFile BuildModel(ShapeKind kind)
+    {
+        const float h = 0.5f;
+        const int sides = 24, rows = sides / 2;
+        var (vertices, indices) = (new List<ModelVertex>[] { [], [] }, new List<uint>[] { [], [] });
+        switch (kind)
+        {
+            case ShapeKind.Box:
+                Flat(new(-h, h, -h), new(-h, h, h), new(h, h, h), new(h, h, -h));
+                Flat(new(-h, -h, h), new(-h, -h, -h), new(h, -h, -h), new(h, -h, h));
+                Flat(new(-h, -h, -h), new(-h, h, -h), new(h, h, -h), new(h, -h, -h));
+                Flat(new(h, -h, h), new(h, h, h), new(-h, h, h), new(-h, -h, h));
+                Flat(new(-h, -h, h), new(-h, h, h), new(-h, h, -h), new(-h, -h, -h));
+                Flat(new(h, -h, -h), new(h, h, -h), new(h, h, h), new(h, -h, h));
+                break;
+            case ShapeKind.Ground:
+                Flat(new(-h, 0, -h), new(-h, 0, h), new(h, 0, h), new(h, 0, -h));
+                break;
+            case ShapeKind.Ramp:
+                Flat(new(-h, -h, -h), new(-h, h, h), new(h, h, h), new(h, -h, -h), material: 1);
+                Flat(new(-h, -h, h), new(-h, -h, -h), new(h, -h, -h), new(h, -h, h));
+                Flat(new(h, -h, h), new(h, h, h), new(-h, h, h), new(-h, -h, h));
+                Triangle(0, Corner(new(-h, -h, h), -Vector3.UnitX, -Vector3.UnitZ, new(0, 1)), Corner(new(-h, h, h), -Vector3.UnitX, -Vector3.UnitZ, new(0, 0)), Corner(new(-h, -h, -h), -Vector3.UnitX, -Vector3.UnitZ, new(1, 1)));
+                Triangle(0, Corner(new(h, -h, -h), Vector3.UnitX, Vector3.UnitZ, new(0, 1)), Corner(new(h, h, h), Vector3.UnitX, Vector3.UnitZ, new(1, 0)), Corner(new(h, -h, h), Vector3.UnitX, Vector3.UnitZ, new(1, 1)));
+                break;
+            case ShapeKind.Ball:
+                for (var row = 0; row < rows; row++)
+                    for (var i = 0; i < sides; i++)
+                    {
+                        var (a, b, c, d) = (OnBall(row + 1, i), OnBall(row, i), OnBall(row, i + 1), OnBall(row + 1, i + 1));
+                        if (row > 0) Triangle(1, b, c, d); // at the top the two are the same point
+                        if (row < rows - 1) Triangle(1, a, b, d);
+                    }
+                break;
+            default:
+                var cone = kind == ShapeKind.Cone;
+                for (var i = 0; i < sides; i++)
+                {
+                    var (a, b, c, d) = (Side(i, -h), Side(i, h), Side(i + 1, h), Side(i + 1, -h));
+                    Triangle(1, a, b, d);
+                    if (!cone)
+                    {
+                        Triangle(1, b, c, d);
+                        Triangle(0, Cap(0, 0, h), Cap(i + 1, h, h), Cap(i, h, h));
+                    }
+                    Triangle(0, Cap(0, 0, -h), Cap(i, h, -h), Cap(i + 1, h, -h));
+                }
+                break;
+
+                ModelVertex Side(float i, float y)
+                {
+                    var (sin, cos) = MathF.SinCos(i * MathF.Tau / sides);
+                    // The tip of a cone faces every way: the layout there is that of the middle of each strip.
+                    var out_ = cone ? Vector3.Normalize(new Vector3(cos, 0.5f, sin)) : new Vector3(cos, 0, sin);
+                    var radius = cone && y > 0 ? 0 : h;
+                    return Corner(new(cos * radius, y, sin * radius), out_, new(-sin, 0, cos), new(Around * i / sides, h - y));
+                }
+                ModelVertex Cap(int i, float radius, float y)
+                {
+                    var (sin, cos) = MathF.SinCos(i * MathF.Tau / sides);
+                    var p = new Vector3(cos * radius, y, sin * radius);
+                    return Corner(p, new(0, MathF.Sign(y), 0), Vector3.UnitX, new(h + p.X, h - p.Z * MathF.Sign(y)));
+                }
+        }
+        var parts = Enumerable.Range(0, 2).Where(i => indices[i].Count > 0).Select(i => new ModelPrimitive(vertices[i].ToArray(), indices[i].ToArray(), i)).ToArray();
+        return new ModelFile
+        {
+            Nodes = [new ModelNode("shape", -1, Vector3.Zero, Quaternion.Identity, Vector3.One)],
+            Bones = [new ModelBone(0, Matrix4x4.Identity)],
+            Materials = [new ModelMaterial("flat", -1, false, 0), new ModelMaterial("round", -1, false, 0)],
+            Textures = [], Primitives = parts, Clips = [],
+            BoundsMin = new(-h, kind == ShapeKind.Ground ? 0 : -h, -h), BoundsMax = new(h, kind == ShapeKind.Ground ? 0 : h, h),
+        };
+
+        // Bottom left, top left, top right, bottom right, seen from outside.
+        void Flat(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int material = 0)
+        {
+            var (across, up) = (d - a, b - a);
+            var (n, t, size) = (Vector3.Normalize(Vector3.Cross(up, across)), Vector3.Normalize(across), new Vector2(across.Length(), up.Length()));
+            var (va, vb, vc, vd) = (Corner(a, n, t, new(0, size.Y)), Corner(b, n, t, Vector2.Zero), Corner(c, n, t, new(size.X, 0)), Corner(d, n, t, size));
+            Triangle(material, va, vb, vc);
+            Triangle(material, va, vc, vd);
+        }
+        static ModelVertex Corner(Vector3 p, Vector3 normal, Vector3 across, Vector2 uv) => new(p, normal, new Vector4(across, -1), uv, uint.MaxValue, 0, 255);
+        static ModelVertex OnBall(int row, int i)
+        {
+            var (up, out_) = MathF.SinCos(MathF.PI / 2 - row * MathF.PI / rows);
+            var (sin, cos) = MathF.SinCos(i * MathF.Tau / sides);
+            var n = new Vector3(cos * out_, up, sin * out_);
+            return Corner(n * h, n, new(-sin, 0, cos), new(Around * i / sides, 1.5f * row / rows));
+        }
+        void Triangle(int material, params ReadOnlySpan<ModelVertex> corners)
+        {
+            foreach (var v in corners)
+            {
+                indices[material].Add((uint)vertices[material].Count);
+                vertices[material].Add(v);
+            }
         }
     }
 }

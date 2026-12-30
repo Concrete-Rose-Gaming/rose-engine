@@ -14,7 +14,7 @@ public sealed class SceneHost : IDisposable
 
     public SceneHost(GameContext context)
     {
-        Prefabs = new Prefabs(this);
+        (Prefabs, Surfaces) = (new Prefabs(this), new Surfaces(this));
         (Assets, Renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
         _version = Assets.Version;
         Controls = new Controls(Input);
@@ -23,7 +23,7 @@ public sealed class SceneHost : IDisposable
     /// <summary>No window: scenes can be read, played and saved, but not drawn. For tests and tools.</summary>
     internal SceneHost(Data.DataStore data, Input input, Audio? audio = null)
     {
-        Prefabs = new Prefabs(this);
+        (Prefabs, Surfaces) = (new Prefabs(this), new Surfaces(this));
         (Assets, Renderer, Input, Audio) = (null!, null!, input, audio ?? Audio.Nothing());
         _fixedData = data;
         Controls = new Controls(input);
@@ -36,6 +36,7 @@ public sealed class SceneHost : IDisposable
     internal Action? Quit { get; set; }
 
     internal Prefabs Prefabs { get; }
+    internal Surfaces Surfaces { get; }
     internal Saves Saves { get; } = new();
     internal Progress Progress { get; } = new();
     internal Controls Controls { get; }
@@ -68,7 +69,7 @@ public sealed class SceneHost : IDisposable
     }
 
     /// <summary>Content was built again: models loaded from the old build are let go.</summary>
-    private void Refresh()
+    internal void Refresh()
     {
         if (_version == Assets.Version) return;
         _version = Assets.Version;
@@ -80,6 +81,7 @@ public sealed class SceneHost : IDisposable
     {
         foreach (var handle in _models.Values) Renderer.Models.Destroy(handle);
         _models.Clear();
+        Surfaces.Forget();
     }
 }
 

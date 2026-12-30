@@ -39,6 +39,7 @@ internal sealed unsafe partial class EditorApp
     private readonly List<OpenScript> _openScripts = new();
     private string? _focusScript;
     private readonly HashSet<AssetId> _unsavedData = new();
+    private string? _madeData;
     private AssetId? _selectedData;
     private bool _showGrid = true, _showScreen = true, _stopping, _showConsole, _resetLayout = true, _showProject;
     private int _frontContent;
@@ -674,6 +675,7 @@ internal sealed unsafe partial class EditorApp
     private void CommitInspector()
     {
         CommitAnimation();
+        CommitData();
         if (!_inspecting) return;
         _inspecting = false;
         _history.End(_inspectLabel);
@@ -782,6 +784,7 @@ internal sealed unsafe partial class EditorApp
                 {
                     _dataEditor!.Changed = false;
                     if (b is Animations animations) DrawAnimations(animations);
+                    else if (b is Model3D model) DrawModel(model);
                     else b.VisitData(_dataEditor);
                     if (_dataEditor.Changed)
                     {
@@ -859,11 +862,50 @@ internal sealed unsafe partial class EditorApp
         ImGui.TextUnformatted(asset.AssetName + (_unsavedData.Contains(asset.Id) ? " *" : ""));
         ImGui.TextDisabled(ShortName(asset.DataTypeName));
         ImGui.Separator();
+        if (_changingData is null) _dataBefore = _host.Data.ToJson(asset);
         _dataEditor!.Changed = false;
         asset.VisitData(_dataEditor);
-        if (_dataEditor.Changed) _unsavedData.Add(asset.Id);
+        if (_dataEditor.Changed) { _unsavedData.Add(asset.Id); _changingData = asset.Id; }
+        if (!ImGui.IsAnyItemActive()) CommitData();
         ImGui.Spacing();
-        ImGui.TextDisabled("Ctrl+S saves it.");
+        ImGui.TextDisabled("Everything that uses it changes with it. Ctrl+S saves it.");
+    }
+
+    /// <summary>The data asset that is being changed, and how it was before.</summary>
+    private AssetId? _changingData;
+    private string _dataBefore = "";
+
+    private void CommitData()
+    {
+        if (_changingData is not { } id) return;
+        _changingData = null;
+        if (_host.Data.Contains(id)) _history.DataChanged($"Change {ShortName(_host.Data.Load(id).AssetName.Replace('/', '.'))}", id, _dataBefore, _host.Data.ToJson(_host.Data.Load(id)));
+    }
+
+    /// <summary>A model, with a place for a material on each part that its file has.</summary>
+    private void DrawModel(Model3D model)
+    {
+        _dataEditor!.LeaveOut = nameof(Model3D.Parts);
+        model.VisitData(_dataEditor);
+        _dataEditor.LeaveOut = null;
+        var names = _host.Assets.Manifest.Find(model.Model) is { Kind: AssetKind.Model } ? _host.Assets.LoadModel(model.Model).Materials.Select(m => m.Name).Distinct().ToList() : [];
+        // Those that a changed file no longer has are shown too, to take them off.
+        names.AddRange(model.Parts.Where(p => p.Material is not null && !names.Contains(p.Part)).Select(p => p.Part ?? "").Distinct().ToList());
+        if (names.Count < 2 && model.Parts.Count == 0) return;
+        if (!ImGui.TreeNodeEx("Parts")) return;
+        foreach (var name in names)
+        {
+            var at = model.Parts.FindIndex(p => (p.Part ?? "") == name);
+            var material = at < 0 ? null : model.Parts[at].Material;
+            var before = material;
+            ImGui.PushID(name);
+            _dataEditor.Reference(name.Length == 0 ? "(no name)" : name, ref material);
+            ImGui.PopID();
+            if (material == before) continue;
+            if (at >= 0) model.Parts.RemoveAt(at);
+            if (material is not null) model.Parts.Add(new ModelPart { Part = name, Material = material });
+        }
+        ImGui.TreePop();
     }
 
     // ---- content ----
@@ -875,6 +917,12 @@ internal sealed unsafe partial class EditorApp
         ImGui.SameLine();
         if (ImGui.Button("New script...")) Ask("New script");
         ImGui.SameLine();
+        if (_scene!.Is3D)
+        {
+            if (ImGui.Button("New material...")) Ask("New material");
+            ImGui.SetItemTooltip("What things are made of: a colour or picture, how it shines, bumps and glow");
+            ImGui.SameLine();
+        }
         ImGui.TextDisabled("Drag things into the scene. Double-click a sound to hear it, a script or prefab to change it.");
         if (!ImGui.BeginChild("files")) { ImGui.EndChild(); return; }
         var size = 72 * ImGui.GetStyle().FontScaleDpi;
@@ -893,7 +941,8 @@ internal sealed unsafe partial class EditorApp
         {
             // Atlas pages are how sprites are stored, not something to use.
             if (!e.Name.StartsWith("Game/", StringComparison.Ordinal)) continue;
-            var clicked = Tile(e.Id.ToString(), e.Name[(e.Name.LastIndexOf('/') + 1)..], e.Kind.ToString(), size, e, _selectedData == e.Id);
+            var kind = e.Kind == AssetKind.Data ? ShortName(_host.Data.TypeNameOf(e.Id)) : e.Kind.ToString();
+            var clicked = Tile(e.Id.ToString(), e.Name[(e.Name.LastIndexOf('/') + 1)..], kind, size, e, _selectedData == e.Id);
             if (clicked && e.Kind == AssetKind.Data) { Select(null); _selectedData = e.Id; }
             if (clicked && e.Kind == AssetKind.Sound && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) TryOut(e.Id);
             if (clicked && e.Kind is not (AssetKind.Data or AssetKind.Sound) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && _playing is null) AddAsset(e.Id, InFrontOfView());
@@ -908,7 +957,7 @@ internal sealed unsafe partial class EditorApp
             var from = ImGui.GetCursorScreenPos();
             var clicked = ImGui.Selectable("##tile", on, ImGuiSelectableFlags.AllowDoubleClick, new Vector2(side, side));
             ImGui.SetItemTooltip(asset is null ? $"{label} ({kind})" : $"{asset.Name} ({kind})");
-            if (asset is { Kind: AssetKind.Sprite or AssetKind.Texture or AssetKind.Model or AssetKind.Sound or AssetKind.Font } && _playing is null && ImGui.BeginDragDropSource())
+            if ((asset is { Kind: AssetKind.Sprite or AssetKind.Texture or AssetKind.Model or AssetKind.Sound or AssetKind.Font } || (asset is not null && IsMaterial(asset))) && _playing is null && ImGui.BeginDragDropSource())
             {
                 byte any = 0;
                 ImGui.SetDragDropPayload("asset", &any, 1);
@@ -941,6 +990,8 @@ internal sealed unsafe partial class EditorApp
         }
     }
 
+    private bool IsMaterial(Formats.ManifestEntry e) => e.Kind == AssetKind.Data && _host.Data.Contains(e.Id) && ShortName(_host.Data.TypeNameOf(e.Id)) == nameof(Material);
+
     private Playing _tryingOut;
 
     /// <summary>Play a sound, or stop it if it is playing.</summary>
@@ -958,6 +1009,15 @@ internal sealed unsafe partial class EditorApp
     {
         Gpu.Texture texture;
         var (uv0, uv1, size) = (Vector2.Zero, Vector2.One, Vector2.One);
+        if (IsMaterial(e))
+        {
+            var material = _host.Data.Load<Material>(e.Id);
+            var color = ImGui.GetColorU32(new Vector4(Vector3.Clamp(material.Color, default, Vector3.One), 1));
+            if (_host.Assets.Manifest.Find(material.Picture) is { Kind: AssetKind.Texture })
+                draw.AddImage(ImGuiBackend.TextureRef(_host.Assets.Get(_host.Assets.LoadTexture(material.Picture))), at, at + new Vector2(side), default, Vector2.One, color);
+            else draw.AddRectFilled(at, at + new Vector2(side), color, 4);
+            return true;
+        }
         if (e.Kind == AssetKind.Texture)
         {
             texture = _host.Assets.Get(_host.Assets.LoadTexture(e.Id));
@@ -986,8 +1046,24 @@ internal sealed unsafe partial class EditorApp
         if (_playing is null && mouse.X >= _viewMin.X && mouse.Y >= _viewMin.Y && mouse.X < _viewMin.X + _viewSize.X && mouse.Y < _viewMin.Y + _viewSize.Y)
         {
             if (prefab is not null) AddPrefab(prefab, MouseInWorld(mouse));
+            else if (_host.Assets.Manifest.Find(asset!.Value) is { } entry && IsMaterial(entry)) PutOn(_host.Data.Load<Material>(entry.Id), mouse);
             else AddAsset(asset!.Value, MouseInWorld(mouse));
         }
+    }
+
+    /// <summary>Make the thing under the mouse of a material.</summary>
+    private void PutOn(Material material, Vector2 mouse)
+    {
+        CommitInspector();
+        if (Pick(mouse) is not { } o) return;
+        if (o.Prefab is not null) { Log.Warn($"{o.Name} is a prefab: open that to change what every use of it is made of."); return; }
+        if (o.Get<Shape3D>() is null && o.Get<Model3D>() is null) { Log.Warn($"{o.Name} has no shape or model to put a material on."); return; }
+        _history.Do($"Put {ShortName(material.AssetName.Replace('/', '.'))} on {o.Name}", [o], () =>
+        {
+            foreach (var shape in o.Behaviours.OfType<Shape3D>()) shape.Material = material;
+            foreach (var model in o.Behaviours.OfType<Model3D>()) model.Material = material;
+        });
+        Select(o);
     }
 
     // ---- scripts and console ----
@@ -1092,7 +1168,7 @@ internal sealed unsafe partial class EditorApp
 
     private void Ask(string dialog)
     {
-        (_dialog, _message, _newName) = (dialog, "", dialog switch { "New project" => "My Game", "New scene" => "level", _ => "MyScript" });
+        (_dialog, _message, _newName) = (dialog, "", dialog switch { "New project" => "My Game", "New scene" => "level", "New material" => "Material", _ => "MyScript" });
         if (_newFolder.Length == 0)
         {
             var documents = SDL.GetUserFolder(SDL.Folder.Documents);
@@ -1174,6 +1250,16 @@ internal sealed unsafe partial class EditorApp
         {
             var enter = NameField();
             if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim()))))
+            {
+                ImGui.CloseCurrentPopup();
+                StartBuild();
+            }
+            ImGui.EndPopup();
+        }
+        if (Modal("New material", width))
+        {
+            var enter = NameField();
+            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => _madeData = _project!.CreateMaterial(_newName.Trim())))
             {
                 ImGui.CloseCurrentPopup();
                 StartBuild();
