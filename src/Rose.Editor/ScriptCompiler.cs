@@ -23,7 +23,7 @@ internal sealed record ScriptProblem(string File, int Line, string Message)
 /// </summary>
 internal static unsafe class ScriptCompiler
 {
-    private const string Usings = """
+    internal const string Usings = """
         global using System;
         global using System.Collections.Generic;
         global using System.Linq;
@@ -33,12 +33,15 @@ internal static unsafe class ScriptCompiler
         global using Rose.Render;
         global using Rose.Scenes;
         """;
-    private const string ToolUsings = """
+    internal const string ToolUsings = """
 
         global using System.IO;
         global using Hexa.NET.ImGui;
         global using Rose.Editing;
         """;
+
+    /// <summary>The version of C# that scripts are written in, as project files call it.</summary>
+    internal static string Language => LanguageVersion.Latest.MapSpecifiedToEffectiveVersion().ToDisplayString();
 
     private static readonly Lazy<IReadOnlyList<MetadataReference>> References = new(() => FindReferences(
         "System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Collections.Concurrent", "System.Collections.Immutable", "System.Console",

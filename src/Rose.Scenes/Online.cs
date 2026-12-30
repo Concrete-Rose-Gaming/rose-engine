@@ -24,6 +24,7 @@ public sealed class Player
 
     /// <summary>Nobody else gets it as long as the game runs.</summary>
     public int Number { get; }
+    /// <summary>What the player is called.</summary>
     public string Name { get; internal set; }
     /// <summary>What they play with: what <see cref="PlayerStart"/> made for them. Null once it is destroyed.</summary>
     public SceneObject? Object
@@ -63,6 +64,7 @@ public sealed class Player
 /// </summary>
 public sealed partial class Online : Behaviour
 {
+    /// <summary>All players know of it, wherever they are. For what has no place, such as the score or the weather, in a game whose settings say how far players see.</summary>
     [DataTip("All players know of it, wherever they are. For what has no place, such as the score or the weather, in a game whose settings say how far players see.")]
     public bool Everywhere;
 
@@ -72,6 +74,7 @@ public sealed partial class Online : Behaviour
 /// <summary>A place where players come into the game. Each gets a copy of a prefab, which belongs to them. With several of these they take turns.</summary>
 public sealed partial class PlayerStart : Behaviour
 {
+    /// <summary>The name of the prefab that a player gets. For a game online it needs an Online component.</summary>
     [DataTip("The name of the prefab that a player gets. For a game online it needs an Online component.")]
     public string Prefab = "Player";
 }

@@ -12,11 +12,14 @@ namespace Rose.Scenes;
 /// </summary>
 public static class SceneFile
 {
+    /// <summary>What the names of scene files end with.</summary>
     public const string Extension = ".scene";
     private const int Version = 1;
     private static readonly JsonWriterOptions Pretty = new() { Indented = true, IndentSize = 2 };
     private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
+    /// <summary>The scene as the text of its file.</summary>
+    /// <param name="scene">The scene to write. It is not changed.</param>
     public static string Write(Scene scene)
     {
         using var ms = new MemoryStream();
@@ -118,6 +121,10 @@ public static class SceneFile
     }
 
     /// <summary>Read a scene. <paramref name="warn"/> hears about anything left out.</summary>
+    /// <param name="json">The text of the file.</param>
+    /// <param name="host">What the scene will draw, sound and listen with.</param>
+    /// <param name="name">What to call the scene.</param>
+    /// <param name="warn">Null writes to the log.</param>
     public static Scene Read(string json, SceneHost host, string name, Action<string>? warn = null)
     {
         warn ??= Log.Warn;
@@ -152,6 +159,10 @@ public static class SceneFile
         }
     }
 
+    /// <summary>Read a scene from its file. It is called what the file is called.</summary>
+    /// <param name="path">The .scene file.</param>
+    /// <param name="host">What the scene will draw, sound and listen with.</param>
+    /// <param name="warn">Hears about anything left out. Null writes to the log.</param>
     public static Scene Load(string path, SceneHost host, Action<string>? warn = null) =>
         Read(File.ReadAllText(path), host, Path.GetFileNameWithoutExtension(path), warn);
 

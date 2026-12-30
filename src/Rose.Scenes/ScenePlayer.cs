@@ -17,6 +17,7 @@ public sealed class ScenePlayer
     /// <param name="scene">The scene to start in. It is changed by playing: give it a copy to keep the original.</param>
     /// <param name="load">Opens another scene by name.</param>
     /// <param name="error">Told about every script error.</param>
+    /// <summary>Play a scene.</summary>
     public ScenePlayer(Scene scene, Func<string, Scene> load, Action<string>? error = null)
     {
         Scene = scene;
@@ -102,16 +103,21 @@ public sealed class ScenePlayer
         (next.Role, next.Wire) = (role, wire);
     }
 
+    /// <summary>The scene that is played. It is another one after <see cref="Scene.Load"/>.</summary>
     public Scene Scene { get; private set; }
     /// <summary>Set to have the time of everything measured.</summary>
     internal SceneTimings? Timings { get; set; }
 
+    /// <summary>One step of the game: scripts, physics and touches.</summary>
+    /// <param name="seconds">The time of one step.</param>
     public void FixedUpdate(float seconds)
     {
         if (Scene.Host.Connection is { } server) server.FixedUpdate(this, seconds);
         else StepHere(seconds);
     }
 
+    /// <summary>One frame of the game: scripts, animations and menus.</summary>
+    /// <param name="seconds">The time since the last frame.</param>
     public void Update(float seconds)
     {
         if (Scene.Host.Connection is { } server) server.Update(this, seconds);
@@ -150,6 +156,7 @@ public sealed class ScenePlayer
         Listen();
     }
 
+    /// <summary>Draw the scene as the player sees it.</summary>
     public void Draw()
     {
         Scene.Host.Views.Make(Scene, parts: true, editing: false, Fail);

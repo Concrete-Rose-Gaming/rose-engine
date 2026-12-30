@@ -3,16 +3,25 @@ namespace Rose.Formats;
 /// <summary>How a tag plays its frames (the values match Aseprite's).</summary>
 public enum AnimationDirection : byte
 {
+    /// <summary>From the first frame to the last.</summary>
     Forward = 0,
+    /// <summary>From the last frame to the first.</summary>
     Reverse = 1,
+    /// <summary>There and back, starting with the first.</summary>
     PingPong = 2,
+    /// <summary>There and back, starting with the last.</summary>
     PingPongReverse = 3,
 }
 
 /// <summary>A named frame range, e.g. "idle" or "walk".</summary>
 /// <param name="Repeat">How many times the range plays before holding its last frame. 0 loops forever.</param>
+/// <param name="Name">What it is called.</param>
+/// <param name="From">The first frame, from 0.</param>
+/// <param name="To">The last frame.</param>
+/// <param name="Direction">Which way they are played.</param>
 public sealed record SpriteTag(string Name, int From, int To, AnimationDirection Direction, int Repeat)
 {
+    /// <summary>How many frames it has.</summary>
     public int Length => To - From + 1;
 }
 
@@ -20,8 +29,17 @@ public sealed record SpriteTag(string Name, int From, int To, AnimationDirection
 /// One frame as packed in an atlas: a rectangle of a page, trimmed to its visible pixels, and where that
 /// rectangle sits on the sprite's untrimmed canvas. A fully transparent frame has a 0x0 rectangle.
 /// </summary>
+/// <param name="Page">Which picture of the atlas it is in.</param>
+/// <param name="X">Its left edge there, in pixels.</param>
+/// <param name="Y">Its top edge there, in pixels.</param>
+/// <param name="Width">Its width without the empty edges.</param>
+/// <param name="Height">Its height without the empty edges.</param>
+/// <param name="OffsetX">How far the rectangle is from the left of the whole frame.</param>
+/// <param name="OffsetY">How far the rectangle is from the top of the whole frame.</param>
+/// <param name="DurationMs">How long it is shown, in thousandths of a second.</param>
 public readonly record struct SpriteFrame(int Page, int X, int Y, int Width, int Height, int OffsetX, int OffsetY, int DurationMs)
 {
+    /// <summary>Nothing of it can be seen.</summary>
     public bool IsEmpty => Width == 0 || Height == 0;
 }
 
@@ -35,21 +53,32 @@ public readonly record struct SpriteFrame(int Page, int X, int Y, int Width, int
 /// </summary>
 public sealed class SpriteFile
 {
+    /// <summary>The first four bytes of a compiled sprite file.</summary>
     public const uint Magic = 0x52505352; // "RSPR"
+    /// <summary>The version of the format that this engine reads and writes.</summary>
     public const uint Version = 1;
+    /// <summary>The most frames that a sprite may have.</summary>
     public const int MaxFrames = 65535;
+    /// <summary>The most tags that a sprite may have.</summary>
     public const int MaxTags = 4096;
 
     /// <summary>Size of the untrimmed frame in pixels (every frame of a sprite shares it).</summary>
     public required int CanvasWidth { get; init; }
+    /// <summary>The height of a whole frame in pixels.</summary>
     public required int CanvasHeight { get; init; }
     /// <summary>Pivot as a fraction of the canvas, y down: (0,0) is the top-left corner, (0.5,1) the bottom centre.</summary>
     public required float PivotX { get; init; }
+    /// <summary>Where the point that a sprite is placed by is from bottom to top, 0 to 1.</summary>
     public required float PivotY { get; init; }
+    /// <summary>The pictures that its frames are packed in.</summary>
     public required IReadOnlyList<AssetId> Pages { get; init; }
+    /// <summary>Its frames, in order.</summary>
     public required IReadOnlyList<SpriteFrame> Frames { get; init; }
+    /// <summary>Its named animations.</summary>
     public required IReadOnlyList<SpriteTag> Tags { get; init; }
 
+    /// <summary>Write the file in its compiled form.</summary>
+    /// <param name="stream">Where to write it. It is left open.</param>
     public void Write(Stream stream)
     {
         using var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
@@ -91,6 +120,8 @@ public sealed class SpriteFile
         }
     }
 
+    /// <summary>Read a compiled sprite. Throws an InvalidDataException when it is something else, damaged, or of another version.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static SpriteFile Read(ReadOnlySpan<byte> data)
     {
         var r = new SpanReader(data);

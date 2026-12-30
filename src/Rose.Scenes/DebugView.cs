@@ -33,12 +33,20 @@ public sealed class DebugView
     private static readonly Vector4 Usual = new(1, 0.9f, 0.3f, 1);
 
     /// <summary>A line between two places, until the next update or for some <paramref name="seconds"/>.</summary>
+    /// <param name="from">Where it begins.</param>
+    /// <param name="to">Where it ends.</param>
+    /// <param name="color">Null is the usual colour.</param>
+    /// <param name="seconds">How long it stays. 0 is until the next update.</param>
     public void Line(Vector3 from, Vector3 to, Vector4? color = null, float seconds = 0)
     {
         if (Shown && Lines.Count < Most) Lines.Add(new(from, to, color ?? Usual, _scene.Seconds + seconds, _fixed));
     }
 
     /// <summary>The edges of a box around <paramref name="center"/>.</summary>
+    /// <param name="center">Its middle.</param>
+    /// <param name="size">Its width, height and depth.</param>
+    /// <param name="color">Null is the usual colour.</param>
+    /// <param name="seconds">How long it stays. 0 is until the next update.</param>
     public void Box(Vector3 center, Vector3 size, Vector4? color = null, float seconds = 0)
     {
         if (!Shown) return;
@@ -50,6 +58,10 @@ public sealed class DebugView
     }
 
     /// <summary>A circle around <paramref name="center"/>, lying on the ground in a 3D scene: how far something reaches or sees.</summary>
+    /// <param name="center">Its middle.</param>
+    /// <param name="radius">How far it is from there.</param>
+    /// <param name="color">Null is the usual colour.</param>
+    /// <param name="seconds">How long it stays. 0 is until the next update.</param>
     public void Circle(Vector3 center, float radius, Vector4? color = null, float seconds = 0)
     {
         if (!Shown) return;
@@ -64,12 +76,18 @@ public sealed class DebugView
     }
 
     /// <summary>Words at a place in the scene, until the next update or for some <paramref name="seconds"/>.</summary>
+    /// <param name="at">The place.</param>
+    /// <param name="text">What it says.</param>
+    /// <param name="color">Null is the usual colour.</param>
+    /// <param name="seconds">How long it stays. 0 is until the next update.</param>
     public void Text(Vector3 at, string text, Vector4? color = null, float seconds = 0)
     {
         if (Shown && Texts.Count < Most) Texts.Add(new(at, text ?? "", color ?? Usual, _scene.Seconds + seconds, _fixed));
     }
 
     /// <summary>A name and what it is now, in the corner of the picture. It stays there until it is given anew.</summary>
+    /// <param name="name">What to call it.</param>
+    /// <param name="value">What it is now.</param>
     public void Value<T>(string name, T value)
     {
         if (!Shown || Values.Count >= 100 && !Values.ContainsKey(name)) return;

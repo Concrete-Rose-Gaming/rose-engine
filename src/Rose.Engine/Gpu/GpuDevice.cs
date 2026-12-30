@@ -15,11 +15,18 @@ public sealed unsafe class GpuDevice : IDisposable
 
     private readonly Window _window;
 
+    /// <summary>The SDL device, for calls of your own.</summary>
     public nint Handle { get; private set; }
+    /// <summary>Which graphics system it runs on, such as vulkan.</summary>
     public string Driver { get; }
+    /// <summary>Which kind of compiled shader it takes.</summary>
     public ShaderBlobFormat ShaderFormat { get; }
+    /// <summary>The colour format of the window.</summary>
     public SDL.GPUTextureFormat SwapchainFormat { get; }
 
+    /// <summary>Open the graphics card for a window. Throws an <see cref="SdlException"/> when that fails.</summary>
+    /// <param name="window">The window to draw in.</param>
+    /// <param name="debug">Let the driver check every call. Slow.</param>
     public GpuDevice(Window window, bool debug)
     {
         _window = window;
@@ -47,6 +54,10 @@ public sealed unsafe class GpuDevice : IDisposable
         throw new InvalidOperationException($"GPU backend wants shader formats {available}; none are produced by Forge");
     }
 
+    /// <summary>Put a shader on the graphics card.</summary>
+    /// <param name="shader">The shader as Forge built it.</param>
+    /// <param name="debugName">What to call it in an error.</param>
+    /// <returns>The SDL shader. Release it when it is no longer needed.</returns>
     public nint CreateShader(ShaderFile shader, string debugName)
     {
         var blob = shader.Find(ShaderFormat)
@@ -73,6 +84,7 @@ public sealed unsafe class GpuDevice : IDisposable
         }
     }
 
+    /// <summary>Wait until the graphics card is done, and let go of it.</summary>
     public void Dispose()
     {
         if (Handle == 0) return;

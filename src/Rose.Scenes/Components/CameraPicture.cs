@@ -10,8 +10,10 @@ namespace Rose.Scenes;
 /// </summary>
 public sealed partial class CameraPicture : Behaviour
 {
+    /// <summary>The name of the object with the Game Camera. It shows nothing while that is switched off.</summary>
     [DataTip("The name of the object with the Game Camera. It shows nothing while that is switched off.")]
     public string Camera = "";
+    /// <summary>2D: higher layers are drawn over lower ones.</summary>
     [DataTip("2D: higher layers are drawn over lower ones.")]
     public int Layer;
 

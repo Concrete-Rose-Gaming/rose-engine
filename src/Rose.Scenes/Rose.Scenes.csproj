@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- What code editors say about it. DocumentationTests checks that everything has a description, and leaves out what needs none, such as overrides. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
   <!-- Rose.Scenes: scenes made of objects with components, the file format the editor saves, and what runs them.
        The editor, the player it exports games with, and any IGame that wants scenes all use this. -->
   <ItemGroup>

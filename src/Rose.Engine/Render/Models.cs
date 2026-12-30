@@ -25,7 +25,9 @@ public sealed class Model : IDisposable
 
     internal List<Part> Parts { get; } = new();
     internal List<Texture> Textures { get; } = new();
+    /// <summary>The model as Forge built it: its nodes and clips, to make a pose from.</summary>
     public ModelFile File { get; }
+    /// <summary>What it is called in errors.</summary>
     public string Name { get; }
     /// <summary>The rest pose, for drawing a model that is not animated.</summary>
     public ModelPose Rest { get; }
@@ -73,6 +75,7 @@ public sealed class Model : IDisposable
         foreach (var p in Parts) { uploader.Forget(p.Vertices); uploader.Forget(p.Indices); }
     }
 
+    /// <summary>Free it on the graphics card.</summary>
     public void Dispose()
     {
         foreach (var p in Parts)
@@ -149,9 +152,13 @@ internal sealed class TextureShare(GpuDevice device, StagingUploader uploader)
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct ModelInstance
 {
+    /// <summary>The first three rows of its matrix: where it is, how it is turned and how big.</summary>
     public Vector4 AxisX, AxisY, AxisZ;
+    /// <summary>Multiplies its colours.</summary>
     public Vector4 Tint;
+    /// <summary>1 ignores the light, 0 shades it fully.</summary>
     public float Unlit;
+    /// <summary>Where its bones begin in the buffer of all bones.</summary>
     public uint BoneBase;
     /// <summary>Colour for vertices marked as skin (vertex alpha below 0.25), packed as MeshBuilder.Pack does.</summary>
     public uint Skin;
@@ -198,6 +205,8 @@ public sealed class ModelBatch
     internal ReadOnlySpan<Vector4> BoneRows => _bones.AsSpan(0, _boneRows);
 
     /// <summary>Put a model on the GPU. Keep the handle; <see cref="Destroy"/> it when done (the renderer frees the rest).</summary>
+    /// <param name="file">The model as Forge built it.</param>
+    /// <param name="name">What to call it in errors.</param>
     public Handle<Model> Create(ModelFile file, string name = "model")
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -205,11 +214,16 @@ public sealed class ModelBatch
     }
 
     /// <summary>Load a model asset built by Forge and put it on the GPU.</summary>
+    /// <param name="assets">Where the content is.</param>
+    /// <param name="id">The id of a model in the content.</param>
     public Handle<Model> Load(AssetStore assets, AssetId id) => Create(assets.LoadModel(id), assets.Entry(id).Name);
 
+    /// <summary>The model that a handle stands for. Throws when it is gone.</summary>
+    /// <param name="model">What <see cref="Create"/> gave.</param>
     public Model Get(Handle<Model> model) => _models.Get(model);
 
     /// <summary>Free a model. Call it from Init, Update or FixedUpdate, not after drawing it in the same frame.</summary>
+    /// <param name="model">What <see cref="Create"/> gave.</param>
     public void Destroy(Handle<Model> model)
     {
         for (var i = 0; i < _count; i++)
@@ -220,6 +234,10 @@ public sealed class ModelBatch
     }
 
     /// <summary>Draw a model in its rest pose.</summary>
+    /// <param name="model">What <see cref="Create"/> gave.</param>
+    /// <param name="world">Where it is, how it is turned and how big.</param>
+    /// <param name="tint">Multiplies its colours. Null leaves them as they are.</param>
+    /// <param name="unlit">1 ignores the light, 0 shades it fully.</param>
     public void Draw(Handle<Model> model, in Matrix4x4 world, Vector4? tint = null, float unlit = 0f) =>
         Draw(model, world, Get(model).Rest, tint, unlit);
 
@@ -230,6 +248,15 @@ public sealed class ModelBatch
     /// and <paramref name="paint"/> colour those (one character model, every skin tone and every team).
     /// </summary>
     /// <remarks><paramref name="lod"/> picks the level of detail (0 is full; past the model's last level its last is drawn). <paramref name="surfaces"/> replace the model's own materials.</remarks>
+    /// <param name="model">What <see cref="Create"/> gave.</param>
+    /// <param name="world">Where it is, how it is turned and how big.</param>
+    /// <param name="pose">How its nodes stand. It is read now, so it can be changed right after.</param>
+    /// <param name="tint">Null leaves the colours as they are.</param>
+    /// <param name="unlit">1 ignores the light, 0 shades it fully.</param>
+    /// <param name="skin">Null leaves the colours as they are.</param>
+    /// <param name="paint">Null leaves the colours as they are.</param>
+    /// <param name="lod">The level of detail.</param>
+    /// <param name="surfaces">What it is made of. Null: its own materials.</param>
     public void Draw(Handle<Model> model, in Matrix4x4 world, ModelPose pose, Vector4? tint = null, float unlit = 0f, Vector4? skin = null, Vector4? paint = null, int lod = 0, SurfaceSet? surfaces = null)
     {
         ArgumentNullException.ThrowIfNull(pose);

@@ -14,8 +14,12 @@ public sealed unsafe class Font
     private readonly Dictionary<(int, int), float> _kerning = new();
 
     /// <param name="Index">Its number in the font; 0 is the box shown for a letter the font does not have.</param>
+    /// <summary>A letter of a font.</summary>
+    /// <param name="Advance">How far to go on to the next letter, for text that is 1 high.</param>
     public readonly record struct Glyph(int Index, float Advance);
 
+    /// <summary>Open a font. Throws an InvalidDataException when it cannot be read.</summary>
+    /// <param name="file">The font as Forge built it.</param>
     public Font(FontFile file)
     {
         _data = GC.AllocateUninitializedArray<byte>(file.Data.Length, pinned: true);
@@ -37,6 +41,8 @@ public sealed unsafe class Font
     /// <summary>From one line to the next.</summary>
     public float LineHeight { get; }
 
+    /// <summary>The shape for a letter. One that the font lacks gets the font's sign for that.</summary>
+    /// <param name="letter">The letter.</param>
     public Glyph Find(Rune letter)
     {
         if (_glyphs.TryGetValue(letter.Value, out var known)) return known;
@@ -47,6 +53,8 @@ public sealed unsafe class Font
     }
 
     /// <summary>How much closer (below 0) or further apart two letters stand next to each other than on their own.</summary>
+    /// <param name="left">The <see cref="Glyph.Index"/> of the first letter.</param>
+    /// <param name="right">The <see cref="Glyph.Index"/> of the letter after it.</param>
     public float Kerning(int left, int right)
     {
         if (_kerning.TryGetValue((left, right), out var known)) return known;

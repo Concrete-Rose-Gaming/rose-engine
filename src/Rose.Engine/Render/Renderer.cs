@@ -55,9 +55,13 @@ public sealed unsafe class Renderer : IDisposable
     public int SpritesLastFrame { get; private set; }
     /// <summary>Every color target format a frame can be drawn into: the swapchain and the capture target.</summary>
     public IReadOnlyList<SDL.GPUTextureFormat> TargetFormats => [_device.SwapchainFormat, CaptureFormat];
+    /// <summary>The graphics card.</summary>
     public GpuDevice Device => _device;
+    /// <summary>What the world is seen through. Change it to look elsewhere.</summary>
     public Camera Camera { get; } = new();
+    /// <summary>The colour where nothing is drawn.</summary>
     public Vector4 ClearColor { get; set; } = new(0.08f, 0.07f, 0.10f, 1f);
+    /// <summary>How many calls to the graphics card the last frame took. Fewer is faster.</summary>
     public int DrawCallsLastFrame { get; private set; }
     /// <summary>How long the last <see cref="EndFrame"/> took, and how much of that was waiting for the screen and the graphics card, in seconds.</summary>
     public (double Total, double Waiting) TimeLastFrame { get; private set; }
@@ -82,6 +86,11 @@ public sealed unsafe class Renderer : IDisposable
         public uint Pad0, Pad1, Pad2;
     }
 
+    /// <summary>A renderer for a window. The engine makes the one that a game uses.</summary>
+    /// <param name="device">The graphics card.</param>
+    /// <param name="window">The window to draw in.</param>
+    /// <param name="assets">Where shaders and textures come from.</param>
+    /// <param name="uploader">Takes data to the graphics card.</param>
     public Renderer(GpuDevice device, Window window, AssetStore assets, StagingUploader uploader)
     {
         _device = device;
@@ -169,6 +178,7 @@ public sealed unsafe class Renderer : IDisposable
     /// frame is also drawn to an offscreen RGBA target and written as a PNG (used by smoke tests).
     /// Returns false when there was no swapchain image to present to (window minimized or hidden).
     /// </summary>
+    /// <param name="capturePath">The PNG file to write, or null.</param>
     public bool EndFrame(string? capturePath = null)
     {
         var began = Stopwatch.GetTimestamp();
@@ -250,9 +260,13 @@ public sealed unsafe class Renderer : IDisposable
     /// A texture to draw pictures into with <see cref="DrawInto(Handle{Texture}, Action)"/>, which sprites and
     /// <see cref="Surface"/>s can show like any other. What is in it is not defined before that. <see cref="RemoveTarget"/> it when done.
     /// </summary>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="name">What to call it in errors.</param>
     public Handle<Texture> CreateTarget(int width, int height, string name = "picture") => _assets.Add(Texture.CreateTarget(_device, width, height, name));
 
     /// <summary>Free a texture from <see cref="CreateTarget"/>. Not after something that shows it was submitted in the same frame.</summary>
+    /// <param name="target">What <see cref="CreateTarget"/> gave.</param>
     public void RemoveTarget(Handle<Texture> target)
     {
         if (!_assets.Get(target).IsTarget) throw new ArgumentException($"{target} was not made by CreateTarget", nameof(target));
@@ -260,6 +274,8 @@ public sealed unsafe class Renderer : IDisposable
     }
 
     /// <summary>As <see cref="DrawInto(Texture, Action)"/>, for a texture from <see cref="CreateTarget"/>. Nothing drawn may show the texture itself.</summary>
+    /// <param name="target">What <see cref="CreateTarget"/> gave.</param>
+    /// <param name="draw">Draws the picture.</param>
     public void DrawInto(Handle<Texture> target, Action draw) => DrawInto(_assets.Get(target), draw);
 
     /// <summary>
@@ -267,6 +283,8 @@ public sealed unsafe class Renderer : IDisposable
     /// and the clear colour and submits what to draw, as for a frame; the camera, colour, light and effects of the frame are put back
     /// after it. Do this before anything is submitted for the frame itself.
     /// </summary>
+    /// <param name="target">The texture to draw into.</param>
+    /// <param name="draw">Draws the picture.</param>
     public void DrawInto(Texture target, Action draw)
     {
         if (!target.IsTarget) throw new ArgumentException($"'{target.Name}' was not made to be drawn into", nameof(target));
@@ -442,6 +460,7 @@ public sealed unsafe class Renderer : IDisposable
         }
     }
 
+    /// <summary>Free everything it has on the graphics card. The engine does this at the end.</summary>
     public void Dispose()
     {
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);

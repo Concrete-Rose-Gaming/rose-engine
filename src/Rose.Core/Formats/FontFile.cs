@@ -9,11 +9,16 @@ namespace Rose.Formats;
 /// </summary>
 public sealed class FontFile
 {
+    /// <summary>The first four bytes of a compiled font file.</summary>
     public const uint Magic = 0x544E4652; // "RFNT"
+    /// <summary>The version of the format that this engine reads and writes.</summary>
     public const uint Version = 1;
 
+    /// <summary>The font as it was: a TrueType or OpenType file.</summary>
     public required byte[] Data { get; init; }
 
+    /// <summary>Write the file in its compiled form.</summary>
+    /// <param name="stream">Where to write it. It is left open.</param>
     public void Write(Stream stream)
     {
         using var w = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
@@ -23,6 +28,8 @@ public sealed class FontFile
         w.Write(Data);
     }
 
+    /// <summary>Read a compiled font. Throws an InvalidDataException when it is something else, damaged, or of another version.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static FontFile Read(ReadOnlySpan<byte> data)
     {
         var r = new SpanReader(data);
@@ -39,6 +46,7 @@ public sealed class FontFile
     /// Throw <see cref="InvalidDataException"/> unless this is one font with the tables text needs, all inside the file.
     /// The code that draws the letters trusts the tables, so a cut-off download has to be caught here.
     /// </summary>
+    /// <param name="d">The bytes of the font.</param>
     public static void Check(ReadOnlySpan<byte> d)
     {
         if (d.StartsWith("ttcf"u8)) throw new InvalidDataException("this is a collection of several fonts. Save the one you want as a .ttf file.");

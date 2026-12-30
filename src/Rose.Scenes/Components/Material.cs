@@ -13,30 +13,43 @@ namespace Rose.Scenes;
 [DataAsset]
 public sealed partial class Material : DataAsset
 {
+    /// <summary>Multiplies the picture's colours.</summary>
     [DataColor] [DataTip("Multiplies the picture's colours.")]
     public Vector3 Color = Vector3.One;
+    /// <summary>1 is solid. Below 1 what is behind shows through, as with water and glass, also where the picture is see-through. It then casts no shadow.</summary>
     [DataRange(0, 1)] [DataTip("1 is solid. Below 1 what is behind shows through, as with water and glass, also where the picture is see-through. It then casts no shadow.")]
     public float Opacity = 1;
+    /// <summary>A PNG file in Content. Leave empty for a plain colour.</summary>
     [DataTip("A PNG file in Content. Leave empty for a plain colour.")]
     [DataKind(AssetKind.Texture)] public AssetId Picture;
+    /// <summary>How wide and high one copy of the picture is in the scene. On a model: how much of the layout in its file one copy covers.</summary>
     [DataTip("How wide and high one copy of the picture is in the scene. On a model: how much of the layout in its file one copy covers.")]
     public Vector2 PictureSize = Vector2.One;
+    /// <summary>One picture on each side of a shape, however big it is, instead of copies of the same size.</summary>
     [DataTip("One picture on each side of a shape, however big it is, instead of copies of the same size.")]
     public bool Stretch;
+    /// <summary>What is see-through in the picture is a hole, as in a fence or leaves, and it is seen from both sides.</summary>
     [DataTip("What is see-through in the picture is a hole, as in a fence or leaves, and it is seen from both sides.")]
     public bool Holes;
+    /// <summary>0 shines like glass, 1 is dull like chalk. Used by scenes with realistic light, as is everything below.</summary>
     [DataRange(0, 1)] [DataTip("0 shines like glass, 1 is dull like chalk. Used by scenes with realistic light, as is everything below.")]
     public float Roughness = 0.8f;
+    /// <summary>1 for metal, 0 for everything else.</summary>
     [DataRange(0, 1)] [DataTip("1 for metal, 0 for everything else.")]
     public float Metallic;
+    /// <summary>A normal map: a PNG, mostly light blue, that makes the surface look bumpy. Those made for OpenGL are right.</summary>
     [DataTip("A normal map: a PNG, mostly light blue, that makes the surface look bumpy. Those made for OpenGL are right.")]
     [DataKind(AssetKind.Texture)] public AssetId Bumps;
+    /// <summary>How deep the bumps look.</summary>
     [DataRange(0, 3)] [DataTip("How deep the bumps look.")]
     public float BumpDepth = 1;
+    /// <summary>A PNG that says how rough (green), metallic (blue) and shaded (red) each spot is. It multiplies Roughness and Metallic.</summary>
     [DataTip("A PNG that says how rough (green), metallic (blue) and shaded (red) each spot is. It multiplies Roughness and Metallic.")]
     [DataKind(AssetKind.Texture)] public AssetId Details;
+    /// <summary>The colour of the light it gives off itself.</summary>
     [DataColor] [DataTip("The colour of the light it gives off itself.")]
     public Vector3 Glow = Vector3.One;
+    /// <summary>How strongly it glows. It does not light up what is around it.</summary>
     [DataRange(0, 10)] [DataTip("How strongly it glows. It does not light up what is around it.")]
     public float GlowStrength;
 }

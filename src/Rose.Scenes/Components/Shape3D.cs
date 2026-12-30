@@ -7,17 +7,37 @@ using Rose.Render;
 
 namespace Rose.Scenes;
 
-public enum ShapeKind { Box, Ball, Cylinder, Cone, Ramp, Ground }
+/// <summary>A simple 3D shape. Each is 1 unit big.</summary>
+public enum ShapeKind
+{
+    /// <summary>A cube.</summary>
+    Box,
+    /// <summary>A ball.</summary>
+    Ball,
+    /// <summary>A cylinder that stands upright.</summary>
+    Cylinder,
+    /// <summary>A cone that stands upright.</summary>
+    Cone,
+    /// <summary>A slope.</summary>
+    Ramp,
+    /// <summary>A flat square that lies on the ground.</summary>
+    Ground,
+}
 
 /// <summary>A simple solid shape, one unit big before the object's scale: for blocking out a 3D scene.</summary>
 public sealed partial class Shape3D : Behaviour
 {
+    /// <summary>Which shape it is.</summary>
     public ShapeKind Shape;
+    /// <summary>What it is made of, from Content. It then takes the place of the three below.</summary>
     [DataTip("What it is made of, from Content. It then takes the place of the three below.")]
     public Material? Material;
+    /// <summary>The last number is how solid it is: below 1 what is behind shows through.</summary>
     [DataTip("The last number is how solid it is: below 1 what is behind shows through.")]
     public Vector4 Color = new(0.75f, 0.75f, 0.78f, 1);
+    /// <summary>Used by scenes with realistic light.</summary>
     [DataRange(0, 1)] [DataTip("Used by scenes with realistic light.")] public float Roughness = 0.8f;
+    /// <summary>Used by scenes with realistic light.</summary>
     [DataRange(0, 1)] [DataTip("Used by scenes with realistic light.")] public float Metallic;
 
     public override (Vector3 Min, Vector3 Max)? Bounds =>
@@ -37,31 +57,42 @@ public partial struct ModelPart
 {
     /// <summary>The name of a material in the model's file.</summary>
     public string Part;
+    /// <summary>What this part is made of, in place of what the file says. Null leaves it.</summary>
     public Material? Material;
 }
 
 /// <summary>An animated 3D model from a glTF file in Content.</summary>
 public sealed partial class Model3D : Behaviour
 {
+    /// <summary>A .glb or .gltf file in Content.</summary>
     [DataTip("A .glb or .gltf file in Content.")]
     [DataKind(AssetKind.Model)] public AssetId Model;
+    /// <summary>The last number is how solid it is: below 1 what is behind shows through.</summary>
     [DataTip("The last number is how solid it is: below 1 what is behind shows through.")]
     public Vector4 Color = Vector4.One;
+    /// <summary>What it is made of, from Content, in place of all the materials in its file.</summary>
     [DataTip("What it is made of, from Content, in place of all the materials in its file.")]
     public Material? Material;
+    /// <summary>Other materials for some of its parts.</summary>
     [DataTip("Other materials for some of its parts.")]
     public List<ModelPart> Parts = new();
+    /// <summary>The clip to play. Empty stands still.</summary>
     [DataTip("The clip to play. Empty stands still.")]
     public string Animation = "";
+    /// <summary>The clip while it is moving, if it has one of its own.</summary>
     [DataTip("The clip while it is moving, if it has one of its own.")]
     public string MovingAnimation = "";
 
+    /// <summary>The clip while it goes at least as fast as FastSpeed, such as running.</summary>
     [DataTip("The clip while it goes at least as fast as FastSpeed, such as running.")]
     public string FastAnimation = "";
+    /// <summary>In units per second.</summary>
     [DataTip("In units per second.")]
     public float FastSpeed = 4;
+    /// <summary>The clip while it jumps or falls. It is played once, and stays at its end until it lands.</summary>
     [DataTip("The clip while it jumps or falls. It is played once, and stays at its end until it lands.")]
     public string AirAnimation = "";
+    /// <summary>How many seconds it takes to go over from one clip into another. 0 is at once.</summary>
     [DataTip("How many seconds it takes to go over from one clip into another. 0 is at once.")]
     public float FadeTime = 0.2f;
 
@@ -82,6 +113,7 @@ public sealed partial class Model3D : Behaviour
     /// </summary>
     /// <param name="from">Only this part of the model and what hangs on it, by its name in the file: the legs go on walking while an arm waves.</param>
     /// <param name="stay">It stays at its end until <see cref="Stop"/>: lying down.</param>
+    /// <param name="clip">The name of the clip.</param>
     public void Play(string clip, string from = "", bool stay = false)
     {
         if (File() is not { } file) return;

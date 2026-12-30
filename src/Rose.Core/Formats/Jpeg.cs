@@ -47,9 +47,13 @@ public static class Jpeg
         54, 47, 55, 62, 63,
     ];
 
+    /// <summary>Whether this begins as a JPEG picture does.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static bool IsJpeg(ReadOnlySpan<byte> data) => data.Length > 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
 
     /// <summary>Decode to RGBA8 (alpha 255), rows top to bottom.</summary>
+    /// <param name="data">The bytes of the file.</param>
+    /// <param name="pathForErrors">What to call it in an error.</param>
     public static (int Width, int Height, byte[] Rgba) Decode(byte[] data, string pathForErrors)
     {
         try { return DecodeCore(data); }

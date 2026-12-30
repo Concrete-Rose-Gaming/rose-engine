@@ -128,6 +128,7 @@ internal sealed partial class EditorProject
     private ProjectBuild BuildNow()
     {
         ReadPlugins();
+        WriteCodeProjects();
         var log = new StringWriter();
         IReadOnlyList<string> errors;
         try
