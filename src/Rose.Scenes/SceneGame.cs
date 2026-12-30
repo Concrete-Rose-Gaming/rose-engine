@@ -2,7 +2,8 @@ namespace Rose.Scenes;
 
 /// <summary>A whole project as a game: opens its first scene and plays. The player that exported games use runs this.</summary>
 /// <param name="folder">Holds project.rose, Scenes and the project's built content in Content.</param>
-public sealed class SceneGame(string folder, GameProject project) : IGame
+/// <param name="connect">Makes the way to the game's server, if it has one.</param>
+public sealed class SceneGame(string folder, GameProject project, Func<SceneHost, IDisposable?>? connect = null) : IGame
 {
     private GameContext? _context;
     private SceneHost? _host;
@@ -21,6 +22,7 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
             _host.Saves.Folder = Path.Combine(own, "Saves");
             _settings = new PlayerSettings(Path.Combine(own, "settings.json"), _host);
         }
+        _host.Connection = connect?.Invoke(_host) as IConnection;
         _player = new ScenePlayer(Open(project.StartScene), Open);
     }
 
@@ -39,6 +41,7 @@ public sealed class SceneGame(string folder, GameProject project) : IGame
     public void Shutdown()
     {
         _settings?.Flush();
+        (_host?.Connection as IDisposable)?.Dispose();
         _host?.Dispose();
     }
 }

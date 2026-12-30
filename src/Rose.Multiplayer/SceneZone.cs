@@ -34,7 +34,7 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
     public void Init()
     {
         var host = game.HostWithoutWindow(data);
-        var scene = game.Open(host, game.StartScene);
+        var scene = game.Open(host, game.FirstScene);
         (scene.Role, scene.Wire) = (SceneRole.Server, this);
         _play = new ScenePlayer(scene, name => game.Open(host, name));
         _where = World.Create();
@@ -46,7 +46,7 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
 
     public Entity SpawnPlayer(NetConnection connection)
     {
-        var player = new Rose.Scenes.Player((int)connection.ClientId, $"Player {connection.ClientId}", new Input());
+        var player = new Rose.Scenes.Player((int)connection.ClientId, connection.Name ?? $"Player {connection.ClientId}", new Input());
         var e = World.Create();
         World.AssignNetId(e);
         _players[connection.ClientId] = (player, e);

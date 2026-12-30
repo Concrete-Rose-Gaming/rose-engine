@@ -56,6 +56,8 @@ public sealed class NetConnection
     public ulong AccountId { get; }
     public IPEndPoint EndPoint { get; }
     public ServerReplicator Replicator { get; }
+    /// <summary>What the account is called, if the server has accounts.</summary>
+    public string? Name { get; internal set; }
     /// <summary>Newest input sequence processed for this client; sent back in every snapshot.</summary>
     public uint LastProcessedInput { get; set; }
     /// <summary>Free for the game (the player entity, the input queue).</summary>
@@ -151,6 +153,9 @@ public sealed class NetServer : IZoneNet, IDisposable
     public Func<NetConnection, RpcHandlers?>? ZoneRpcs { get; set; }
     /// <summary>Called with each input packet; the game feeds it to that client's <see cref="InputQueue{T}"/>.</summary>
     public InputHandler? InputReceived { get; set; }
+    /// <summary>What an account is called. The program that has the accounts sets it.</summary>
+    public Func<ulong, string?>? NameOf { get; set; }
+
     public event Action<NetConnection>? Connected;
     public event Action<NetConnection, string>? Disconnected;
 
@@ -319,6 +324,7 @@ public sealed class NetServer : IZoneNet, IDisposable
         var connection = new NetConnection(clientId, token.AccountId, request.RemoteEndPoint, link, new ServerReplicator(_schema, clientId))
         {
             TokenId = token.TokenId,
+            Name = NameOf?.Invoke(token.AccountId),
             Salt = salt,
             TokenExpires = token.ExpiresUnixSeconds,
             AcceptedAt = _clock.ElapsedMilliseconds,

@@ -23,6 +23,7 @@ public sealed class OnlineGame
     public OnlineGame(string folder, GameProject project, uint scripts)
     {
         (_folder, _project) = (folder, project);
+        FirstScene = project.OnlineScene.Length > 0 ? project.OnlineScene : project.StartScene;
         _content = Hash(folder, project, scripts);
         // Only builds of the same game meet: tokens are for this number.
         ProtocolId = 0x524F5345_00000000UL | StableHash.Fnv1a32(project.Name);
@@ -31,6 +32,9 @@ public sealed class OnlineGame
     public ulong ProtocolId { get; }
     public string Name => _project.Name;
     internal IReadOnlyList<Control> Controls => _project.Controls;
+    /// <summary>What a server begins in.</summary>
+    internal string FirstScene { get; init; }
+    /// <summary>Where a player comes to who leaves the server.</summary>
     internal string StartScene => _project.StartScene;
 
     /// <summary>Everything a server and a player have to agree on. One with other scenes, prefabs or scripts is refused at the door.</summary>

@@ -70,7 +70,7 @@ internal sealed class SceneClient : ISceneWire, IDisposable
             if (_tickIn > 0.25) _tickIn = 0; // after standing still for a while there is nothing to make up for
             if (IsIn && Net.State == NetClientState.Connected) Tick();
         }
-        _play.FixedUpdate(seconds);
+        _play.StepHere(seconds);
     }
 
     /// <summary>One drawn frame.</summary>
@@ -86,7 +86,7 @@ internal sealed class SceneClient : ISceneWire, IDisposable
             thing.Object.Rotation = Turn(ahead.Before.Rotation, ahead.Now.Rotation, t);
         }
         Deliver();
-        _play.Update(seconds);
+        _play.UpdateHere(seconds);
         PutBack();
     }
 

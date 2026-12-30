@@ -39,6 +39,9 @@ public sealed class SceneHost : IDisposable
     /// <summary>Someone is there to see what scripts show with <see cref="Scene.Debug"/>.</summary>
     internal bool ShowsDebug { get; set; }
 
+    /// <summary>Null when the game has no server.</summary>
+    internal IConnection? Connection { get; set; }
+
     internal Prefabs Prefabs { get; }
     internal Surfaces Surfaces { get; }
     internal CameraViews Views { get; }
@@ -215,6 +218,26 @@ public sealed class Scene
 
     /// <summary>2D: the place in the scene under the mouse.</summary>
     internal Vector2? PointsAt => Host.Renderer is { } r && Host.Input.HasPointer ? r.Camera.ScreenToWorld(Host.Input.Pointer, r.ViewSize.Width, r.ViewSize.Height) : null;
+
+    // ---- a server ----
+
+    /// <summary>
+    /// Go and play on the server that the project's settings name. What it does and whether it worked show in
+    /// <see cref="Connection"/> and <see cref="ConnectionProblem"/>, some moments later. Then its scene takes the place of this one.
+    /// </summary>
+    /// <param name="playerName">What others see the player called. Without one they are a guest with a number. The computer remembers who they are for the next time.</param>
+    /// <param name="password">With a name: they can come back from another computer with the two. A name that is new gets an account.</param>
+    public void GoOnline(string playerName = "", string password = "")
+    {
+        if (Host.Connection is { } server) server.Join(playerName, password);
+        else Log.Warn("The game has no server. Project > Settings has a place for its address");
+    }
+    /// <summary>Leave the server, for the scene that the game begins with. Without one, nothing happens.</summary>
+    public void GoOffline() => Host.Connection?.Leave();
+    /// <summary>Whether the game is played on a server.</summary>
+    public ConnectionState Connection => Host.Connection?.State ?? ConnectionState.Offline;
+    /// <summary>Why the game could not go online, or is not any more, as a sentence for the player. Empty when all is well.</summary>
+    public string ConnectionProblem => Host.Connection?.Problem ?? "";
 
     private int _starts;
 

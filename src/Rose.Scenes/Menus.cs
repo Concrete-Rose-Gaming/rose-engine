@@ -228,6 +228,8 @@ internal sealed class Menus(Scene scene)
                     scene.Host.Input.Catch();
                 }
                 break;
+            case ButtonAction.GoOnline: scene.GoOnline(); break;
+            case ButtonAction.GoOffline: scene.GoOffline(); break;
             case ButtonAction.ResetKeys: scene.Host.Controls.Reset(); break;
             case ButtonAction.NewGame: scene.Progress.Clear(); scene.Load(button.Target); break;
         }

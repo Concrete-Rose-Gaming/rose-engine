@@ -183,6 +183,10 @@ public enum ButtonAction
     ChangeKey,
     /// <summary>Give every control the keys the game was made with.</summary>
     ResetKeys,
+    /// <summary>Go and play on the game's server. While that takes a moment, and when it does not work, the button says so.</summary>
+    GoOnline,
+    /// <summary>Leave the server, for the scene that the game begins with.</summary>
+    GoOffline,
 }
 
 /// <summary>
@@ -214,11 +218,21 @@ public sealed partial class Button : ScreenItem
     [DataTip("What it says while it waits for the player to press a new key.")]
     public string WaitingText = "Press a key";
 
+    [DataTip("What it says while the game goes online.")]
+    public string ConnectingText = "Connecting...";
+
     [DataIgnore] private long _saved;
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
     internal string Game => Target.Length > 0 ? Target : Scene.OneGame;
-    internal override bool Usable => Does != ButtonAction.LoadGame || Scene.HasGame(Game);
+    internal override bool Usable => Does switch
+    {
+        ButtonAction.LoadGame => Scene.HasGame(Game),
+        ButtonAction.GoOnline => Scene.Connection == ConnectionState.Offline,
+        _ => true,
+    };
+
+    private string? Connecting => Scene.Connection == ConnectionState.Connecting ? ConnectingText : Scene.ConnectionProblem is { Length: > 0 } problem ? problem : null;
 
     internal void Save()
     {
@@ -229,7 +243,7 @@ public sealed partial class Button : ScreenItem
     {
         var faint = Usable ? Vector4.One : new Vector4(1, 1, 1, 0.35f);
         // The clock on the wall: the game's own stands still while a menu is open.
-        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Scene.Host.Controls.Fill(Text);
+        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Does == ButtonAction.GoOnline && Connecting is { } says ? says : Scene.Host.Controls.Fill(Text);
         p.Box(p.Middle, p.Size, (p.Lit ? LitColor : Color) * faint, Picture);
         p.Text(text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center });
     }

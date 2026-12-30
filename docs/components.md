@@ -238,6 +238,7 @@ Something to press on the screen, with the mouse, or with the arrow keys and Ent
 - **Sound**: Played when it is pressed. Leave empty for none.
 - **SavedText**: What it says for a moment once it has saved the game.
 - **WaitingText**: What it says while it waits for the player to press a new key.
+- **ConnectingText**: What it says while the game goes online.
 
 ### Slider
 

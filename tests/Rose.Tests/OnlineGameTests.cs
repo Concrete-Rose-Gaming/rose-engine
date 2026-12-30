@@ -133,6 +133,11 @@ public sealed class OnlineGameTests : IDisposable
         eye.Add(new GameCamera());
         Save(island);
 
+        var title = new Scene(host) { Name = "title" };
+        title.Add("play").Add(new Rose.Scenes.Button { Text = "Play", Does = ButtonAction.GoOnline });
+        Save(title);
+        (_project.StartScene, _project.OnlineScene) = ("title", "inn");
+
         _game = new OnlineGame(_folder, _project, scripts: 1);
         _server = _game.NewServer(new NetServerOptions { Port = 0, BindAddress = "127.0.0.1", ProtocolId = _game.ProtocolId, TokenKey = _key }, _data);
         _server.Start();
@@ -364,6 +369,78 @@ public sealed class OnlineGameTests : IDisposable
             (lowest, highest) = (MathF.Min(lowest, me), MathF.Max(highest, me));
         }
         Assert.InRange(highest - lowest, 2, 3.5f);
+    }
+
+    /// <summary>A whole game that begins offline, as an exported one does.</summary>
+    private (ScenePlayer Play, OnlineConnection Way, SceneHost Host) Begin(ServerAddress server, string? memory)
+    {
+        var host = _game.HostWithoutWindow(_data);
+        var way = new OnlineConnection(_game, host, OnlineConnection.WithAccounts(_game, server, memory));
+        host.Connection = way;
+        return (new ScenePlayer(_game.Open(host, "title"), n => _game.Open(host, n), e => throw new Xunit.Sdk.XunitException(e)), way, host);
+    }
+
+    private bool Until(ScenePlayer play, Func<bool> done)
+    {
+        return Until(() =>
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                play.FixedUpdate(1 / 60f);
+                play.Update(1 / 60f);
+            }
+            return done();
+        });
+    }
+
+    [Fact]
+    public void AGameGoesOnlineAndComesBack()
+    {
+        using var accounts = new AccountFolder(Path.Combine(_folder, "accounts"));
+        using var login = new LoginServer(accounts, LoginServer.LoadCertificate(Path.Combine(_folder, "login.pfx")), new LoginOptions
+        {
+            Port = 0, BindAddress = "127.0.0.1", ProtocolId = _game.ProtocolId, TokenKey = _key,
+        });
+        login.Start();
+        _server.Net.NameOf = login.NameOf;
+        // Signing in and playing usually have the same number for their ports. Here they are whatever was free.
+        var memory = Path.Combine(_folder, "server.json");
+        var address = new ServerAddress("127.0.0.1", login.Port, login.Code);
+        var (play, way, host) = Begin(address, memory);
+        Redirect(way);
+        var button = play.Scene.Find("play")!.Get<Rose.Scenes.Button>()!;
+        Assert.True(button.Usable);
+        play.Scene.GoOnline("Anna");
+        Assert.Equal(ConnectionState.Connecting, play.Scene.Connection);
+        Assert.False(button.Usable);
+        Assert.True(Until(play, () => play.Scene.Me?.Object is not null), way.Problem);
+        Assert.Equal(("inn", "Anna", ConnectionState.Online), (play.Scene.Name, play.Scene.Me!.Name, play.Scene.Connection));
+
+        play.Scene.GoOffline();
+        Assert.True(Until(play, () => play.Scene.Connection == ConnectionState.Offline));
+        Assert.Equal(("title", ""), (play.Scene.Name, play.Scene.ConnectionProblem));
+        Assert.True(Until(play, () => _server.PlayerCount == 0));
+
+        // The next day the computer still knows who it is.
+        play.Scene.GoOnline();
+        Assert.True(Until(play, () => play.Scene.Me?.Object is not null), way.Problem);
+        Assert.Equal("Anna", play.Scene.Me!.Name);
+        Assert.Single(accounts.All());
+
+        // Somebody else, with a name and password of their own, then wrongly.
+        var (other, otherWay, _) = Begin(address, null);
+        Redirect(otherWay);
+        other.Scene.GoOnline("Anna", "not her password");
+        Assert.True(Until(other, () => other.Scene.ConnectionProblem.Length > 0));
+        Assert.Equal("Wrong name or password", other.Scene.ConnectionProblem);
+
+        _server.Net.Stop();
+        Assert.True(Until(other, () => { play.FixedUpdate(1 / 60f); return play.Scene.Connection == ConnectionState.Offline; }));
+        Assert.Equal("title", play.Scene.Name);
+        Assert.NotEmpty(play.Scene.ConnectionProblem);
+        way.Dispose();
+
+        void Redirect(OnlineConnection way) => way.Port = _server.Net.Port;
     }
 
     [Fact]

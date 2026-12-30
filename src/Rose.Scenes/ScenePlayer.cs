@@ -85,6 +85,15 @@ public sealed class ScenePlayer
     }
 
     /// <summary>With a player: the server went on to another scene.</summary>
+    internal Scene Open(string name) => _load(name);
+
+    /// <summary>Back from a server: the game goes on here, alone.</summary>
+    internal void GoAlone(string scene)
+    {
+        Enter(_load(scene), withPlayers: false);
+        BringMe();
+    }
+
     /// <param name="withPlayers">They were in the last one of the server's too.</param>
     internal void Go(Scene next, bool withPlayers)
     {
@@ -98,6 +107,18 @@ public sealed class ScenePlayer
     internal SceneTimings? Timings { get; set; }
 
     public void FixedUpdate(float seconds)
+    {
+        if (Scene.Host.Connection is { } server) server.FixedUpdate(this, seconds);
+        else StepHere(seconds);
+    }
+
+    public void Update(float seconds)
+    {
+        if (Scene.Host.Connection is { } server) server.Update(this, seconds);
+        else UpdateHere(seconds);
+    }
+
+    internal void StepHere(float seconds)
     {
         Scene.Debug.Begin(fixedStep: true);
         StartNew();
@@ -116,7 +137,7 @@ public sealed class ScenePlayer
         After();
     }
 
-    public void Update(float seconds)
+    internal void UpdateHere(float seconds)
     {
         StartNew();
         Scene.Menus.Update(Try);
