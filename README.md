@@ -258,6 +258,7 @@ player still needs their own connect token: the code finds a room, it does not l
   `renderer.CreateTarget` makes a texture to draw into: `DrawInto(target, () => { ... })` before anything else in a frame draws a
   picture with a camera and light of its own, and sprites and surfaces show it like any other texture. `renderer.Effects` changes
   the picture of the world before `Ui` is drawn over it: glow, brightness, contrast, saturation, a tint and darker corners.
+  `renderer.Billboards.Draw` draws many small pictures that face the camera, such as smoke, sorted in with see-through models.
 - **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
   reads meshes, vertex colours, full materials (base colour, normal, metal/roughness, occlusion and emissive maps as
   PNG or baseline and progressive JPEG, kept compressed until loaded), alpha cut-outs, double-sided materials, levels

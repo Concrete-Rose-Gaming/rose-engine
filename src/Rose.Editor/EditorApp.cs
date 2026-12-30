@@ -139,6 +139,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             var shown = Selection.LastOrDefault(o => o.Get<Menu>() is not null || o.Get<ScreenItem>() is not null);
             _scene.Menus.Preview = shown?.Get<Menu>() ?? shown?.Get<ScreenItem>()?.Menu;
             _scene.Menus.Hidden = !_showScreen;
+            RunSelectedParticles(time.Delta);
             DrawPosed(() => _scene.Draw(editing: true, CannotDraw));
         }
         else renderer.ClearColor = new Vector4(0.10f, 0.09f, 0.12f, 1);
@@ -146,6 +147,24 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
 
     /// <summary>The selected camera, whose picture shows in the corner of a 3D scene.</summary>
     private GameCamera? _looked;
+
+    private readonly HashSet<Particles> _running = new();
+
+    /// <summary>What lets particles out shows them while it is selected, and has none otherwise.</summary>
+    private void RunSelectedParticles(float seconds)
+    {
+        var selected = Selection.Where(o => o.ActiveInScene).SelectMany(o => o.Behaviours.OfType<Particles>()).ToList();
+        foreach (var p in _running)
+            if (!selected.Contains(p)) p.Restart();
+        _running.Clear();
+        foreach (var p in selected)
+        {
+            _running.Add(p);
+            // A bang comes again and again, or there would be nothing to see after the first.
+            if (p.Count == 0 && p.Rate <= 0) p.Restart();
+            p.Run(MathF.Min(seconds, 0.1f));
+        }
+    }
 
     private static void CannotDraw(Behaviour b, Exception ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}");
 

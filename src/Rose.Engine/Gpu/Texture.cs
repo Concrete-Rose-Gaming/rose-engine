@@ -26,10 +26,10 @@ public sealed class Texture : IDisposable
     }
 
     /// <summary>Create the GPU texture and queue its pixels on the uploader.</summary>
-    public static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name) => Create(device, uploader, file, name, forSprites: true);
+    public static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name, bool smooth = false) => Create(device, uploader, file, name, forSprites: true, smooth);
 
     /// <summary>As <see cref="Create(GpuDevice, StagingUploader, TextureFile, string)"/>; textures not drawn as sprites (models) may keep straight alpha.</summary>
-    internal static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name, bool forSprites)
+    internal static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name, bool forSprites, bool smooth = false)
     {
         if (forSprites && file.Format == TexturePixelFormat.Rgba8Straight)
             Rose.Log.Warn($"Texture '{name}' has straight alpha; sprites blend as premultiplied and will show dark fringes");
@@ -45,7 +45,7 @@ public sealed class Texture : IDisposable
             SampleCount = SDL.GPUSampleCount.SampleCount1,
         };
         var handle = Sdl.Check(SDL.CreateGPUTexture(device.Handle, in info), $"SDL_CreateGPUTexture({name})");
-        var texture = new Texture(device.Handle, handle, file.Width, file.Height, name);
+        var texture = new Texture(device.Handle, handle, file.Width, file.Height, name) { Smooth = smooth };
         for (var mip = 0; mip < file.Mips.Length; mip++)
         {
             var w = Math.Max(1, file.Width >> mip);

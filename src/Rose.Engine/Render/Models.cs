@@ -298,6 +298,9 @@ public sealed class ModelBatch
     }
 }
 
+/// <summary>Part of a drawn model that is see-through; or, when Batch is -1, the group of billboards with the number Instance.</summary>
+internal readonly record struct SeeThroughThing(float Depth, int Batch, int Part, int Instance);
+
 /// <summary>Draws a <see cref="ModelBatch"/> inside the 3D pass, after the meshes.</summary>
 internal sealed unsafe class ModelRenderer : IDisposable
 {
@@ -310,7 +313,6 @@ internal sealed unsafe class ModelRenderer : IDisposable
     private Texture? _white, _flat;
     private nint _shadowPipeline;
     private (SDL.GPUTextureFormat, Side, bool)? _bound;
-    private readonly List<(float Depth, int Batch, int Part, int Instance)> _far = new();
 
     /// <summary>Which side of the triangles is drawn.</summary>
     private enum Side { Front, Back, Both }
@@ -501,37 +503,35 @@ internal sealed unsafe class ModelRenderer : IDisposable
     }
 
     /// <summary>
-    /// What is see-through, after everything solid: one by one, the furthest first, so that each shows what is behind it.
-    /// It hides nothing itself, so two that go through each other both show. Returns the number of draw calls.
+    /// What is see-through, one by one, for <see cref="MeshRenderer"/> to draw after everything solid, the furthest first, so that
+    /// each shows what is behind it. It hides nothing itself, so two that go through each other both show.
     /// </summary>
-    public int DrawSeeThrough(nint cmd, nint pass, SDL.GPUTextureFormat format, in Matrix4x4 viewProjection, ModelBatch models, Camera camera, SDL.GPUTextureSamplerBinding shadow)
+    public static void Collect(List<SeeThroughThing> things, ModelBatch models, Camera camera)
     {
-        _far.Clear();
         for (var b = 0; b < models.Batches.Count; b++)
         {
             var batch = models.Batches[b];
             for (var p = 0; p < batch.Model.Parts.Count; p++)
             {
                 if (batch.Model.Parts[p].Lod != batch.Lod || !SeeThrough(batch, batch.Model.Parts[p])) continue;
-                for (var i = batch.First; i < batch.First + batch.Count; i++) _far.Add((Depth(models.Instances[i], batch.Model.File, camera), b, p, i));
+                for (var i = batch.First; i < batch.First + batch.Count; i++) things.Add(new(Depth(models.Instances[i], batch.Model.File, camera), b, p, i));
             }
         }
-        _far.Sort(static (x, y) => x.Depth != y.Depth ? y.Depth.CompareTo(x.Depth) : (x.Batch, x.Part, x.Instance).CompareTo((y.Batch, y.Part, y.Instance)));
-        _bound = null;
-        var drawn = 0;
-        foreach (var (_, b, p, i) in _far)
-        {
-            var (batch, part) = (models.Batches[b], models.Batches[b].Model.Parts[p]);
-            // Its inside first, so that the outside lies over it.
-            if (DoubleSided(batch, part))
-            {
-                Draw(cmd, pass, (format, Side.Back, true), viewProjection, batch, part, i, 1, shadow);
-                drawn++;
-            }
-            Draw(cmd, pass, (format, Side.Front, true), viewProjection, batch, part, i, 1, shadow);
-            drawn++;
-        }
-        return drawn;
+    }
+
+    /// <summary>Something else was drawn in the meantime.</summary>
+    public void Forget() => _bound = null;
+
+    /// <summary>One of <see cref="Collect"/>. Returns the number of draw calls.</summary>
+    public int Draw(nint cmd, nint pass, SDL.GPUTextureFormat format, in Matrix4x4 viewProjection, ModelBatch models, in SeeThroughThing thing, SDL.GPUTextureSamplerBinding shadow)
+    {
+        var batch = models.Batches[thing.Batch];
+        var part = batch.Model.Parts[thing.Part];
+        // Its inside first, so that the outside lies over it.
+        var both = DoubleSided(batch, part);
+        if (both) Draw(cmd, pass, (format, Side.Back, true), viewProjection, batch, part, thing.Instance, 1, shadow);
+        Draw(cmd, pass, (format, Side.Front, true), viewProjection, batch, part, thing.Instance, 1, shadow);
+        return both ? 2 : 1;
     }
 
     /// <summary>How far in front of the camera the middle of a drawn model is.</summary>

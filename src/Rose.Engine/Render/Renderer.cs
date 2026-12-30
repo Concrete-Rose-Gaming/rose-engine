@@ -29,6 +29,7 @@ public sealed unsafe class Renderer : IDisposable
     private MeshRenderer? _meshRenderer;
     private ModelRenderer? _modelRenderer;
     private EffectsRenderer? _effects;
+    private BillboardRenderer? _billboardRenderer;
 
     /// <summary>3D meshes, drawn first, with a depth buffer. Frames without any skip the 3D pass entirely.</summary>
     public MeshBatch Meshes { get; }
@@ -36,6 +37,8 @@ public sealed unsafe class Renderer : IDisposable
     public ModelBatch Models { get; }
     /// <summary>Pictures on cloth in the wind, drawn with the meshes.</summary>
     public FlagRenderer Flags { get; }
+    /// <summary>Pictures in the 3D world that face the camera, such as particles.</summary>
+    public BillboardBatch Billboards { get; } = new();
     /// <summary>The light, its look (toon or realistic) and the distance haze that meshes and models are shaded with.</summary>
     public SceneLighting Lighting { get; } = new();
     /// <summary>What is done to the picture of the meshes, models and <see cref="Sprites"/>. Null leaves it as it is, and costs nothing.</summary>
@@ -103,7 +106,7 @@ public sealed unsafe class Renderer : IDisposable
             _effects = new EffectsRenderer(device, assets, TargetFormats);
             Flags = new FlagRenderer(device, assets);
             _modelRenderer = new ModelRenderer(device, assets, uploader);
-            _meshRenderer = new MeshRenderer(device, assets, TargetFormats, Flags, _modelRenderer);
+            _meshRenderer = new MeshRenderer(device, assets, TargetFormats, Flags, _modelRenderer, _billboardRenderer = new BillboardRenderer(device, assets));
         }
         catch
         {
@@ -114,7 +117,7 @@ public sealed unsafe class Renderer : IDisposable
 
     private const SDL.GPUTextureFormat CaptureFormat = SDL.GPUTextureFormat.R8G8B8A8Unorm;
 
-    private static nint CreateSampler(GpuDevice device, SDL.GPUFilter filter)
+    internal static nint CreateSampler(GpuDevice device, SDL.GPUFilter filter)
     {
         var samplerInfo = new SDL.GPUSamplerCreateInfo
         {
@@ -228,6 +231,8 @@ public sealed unsafe class Renderer : IDisposable
         _meshRenderer!.Upload(_uploader, Meshes);
         Models.Build();
         _modelRenderer!.Upload(_uploader, Models);
+        Billboards.Build(Camera);
+        _billboardRenderer!.Upload(_uploader, Billboards);
     }
 
     private void Clear()
@@ -237,6 +242,7 @@ public sealed unsafe class Renderer : IDisposable
         Text.Trim();
         Meshes.Clear();
         Models.Clear();
+        Billboards.Clear();
         Flags.Clear();
     }
 
@@ -264,7 +270,7 @@ public sealed unsafe class Renderer : IDisposable
     public void DrawInto(Texture target, Action draw)
     {
         if (!target.IsTarget) throw new ArgumentException($"'{target.Name}' was not made to be drawn into", nameof(target));
-        if (Sprites.Count + Ui.Count + Meshes.Count + Models.Count + Flags.Count > 0) throw new InvalidOperationException("draw into textures before anything else in a frame");
+        if (Sprites.Count + Ui.Count + Meshes.Count + Models.Count + Flags.Count + Billboards.Count > 0) throw new InvalidOperationException("draw into textures before anything else in a frame");
         var (camera, clear, light, view, viewport, into, effects) = (Camera.Copy(), ClearColor, Lighting.Copy(), View, Viewport, _into, Effects);
         nint cmd = 0;
         try
@@ -295,7 +301,7 @@ public sealed unsafe class Renderer : IDisposable
     {
         var view = ClampView(width, height);
         Viewport = (view.W, view.H);
-        var has3D = Meshes.Count > 0 || Models.Count > 0 || Flags.Count > 0;
+        var has3D = Meshes.Count > 0 || Models.Count > 0 || Flags.Count > 0 || Billboards.Count > 0;
         var effects = Effects is { DoNothing: false } e ? e : null;
         if (effects is not null)
         {
@@ -325,7 +331,7 @@ public sealed unsafe class Renderer : IDisposable
     /// <summary>The meshes, models and flags, and the sprites over them.</summary>
     private void DrawWorld(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, SDL.Rect view, bool has3D, bool picture)
     {
-        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor, picture);
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Billboards, _billboardRenderer!, Camera, Lighting, ClearColor, picture);
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
@@ -446,6 +452,8 @@ public sealed unsafe class Renderer : IDisposable
         _meshRenderer = null;
         _modelRenderer?.Dispose();
         _modelRenderer = null;
+        _billboardRenderer?.Dispose();
+        _billboardRenderer = null;
         _effects?.Dispose();
         _effects = null;
         Models?.DisposeAll();

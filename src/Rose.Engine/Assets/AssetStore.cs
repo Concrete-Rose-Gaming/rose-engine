@@ -158,6 +158,26 @@ public sealed class AssetStore : IDisposable
     public Handle<Texture> White => _white.IsValid ? _white : _white = _textures.Add(Texture.Create(_device, _uploader,
         new TextureFile { Format = TexturePixelFormat.Rgba8Premultiplied, Width = 1, Height = 1, Mips = [[255, 255, 255, 255]] }, "white"));
 
+    private Handle<Texture> _dot;
+
+    /// <summary>A white dot that is soft towards its edge, for glows, smoke and sparks without a picture of their own.</summary>
+    public Handle<Texture> Dot
+    {
+        get
+        {
+            if (_dot.IsValid) return _dot;
+            const int size = 64;
+            var pixels = new byte[size * size * 4];
+            for (var i = 0; i < size * size; i++)
+            {
+                var away = new System.Numerics.Vector2(i % size - (size - 1) / 2f, i / size - (size - 1) / 2f).Length() / (size / 2f);
+                var solid = Math.Clamp(1 - away, 0, 1);
+                pixels.AsSpan(i * 4, 4).Fill((byte)MathF.Round(solid * solid * (3 - 2 * solid) * 255));
+            }
+            return _dot = _textures.Add(Texture.Create(_device, _uploader, new TextureFile { Format = TexturePixelFormat.Rgba8Premultiplied, Width = size, Height = size, Mips = [pixels] }, "dot", smooth: true));
+        }
+    }
+
     public Texture Get(Handle<Texture> handle) => _textures.Get(handle);
     public bool TryGet(Handle<Texture> handle, out Texture texture) => _textures.TryGet(handle, out texture);
 
