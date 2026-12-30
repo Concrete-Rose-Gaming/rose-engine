@@ -96,4 +96,24 @@ public sealed class CameraTests : IDisposable
             Assert.True(effects.Now.DoNothing);
         }
     }
+
+    [Fact]
+    public void DaylightChangesTheLightOfItsSceneOnly()
+    {
+        var light = new Render.SceneLighting();
+        var usual = light.Copy();
+        var scene = new Scene(_host) { Is3D = true };
+        var evening = scene.Add("evening").Add(new Daylight { SunColor = new(1, 0.5f, 0.2f), SunStrength = 0.5f, SkyStrength = 0.1f, FogFrom = 30, FogTo = 50 });
+        Daylight.Apply(scene, light);
+        Assert.Equal((new Vector3(1, 0.5f, 0.2f), usual.SunIntensity * 0.5f, usual.AmbientIntensity * 0.1f), (light.SunColor, light.SunIntensity, light.AmbientIntensity));
+        Assert.Equal((30, 50), (light.HazeStart, light.HazeEnd));
+        // Fog that ends before it begins is a wall of fog there, not none at all.
+        evening.FogTo = 10;
+        Daylight.Apply(scene, light);
+        Assert.True(light.HazeEnd == 10 && light.HazeStart < 10);
+        evening.Object.Active = false;
+        Daylight.Apply(scene, light);
+        Assert.Equal((usual.SunColor, usual.SunIntensity, usual.SkyColor, usual.GroundColor, usual.AmbientIntensity), (light.SunColor, light.SunIntensity, light.SkyColor, light.GroundColor, light.AmbientIntensity));
+        Assert.True(light.HazeEnd <= light.HazeStart);
+    }
 }

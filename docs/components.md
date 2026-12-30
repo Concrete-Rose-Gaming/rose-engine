@@ -119,6 +119,18 @@ Changes the whole picture of the camera on the same object: glow, colours, darke
 - **Corners**: How much the corners turn into the colour below. 0 is not at all.
 - **CornerColor**: That colour.
 
+### Daylight
+
+The light of a 3D scene when it is not a bright day: an evening, a night, fog. The first one that is switched on counts. Where the sun stands is a setting of the scene: click an empty place in it.
+
+- **SunColor**: The colour of the sun, or the moon. Used by scenes with realistic light, as are the four below.
+- **SunStrength**: 1 is a bright day, 0.3 the light of the moon in a film. 0 is no sun and no shadows.
+- **SkyColor**: The colour of the light from above, which reaches the shade too.
+- **GroundColor**: The colour of the light that comes back from the ground.
+- **SkyStrength**: How strong the light from the sky and the ground is. 1 is a bright day.
+- **FogFrom**: How far from the camera fog begins, in units. It has the colour of the scene's background.
+- **FogTo**: How far from the camera there is only fog. 0 is no fog.
+
 ### Picture Shader
 
 Changes the whole picture of the camera on the same object with a shader of your own. Several are done one after another, in their order on the object, before its Camera Effects. See [Shaders of your own](shaders.md).

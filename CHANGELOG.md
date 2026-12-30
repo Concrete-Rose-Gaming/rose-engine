@@ -9,7 +9,7 @@ The first version with a number of its own. What went into it since the first Ro
 - **Scenes:** objects that hang on others, prefabs, a physics engine, animation, menus with buttons, sliders and text boxes, controls that the
   player can change, sound and music, particles, saved games.
 - **The editor:** undo for everything, a script editor with colours, a material editor, a panel with the speed of the game, and a guide on F1.
-- **3D:** realistic light and materials, shadows, glow, fog, see-through materials, several cameras, shaders of your own.
+- **3D:** realistic light and materials, shadows, evenings, nights and fog, glow, see-through materials, several cameras, shaders of your own.
 - **Online:** games made in Rose Editor can be played on a server, with rooms, names, chat and saved players. For games written in code: accounts,
   open rooms, daily backups, a status page, and bots to try how many players a server holds.
 - **Tools and plugins:** scripts that work in the editor, with windows, checks before an export, and lines over the scene; and folders of components,

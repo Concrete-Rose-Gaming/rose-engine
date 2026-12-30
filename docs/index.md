@@ -28,7 +28,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 - [Keys, mouse and gamepads](controls.md)
 - [Text, buttons and menus](text-and-menus.md)
 - [Sound and music](sound.md)
-- [Materials](materials.md)
+- [Materials, daylight and fog](materials.md)
 - [Walking and jumping](moving.md)
 - [Cameras](cameras.md)
 - [Shaders of your own](shaders.md)

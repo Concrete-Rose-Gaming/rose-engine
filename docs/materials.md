@@ -33,3 +33,23 @@ public partial class TurnsToStone : Behaviour
     }
 }
 ```
+
+## Evening, night and fog
+
+**Add > Daylight** changes the light of the whole scene: the colour and strength of the sun and the sky, and fog. The sky behind everything is the
+scene's own **Background**, which is also the colour of the fog. An **Animations** component on the same object can turn the evening into the morning,
+and so can a script:
+
+```csharp
+public partial class Dawn : Behaviour
+{
+    public float Seconds = 20;
+
+    public override void Update(float seconds)
+    {
+        if (Object.Get<Daylight>() is not { } light) return;
+        light.SunStrength = MathF.Min(1, light.SunStrength + seconds / Seconds);
+        Scene.Background = Vector3.Lerp(new(0.05f, 0.06f, 0.12f), new(0.62f, 0.78f, 0.9f), light.SunStrength);
+    }
+}
+```
