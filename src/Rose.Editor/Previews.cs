@@ -127,7 +127,7 @@ internal sealed class Previews(SceneHost host) : IDisposable
     public Action<Renderer> Scene(string path, bool isPrefab) => renderer =>
     {
         var scene = SceneFile.Load(path, host, _ => { });
-        if (!isPrefab && scene.MainCamera is { } camera) camera.Apply(renderer.Camera, renderer.ViewSize);
+        if (!isPrefab && scene.MainCamera is { } camera) camera.Apply(renderer);
         else LookAt(renderer, scene, new Vector2(-155, 18));
         scene.Menus.Hidden = !isPrefab;
         DrawScene(renderer, scene);

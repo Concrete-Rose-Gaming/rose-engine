@@ -44,7 +44,8 @@ float4 main(PSInput input) : SV_Target0
     // The colour is multiplied by this, which is what the blending expects.
     float cover = MaterialClear.z > 0.5 ? texel.a : 1.0;
     float alpha = MaterialClear.x > 0.5 ? cover * MaterialClear.y * input.Color.a : 1.0;
-    if (ToLight.w < 0.5) return float4(Toon(texel.rgb * input.Color.rgb, n, world, unlit) * alpha, alpha);
+    bool solid = MaterialClear.x < 0.5;
+    if (ToLight.w < 0.5) return float4(Toon(texel.rgb * input.Color.rgb, n, world, unlit) * alpha, solid ? 1.0 - HazeRange.z : alpha);
 
     if (MaterialParams.y != 0)
     {
@@ -64,8 +65,9 @@ float4 main(PSInput input) : SV_Target0
     float3 emissive = ToLinear(Emission.Sample(EmissionSampler, input.Uv).rgb) * MaterialMore.yzw;
     // Colour textures and vertex colours hold screen values: light works on linear ones.
     float3 albedo = ToLinear(texel.rgb * input.Color.rgb);
-    float shine;
-    float3 color = Realistic(albedo, n, world, MaterialParams.w * mr.g, MaterialParams.z * mr.b, occlusion, emissive, unlit, shine);
+    float shine, bright;
+    float3 color = Realistic(albedo, n, world, MaterialParams.w * mr.g, MaterialParams.z * mr.b, occlusion, emissive, unlit, shine, bright);
+    if (solid) return float4(color, HazeRange.z > 0.5 ? bright : 1.0); // see HazeRange
     alpha = 1.0 - (1.0 - alpha) * (1.0 - shine * cover * input.Color.a);
     return float4(color * alpha, alpha);
 }

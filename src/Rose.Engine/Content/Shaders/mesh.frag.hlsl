@@ -12,7 +12,9 @@ struct PSInput
 float4 main(PSInput input) : SV_Target0
 {
     float3 n = normalize(input.Normal);
-    if (ToLight.w < 0.5) return float4(Toon(input.Color.rgb, n, input.WorldAndUnlit.xyz, input.WorldAndUnlit.w), 1.0);
-    float shine;
-    return float4(Realistic(ToLinear(input.Color.rgb), n, input.WorldAndUnlit.xyz, input.Surface.x, input.Surface.y, 1.0, 0, input.WorldAndUnlit.w, shine), 1.0);
+    // What alpha says: see HazeRange.
+    if (ToLight.w < 0.5) return float4(Toon(input.Color.rgb, n, input.WorldAndUnlit.xyz, input.WorldAndUnlit.w), 1.0 - HazeRange.z);
+    float shine, bright;
+    float3 color = Realistic(ToLinear(input.Color.rgb), n, input.WorldAndUnlit.xyz, input.Surface.x, input.Surface.y, 1.0, 0, input.WorldAndUnlit.w, shine, bright);
+    return float4(color, HazeRange.z > 0.5 ? bright : 1.0);
 }

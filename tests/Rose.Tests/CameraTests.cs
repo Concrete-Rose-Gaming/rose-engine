@@ -77,4 +77,23 @@ public sealed class CameraTests : IDisposable
         var scene = SceneFile.Read(text, _host, "test", w => Assert.Fail(w));
         Assert.True(scene.MainCamera is { FillsWindow: true, ShowsOn: CameraShowsOn.Window, FieldOfView: 40 });
     }
+
+    /// <summary>Without effects the world is drawn right into the frame, which costs less.</summary>
+    [Fact]
+    public void EffectsThatChangeNothingAreNotDrawn()
+    {
+        Assert.True(new Render.PictureEffects().DoNothing);
+        var camera = new Scene(_host) { Is3D = true }.Add("camera");
+        var effects = camera.Add<CameraEffects>();
+        Assert.False(effects.Now.DoNothing); // it glows a little, so that adding it shows
+        effects.Glow = 0;
+        Assert.True(effects.Now.DoNothing);
+        foreach (var change in new Action[] { () => effects.Saturation = 0, () => effects.Tint = new(1, 0.9f, 1), () => effects.Corners = 0.1f, () => effects.Contrast = 1.5f, () => effects.Brightness = 0.5f })
+        {
+            change();
+            Assert.False(effects.Now.DoNothing);
+            (effects.Saturation, effects.Tint, effects.Corners, effects.Contrast, effects.Brightness) = (1, Vector3.One, 0, 1, 1);
+            Assert.True(effects.Now.DoNothing);
+        }
+    }
 }

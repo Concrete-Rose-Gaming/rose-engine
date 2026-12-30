@@ -78,6 +78,14 @@ public sealed unsafe class FlagRenderer : IDisposable
     {
         if (_pipelines.ContainsKey(target)) return;
         var color = new SDL.GPUColorTargetDescription { Format = target };
+        if (target == EffectsRenderer.Format)
+            // Its shader says alpha 1, which there would mean that it shines.
+            color.BlendState = new SDL.GPUColorTargetBlendState
+            {
+                EnableBlend = true,
+                SrcColorBlendFactor = SDL.GPUBlendFactor.One, DstColorBlendFactor = SDL.GPUBlendFactor.Zero, ColorBlendOp = SDL.GPUBlendOp.Add,
+                SrcAlphaBlendFactor = SDL.GPUBlendFactor.Zero, DstAlphaBlendFactor = SDL.GPUBlendFactor.Zero, AlphaBlendOp = SDL.GPUBlendOp.Add,
+            };
         var info = new SDL.GPUGraphicsPipelineCreateInfo
         {
             VertexShader = _vertexShader,

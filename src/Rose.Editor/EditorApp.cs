@@ -134,6 +134,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             size *= 480 / MathF.Max(1, MathF.Max(size.X, size.Y));
             DrawPosed(() => _host.Views.Make(_scene, parts: false, editing: true, CannotDraw, _looked, ((int)MathF.Max(16, size.X), (int)MathF.Max(16, size.Y))));
             PlaceEditCamera(renderer);
+            renderer.Effects = null;
             // A menu shows while it, or something in it, is selected.
             var shown = Selection.LastOrDefault(o => o.Get<Menu>() is not null || o.Get<ScreenItem>() is not null);
             _scene.Menus.Preview = shown?.Get<Menu>() ?? shown?.Get<ScreenItem>()?.Menu;

@@ -68,6 +68,20 @@ Shows what a camera of the scene sees, as a television or a map on a table does.
 - **Camera**: The name of the object with the Game Camera. It shows nothing while that is switched off.
 - **Layer**: 2D: higher layers are drawn over lower ones.
 
+### Camera Effects
+
+Changes the whole picture of the camera on the same object: glow, colours, darker corners. Texts, buttons and menus on the screen stay as they are.
+
+- **Glow**: How much light spills over from what is bright. 0 is none.
+- **GlowFrom**: How bright something has to be to glow. In a 3D scene with realistic light, materials with a **GlowStrength** and strong highlights always do; at 1 nothing else does.
+- **GlowSize**: How far the glow reaches.
+- **Brightness**: 1 changes nothing.
+- **Contrast**: 1 changes nothing. More makes dark darker and bright brighter.
+- **Saturation**: 0 is black and white, 1 changes nothing, and more makes colours stronger.
+- **Tint**: Multiplies every colour: a little orange for an evening, blue for a night.
+- **Corners**: How much the corners turn into the colour below. 0 is not at all.
+- **CornerColor**: That colour.
+
 ## What moves
 
 ### Player Control

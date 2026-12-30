@@ -54,7 +54,7 @@ internal sealed class CameraViews(SceneHost host)
                 _drawing = kind == Kind.Picture ? camera : null;
                 host.Renderer.DrawInto(view.Texture, () =>
                 {
-                    camera.Apply(host.Renderer.Camera, size);
+                    camera.Apply(host.Renderer);
                     scene.Draw(editing, failed, what: Shown.World);
                 });
                 view.Drawn = true;
