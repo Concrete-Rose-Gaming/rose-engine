@@ -37,6 +37,9 @@ public interface IZoneHost : IDisposable
     /// <summary>Who and what is on the server right now, for its log.</summary>
     string Status { get; }
     TickTimes TickTimes { get; }
+    HostNumbers Numbers { get; }
+    /// <summary>The code of the room a player is in, or null.</summary>
+    string? RoomOf(NetConnection connection);
     /// <summary>Keep what players have there (see <see cref="IRemembersPlayers{TSave}"/>). Before the server starts; not disposed with it.</summary>
     void RememberPlayers(IPlayerStore store);
     /// <summary>An account was deleted: drop the player if they are here, and what was saved for them. From any thread.</summary>
@@ -85,6 +88,8 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     public string Status => $"{Net.Connections.Count} player(s), {World.NetEntityCount} entities";
     public long Ticks { get; private set; }
     public TickTimes TickTimes { get; } = new();
+    public HostNumbers Numbers => new(World.NetEntityCount, null, 0, _arrivals.Keeper?.Waiting ?? 0, _arrivals.Keeper?.IsFailing ?? false);
+    public string? RoomOf(NetConnection connection) => null;
 
     public void RememberPlayers(IPlayerStore store)
     {

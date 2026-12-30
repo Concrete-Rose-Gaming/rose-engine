@@ -55,6 +55,7 @@ public sealed class LoginServer : IDisposable
     private readonly SemaphoreSlim _hashing = new(Math.Max(1, Environment.ProcessorCount / 2));
     private readonly Limiter _requests, _newAccounts, _wrongPasswords;
     private readonly Dictionary<IPAddress, int> _open = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, string> _names = new();
     private int _openTotal, _waitingToHash;
     private TcpListener? _listener;
 
@@ -79,6 +80,8 @@ public sealed class LoginServer : IDisposable
     public string Code { get; }
     /// <summary>A player deleted their account, by its number. Raised on one of the login server's own threads.</summary>
     public event Action<ulong>? Deleted;
+    /// <summary>Whose account that is, if they signed in since the server started.</summary>
+    public string? NameOf(ulong account) => _names.GetValueOrDefault(account);
     public int Port => _listener is { } l ? ((IPEndPoint)l.LocalEndpoint).Port : 0;
 
     /// <summary>
@@ -271,6 +274,7 @@ public sealed class LoginServer : IDisposable
     private LoginReply Welcome(Account account, string session)
     {
         string token;
+        _names[account.Id] = account.Name;
         lock (_tokenGate) token = _tokens.Issue(account.Id, _options.TokenLifetime).Encode();
         return new LoginReply { Token = token, Session = session, Name = account.Name };
     }
@@ -312,6 +316,7 @@ public sealed class LoginServer : IDisposable
     {
         _accounts.Remove(account.Name);
         Log.Info($"{account.Name} ({account.Id}) deleted their account");
+        _names.TryRemove(account.Id, out _);
         Deleted?.Invoke(account.Id);
         return new LoginReply();
     }

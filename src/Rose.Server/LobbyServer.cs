@@ -89,6 +89,14 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     {
         get
         {
+            var n = Numbers;
+            return $"{Net.Connections.Count} player(s), {n.Rooms} room(s), {n.RoomsPlaying} playing, {n.Things} entities";
+        }
+    }
+    public HostNumbers Numbers
+    {
+        get
+        {
             int playing = 0, entities = 0;
             foreach (var room in _rooms.Values)
             {
@@ -96,9 +104,10 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
                 playing++;
                 entities += room.Zone.World.NetEntityCount;
             }
-            return $"{Net.Connections.Count} player(s), {_rooms.Count} room(s), {playing} playing, {entities} entities";
+            return new HostNumbers(entities, _rooms.Count, playing, _arrivals.Keeper?.Waiting ?? 0, _arrivals.Keeper?.IsFailing ?? false);
         }
     }
+    public string? RoomOf(NetConnection connection) => _clients.TryGetValue(connection.ClientId, out var client) ? client.Room?.Code.ToString() : null;
 
     /// <summary>The rules running in a room, or null if there is no such room or it has not started.</summary>
     public IZoneRules<TInput>? RulesOf(RoomCode code) => _rooms.TryGetValue(code, out var room) ? room.Zone?.Rules : null;

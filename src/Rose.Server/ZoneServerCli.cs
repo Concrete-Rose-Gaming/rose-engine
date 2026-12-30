@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Runtime.InteropServices;
 using Rose.Net;
 using Rose.Sim;
@@ -14,6 +15,8 @@ namespace Rose.Server;
 /// server run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100]
 ///            [--ticks N] [--net-loss 0..1] [--net-delay ms]  run the zone until Ctrl+C or SIGTERM
 ///            [--rooms N [--room-size 8]]                    instead of one shared zone, up to N private rooms with codes
+///            [--status 7780]                                a page that shows how the server is doing, on this machine only
+///                                                           (ADDRESS:PORT for others too: it has no password)
 ///            [--accounts DIR [--new-accounts no]]           players make accounts and sign in, on TCP with the same port number;
 ///                                                           what they have is kept there too
 /// server accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
@@ -36,7 +39,7 @@ public static class ZoneServerCli
             usage:
               {name} keygen [--out server.key]
               {name} token --key server.key [--account N] [--hours H]
-              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")} [--accounts DIR [--new-accounts yes|no]]
+              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")} [--accounts DIR [--new-accounts yes|no]] [--status PORT|ADDRESS:PORT]
               {name} accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]{(runBots is null ? "" : $"\n  {name} bots --key server.key [--connect HOST:7777] [--count 50] [--seconds 30] [--net-loss 0..1] [--net-delay ms]")}
             """;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
@@ -57,8 +60,8 @@ public static class ZoneServerCli
             {
                 "keygen" => ["out"],
                 "token" => ["key", "account", "hours"],
-                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "rooms", "room-size"],
-                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts"],
+                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "status", "rooms", "room-size"],
+                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "status"],
                 "bots" when runBots is not null => ["key", "connect", "count", "seconds", "net-loss", "net-delay"],
                 "accounts" => ["accounts", "ban", "reason", "unban", "new-password", "delete"],
                 _ => null,
@@ -72,7 +75,7 @@ public static class ZoneServerCli
                 "token" => Token(flags, protocolId),
                 "accounts" => Accounts(flags),
                 "bots" => RunBots(flags, protocolId, tickRate, runBots!),
-                _ => RunZone(flags, protocolId, tickRate, createZone, createLobby),
+                _ => RunZone(flags, name, protocolId, tickRate, createZone, createLobby),
             };
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or IOException or InvalidDataException or UnauthorizedAccessException or OverflowException)
@@ -213,7 +216,7 @@ public static class ZoneServerCli
 
     private static string SavesOf(string accounts) => Path.Combine(accounts, "saves");
 
-    private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
+    private static int RunZone(Dictionary<string, string> flags, string name, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
         Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby)
     {
         var (loss, delay) = Link(flags);
@@ -244,6 +247,12 @@ public static class ZoneServerCli
 
         if (flags.TryGetValue("new-accounts", out var open) && (open is not ("yes" or "no") || !flags.ContainsKey("accounts")))
             return Fail("--new-accounts is yes or no, and only makes sense with --accounts");
+        IPEndPoint? statusAt = null;
+        if (flags.TryGetValue("status", out var at))
+        {
+            if (int.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var statusPort) && statusPort is >= 1 and <= 65535) statusAt = new IPEndPoint(IPAddress.Loopback, statusPort);
+            else if (!at.Contains(':') || !IPEndPoint.TryParse(at, out statusAt) || statusAt.Port == 0) return Fail($"--status wants a port, or ADDRESS:PORT, got '{at}'");
+        }
         if (flags.ContainsKey("accounts") && options.Port == 0) return Fail("--accounts needs a --port of its own, not 0");
 
         using var zone = lobby is null ? createZone(options) : createLobby!(options, lobby);
@@ -276,29 +285,33 @@ public static class ZoneServerCli
         catch (InvalidOperationException ex) { return Fail(ex.Message); }
         if (login is not null) Log.Info($"Players sign in on TCP {login.Port}. The address for the game: <this server>:{login.Port}#{login.Code}");
 
+        // Looks at the server every second, for its page and for the line in the log.
+        var board = new StatusBoard(zone, name, options.MaxClients, tickRate, login is null ? null : login.NameOf);
+        using var page = statusAt is null ? null : new StatusServer(board, statusAt);
+        try { page?.Start(); }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        if (page is not null) Log.Info($"How the server is doing: http://{page.EndPoint}{(IPAddress.IsLoopback(page.EndPoint.Address) ? "" : " (anyone who can reach that address can see it)")}");
+        Log.Written += OnLog;
+        void OnLog(LogLevel level, string message) { if (level == LogLevel.Error) board.Error(message); }
+
         var report = Stopwatch.StartNew();
-        long lastSent = 0, lastReceived = 0;
         HeadlessStats stats;
         try
         {
-            stats = zone.Run(new HeadlessOptions { TickRate = tickRate, MaxTicks = maxTicks }, _ =>
+            stats = zone.Run(new HeadlessOptions { TickRate = tickRate, MaxTicks = maxTicks, OnDropped = board.Dropped }, _ =>
             {
+                board.Update();
                 if (report.Elapsed.TotalSeconds < 10) return;
-                var seconds = report.Elapsed.TotalSeconds;
                 report.Restart();
-                var sent = zone.Net.BytesSent;
-                var received = zone.Net.BytesReceived;
-                var (_, average, slowest) = zone.TickTimes.Take();
-                Log.Info($"{zone.Status}, tick {average:F1} ms (slowest {slowest:F1}), " +
-                         $"out {(sent - lastSent) / seconds / 1024:F1} KB/s, in {(received - lastReceived) / seconds / 1024:F1} KB/s");
-                lastSent = sent;
-                lastReceived = received;
+                var now = board.Now;
+                Log.Info($"{zone.Status}, tick {now.TickMs:F1} ms (slowest {board.SlowestTick(10):F1}), out {now.OutKB:F1} KB/s, in {now.InKB:F1} KB/s");
             }, cancel.Token);
         }
         catch (InvalidOperationException ex)
         {
             return Fail(ex.Message);
         }
+        finally { Log.Written -= OnLog; }
         Log.Info($"Stopped after {stats.Ticks} ticks: avg {stats.AverageTickMs:F2} ms, slowest {stats.SlowestTickMs:F2} ms, {stats.DroppedTicks} dropped");
         return 0;
     }

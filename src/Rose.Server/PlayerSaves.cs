@@ -88,7 +88,8 @@ internal sealed class PlayerKeeper : IDisposable
     private readonly List<(NetConnection For, string? Text, bool Found)> _answers = new();
     private Dictionary<ulong, string> _unsaved = new();
     private bool _stopping;
-    private int _failures;
+    private volatile int _failures;
+    private int _writing;
 
     public PlayerKeeper(IPlayerStore store)
     {
@@ -96,6 +97,10 @@ internal sealed class PlayerKeeper : IDisposable
         _thread = new Thread(Work) { Name = "Rose player saves", IsBackground = true };
         _thread.Start();
     }
+
+    /// <summary>Players still to be written.</summary>
+    public int Waiting { get { lock (_gate) return _unsaved.Count + _writing; } }
+    public bool IsFailing => _failures > 0;
 
     /// <summary>Look a player up. The answer comes out of <see cref="Answers"/>.</summary>
     public void Ask(NetConnection connection)
@@ -169,6 +174,7 @@ internal sealed class PlayerKeeper : IDisposable
                 {
                     save = _unsaved;
                     _unsaved = new Dictionary<ulong, string>();
+                    _writing = save.Count;
                 }
                 else if (_asked.TryDequeue(out var next))
                 {
@@ -213,6 +219,7 @@ internal sealed class PlayerKeeper : IDisposable
             _store.Save(save);
             if (_failures > 0) Log.Info($"Saving works again; {save.Count} player(s) written");
             _failures = 0;
+            lock (_gate) _writing = 0;
             return true;
         }
         catch (Exception ex)
@@ -220,7 +227,10 @@ internal sealed class PlayerKeeper : IDisposable
             if (_failures++ % 30 == 0) Log.Error($"Could not save {save.Count} player(s), trying again every second: {ex.Message}");
             // Back in line, except those with something newer waiting.
             lock (_gate)
+            {
+                _writing = 0;
                 foreach (var (account, text) in save) _unsaved.TryAdd(account, text);
+            }
             return false;
         }
     }
