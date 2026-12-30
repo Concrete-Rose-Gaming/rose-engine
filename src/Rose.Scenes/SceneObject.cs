@@ -9,8 +9,9 @@ public sealed class SceneObject
 
     /// <summary>Its number in the scene file. It does not change when the object is renamed.</summary>
     public int Id { get; internal set; }
+    /// <summary>What it is called. Scripts find it by this. Several can have the same name.</summary>
     public string Name = "Object";
-    /// <summary>Off: not drawn, updated or touched. A template to <see cref="Scene.Spawn"/> copies of is usually off.</summary>
+    /// <summary>Off: not drawn, updated or touched. A template to <see cref="Scene.Spawn(SceneObject, Vector3)"/> copies of is usually off.</summary>
     public bool Active = true;
     /// <summary>
     /// The prefab it is a use of, or null. Its components and most of what hangs on it then come from the prefab's file;
@@ -37,7 +38,9 @@ public sealed class SceneObject
     /// </summary>
     internal Vector3 Moved, Turned, Grown = Vector3.One;
 
+    /// <summary>The scene that it is in.</summary>
     public Scene Scene { get; internal set; } = null!;
+    /// <summary>It is gone from the scene, or will be after this update.</summary>
     public bool Destroyed { get; internal set; }
 
     /// <summary>
@@ -65,6 +68,7 @@ public sealed class SceneObject
         }
     }
 
+    /// <summary>Its components, in the order of the Inspector.</summary>
     public IReadOnlyList<Behaviour> Behaviours => _behaviours;
 
     /// <summary>x and y of the position, for 2D.</summary>
@@ -103,6 +107,7 @@ public sealed class SceneObject
     public IEnumerable<SceneObject> Descendants => Scene.Tree.Select(n => n.Object).Where(o => o.IsUnder(this));
 
     /// <summary>It hangs on <paramref name="other"/>, directly or through others.</summary>
+    /// <param name="other">The object that it may hang on.</param>
     public bool IsUnder(SceneObject other)
     {
         for (var p = Parent; p is not null; p = p.Parent)
@@ -112,6 +117,7 @@ public sealed class SceneObject
 
     /// <summary>Hang it on another object, or on nothing with null.</summary>
     /// <param name="stay">Keep it where it is in the scene. Otherwise its position now counts from the new parent.</param>
+    /// <param name="parent">What to hang it on, or null.</param>
     public void SetParent(SceneObject? parent, bool stay = true)
     {
         if (parent == Parent) return;
@@ -158,12 +164,14 @@ public sealed class SceneObject
     /// <summary>2D: how it is turned in the scene, in degrees.</summary>
     public float WorldTurn => Parent is { } p ? p.WorldTurn + (Rotation.Z + Turned.Z) * Flip(p.WorldScale) : Rotation.Z + Turned.Z;
 
+    /// <summary>How it is turned, from what it hangs on.</summary>
     public Quaternion Orientation => FromDegrees(Rotation + Turned);
 
     /// <summary>How it is turned in the scene, whatever it hangs on.</summary>
     public Quaternion WorldOrientation => Parent is not { } p ? Orientation
         : Scene.Is3D ? p.WorldOrientation * Orientation : FromDegrees(new Vector3(0, 0, WorldTurn));
 
+    /// <summary>The matrix from its own space to the scene.</summary>
     public Matrix4x4 World => Matrix4x4.CreateScale(WorldScale) * Matrix4x4.CreateFromQuaternion(WorldOrientation) * Matrix4x4.CreateTranslation(WorldPosition);
 
     /// <summary>In a mirrored picture everything turns the other way.</summary>
@@ -193,6 +201,9 @@ public sealed class SceneObject
         return null;
     }
 
+    /// <summary>Put a component on it. Throws when the component is on an object already.</summary>
+    /// <param name="behaviour">The component, with its fields filled in.</param>
+    /// <returns>The same component.</returns>
     public T Add<T>(T behaviour) where T : Behaviour
     {
         ArgumentNullException.ThrowIfNull(behaviour);
@@ -203,8 +214,12 @@ public sealed class SceneObject
         return behaviour;
     }
 
+    /// <summary>Put a new component of a kind on it.</summary>
+    /// <returns>The new component.</returns>
     public T Add<T>() where T : Behaviour, new() => Add(new T());
 
+    /// <summary>Take a component off. Nothing happens when it is not on this object.</summary>
+    /// <param name="behaviour">The component.</param>
     public void Remove(Behaviour behaviour)
     {
         if (!_behaviours.Remove(behaviour)) return;
@@ -234,8 +249,13 @@ public sealed class SceneObject
     /// Move by <paramref name="delta"/>, stopping at solid <see cref="Collider"/>s and sliding along them. What has a
     /// <see cref="Body"/> is pushed. Without a collider of its own the object just moves. Returns which directions were blocked.
     /// </summary>
+    /// <param name="delta">How far, in units.</param>
+    /// <returns>What was in the way.</returns>
     public Blocked Move(Vector3 delta) => Collisions.Move(this, delta);
 
+    /// <summary>Move in a 2D scene, stopping at solid <see cref="Collider"/>s and sliding along them.</summary>
+    /// <param name="delta">How far, in units.</param>
+    /// <returns>What was in the way.</returns>
     public Blocked Move(Vector2 delta) => Move(new Vector3(delta, 0));
 
     /// <summary>
@@ -245,6 +265,8 @@ public sealed class SceneObject
     /// <param name="stepHeight">It goes up and down steps that are no higher than this as if they were not there.</param>
     /// <remarks>What it stands on takes it along when that moves or turns.</remarks>
     /// <returns><see cref="Blocked.Below"/> when it stands on something.</returns>
+    /// <param name="step">How far, in units. Its y is a jump or a fall.</param>
+    /// <returns>What was in the way.</returns>
     public Blocked Walk(Vector3 step, float stepHeight = 0) => Collisions.Walk(this, step, stepHeight);
 
     /// <summary>The last <see cref="Walk"/> ended on the ground, so the next one follows it downhill.</summary>
@@ -264,6 +286,7 @@ public sealed class SceneObject
 [Flags]
 public enum Blocked
 {
+    /// <summary>Nothing was in the way.</summary>
     None = 0,
     /// <summary>Something to the left or right.</summary>
     X = 1,

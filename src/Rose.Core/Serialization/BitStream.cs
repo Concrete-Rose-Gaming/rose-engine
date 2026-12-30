@@ -13,6 +13,8 @@ public sealed class BitWriter
     private int _scratchBits;
     private int _bytes;
 
+    /// <summary>A writer with nothing in it.</summary>
+    /// <param name="initialCapacity">Bytes to make room for. It grows by itself.</param>
     public BitWriter(int initialCapacity = 256) => _buffer = new byte[Math.Max(8, initialCapacity)];
 
     /// <summary>Bits written so far.</summary>
@@ -20,6 +22,7 @@ public sealed class BitWriter
     /// <summary>Bytes the payload occupies once flushed (the last byte may be partly padding).</summary>
     public int ByteLength => _bytes + (_scratchBits + 7) / 8;
 
+    /// <summary>Empty it, to write something new in the same memory.</summary>
     public void Reset()
     {
         _scratch = 0;
@@ -28,6 +31,8 @@ public sealed class BitWriter
     }
 
     /// <summary>Write the low <paramref name="bits"/> bits of <paramref name="value"/> (0 to 32 bits).</summary>
+    /// <param name="value">The number. Its higher bits are ignored.</param>
+    /// <param name="bits">How many bits to write.</param>
     public void WriteBits(uint value, int bits)
     {
         if ((uint)bits > 32) throw new ArgumentOutOfRangeException(nameof(bits));
@@ -44,20 +49,33 @@ public sealed class BitWriter
         }
     }
 
+    /// <summary>Write a yes or no, in 1 bit.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteBool(bool value) => WriteBits(value ? 1u : 0u, 1);
+    /// <summary>Write a byte, in 8 bits.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteByte(byte value) => WriteBits(value, 8);
+    /// <summary>Write a whole number, in 32 bits.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteUInt32(uint value) => WriteBits(value, 32);
 
+    /// <summary>Write a big whole number, in 64 bits.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteUInt64(ulong value)
     {
         WriteBits((uint)value, 32);
         WriteBits((uint)(value >> 32), 32);
     }
 
+    /// <summary>Write a number exactly, in 32 bits.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteFloat(float value) => WriteBits(BitConverter.SingleToUInt32Bits(value), 32);
+    /// <summary>Write a number with twice the digits exactly, in 64 bits.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteDouble(double value) => WriteUInt64(BitConverter.DoubleToUInt64Bits(value));
 
     /// <summary>LEB128-style: 7 payload bits plus a continuation bit per group. Small values are cheap.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteVarUInt(ulong value)
     {
         while (value >= 0x80)
@@ -69,9 +87,11 @@ public sealed class BitWriter
     }
 
     /// <summary>Zigzag then varint, so small negative numbers stay small.</summary>
+    /// <param name="value">What to write.</param>
     public void WriteVarInt(long value) => WriteVarUInt((ulong)((value << 1) ^ (value >> 63)));
 
     /// <summary>Append raw bytes. Fast when the writer is byte aligned (it is after whole-byte writes).</summary>
+    /// <param name="bytes">What to write. How many there are is not written.</param>
     public void WriteBytes(ReadOnlySpan<byte> bytes)
     {
         if (_scratchBits != 0)
@@ -93,6 +113,7 @@ public sealed class BitWriter
         return _buffer.AsSpan(0, length);
     }
 
+    /// <summary>A copy of what was written.</summary>
     public byte[] ToArray() => AsSpan().ToArray();
 
     private void EnsureCapacity(int bytes)
@@ -111,6 +132,8 @@ public ref struct BitReader
     private readonly ReadOnlySpan<byte> _data;
     private long _bitPosition;
 
+    /// <summary>Read from the start of some bytes.</summary>
+    /// <param name="data">The bytes that a <see cref="BitWriter"/> wrote.</param>
     public BitReader(ReadOnlySpan<byte> data)
     {
         _data = data;
@@ -118,6 +141,8 @@ public ref struct BitReader
     }
 
     /// <summary>Go on where another reader of the same bytes stopped, at its <see cref="BitPosition"/>.</summary>
+    /// <param name="data">The bytes that a <see cref="BitWriter"/> wrote.</param>
+    /// <param name="bitPosition">The bit to begin at.</param>
     public BitReader(ReadOnlySpan<byte> data, long bitPosition)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((ulong)bitPosition, (ulong)data.Length * 8);
@@ -125,9 +150,13 @@ public ref struct BitReader
         _bitPosition = bitPosition;
     }
 
+    /// <summary>How many bits were read.</summary>
     public readonly long BitPosition => _bitPosition;
+    /// <summary>How many bits are left.</summary>
     public readonly long BitsRemaining => (long)_data.Length * 8 - _bitPosition;
 
+    /// <summary>Read some bits as a number. Throws an InvalidDataException when there are not that many left.</summary>
+    /// <param name="bits">How many, from 0 to 32.</param>
     public uint ReadBits(int bits)
     {
         if ((uint)bits > 32) throw new ArgumentOutOfRangeException(nameof(bits));
@@ -149,6 +178,7 @@ public ref struct BitReader
     }
 
     /// <summary>Fill <paramref name="destination"/> with the next bytes. Fast when byte aligned.</summary>
+    /// <param name="destination">Gets the bytes. Throws an InvalidDataException when there are not that many left.</param>
     public void ReadBytes(scoped Span<byte> destination)
     {
         if (BitsRemaining < (long)destination.Length * 8) throw new InvalidDataException("Read past the end of the payload");
@@ -161,13 +191,20 @@ public ref struct BitReader
         for (var i = 0; i < destination.Length; i++) destination[i] = (byte)ReadBits(8);
     }
 
+    /// <summary>Read what <see cref="BitWriter.WriteBool"/> wrote.</summary>
     public bool ReadBool() => ReadBits(1) != 0;
+    /// <summary>Read what <see cref="BitWriter.WriteByte"/> wrote.</summary>
     public byte ReadByte() => (byte)ReadBits(8);
+    /// <summary>Read what <see cref="BitWriter.WriteUInt32"/> wrote.</summary>
     public uint ReadUInt32() => ReadBits(32);
+    /// <summary>Read what <see cref="BitWriter.WriteUInt64"/> wrote.</summary>
     public ulong ReadUInt64() => ReadBits(32) | ((ulong)ReadBits(32) << 32);
+    /// <summary>Read what <see cref="BitWriter.WriteFloat"/> wrote.</summary>
     public float ReadFloat() => BitConverter.UInt32BitsToSingle(ReadBits(32));
+    /// <summary>Read what <see cref="BitWriter.WriteDouble"/> wrote.</summary>
     public double ReadDouble() => BitConverter.UInt64BitsToDouble(ReadUInt64());
 
+    /// <summary>Read what <see cref="BitWriter.WriteVarUInt"/> wrote.</summary>
     public ulong ReadVarUInt()
     {
         ulong result = 0;
@@ -183,6 +220,7 @@ public ref struct BitReader
         throw new InvalidDataException("Varint longer than 10 bytes");
     }
 
+    /// <summary>Read what <see cref="BitWriter.WriteVarInt"/> wrote.</summary>
     public long ReadVarInt()
     {
         var raw = ReadVarUInt();
@@ -197,6 +235,7 @@ public ref struct BitReader
         return (uint)v;
     }
 
+    /// <summary>Read what <see cref="BitWriter.WriteVarInt"/> wrote. Throws an InvalidDataException when it does not fit in 32 bits.</summary>
     public int ReadVarInt32()
     {
         var v = ReadVarInt();
@@ -208,6 +247,9 @@ public ref struct BitReader
 /// <summary>FNV-1a hashing for stable ids and schema fingerprints (same value on every platform and run).</summary>
 public static class StableHash
 {
+    /// <summary>A number for a text that is the same on every computer and in every run.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="hash">The result for what came before it, to go on from there.</param>
     public static uint Fnv1a32(ReadOnlySpan<char> text, uint hash = 2166136261)
     {
         foreach (var c in text)
@@ -220,6 +262,9 @@ public static class StableHash
         return hash;
     }
 
+    /// <summary>A number for a result and one more number.</summary>
+    /// <param name="hash">The result so far.</param>
+    /// <param name="value">The number to add to it.</param>
     public static uint Combine(uint hash, uint value)
     {
         Span<byte> bytes = stackalloc byte[4];

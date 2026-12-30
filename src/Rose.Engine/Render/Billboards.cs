@@ -21,6 +21,7 @@ public sealed class BillboardBatch
 
     internal readonly record struct Group(Handle<Texture> Texture, int First, int Count, Vector3 Middle, bool Sort);
 
+    /// <summary>How many were drawn in this frame so far.</summary>
     public int Count => _count;
     internal IReadOnlyList<Group> Groups => _groups;
     internal ReadOnlySpan<SpriteInstance> Instances => _sorted.AsSpan(0, _count);
@@ -30,6 +31,9 @@ public sealed class BillboardBatch
     /// behind it. <paramref name="middle"/> is where the group counts to be, next to others and see-through models.
     /// </summary>
     /// <param name="sort">Whether the order within the group matters, which it does not for things that only add light.</param>
+    /// <param name="texture">The picture that they all have.</param>
+    /// <param name="things">Where each one is, how big, and its colour.</param>
+    /// <param name="middle">Where the group counts to be, next to others that are see-through.</param>
     public void Draw(Handle<Texture> texture, ReadOnlySpan<SpriteInstance> things, Vector3 middle, bool sort = true)
     {
         if (!texture.IsValid) throw new ArgumentException("Invalid texture handle", nameof(texture));

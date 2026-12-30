@@ -18,9 +18,13 @@ public sealed class PictureStep
     public AssetId Shader { get; set; }
     /// <summary>For a shader that uses one, such as noise or dirt. White otherwise.</summary>
     public Handle<Texture> Picture { get; set; }
+    /// <summary>A number for the shader: the time, for things that move.</summary>
     public float Seconds { get; set; }
+    /// <summary>A number for the shader: how much it does.</summary>
     public float Amount { get; set; } = 1;
+    /// <summary>A colour for the shader.</summary>
     public Vector4 Color { get; set; } = Vector4.One;
+    /// <summary>Four numbers for the shader, for whatever it needs.</summary>
     public Vector4 Numbers { get; set; }
 }
 
@@ -36,6 +40,7 @@ public sealed class PictureEffects
     public float GlowFrom { get; set; } = 0.9f;
     /// <summary>How far the glow reaches, 0 to 1.</summary>
     public float GlowSize { get; set; } = 0.6f;
+    /// <summary>How bright the picture is. 1 changes nothing, 0 is black.</summary>
     public float Brightness { get; set; } = 1;
     /// <summary>1 changes nothing, 0 is all grey, and more makes dark darker and bright brighter.</summary>
     public float Contrast { get; set; } = 1;
@@ -45,6 +50,7 @@ public sealed class PictureEffects
     public Vector3 Tint { get; set; } = Vector3.One;
     /// <summary>How much the corners turn into <see cref="CornerColor"/>. 0 is not at all.</summary>
     public float Corners { get; set; }
+    /// <summary>The colour that the corners go towards.</summary>
     public Vector3 CornerColor { get; set; }
     /// <summary>What a game does itself with the picture, one after another, before all of the above.</summary>
     public IList<PictureStep> Steps { get; } = new List<PictureStep>();

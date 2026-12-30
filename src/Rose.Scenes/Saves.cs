@@ -188,9 +188,11 @@ public sealed class SavedState : DataAsset
     public override void VisitData(IDataVisitor visitor) => _of.VisitState(visitor);
 
     /// <summary>An object by its number. Empty is none, or one that is gone.</summary>
+    /// <param name="o">The object, or null.</param>
     public static string NameOf(SceneObject? o) => o is { Destroyed: false, Scene: not null } ? o.Id.ToString(CultureInfo.InvariantCulture) : "";
 
     /// <summary>A component by its object's number and its place there.</summary>
+    /// <param name="b">The component, or null.</param>
     public static string NameOf(Behaviour? b)
     {
         if (b?.Object is not { } o || NameOf(o) is not { Length: > 0 } name) return "";
@@ -199,9 +201,15 @@ public sealed class SavedState : DataAsset
         return "";
     }
 
+    /// <summary>The object that a saved name stands for, or null when it is gone.</summary>
+    /// <param name="asks">A component in the same scene.</param>
+    /// <param name="name">What <see cref="NameOf(SceneObject)"/> gave.</param>
     public static SceneObject? Object(Behaviour asks, string name) =>
         int.TryParse(name, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id) ? asks.Scene.ById(id) : null;
 
+    /// <summary>The component that a saved name stands for, or null when it is gone.</summary>
+    /// <param name="asks">A component in the same scene.</param>
+    /// <param name="name">What <see cref="NameOf(Behaviour)"/> gave.</param>
     public static T? Component<T>(Behaviour asks, string name) where T : Behaviour
     {
         var parts = name.Split('/');

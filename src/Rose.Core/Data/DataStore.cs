@@ -41,11 +41,15 @@ public sealed class DataStore
     public event Action<DataAsset>? Changed;
 
     /// <summary>The data assets in a content folder built by Forge.</summary>
+    /// <param name="builtDirectory">The folder that Forge wrote, with a manifest in it.</param>
     public DataStore(string builtDirectory)
         : this(builtDirectory, Manifest.Read(File.ReadAllBytes(Path.Combine(builtDirectory, Manifest.FileName))))
     {
     }
 
+    /// <summary>The data assets in a content folder built by Forge, when its manifest has been read already.</summary>
+    /// <param name="builtDirectory">The folder that Forge wrote.</param>
+    /// <param name="manifest">Its manifest.</param>
     public DataStore(string builtDirectory, Manifest manifest)
         : this(Path.GetFullPath(builtDirectory), manifest.Entries, manifest.Entries.Where(e => e.Kind == AssetKind.Data).Select(e =>
         {
@@ -75,6 +79,8 @@ public sealed class DataStore
     /// Names are <c>mount/folder/file</c>, as Forge would give them; ids come from the .meta files beside them (or,
     /// for a file Forge has not seen yet, from its name). <see cref="Save"/> writes straight back to the files.
     /// </summary>
+    /// <param name="contentDirectory">The folder with the .asset files.</param>
+    /// <param name="mount">What the names of its assets begin with.</param>
     public static DataStore FromDirectory(string contentDirectory, string mount = "Game")
     {
         var root = Path.GetFullPath(contentDirectory);
@@ -95,6 +101,9 @@ public sealed class DataStore
     /// (embed them with <c>LogicalName="Data/%(RecursiveDir)%(Filename)%(Extension)"</c>, and their .meta files too).
     /// Read-only: there is no file to save to.
     /// </summary>
+    /// <param name="assembly">The assembly that they are embedded in.</param>
+    /// <param name="folder">What the names of the resources begin with.</param>
+    /// <param name="mount">What the names of the assets begin with.</param>
     public static DataStore FromResources(System.Reflection.Assembly assembly, string folder, string mount = "Game")
     {
         var names = assembly.GetManifestResourceNames().Select(n => (Resource: n, Path: n.Replace('\\', '/'))).ToList();
@@ -154,18 +163,24 @@ public sealed class DataStore
         get { lock (_gate) return _loaded.Values.OrderBy(a => a.AssetName, StringComparer.Ordinal).ToList(); }
     }
 
+    /// <summary>Whether there is a data asset with this id.</summary>
+    /// <param name="id">The id to look for.</param>
     public bool Contains(AssetId id) => _items.ContainsKey(id);
 
     /// <summary>Every asset in the content, of any kind, by name: what an <see cref="AssetId"/> field can point at.</summary>
     public IReadOnlyList<(AssetId Id, string Name, AssetKind Kind)> AllAssets => _all;
 
     /// <summary>The name of an asset of any kind in the content.</summary>
+    /// <param name="id">The id of the asset.</param>
+    /// <returns>The name, or null when no asset has this id.</returns>
     public string? NameOf(AssetId id) => _names.GetValueOrDefault(id);
 
     /// <summary>The C# type an asset is written as, without loading it (the inspector's reference menus use this).</summary>
+    /// <param name="id">The id of a data asset. Throws when there is none.</param>
     public string TypeNameOf(AssetId id) => Header(ItemOf(id)).Type;
 
     /// <summary>The file a change to this asset is saved to, or null when there is none (embedded data, or a build that did not say).</summary>
+    /// <param name="asset">An asset that came from this store.</param>
     public string? SourceOf(DataAsset asset)
     {
         var item = ItemOf(asset.Id);
@@ -174,11 +189,15 @@ public sealed class DataStore
         return source is null || _root is null ? null : Path.GetFullPath(Path.Combine(_root, source));
     }
 
+    /// <summary>Get a data asset, read the first time it is asked for. Everybody who asks gets the same object. Throws a <see cref="DataException"/> when it is not there or cannot be read.</summary>
+    /// <param name="id">The id of the asset.</param>
     public DataAsset Load(AssetId id)
     {
         lock (_gate) return LoadLocked(id);
     }
 
+    /// <summary>Get a data asset of a certain type, read the first time it is asked for. Throws a <see cref="DataException"/> when it is not there or of another type.</summary>
+    /// <param name="id">The id of the asset.</param>
     public T Load<T>(AssetId id) where T : DataAsset
     {
         DataTypes.Ensure(typeof(T));
@@ -186,6 +205,8 @@ public sealed class DataStore
         return asset as T ?? throw new DataException($"{asset} is a {asset.DataTypeName}, not a {typeof(T).Name}");
     }
 
+    /// <summary>Get a data asset by its name, read the first time it is asked for. Throws a <see cref="DataException"/> when it is not there or of another type.</summary>
+    /// <param name="name">Its name, such as <c>Game/Settings/movement</c>.</param>
     public T Load<T>(string name) where T : DataAsset =>
         _byName.TryGetValue(name, out var id) ? Load<T>(id) : throw new DataException($"No data asset named '{name}'");
 
@@ -201,6 +222,7 @@ public sealed class DataStore
     }
 
     /// <summary>Read the asset from disk again, into the same object: anything holding it sees the change.</summary>
+    /// <param name="asset">The asset to read again. Changes to it that were not saved are lost.</param>
     public void Revert(DataAsset asset)
     {
         lock (_gate)
@@ -216,12 +238,14 @@ public sealed class DataStore
     }
 
     /// <summary>Tell whoever listens that <paramref name="asset"/> was changed in place.</summary>
+    /// <param name="asset">The asset that was changed.</param>
     public void Touch(DataAsset asset) => Changed?.Invoke(asset);
 
     /// <summary>
     /// Write the asset to its source file, so the next build keeps the change, and to its built file if it has one, so
     /// the game keeps it the next time it runs before a build. Returns the source file.
     /// </summary>
+    /// <param name="asset">The asset to save. Throws a <see cref="DataException"/> when it has no source file.</param>
     public string Save(DataAsset asset)
     {
         var item = ItemOf(asset.Id);
@@ -233,6 +257,7 @@ public sealed class DataStore
     }
 
     /// <summary>The asset as it would be saved.</summary>
+    /// <param name="asset">The asset to write.</param>
     public string ToJson(DataAsset asset) => DataJson.Write(asset, nameOf: NameOf);
 
     private AssetId? IdOf(string name) => _ids.TryGetValue(name, out var id) ? id : null;
@@ -341,6 +366,8 @@ public static class DataCopy
     }
 
     /// <summary>A copy of a list item whose own lists, at any depth, are not shared with the original.</summary>
+    /// <param name="item">The item to copy.</param>
+    /// <param name="visit">Hands the item's fields to a visitor.</param>
     public static T Item<T>(T item, ItemVisitor<T> visit)
     {
         visit(Detacher.Instance, "", ref item);

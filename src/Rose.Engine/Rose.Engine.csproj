@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- What code editors say about it. DocumentationTests checks that everything has a description, and leaves out what needs none, such as overrides. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Rose.Core/Rose.Core.csproj" />
     <PackageReference Include="SDL3-CS" />

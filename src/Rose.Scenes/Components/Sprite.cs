@@ -9,24 +9,34 @@ namespace Rose.Scenes;
 /// <summary>A picture or animated sprite. With no picture chosen it is a plain coloured rectangle.</summary>
 public sealed partial class Sprite : Behaviour
 {
+    /// <summary>A PNG or Aseprite file in Content. Leave empty for a plain rectangle.</summary>
     [DataTip("A PNG or Aseprite file in Content. Leave empty for a plain rectangle.")]
     [DataKind(AssetKind.Sprite)] public AssetId Picture;
+    /// <summary>Width and height when there is no picture.</summary>
     [DataTip("Width and height when there is no picture.")]
     public Vector2 Size = new(64, 64);
+    /// <summary>Multiplies the picture's colours; the last number is how solid it is.</summary>
     [DataTip("Multiplies the picture's colours; the last number is how solid it is.")]
     public Vector4 Color = Vector4.One;
+    /// <summary>Higher layers are drawn over lower ones.</summary>
     [DataTip("Higher layers are drawn over lower ones.")]
     public int Layer;
+    /// <summary>Swap left and right.</summary>
     public bool FlipX;
+    /// <summary>The animation to play: a tag in the Aseprite file. Empty plays every frame.</summary>
     [DataTip("The animation to play: a tag in the Aseprite file. Empty plays every frame.")]
     public string Animation = "";
+    /// <summary>The animation while it is moving, if it has one of its own.</summary>
     [DataTip("The animation while it is moving, if it has one of its own.")]
     public string MovingAnimation = "";
 
+    /// <summary>The animation while it goes at least as fast as FastSpeed, such as running.</summary>
     [DataTip("The animation while it goes at least as fast as FastSpeed, such as running.")]
     public string FastAnimation = "";
+    /// <summary>In units per second.</summary>
     [DataTip("In units per second.")]
     public float FastSpeed = 200;
+    /// <summary>The animation while it jumps or falls. It is played once, and stays at its end until it lands.</summary>
     [DataTip("The animation while it jumps or falls. It is played once, and stays at its end until it lands.")]
     public string AirAnimation = "";
 
@@ -39,6 +49,7 @@ public sealed partial class Sprite : Behaviour
 
     /// <summary>Play an animation once, in place of the others: an attack, a wave.</summary>
     /// <param name="stay">It stays at its end until <see cref="Stop"/>: lying down.</param>
+    /// <param name="animation">The name of a tag in the sprite's file.</param>
     public void Play(string animation, bool stay = false)
     {
         if (Sheet() is not { } sheet) return;

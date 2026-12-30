@@ -12,9 +12,13 @@ public static class Png
 {
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+    /// <summary>Whether this begins as a PNG picture does.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static bool IsPng(ReadOnlySpan<byte> data) => data.Length > 8 && data[..8].SequenceEqual(Signature);
 
     /// <summary>Decode to RGBA8 (straight alpha), rows top to bottom.</summary>
+    /// <param name="data">The bytes of the file.</param>
+    /// <param name="pathForErrors">What to call it in an error.</param>
     public static (int Width, int Height, byte[] Rgba) Decode(byte[] data, string pathForErrors)
     {
         try { return DecodeCore(data); }
@@ -128,6 +132,9 @@ public static class Png
     }
 
     /// <summary>The full mip chain of an RGBA8 image, each level a 2x2 box filter of the one above.</summary>
+    /// <param name="w">The width in pixels.</param>
+    /// <param name="h">The height in pixels.</param>
+    /// <param name="top">The full picture, four bytes for each pixel.</param>
     public static byte[][] Mips(int w, int h, byte[] top)
     {
         var levels = new List<byte[]> { top };

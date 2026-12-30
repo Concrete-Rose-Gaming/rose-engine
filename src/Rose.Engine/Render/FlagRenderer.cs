@@ -59,6 +59,11 @@ public sealed unsafe class FlagRenderer : IDisposable
     /// Draw a flag. In its own space the pole runs down the y axis from the origin, the cloth flies along +x, and it
     /// is seen from -z. <paramref name="seconds"/> moves the wind; <paramref name="wind"/> is 0 for none, 1 for a fresh breeze.
     /// </summary>
+    /// <param name="picture">What is on the cloth.</param>
+    /// <param name="world">Where the foot of the pole is, how it is turned and how big it is.</param>
+    /// <param name="size">The width and height of the cloth.</param>
+    /// <param name="seconds">The time, which moves the cloth.</param>
+    /// <param name="wind">How strong the wind is. 0 is none, 1 a fresh breeze.</param>
     public void Draw(Handle<Texture> picture, in Matrix4x4 world, Vector2 size, double seconds, float wind = 1f)
     {
         if (!picture.IsValid) throw new ArgumentException("Invalid texture handle", nameof(picture));
@@ -123,6 +128,7 @@ public sealed unsafe class FlagRenderer : IDisposable
         return drawn;
     }
 
+    /// <summary>Free what it has on the graphics card.</summary>
     public void Dispose()
     {
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);

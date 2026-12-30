@@ -14,7 +14,9 @@ namespace Rose.Data;
 /// </summary>
 public static class DataJson
 {
+    /// <summary>The name in JSON that says which type an asset is.</summary>
     public const string TypeKey = "$type";
+    /// <summary>The name in JSON that says which file a built asset was made from.</summary>
     public const string SourceKey = "$source";
 
     private static readonly JsonWriterOptions Pretty = new() { Indented = true, IndentSize = 2 };
@@ -22,6 +24,10 @@ public static class DataJson
     /// <summary>Fill <paramref name="asset"/> from a JSON object. <paramref name="resolve"/> finds referenced assets.</summary>
     /// <param name="anyNumber">Infinity and NaN are allowed too, written as text: for the state of a game, not for data people write.</param>
     /// <param name="unknown">Gets the names of properties that are no fields. Without it they are an error, as the typos they would be in a file that a person wrote.</param>
+    /// <param name="asset">The object that is filled. What the JSON does not mention stays as it is.</param>
+    /// <param name="root">The JSON object.</param>
+    /// <param name="resolve">Finds an asset by its id, or by its name if the id is not known.</param>
+    /// <param name="idOf">Finds the id for the name of an asset. Null: ids only.</param>
     public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf = null, bool anyNumber = false, List<string>? unknown = null)
     {
         if (root.ValueKind != JsonValueKind.Object) throw new DataException($"{asset}: the file must hold a JSON object");
@@ -31,6 +37,10 @@ public static class DataJson
     }
 
     /// <summary>The asset as JSON, every field included.</summary>
+    /// <param name="asset">What to write.</param>
+    /// <param name="source">The file it was made from, to be noted in the JSON. Null: nothing is noted.</param>
+    /// <param name="nameOf">Finds the name of an asset, which is written beside its id for people to read.</param>
+    /// <param name="anyNumber">Also write numbers that JSON has no way to write, such as infinity.</param>
     public static string Write(DataAsset asset, string? source = null, Func<AssetId, string?>? nameOf = null, bool anyNumber = false)
     {
         var buffer = new ArrayBufferWriter();
@@ -46,9 +56,11 @@ public static class DataJson
     }
 
     /// <summary>The file without the byte order mark some editors put first, which the JSON parser refuses.</summary>
+    /// <param name="json">The bytes of the file.</param>
     public static ReadOnlyMemory<byte> SkipBom(byte[] json) => json.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? json.AsMemory(3) : json;
 
     /// <summary>Indented JSON with lists of plain numbers (vectors, colours) kept on one line. Text in quotes is left alone.</summary>
+    /// <param name="json">JSON in which every number has a line of its own.</param>
     public static string Tidy(string json)
     {
         var text = new StringBuilder(json.Length);
@@ -85,6 +97,7 @@ public static class DataJson
     }
 
     /// <summary>Is this JSON value a reference: an object with only "asset" and/or "guid"?</summary>
+    /// <param name="e">The JSON value.</param>
     public static bool IsReference(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) return false;
@@ -98,6 +111,8 @@ public static class DataJson
     }
 
     /// <summary>The guid and name a reference gives (either may be missing).</summary>
+    /// <param name="e">A JSON value for which <see cref="IsReference"/> is true.</param>
+    /// <param name="where">What to call this place in an error.</param>
     public static (AssetId? Id, string? Name) ReadReference(JsonElement e, string where)
     {
         AssetId? id = null;

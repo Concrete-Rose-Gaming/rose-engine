@@ -1,19 +1,36 @@
 namespace Rose.Formats;
 
-public enum ShaderStageKind : uint { Vertex = 0, Fragment = 1 }
+/// <summary>What a shader works on.</summary>
+public enum ShaderStageKind : uint
+{
+    /// <summary>Places the corners of what is drawn.</summary>
+    Vertex = 0,
+    /// <summary>Colours its pixels.</summary>
+    Fragment = 1,
+}
 
 /// <summary>Bytecode format tags. Values match SDL_GPUShaderFormat bits so they pass straight through.</summary>
 [Flags]
 public enum ShaderBlobFormat : uint
 {
+    /// <summary>None.</summary>
     None = 0,
+    /// <summary>For Vulkan, on Linux and Windows.</summary>
     Spirv = 1 << 1,
+    /// <summary>For older Direct3D.</summary>
     Dxbc = 1 << 2,
+    /// <summary>For Direct3D 12, on Windows.</summary>
     Dxil = 1 << 3,
+    /// <summary>For Metal on a Mac, as source.</summary>
     Msl = 1 << 4,
+    /// <summary>For Metal on a Mac, compiled.</summary>
     MetalLib = 1 << 5,
 }
 
+/// <summary>A shader compiled for one kind of graphics system.</summary>
+/// <param name="Format">Which kind.</param>
+/// <param name="EntryPoint">The name of the function it begins with.</param>
+/// <param name="Code">The compiled code.</param>
 public sealed record ShaderBlob(ShaderBlobFormat Format, string EntryPoint, byte[] Code);
 
 /// <summary>
@@ -24,18 +41,30 @@ public sealed record ShaderBlob(ShaderBlobFormat Format, string EntryPoint, byte
 /// </summary>
 public sealed class ShaderFile
 {
+    /// <summary>The first four bytes of a compiled shader file.</summary>
     public const uint Magic = 0x44485352; // "RSHD"
+    /// <summary>The version of the format that this engine reads and writes.</summary>
     public const uint Version = 1;
 
+    /// <summary>What it works on.</summary>
     public required ShaderStageKind Stage { get; init; }
+    /// <summary>How many textures it reads with a sampler.</summary>
     public required uint NumSamplers { get; init; }
+    /// <summary>How many textures it reads directly.</summary>
     public required uint NumStorageTextures { get; init; }
+    /// <summary>How many storage buffers it reads.</summary>
     public required uint NumStorageBuffers { get; init; }
+    /// <summary>How many blocks of numbers it gets from the program.</summary>
     public required uint NumUniformBuffers { get; init; }
+    /// <summary>The same shader for each kind of graphics system.</summary>
     public required IReadOnlyList<ShaderBlob> Blobs { get; init; }
 
+    /// <summary>The shader for one kind of graphics system, or null when it was not compiled for that.</summary>
+    /// <param name="format">Which kind.</param>
     public ShaderBlob? Find(ShaderBlobFormat format) => Blobs.FirstOrDefault(b => b.Format == format);
 
+    /// <summary>Write the file in its compiled form.</summary>
+    /// <param name="stream">Where to write it. It is left open.</param>
     public void Write(Stream stream)
     {
         using var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
@@ -58,6 +87,8 @@ public sealed class ShaderFile
         }
     }
 
+    /// <summary>Read a compiled shader. Throws an InvalidDataException when it is something else, damaged, or of another version.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static ShaderFile Read(ReadOnlySpan<byte> data)
     {
         var r = new SpanReader(data);

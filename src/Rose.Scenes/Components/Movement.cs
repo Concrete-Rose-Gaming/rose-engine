@@ -3,6 +3,7 @@ using Rose.Data;
 
 namespace Rose.Scenes;
 
+/// <summary>How the player moves an object.</summary>
 public enum ControlStyle
 {
     /// <summary>Walks in every direction, seen from above (2D) or over the ground (3D).</summary>
@@ -14,29 +15,42 @@ public enum ControlStyle
 /// <summary>Lets the player move the object with the keys or a gamepad, by the controls Left, Right, Up, Down, Jump and Run of the project. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a <see cref="Body"/>. Moving ground takes it along.</summary>
 public sealed partial class PlayerControl : Behaviour
 {
+    /// <summary>Seen from above, or running and jumping.</summary>
     public ControlStyle Style;
+    /// <summary>Units per second. Around 250 suits a 2D scene, around 5 a 3D one.</summary>
     [DataTip("Units per second. Around 250 suits a 2D scene, around 5 a 3D one.")]
     public float Speed = 250;
+    /// <summary>The speed while Run is held. 0: it does not run.</summary>
     [DataTip("The speed while Run is held. 0: it does not run.")]
     public float RunSpeed;
+    /// <summary>How many seconds it takes to get up to its speed, and to stop. 0 is at once.</summary>
     [DataTip("How many seconds it takes to get up to its speed, and to stop. 0 is at once.")]
     public float SpeedUpTime;
+    /// <summary>How high a jump goes, in units. Used by the platformer style and in 3D.</summary>
     [DataTip("How high a jump goes, in units. Used by the platformer style and in 3D.")]
     public float JumpHeight = 140;
+    /// <summary>How many jumps it has before it has to land: 2 for a double jump.</summary>
     [DataTip("How many jumps it has before it has to land: 2 for a double jump.")]
     public int Jumps = 1;
+    /// <summary>Letting go of Jump early makes a lower jump.</summary>
     [DataTip("Letting go of Jump early makes a lower jump.")]
     public bool ShortJumps;
+    /// <summary>How well it can be steered in the air. 1 is as on the ground, 0 not at all.</summary>
     [DataRange(0, 1)] [DataTip("How well it can be steered in the air. 1 is as on the ground, 0 not at all.")]
     public float AirControl = 1;
+    /// <summary>How fast it falls, in units per second per second. Used by the platformer style and in 3D.</summary>
     [DataTip("How fast it falls, in units per second per second. Used by the platformer style and in 3D.")]
     public float Gravity = 1800;
+    /// <summary>It goes up and down steps that are no higher than this, in units, as if they were not there. Around 0.3 suits a 3D scene.</summary>
     [DataTip("It goes up and down steps that are no higher than this, in units, as if they were not there. Around 0.3 suits a 3D scene.")]
     public float StepHeight;
+    /// <summary>3D: Up is away from the camera, whichever way that looks. Off, it is always the same way.</summary>
     [DataTip("3D: Up is away from the camera, whichever way that looks. Off, it is always the same way.")]
     public bool ByCamera = true;
+    /// <summary>3D: how many seconds it takes to turn around to the way it walks. 0 is at once.</summary>
     [DataTip("3D: how many seconds it takes to turn around to the way it walks. 0 is at once.")]
     public float TurnTime = 0.15f;
+    /// <summary>Played at each jump. Leave empty for none.</summary>
     [DataTip("Played at each jump. Leave empty for none.")]
     [DataKind(AssetKind.Sound)] public AssetId JumpSound;
 
@@ -142,6 +156,7 @@ public sealed partial class PlayerControl : Behaviour
 /// <summary>Turns all the time.</summary>
 public sealed partial class Spin : Behaviour
 {
+    /// <summary>Degrees per second around each axis. In 2D only z shows.</summary>
     [DataTip("Degrees per second around each axis. In 2D only z shows.")]
     public Vector3 Speed = new(0, 90, 90);
 

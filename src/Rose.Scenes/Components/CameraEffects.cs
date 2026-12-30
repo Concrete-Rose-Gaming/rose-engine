@@ -10,22 +10,31 @@ namespace Rose.Scenes;
 /// </summary>
 public sealed partial class CameraEffects : Behaviour
 {
+    /// <summary>How much light spills over from what is bright. 0 is none.</summary>
     [DataRange(0, 3)] [DataTip("How much light spills over from what is bright. 0 is none.")]
     public float Glow = 0.5f;
+    /// <summary>How bright something has to be to glow. In a 3D scene with realistic light, materials with a Glow Strength and strong highlights always do; at 1 nothing else does.</summary>
     [DataRange(0, 1)] [DataTip("How bright something has to be to glow. In a 3D scene with realistic light, materials with a Glow Strength and strong highlights always do; at 1 nothing else does.")]
     public float GlowFrom = 0.9f;
+    /// <summary>How far the glow reaches.</summary>
     [DataRange(0, 1)] [DataTip("How far the glow reaches.")]
     public float GlowSize = 0.6f;
+    /// <summary>1 changes nothing.</summary>
     [DataRange(0, 3)] [DataTip("1 changes nothing.")]
     public float Brightness = 1;
+    /// <summary>1 changes nothing. More makes dark darker and bright brighter.</summary>
     [DataRange(0, 2)] [DataTip("1 changes nothing. More makes dark darker and bright brighter.")]
     public float Contrast = 1;
+    /// <summary>0 is black and white, 1 changes nothing, and more makes colours stronger.</summary>
     [DataRange(0, 2)] [DataTip("0 is black and white, 1 changes nothing, and more makes colours stronger.")]
     public float Saturation = 1;
+    /// <summary>Multiplies every colour: a little orange for an evening, blue for a night.</summary>
     [DataColor] [DataTip("Multiplies every colour: a little orange for an evening, blue for a night.")]
     public Vector3 Tint = Vector3.One;
+    /// <summary>How much the corners turn into the colour below. 0 is not at all.</summary>
     [DataRange(0, 1)] [DataTip("How much the corners turn into the colour below. 0 is not at all.")]
     public float Corners;
+    /// <summary>The colour that the corners go towards.</summary>
     [DataColor] public Vector3 CornerColor;
 
     private PictureEffects? _effects;
@@ -47,14 +56,19 @@ public sealed partial class CameraEffects : Behaviour
 /// </summary>
 public sealed partial class PictureShader : Behaviour
 {
+    /// <summary>A .frag.hlsl file in Content.</summary>
     [DataTip("A .frag.hlsl file in Content.")]
     [DataKind(AssetKind.Shader)] public AssetId Shader;
+    /// <summary>How much of it there is. At 0 it is left out.</summary>
     [DataRange(0, 1)] [DataTip("How much of it there is. At 0 it is left out.")]
     public float Amount = 1;
+    /// <summary>For the shader to use as it likes.</summary>
     [DataTip("For the shader to use as it likes.")]
     public Vector4 Color = Vector4.One;
+    /// <summary>For the shader to use as it likes.</summary>
     [DataRange(-100, 100)] [DataTip("For the shader to use as it likes.")]
     public Vector4 Numbers;
+    /// <summary>A picture for the shader to use, such as noise or scratches. It repeats.</summary>
     [DataTip("A picture for the shader to use, such as noise or scratches. It repeats.")]
     [DataKind(AssetKind.Texture)] public AssetId Picture;
 

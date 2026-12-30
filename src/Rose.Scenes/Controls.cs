@@ -1,6 +1,8 @@
 namespace Rose.Scenes;
 
 /// <summary>Something the player can do, by name, and what does it until the player chooses otherwise.</summary>
+/// <param name="Name">What it is called in the project's settings, such as Jump.</param>
+/// <param name="Keys">The keys and buttons that do it at first.</param>
 public sealed record Control(string Name, IReadOnlyList<InputBinding> Keys)
 {
     /// <summary>What every game has, because <see cref="PlayerControl"/> uses them. A project can give them other keys.</summary>

@@ -9,13 +9,18 @@ namespace Rose.Scenes;
 /// </summary>
 public sealed class GameProject
 {
+    /// <summary>What the file of a project is called.</summary>
     public const string FileName = "project.rose";
 
+    /// <summary>What the game is called: in its window and as a program.</summary>
     public string Name { get; set; } = "My Game";
     /// <summary>The version of the engine that the project was last opened with. Empty in one from before 0.4.</summary>
     public string Engine { get; set; } = "";
+    /// <summary>The scene that the game begins with.</summary>
     public string StartScene { get; set; } = "main";
+    /// <summary>The width of the game's window at the start.</summary>
     public int Width { get; set; } = 1280;
+    /// <summary>The height of the game's window at the start.</summary>
     public int Height { get; set; } = 720;
     /// <summary>Where players can send the report of a crash, which the game shows them. Empty for nowhere.</summary>
     public string Support { get; set; } = "";
@@ -30,6 +35,8 @@ public sealed class GameProject
     /// <summary>What the player can do, and with which keys. Those every game has come first.</summary>
     public List<Control> Controls { get; } = Control.BuiltIn.ToList();
 
+    /// <summary>Read a project file. Throws an InvalidDataException when it cannot be understood.</summary>
+    /// <param name="path">The project.rose file.</param>
     public static GameProject Load(string path)
     {
         try
@@ -68,6 +75,8 @@ public sealed class GameProject
         }
     }
 
+    /// <summary>Write the project file, over one that is there.</summary>
+    /// <param name="path">The project.rose file.</param>
     public void Save(string path)
     {
         using var ms = new MemoryStream();
@@ -121,6 +130,8 @@ public sealed class GameProject
     }
 
     /// <summary>A scene name is a file name in the Scenes folder: never a path that leads out of it.</summary>
+    /// <param name="scenesFolder">The Scenes folder of the project.</param>
+    /// <param name="scene">The name of the scene.</param>
     public static string ScenePath(string scenesFolder, string scene) => PathIn(scenesFolder, scene, SceneFile.Extension, "scene");
 
     internal static string PathIn(string folder, string name, string extension, string kind)

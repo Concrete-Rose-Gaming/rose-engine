@@ -11,6 +11,7 @@ public sealed class Surface
 {
     /// <summary>As the screen shows it. Multiplies the picture.</summary>
     public Vector3 Color = Vector3.One;
+    /// <summary>The picture on it, or an invalid handle for none.</summary>
     public Handle<Texture> Picture;
     /// <summary>
     /// Below 1 what is behind shows through, also where the picture is see-through. Such things are drawn after everything
@@ -21,7 +22,9 @@ public sealed class Surface
     public bool Holes;
     /// <summary>Tangent-space normal map, +y up as in glTF.</summary>
     public Handle<Texture> Bumps;
+    /// <summary>How strong the bumps are.</summary>
     public float BumpScale = 1;
+    /// <summary>How rough and how much like metal it is, each from 0 to 1.</summary>
     public float Roughness = 1, Metallic;
     /// <summary>Occlusion in red, roughness in green, metalness in blue, as in glTF. Multiplies the two above.</summary>
     public Handle<Texture> Details;
@@ -48,9 +51,13 @@ public sealed class SurfaceSet
     /// </summary>
     internal readonly Vector2[]? Sides;
 
+    /// <summary>One surface for each material of a model.</summary>
+    /// <param name="byMaterial">In the order of the model's materials. Null leaves the model's own.</param>
     public SurfaceSet(params Surface?[] byMaterial) => ByMaterial = byMaterial;
 
     /// <summary>For a shape: the same surface all over, with <paramref name="sides"/> saying how long one side is in its texture layout, for each material.</summary>
+    /// <param name="sides">For each material, the length of a side of the texture layout.</param>
+    /// <param name="surface">What it is made of.</param>
     public SurfaceSet(Vector2[] sides, Surface surface) : this(sides.Select(_ => (Surface?)surface).ToArray()) => Sides = sides;
 
     internal Surface? For(int material) => material < ByMaterial.Length ? ByMaterial[material] : null;
