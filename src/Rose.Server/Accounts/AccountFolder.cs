@@ -88,6 +88,13 @@ internal static class ServerFiles
         else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
+    public static FileStream CreatePrivate(string path)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path, options);
+    }
+
     /// <summary>Hold a folder for one change, against other threads and other processes. Dispose it to let go.</summary>
     public static IDisposable Lock(string folder)
     {
@@ -104,9 +111,7 @@ internal static class ServerFiles
     public static void Replace(string path, ReadOnlySpan<byte> bytes)
     {
         var part = path + ".part";
-        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using (var stream = new FileStream(part, options))
+        using (var stream = CreatePrivate(part))
         {
             stream.Write(bytes);
             stream.Flush(flushToDisk: true);

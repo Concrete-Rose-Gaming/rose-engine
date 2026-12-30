@@ -10,6 +10,8 @@
 #   rose-server token [hours]    mint a connect token for one player (default 24 h)
 #   sudo rose-server accounts on [--new-accounts no]   let players make accounts and sign in, on TCP with the same port
 #   sudo rose-server accounts off
+#   rose-server backup                       accounts and what players have, as one file in this folder (one is also kept each day)
+#   sudo rose-server restore FILE            put a backup back; the accounts there are now are set aside
 #   rose-server accounts [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]   or list them
 #   rose-server status           is it running, plus the last few log lines
 #   rose-server logs             follow the log: joins, leaves, tick stats every 10 s (Ctrl+C stops following)
@@ -48,6 +50,7 @@ case "$cmd" in
     esac
     id rose >/dev/null 2>&1 || useradd --system --create-home --home-dir "$home" --shell /usr/sbin/nologin rose
     systemctl stop rose-zone 2>/dev/null || true
+    if [[ -f "$bin" ]]; then cp -p "$bin" "$bin.before"; fi
     install -D -m 755 "$src" "$bin"
     if [[ ! -f "$key" ]]; then
       runuser -u rose -- "$bin" keygen --out "$key"
@@ -85,6 +88,11 @@ UNIT
     else
       journalctl -u rose-zone -n 20 --no-pager >&2
       echo "rose-zone failed to start (log above)" >&2
+      if [[ -f "$bin.before" ]]; then
+        mv "$bin.before" "$bin"
+        systemctl restart rose-zone
+        echo "the build that was there before is back" >&2
+      fi
       exit 1
     fi
     ;;
@@ -100,7 +108,7 @@ UNIT
     case "${1:-}" in
       on)
         shift
-        as_root tee "$home/options" >/dev/null <<<"ROSE_OPTIONS=\"--accounts $home/accounts $*\""
+        as_root tee "$home/options" >/dev/null <<<"ROSE_OPTIONS=\"--accounts $home/accounts --backups $home/backups $*\""
         as_root systemctl restart rose-zone
         sleep 1
         as_root journalctl -u rose-zone -n 20 --no-pager | grep "Players sign in" | tail -n 1 || { echo "it did not start; see: rose-server logs" >&2; exit 1; }
@@ -112,6 +120,41 @@ UNIT
         ;;
       *) as_root runuser -u rose -- "$bin" accounts --accounts "$home/accounts" "$@" ;;
     esac
+    ;;
+
+  backup)
+    need_install
+    as_root test -d "$home/accounts" || { echo "there are no accounts to back up; see: rose-server accounts on" >&2; exit 1; }
+    made="$(as_root runuser -u rose -- "$bin" backup --accounts "$home/accounts" --backups "$home/backups")"
+    to="$(basename "$made")"
+    (umask 077; as_root cat "$made" >"$to")
+    echo "$PWD/$to"
+    echo "keep it on another machine too, and to yourself: it holds the players' accounts"
+    ;;
+
+  restore)
+    need_install
+    [[ -f "${1:-}" ]] || { echo "which backup? rose-server restore FILE" >&2; exit 2; }
+    as_root systemctl stop rose-zone
+    aside=""
+    if as_root test -d "$home/accounts"; then
+      aside="$home/accounts-until-$(date +%Y-%m-%d-%H%M%S)"
+      as_root test ! -e "$aside" || { sleep 1; aside="$home/accounts-until-$(date +%Y-%m-%d-%H%M%S)"; }
+      as_root mv -T "$home/accounts" "$aside"
+    fi
+    as_root install -o rose -g rose -m 600 "$1" "$home/restore.zip"
+    if as_root runuser -u rose -- "$bin" restore --accounts "$home/accounts" --from "$home/restore.zip"; then
+      [[ -z "$aside" ]] || echo "those that were there are in $aside"
+    else
+      as_root rm -rf "$home/accounts"
+      [[ -z "$aside" ]] || as_root mv -T "$aside" "$home/accounts"
+      echo "nothing was restored; everything is as it was" >&2
+      failed=1
+    fi
+    as_root rm -f "$home/restore.zip"
+    as_root systemctl start rose-zone
+    [[ -z "${failed:-}" ]] || exit 1
+    as_root test -f "$home/options" || echo "now let the players in: sudo rose-server accounts on"
     ;;
 
   status)
@@ -142,7 +185,7 @@ UNIT
     ;;
 
   *)
-    sed -n '2,20p' "$0"
+    sed -n '2,22p' "$0"
     [[ "$cmd" == help || "$cmd" == -h || "$cmd" == --help ]] || exit 2
     ;;
 esac

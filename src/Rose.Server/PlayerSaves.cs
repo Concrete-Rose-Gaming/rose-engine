@@ -310,10 +310,14 @@ public sealed class PlayerFolder : IPlayerStore
     private const string Together = "together.json";
     private readonly string _folder;
 
+    /// <summary>Where it is for a server with this accounts folder.</summary>
+    public static string Of(string accounts) => Path.Combine(accounts, "saves");
+
     public PlayerFolder(string folder)
     {
         _folder = Path.GetFullPath(folder);
         ServerFiles.CreatePrivateFolder(_folder);
+        using var alone = ServerFiles.Lock(_folder);
         FinishTogether();
     }
 
@@ -325,6 +329,7 @@ public sealed class PlayerFolder : IPlayerStore
 
     public void Save(IReadOnlyDictionary<ulong, string> players)
     {
+        using var alone = ServerFiles.Lock(_folder); // a backup may be reading
         // Several files can't be replaced in one step. So first all of it goes in one file: after a crash the next start
         // finds that whole and finishes the work, or doesn't find it and nothing has changed.
         if (players.Count > 1)
@@ -342,7 +347,11 @@ public sealed class PlayerFolder : IPlayerStore
         if (players.Count > 1) File.Delete(Path.Combine(_folder, Together));
     }
 
-    public void Delete(ulong account) => File.Delete(PathOf(account));
+    public void Delete(ulong account)
+    {
+        using var alone = ServerFiles.Lock(_folder);
+        File.Delete(PathOf(account));
+    }
 
     public void Dispose() { }
 

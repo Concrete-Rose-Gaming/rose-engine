@@ -253,7 +253,7 @@ public sealed class PlayerSaveTests : IDisposable
                 Assert.Null(store.Load(5));
                 store.Save(new Dictionary<ulong, string> { [5] = "{ \"Gold\": 1 }", [ulong.MaxValue] = "é" });
                 Assert.Equal("é", store.Load(ulong.MaxValue));
-                Assert.Equal(2, Directory.GetFiles(folder).Length);
+                Assert.Equal(2, Directory.GetFiles(folder, "*.json").Length);
                 store.Delete(ulong.MaxValue);
                 store.Delete(9);
                 Assert.Null(store.Load(ulong.MaxValue));
@@ -264,7 +264,7 @@ public sealed class PlayerSaveTests : IDisposable
             {
                 Assert.Equal("{ \"Gold\": 0 }", store.Load(5));
                 Assert.Equal("{ \"Gold\": 1 }", store.Load(6));
-                Assert.Equal(2, Directory.GetFiles(folder).Length);
+                Assert.Equal(2, Directory.GetFiles(folder, "*.json").Length);
             }
         }
         finally { Directory.Delete(folder, true); }

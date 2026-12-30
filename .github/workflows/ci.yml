@@ -50,6 +50,8 @@ jobs:
         run: scripts/two-players.sh linux-x64 8 rooms
       - name: Two players make accounts and sign in
         run: scripts/two-players.sh linux-x64 8 accounts
+      - name: The server in a container, with bots
+        run: scripts/server-image.sh linux-x64 && scripts/smoke-server-image.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
