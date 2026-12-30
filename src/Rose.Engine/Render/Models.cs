@@ -380,7 +380,7 @@ internal sealed unsafe class ModelRenderer : IDisposable
     {
         {
             if (_pipelines.ContainsKey((target, side, seeThrough))) return;
-            var color = new SDL.GPUColorTargetDescription { Format = target, BlendState = seeThrough ? Renderer.Premultiplied : default };
+            var color = new SDL.GPUColorTargetDescription { Format = target, BlendState = seeThrough ? Renderer.Over(target) : default };
             var buffer = new SDL.GPUVertexBufferDescription { Slot = 0, Pitch = (uint)sizeof(ModelVertex), InputRate = SDL.GPUVertexInputRate.Vertex };
             var attributes = stackalloc SDL.GPUVertexAttribute[7];
             Attributes(attributes);

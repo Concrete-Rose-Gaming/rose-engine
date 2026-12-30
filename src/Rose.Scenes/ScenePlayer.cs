@@ -68,6 +68,7 @@ public sealed class ScenePlayer
     {
         Scene.Host.Views.Make(Scene, parts: true, editing: false, Fail);
         PlaceCamera();
+        if (Scene.MainCamera is { FillsWindow: false }) Scene.Host.Renderer.Effects = null; // its part has them
         // Where no camera fills the window, only their parts of it show anything.
         Scene.Draw(editing: false, Fail, Timings, Scene.MainCamera is { FillsWindow: false } ? Shown.Screen : Shown.Everything);
         Scene.Host.Views.DrawParts(Scene);
@@ -228,9 +229,9 @@ public sealed class ScenePlayer
     /// <summary>Look through the scene's camera. A scene without one is seen from its middle.</summary>
     private void PlaceCamera()
     {
-        var camera = Scene.Host.Renderer.Camera;
-        var size = Scene.Host.Renderer.ViewSize;
-        if (Scene.MainCamera is { } c) c.Apply(camera, size);
-        else GameCamera.Place(camera, size, Scene.Is3D, Scene.Is3D ? new Vector3(0, 3, -8) : default, Scene.Is3D ? SceneObject.FromDegrees(new Vector3(15, 0, 0)) : Quaternion.Identity, 720, 50);
+        var renderer = Scene.Host.Renderer;
+        renderer.Effects = null;
+        if (Scene.MainCamera is { } c) c.Apply(renderer);
+        else GameCamera.Place(renderer.Camera, renderer.ViewSize, Scene.Is3D, Scene.Is3D ? new Vector3(0, 3, -8) : default, Scene.Is3D ? SceneObject.FromDegrees(new Vector3(15, 0, 0)) : Quaternion.Identity, 720, 50);
     }
 }

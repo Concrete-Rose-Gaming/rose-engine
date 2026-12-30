@@ -39,3 +39,32 @@ Texts, buttons and menus lie over all of them.
 
 A camera's **PictureSize** is how sharp it is. Each camera draws the scene once more in every frame, so a few small ones are better than many big
 ones.
+
+## Glow, colours and darker corners
+
+Add **Camera Effects** to the camera's object to change its whole picture. In the scene view you see them in the corner while the camera is
+selected, and everywhere when you play. The texts, buttons and menus on the screen are not changed.
+
+The fields can be keys of an animation, or set by a script. This one makes the picture red for a moment when the player is hurt:
+
+```csharp
+public partial class HurtFlash : Behaviour
+{
+    private float _hurt;
+
+    public override void OnTouch(SceneObject other)
+    {
+        if (other.Name == "Spikes") _hurt = 1;
+    }
+
+    public override void Update(float seconds)
+    {
+        _hurt = MathF.Max(0, _hurt - seconds * 2);
+        if (Scene.Find("Camera")?.Get<CameraEffects>() is { } effects)
+        {
+            effects.CornerColor = new Vector3(0.8f, 0, 0);
+            effects.Corners = _hurt;
+        }
+    }
+}
+```

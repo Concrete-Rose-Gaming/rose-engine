@@ -28,6 +28,7 @@ public sealed unsafe class Renderer : IDisposable
     private readonly nint[] _storageBinding = new nint[1];
     private MeshRenderer? _meshRenderer;
     private ModelRenderer? _modelRenderer;
+    private EffectsRenderer? _effects;
 
     /// <summary>3D meshes, drawn first, with a depth buffer. Frames without any skip the 3D pass entirely.</summary>
     public MeshBatch Meshes { get; }
@@ -37,6 +38,8 @@ public sealed unsafe class Renderer : IDisposable
     public FlagRenderer Flags { get; }
     /// <summary>The light, its look (toon or realistic) and the distance haze that meshes and models are shaded with.</summary>
     public SceneLighting Lighting { get; } = new();
+    /// <summary>What is done to the picture of the meshes, models and <see cref="Sprites"/>. Null leaves it as it is, and costs nothing.</summary>
+    public PictureEffects? Effects { get; set; }
     /// <summary>Sprites in the world, seen through <see cref="Camera"/>, over the meshes.</summary>
     public SpriteBatch Sprites { get; } = new();
     /// <summary>Sprites on the screen: one unit is one pixel, (0,0) is the bottom-left corner, +y is up.</summary>
@@ -96,6 +99,8 @@ public sealed unsafe class Renderer : IDisposable
             // Create pipelines up front so nothing that can fail runs inside an open render pass.
             Pipeline(device.SwapchainFormat);
             Pipeline(CaptureFormat);
+            Pipeline(EffectsRenderer.Format);
+            _effects = new EffectsRenderer(device, assets, TargetFormats);
             Flags = new FlagRenderer(device, assets);
             _modelRenderer = new ModelRenderer(device, assets, uploader);
             _meshRenderer = new MeshRenderer(device, assets, TargetFormats, Flags, _modelRenderer);
@@ -126,13 +131,14 @@ public sealed unsafe class Renderer : IDisposable
     }
 
     /// <summary>What is drawn has its colour multiplied by its alpha already, and lies over what is there.</summary>
-    internal static SDL.GPUColorTargetBlendState Premultiplied => new()
+    internal static SDL.GPUColorTargetBlendState Over(SDL.GPUTextureFormat target) => new()
     {
         EnableBlend = true,
         SrcColorBlendFactor = SDL.GPUBlendFactor.One,
         DstColorBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
         ColorBlendOp = SDL.GPUBlendOp.Add,
-        SrcAlphaBlendFactor = SDL.GPUBlendFactor.One,
+        // With effects, alpha is how brightly what is behind shines, and this only hides it.
+        SrcAlphaBlendFactor = target == EffectsRenderer.Format ? SDL.GPUBlendFactor.Zero : SDL.GPUBlendFactor.One,
         DstAlphaBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
         AlphaBlendOp = SDL.GPUBlendOp.Add,
     };
@@ -141,7 +147,7 @@ public sealed unsafe class Renderer : IDisposable
     private nint Pipeline(SDL.GPUTextureFormat target)
     {
         if (_pipelines.TryGetValue(target, out var p)) return p;
-        var color = new SDL.GPUColorTargetDescription { Format = target, BlendState = Premultiplied };
+        var color = new SDL.GPUColorTargetDescription { Format = target, BlendState = Over(target) };
         var info = new SDL.GPUGraphicsPipelineCreateInfo
         {
             VertexShader = _vertexShader,
@@ -252,18 +258,18 @@ public sealed unsafe class Renderer : IDisposable
 
     /// <summary>
     /// Draw a picture into a texture from <see cref="Texture.CreateTarget"/>, right away. <paramref name="draw"/> sets the camera
-    /// and the clear colour and submits what to draw, as for a frame; the camera, colour and light of the frame are put back
+    /// and the clear colour and submits what to draw, as for a frame; the camera, colour, light and effects of the frame are put back
     /// after it. Do this before anything is submitted for the frame itself.
     /// </summary>
     public void DrawInto(Texture target, Action draw)
     {
         if (!target.IsTarget) throw new ArgumentException($"'{target.Name}' was not made to be drawn into", nameof(target));
         if (Sprites.Count + Ui.Count + Meshes.Count + Models.Count + Flags.Count > 0) throw new InvalidOperationException("draw into textures before anything else in a frame");
-        var (camera, clear, light, view, viewport, into) = (Camera.Copy(), ClearColor, Lighting.Copy(), View, Viewport, _into);
+        var (camera, clear, light, view, viewport, into, effects) = (Camera.Copy(), ClearColor, Lighting.Copy(), View, Viewport, _into, Effects);
         nint cmd = 0;
         try
         {
-            (View, _into) = (null, (target.Width, target.Height));
+            (View, _into, Effects) = (null, (target.Width, target.Height), null);
             draw();
             cmd = Sdl.Check(SDL.AcquireGPUCommandBuffer(_device.Handle), "SDL_AcquireGPUCommandBuffer");
             Build();
@@ -279,7 +285,7 @@ public sealed unsafe class Renderer : IDisposable
             Clear();
             Camera.Set(camera);
             Lighting.Set(light);
-            (ClearColor, View, Viewport, _into) = (clear, view, viewport, into);
+            (ClearColor, View, Viewport, _into, Effects) = (clear, view, viewport, into, effects);
         }
     }
 
@@ -290,20 +296,46 @@ public sealed unsafe class Renderer : IDisposable
         var view = ClampView(width, height);
         Viewport = (view.W, view.H);
         var has3D = Meshes.Count > 0 || Models.Count > 0 || Flags.Count > 0;
-        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor, picture);
+        var effects = Effects is { DoNothing: false } e ? e : null;
+        if (effects is not null)
+        {
+            // The world goes into a picture as big as the view, and that with its effects into the target.
+            var world = _effects!.Begin((uint)view.W, (uint)view.H);
+            DrawWorld(cmd, world, EffectsRenderer.Format, (uint)view.W, (uint)view.H, new SDL.Rect { W = view.W, H = view.H }, has3D, picture: true);
+            DrawCallsLastFrame += _effects.Glow(cmd, effects) + 1;
+        }
+        else DrawWorld(cmd, target, format, width, height, view, has3D, picture);
+
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
             ClearColor = new SDL.FColor { R = ClearColor.X, G = ClearColor.Y, B = ClearColor.Z, A = ClearColor.W },
+            LoadOp = effects is not null ? SDL.GPULoadOp.Clear : SDL.GPULoadOp.Load,
+            StoreOp = SDL.GPUStoreOp.Store,
+        };
+        var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&colorTarget), 1, 0), "SDL_BeginGPURenderPass(screen)");
+        SetView(pass, view);
+        if (effects is not null) _effects!.Draw(cmd, pass, format, effects);
+        DrawSprites(cmd, pass, format, Ui, _uiInstances, Rose.Projection.OrthoOffCenter(0, view.W, 0, view.H, -1000f, 1000f));
+        SetView(pass, new SDL.Rect { W = (int)width, H = (int)height });
+        if (!picture) foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
+        SDL.EndGPURenderPass(pass);
+    }
+
+    /// <summary>The meshes, models and flags, and the sprites over them.</summary>
+    private void DrawWorld(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, SDL.Rect view, bool has3D, bool picture)
+    {
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor, picture);
+        var colorTarget = new SDL.GPUColorTargetInfo
+        {
+            Texture = target,
+            ClearColor = new SDL.FColor { R = ClearColor.X, G = ClearColor.Y, B = ClearColor.Z, A = format == EffectsRenderer.Format ? 0 : ClearColor.W },
             LoadOp = has3D ? SDL.GPULoadOp.Load : SDL.GPULoadOp.Clear,
             StoreOp = SDL.GPUStoreOp.Store,
         };
         var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&colorTarget), 1, 0), "SDL_BeginGPURenderPass");
         SetView(pass, view);
         DrawSprites(cmd, pass, format, Sprites, _spriteInstances, Camera.ViewProjection(view.W, view.H));
-        DrawSprites(cmd, pass, format, Ui, _uiInstances, Rose.Projection.OrthoOffCenter(0, view.W, 0, view.H, -1000f, 1000f));
-        SetView(pass, new SDL.Rect { W = (int)width, H = (int)height });
-        if (!picture) foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
         SDL.EndGPURenderPass(pass);
     }
 
@@ -414,6 +446,8 @@ public sealed unsafe class Renderer : IDisposable
         _meshRenderer = null;
         _modelRenderer?.Dispose();
         _modelRenderer = null;
+        _effects?.Dispose();
+        _effects = null;
         Models?.DisposeAll();
         Flags?.Dispose();
         Meshes.DisposeAll();

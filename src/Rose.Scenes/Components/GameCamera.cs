@@ -48,7 +48,12 @@ public sealed partial class GameCamera : Behaviour
         Object.WorldPosition = Softness <= 0 ? wanted : Vector3.Lerp(Object.WorldPosition, wanted, 1f - MathF.Exp(-seconds / (Softness * 0.5f)));
     }
 
-    internal void Apply(Camera camera, (int Width, int Height) size) => Place(camera, size, Scene.Is3D, Object.WorldPosition, Object.WorldOrientation, ViewHeight, FieldOfView);
+    /// <summary>Look through it: the renderer's camera is placed where it is, and its picture gets its effects.</summary>
+    internal void Apply(Renderer renderer)
+    {
+        Place(renderer.Camera, renderer.ViewSize, Scene.Is3D, Object.WorldPosition, Object.WorldOrientation, ViewHeight, FieldOfView);
+        renderer.Effects = Object.Get<CameraEffects>()?.Now;
+    }
 
     internal static void Place(Camera camera, (int Width, int Height) size, bool is3D, Vector3 position, Quaternion rotation, float viewHeight, float fieldOfView)
     {

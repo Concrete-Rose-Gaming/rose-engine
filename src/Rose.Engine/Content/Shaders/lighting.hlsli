@@ -11,7 +11,7 @@ cbuffer Lighting : register(b0, space3) // keep in sync with Rose.Render.Lightin
     float4 MiddleTint;   // toon: surfaces the light only grazes
     float4 HazeColor;    // as the screen shows it
     float4 EyeAndHaze;   // xyz: camera position, w: haze start distance
-    float4 HazeRange;    // x: 1 / (end - start) or 0; y: exposure
+    float4 HazeRange;    // x: 1 / (end - start) or 0; y: exposure; z: 1 when alpha is how much brighter than the screen a surface is
     float4 ShadowParams; // x: 1 when there is a shadow map; y: 1 / its size in texels; z: one texel in world units
     float4 SunColor;     // linear, times intensity
     float4 SkyColor;     // linear ambient from above
@@ -82,8 +82,9 @@ float3 EnvironmentBrdf(float3 f0, float roughness, float nv)
 }
 
 // albedo, emissive: linear. Returns the colour for the screen. shine: how much of what is behind a see-through surface
-// its mirroring hides, so that glass keeps its highlights however clear it is.
-float3 Realistic(float3 albedo, float3 n, float3 world, float roughness, float metallic, float occlusion, float3 emissive, float unlit, out float shine)
+// its mirroring hides, so that glass keeps its highlights however clear it is. bright: how much brighter than the screen it is,
+// because it gives off light or mirrors the sun.
+float3 Realistic(float3 albedo, float3 n, float3 world, float roughness, float metallic, float occlusion, float3 emissive, float unlit, out float shine, out float bright)
 {
     float3 v = normalize(EyeAndHaze.xyz - world);
     float3 l = ToLight.xyz;
@@ -113,6 +114,8 @@ float3 Realistic(float3 albedo, float3 n, float3 world, float roughness, float m
     float3 mirror = specular * sun + mirrored * EnvironmentBrdf(f0, roughness, nv) * occlusion;
     float3 color = diffuseColor * ((1.0 - F) / PI * sun + sky * occlusion) + mirror + emissive;
     shine = dot(Filmic(mirror), float3(0.2126, 0.7152, 0.0722)) * (1.0 - unlit);
+    float3 lit = (diffuseColor * ((1.0 - F) / PI * sun + sky * occlusion) + mirror) * HazeRange.y;
+    bright = (max(max(lit.r, max(lit.g, lit.b)) - 2.0, 0.0) + max(emissive.r, max(emissive.g, emissive.b)) * HazeRange.y) * (1.0 - unlit);
     color = Haze(color, world, ToLinear(HazeColor.rgb) * (SkyColor.rgb + SunColor.rgb * 0.25));
     float3 screen = ToScreen(Filmic(color));
     return lerp(screen, ToScreen(albedo), unlit);

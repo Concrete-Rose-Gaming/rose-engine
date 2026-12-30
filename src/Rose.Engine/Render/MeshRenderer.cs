@@ -68,7 +68,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
             _shadowFragment = device.CreateShader(assets.LoadShader("Engine/Shaders/shadow.frag"), "shadow.frag");
             _depthFormat = PickDepthFormat(SDL.GPUTextureUsageFlags.DepthStencilTarget);
             _shadowFormat = PickDepthFormat(SDL.GPUTextureUsageFlags.DepthStencilTarget | SDL.GPUTextureUsageFlags.Sampler);
-            _samples = targets.Append(_depthFormat).All(f => SDL.GPUTextureSupportsSampleCount(device.Handle, f, SDL.GPUSampleCount.SampleCount4))
+            _samples = targets.Append(_depthFormat).Append(EffectsRenderer.Format).All(f => SDL.GPUTextureSupportsSampleCount(device.Handle, f, SDL.GPUSampleCount.SampleCount4))
                 ? SDL.GPUSampleCount.SampleCount4 : SDL.GPUSampleCount.SampleCount1;
             var sampler = new SDL.GPUSamplerCreateInfo
             {
@@ -81,7 +81,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
             // A 1x1 map that is never in shadow, bound whenever shadows are off: the shaders always declare one.
             _noShadow = CreateShadowTexture(1);
             // Up front, like the sprite pipelines, so nothing that can fail runs inside an open render pass.
-            foreach (var target in targets)
+            foreach (var target in targets.Append(EffectsRenderer.Format))
             {
                 Pipeline(target);
                 flags.Prepare(target, _depthFormat, _samples);
@@ -295,7 +295,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         var color = new SDL.GPUColorTargetInfo
         {
             Texture = target,
-            ClearColor = new SDL.FColor { R = clear.X, G = clear.Y, B = clear.Z, A = clear.W },
+            ClearColor = new SDL.FColor { R = clear.X, G = clear.Y, B = clear.Z, A = format == EffectsRenderer.Format ? 0 : clear.W },
             LoadOp = SDL.GPULoadOp.Clear,
             StoreOp = SDL.GPUStoreOp.Store,
         };
@@ -326,6 +326,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         SDL.BindGPUFragmentSamplers(pass, 0, (nint)(&shadowBinding), 1);
 
         var light = Uniforms(lighting, camera, sun.ViewProj, shadows ? _shadowSize : 0, sun.Texel);
+        if (format == EffectsRenderer.Format) light.HazeRange.Z = 1;
         SDL.PushGPUFragmentUniformData(cmd, 0, (nint)(&light), (uint)sizeof(LightingUniforms));
 
         var uniforms = new FrameUniforms { ViewProj = camera.ViewProjection(view.W, view.H) };
