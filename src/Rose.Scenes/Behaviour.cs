@@ -32,7 +32,7 @@ public abstract class Behaviour : DataAsset
     /// <summary>Whose object this is, or null. What hangs on it belongs to the same player.</summary>
     public Player? Player => Object.Player;
     /// <summary>Sounds and music: <c>Audio.Play(CoinSound)</c>, where <c>CoinSound</c> is a public <see cref="AssetId"/> field.</summary>
-    protected Audio Audio => Scene.Host.Audio;
+    protected Audio Audio => Scene.Repeats ? SceneHost.Silence : Scene.Host.Audio;
     /// <summary>Lines, words and numbers over the game, seen only in the editor: <c>Debug.Value("speed", speed)</c>.</summary>
     protected DebugView Debug => Scene.Debug;
 
@@ -75,7 +75,8 @@ public abstract class Behaviour : DataAsset
     public void TellServer(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (Scene.Wire is { } wire && Scene.Role == SceneRole.Player) wire.TellServer(this, message);
+        if (Scene.Repeats) return;
+        if (Scene.Role == SceneRole.Player) Scene.Wire?.TellServer(this, message);
         else if (Scene.Me is { } me) OnAsked(me, message);
     }
     /// <summary>

@@ -130,15 +130,16 @@ public sealed class OnlineSceneTests : IDisposable
         }).ToList();
         foreach (var p in players)
         {
-            play.Scene.PlayerList.Add(p);
-            play.Scene.Bring(p);
+            play.Join(p);
+            p.HasInput = true;
         }
         Assert.Equal([100, 200, 100], players.Select(p => p.Object!.Position.X)); // they take turns at the places
         players[1].Input.SetKey(Key.A, true);
         for (var i = 0; i < 60; i++) { play.Update(1 / 60f); play.FixedUpdate(1 / 60f); }
         Assert.Equal([100, 140, 100], players.Select(p => MathF.Round(p.Object!.Position.X)));
         Assert.Equal(["1 in", "2 in", "3 in", "runs"], Heard(play.Scene, "mayor"));
-        play.TellQuit(players[0]);
+        play.Quit(players[0]);
+        Assert.True(players[0].Object is null);
         Assert.Equal("1 out", Heard(play.Scene, "mayor")[^1]);
     }
 

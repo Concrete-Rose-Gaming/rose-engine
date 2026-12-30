@@ -29,6 +29,8 @@ public sealed class SceneHost : IDisposable
         Controls = new Controls(input);
     }
 
+    internal static readonly Audio Silence = Audio.Nothing();
+
     /// <summary>The size of the game's picture in pixels.</summary>
     internal Vector2 ViewSize => Renderer is null ? new Vector2(1280, 720) : new Vector2(Renderer.ViewSize.Width, Renderer.ViewSize.Height);
 
@@ -176,11 +178,17 @@ public sealed class Scene
             return false; // under a circle it is not part of, which is broken when its own turn comes
         }
     }
+
     // ---- players ----
 
-    internal SceneRole Role { get; init; }
+    internal SceneRole Role { get; set; }
+    /// <summary>With a player: steps are done again from where the server said, so what they made heard or asked for was so already.</summary>
+    internal bool Repeats { get; set; }
     internal ISceneWire? Wire { get; set; }
-    internal List<Player> PlayerList { get; init; } = new();
+    internal List<Player> PlayerList { get; private set; } = new();
+
+    /// <summary>The game goes on in this scene, with those who were in the last one.</summary>
+    internal void TakeOver(Scene last) => (Role, Wire, PlayerList) = (last.Role, last.Wire, last.PlayerList);
     /// <summary>Everybody who plays, in the order they came.</summary>
     public IReadOnlyList<Player> Players => PlayerList;
     /// <summary>The player at this computer. Null on a server, and in a scene without a <see cref="PlayerStart"/>.</summary>
@@ -196,16 +204,24 @@ public sealed class Scene
         return b.RunsOn switch
         {
             RunsOn.Players => Role == SceneRole.Player,
-            RunsOn.ServerAndOwner => Role == SceneRole.Server || b.Object.Player is { IsMe: true },
+            // With its owner it goes by the ticks of the server, not by drawn frames: see ScenePlayer.StepMine.
+            RunsOn.ServerAndOwner => Role == SceneRole.Server,
             _ => Role == SceneRole.Server,
         };
     }
+
+    /// <summary>On a server what goes by a player's controls waits until there are some.</summary>
+    internal bool Waits(Behaviour b) => Role == SceneRole.Server && b.RunsOn == RunsOn.ServerAndOwner && b.Object.Player is { HasInput: false };
+
+    /// <summary>2D: the place in the scene under the mouse.</summary>
+    internal Vector2? PointsAt => Host.Renderer is { } r && Host.Input.HasPointer ? r.Camera.ScreenToWorld(Host.Input.Pointer, r.ViewSize.Width, r.ViewSize.Height) : null;
 
     private int _starts;
 
     /// <summary>Give a player what they play with, at the next <see cref="PlayerStart"/>.</summary>
     internal void Bring(Player player)
     {
+        player.Object = null; // of the last scene
         var starts = All<PlayerStart>().ToList();
         if (starts.Count == 0) return;
         var start = starts[_starts++ % starts.Count];
@@ -313,13 +329,16 @@ public sealed class Scene
     public SceneObject Spawn(SceneObject template, Vector3 position)
     {
         ArgumentNullException.ThrowIfNull(template);
+        MayBring(template);
         var hanging = template.Descendants.Where(d => !d.Destroyed).ToList();
+        var parts = _lastPart;
         var o = Copy(template, 0);
         (o.Active, o.Position) = (true, position);
         var copies = new Dictionary<int, int> { [template.Id] = o.Id };
         // Parents come before what hangs on them.
         foreach (var d in hanging)
             if (copies.TryGetValue(d.ParentId, out var parent)) copies[d.Id] = Copy(d, parent).Id;
+        Remember(o, new Origin(o.Id, parts, null, template.Id));
         return o;
 
         SceneObject Copy(SceneObject from, int parent)
@@ -331,14 +350,50 @@ public sealed class Scene
         }
     }
 
+    /// <summary>On a server: how something that is not in the scene's file came to be, so that the players' computers can make it too.</summary>
+    /// <param name="Root">The object that was asked for. Others came along with it.</param>
+    /// <param name="Parts">Where the numbers of parts stood.</param>
+    internal sealed record Origin(int Root, int Parts, string? Prefab, int Template);
+
+    private void Remember(SceneObject o, Origin origin)
+    {
+        if (Role != SceneRole.Server) return;
+        o.Origin = origin;
+        foreach (var d in o.Descendants) d.Origin = origin;
+        Wire?.Came(o);
+    }
+
+    private bool _makes;
+
+    private void MayBring(SceneObject from)
+    {
+        if (Role == SceneRole.Player && !_makes && (from.Get<Online>() is not null || from.Descendants.Any(d => d.Get<Online>() is not null)))
+            throw new InvalidOperationException($"{from.Name} is Online, so only the server can bring it in. Ask it to with TellServer");
+    }
+
+    /// <summary>With a player: make what the server made, with the same numbers.</summary>
+    internal SceneObject MakeAsThere(Origin origin)
+    {
+        var numbers = (LastId, _lastPart);
+        (LastId, _lastPart, _makes) = (origin.Root - 1, origin.Parts, true);
+        try { return origin.Prefab is { } prefab ? Spawn(prefab, default(Vector3)) : Spawn(ById(origin.Template) ?? throw new InvalidDataException("what it is a copy of is not there"), default(Vector3)); }
+        finally { (LastId, _lastPart, _makes) = (numbers.LastId, numbers._lastPart, false); }
+    }
+
+    /// <summary>With a player: from here on its own objects get numbers that the server does not use.</summary>
+    internal void CountApart() => (LastId, _lastPart) = (1 << 30, -(1 << 30));
+
     /// <summary>Put the prefab with this name into the scene.</summary>
     /// <exception cref="FileNotFoundException">There is no such prefab.</exception>
     public SceneObject Spawn(string prefab, Vector3 position)
     {
         var from = Host.Prefabs.Get(prefab);
+        MayBring(from);
         var o = new SceneObject { Name = from.Name, Prefab = prefab, Position = position, Rotation = from.Rotation, Scale = from.Scale };
+        var parts = _lastPart;
         Insert(_objects.Count, o);
         Fill(o, from, asParts: true);
+        Remember(o, new Origin(o.Id, parts, prefab, 0));
         return o;
     }
 

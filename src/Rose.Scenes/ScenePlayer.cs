@@ -36,13 +36,62 @@ public sealed class ScenePlayer
         if (Scene.Role != SceneRole.Alone || Scene.Me is not null || !Scene.All<PlayerStart>().Any()) return;
         var me = new Player(1, "Player", Scene.Host.Input) { IsMe = true };
         Scene.PlayerList.Add(me);
-        try { Scene.Bring(me); }
+        Bring(me);
+    }
+
+    private void Bring(Player player)
+    {
+        try { Scene.Bring(player); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { _error($"No player came in: {ex.Message}"); }
     }
 
-    /// <summary>Somebody came or left. Every script that runs hears it once.</summary>
-    internal void TellJoined(Player player) => Each(b => { if (b.Started) b.OnJoin(player); });
-    internal void TellQuit(Player player) => Each(b => { if (b.Started) b.OnQuit(player); });
+    /// <summary>Somebody comes into the game. Every script that runs hears it once.</summary>
+    internal void Join(Player player)
+    {
+        Scene.PlayerList.Add(player);
+        if (Scene.Decides) Bring(player);
+        Each(b => { if (b.Started) b.OnJoin(player); });
+    }
+
+    /// <summary>Somebody leaves, and what is theirs goes with them.</summary>
+    internal void Quit(Player player)
+    {
+        Each(b => { if (b.Started) b.OnQuit(player); });
+        Scene.PlayerList.Remove(player);
+        if (Scene.Decides)
+            foreach (var o in Scene.Objects.Where(o => o.Player == player).ToArray()) o.Destroy();
+        Scene.Sweep();
+    }
+
+    /// <summary>With a player: one step of what is theirs and runs here ahead of the server, as the server does it.</summary>
+    internal void StepMine(IEnumerable<Behaviour> mine, float seconds, int steps)
+    {
+        var all = mine.Where(b => b.RunsOn == RunsOn.ServerAndOwner && !b.Faulted && b.Object.ActiveInScene).ToList();
+        Scene.StepSeconds = seconds;
+        foreach (var b in all)
+        {
+            if (!b.Started) Try(b, Begin);
+            if (!b.Faulted) Try(b, b => b.Update(seconds * steps));
+        }
+        for (var i = 0; i < steps; i++)
+            foreach (var b in all)
+                if (!b.Faulted) Try(b, b => b.FixedUpdate(seconds));
+    }
+
+    /// <summary>One message to one component.</summary>
+    internal void Tell(Behaviour b, Action<Behaviour> what)
+    {
+        if (!b.Faulted) Try(b, what);
+    }
+
+    /// <summary>With a player: the server went on to another scene.</summary>
+    /// <param name="withPlayers">They were in the last one of the server's too.</param>
+    internal void Go(Scene next, bool withPlayers)
+    {
+        var (role, wire) = (next.Role, next.Wire);
+        Enter(next, withPlayers);
+        (next.Role, next.Wire) = (role, wire);
+    }
 
     public Scene Scene { get; private set; }
     /// <summary>Set to have the time of everything measured.</summary>
@@ -54,7 +103,7 @@ public sealed class ScenePlayer
         StartNew();
         var still = Scene.StandsStill;
         Scene.StepSeconds = seconds;
-        Each(b => { if (!still || b.RunsWhilePaused) b.FixedUpdate(seconds); });
+        Each(b => { if ((!still || b.RunsWhilePaused) && !Scene.Waits(b)) b.FixedUpdate(seconds); });
         if (!still)
         {
             if (Scene.Physics is null && Scene.All<Body>().Any()) Scene.Physics = new Physics(Scene);
@@ -75,7 +124,7 @@ public sealed class ScenePlayer
         var still = Scene.StandsStill;
         if (!still) Scene.Seconds += seconds;
         Scene.Debug.Begin(fixedStep: false);
-        Each(b => { if (!still || b.RunsWhilePaused) b.Update(seconds); });
+        Each(b => { if ((!still || b.RunsWhilePaused) && !Scene.Waits(b)) b.Update(seconds); });
         After();
         Listen();
     }
@@ -108,16 +157,20 @@ public sealed class ScenePlayer
     {
         Each(static b =>
         {
-            if (b.Started) return;
-            b.Started = true;
-            b.Start();
-            foreach (var player in b.Scene.Players.ToArray()) b.OnJoin(player);
+            if (!b.Started) Begin(b);
         });
         Scene.Menus.Start();
         if (_musicBefore is not { } asked) return;
         // A scene that brings no music of its own is not left with the last one's.
         if (Scene.Host.Audio.MusicAsked == asked) Scene.Host.Audio.StopMusic();
         _musicBefore = null;
+    }
+
+    private static void Begin(Behaviour b)
+    {
+        b.Started = true;
+        b.Start();
+        foreach (var player in b.Scene.Players.ToArray()) b.OnJoin(player);
     }
 
     /// <summary>How often music was asked for before this scene began.</summary>
@@ -203,7 +256,7 @@ public sealed class ScenePlayer
             {
                 var saved = SaveFile.Read(Scene.Host.Saves.Read(game), Scene.Host, out var progress);
                 Scene.Host.Progress.Replace(progress);
-                Enter(saved);
+                Enter(saved, withPlayers: false);
                 Resume();
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -213,9 +266,16 @@ public sealed class ScenePlayer
             return;
         }
         if (Scene.Next is not { } next) return;
+        if (!Scene.Decides)
+        {
+            _error($"Only the server can go to scene '{next}', for everybody: ask it to with TellServer");
+            Scene.Load(null!);
+            return;
+        }
         try
         {
             Enter(_load(next));
+            foreach (var player in Scene.Players.ToArray()) Bring(player);
             BringMe();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -225,8 +285,9 @@ public sealed class ScenePlayer
         }
     }
 
-    private void Enter(Scene next)
+    private void Enter(Scene next, bool withPlayers = true)
     {
+        if (withPlayers) next.TakeOver(Scene);
         Scene.Physics?.Dispose();
         Scene.Physics = null;
         Scene = next;

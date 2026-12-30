@@ -27,5 +27,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rose.Tests" />
+    <InternalsVisibleTo Include="Rose.Multiplayer" />
   </ItemGroup>
 </Project>

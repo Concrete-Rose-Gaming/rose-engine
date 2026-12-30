@@ -50,6 +50,10 @@ public sealed class SceneObject
         set;
     }
 
+    /// <summary>With a player: the server has it no more, or not yet.</summary>
+    internal bool Away { get; set; }
+    internal Scene.Origin? Origin { get; set; }
+
     /// <summary>It is <see cref="Rose.Scenes.Online"/>, or hangs on something that is.</summary>
     internal bool IsOnline
     {
@@ -60,6 +64,7 @@ public sealed class SceneObject
             return false;
         }
     }
+
     public IReadOnlyList<Behaviour> Behaviours => _behaviours;
 
     /// <summary>x and y of the position, for 2D.</summary>
@@ -135,7 +140,7 @@ public sealed class SceneObject
         get
         {
             for (var o = this; o is not null; o = o.Parent)
-                if (!o.Active) return false;
+                if (!o.Active || o.Away) return false;
             return true;
         }
     }

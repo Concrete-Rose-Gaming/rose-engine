@@ -7,8 +7,17 @@ internal abstract class SnapshotColumn
 
 internal sealed class SnapshotColumn<T>(int capacity) : SnapshotColumn where T : unmanaged
 {
-    public T[] Values = new T[capacity];
-    public override void Resize(int capacity) => Array.Resize(ref Values, capacity);
+    private T[]? _values;
+    private int _capacity = capacity;
+
+    /// <summary>Made when the first entity has one: most kinds of component are on few entities, and many snapshots are kept.</summary>
+    public T[] Values => _values ??= new T[_capacity];
+
+    public override void Resize(int capacity)
+    {
+        _capacity = capacity;
+        if (_values is not null) Array.Resize(ref _values, capacity);
+    }
 }
 
 /// <summary>

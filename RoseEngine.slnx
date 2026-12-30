@@ -11,6 +11,7 @@
     <Project Path="src/Rose.Engine/Rose.Engine.csproj" />
     <Project Path="src/Rose.Host/Rose.Host.csproj" />
     <Project Path="src/Rose.Net/Rose.Net.csproj" />
+    <Project Path="src/Rose.Multiplayer/Rose.Multiplayer.csproj" />
     <Project Path="src/Rose.Player/Rose.Player.csproj" />
     <Project Path="src/Rose.Scenes/Rose.Scenes.csproj" />
     <Project Path="src/Rose.Server/Rose.Server.csproj" />

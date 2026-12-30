@@ -67,7 +67,7 @@ public sealed partial class PlayerControl : Behaviour
         var falls = Scene.Is3D || Style == ControlStyle.Platformer;
         if (Style == ControlStyle.Platformer) walk.Y = 0;
         if (walk.LengthSquared() > 1) walk = Vector2.Normalize(walk);
-        if (Scene.Is3D && ByCamera && (Player?.Look ?? Scene.MainCamera?.Object.WorldOrientation) is { } look) walk = ByLook(walk, look);
+        if (Scene.Is3D && ByCamera && (Player?.Seen?.Look ?? Scene.MainCamera?.Object.WorldOrientation) is { } look) walk = ByLook(walk, look);
         Go(walk * (RunSpeed > 0 && Input.Button("Run").IsDown ? RunSpeed : Speed), seconds, falls && !_grounded);
 
         var before = Object.WorldPosition - Object.Ridden;

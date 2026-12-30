@@ -35,7 +35,7 @@ public sealed class InputButton
 {
     private readonly List<InputBinding> _bindings = new();
     private readonly Input _input;
-    private bool _latched;
+    private bool _latched, _tapped;
 
     internal InputButton(string name, Input input)
     {
@@ -78,6 +78,14 @@ public sealed class InputButton
         return pressed;
     }
 
+    /// <summary>It is down, or was in between since this was last asked.</summary>
+    internal bool TakeTap()
+    {
+        var tapped = _tapped || IsDown;
+        _tapped = false;
+        return tapped;
+    }
+
     internal void Refresh(Input input)
     {
         var down = false;
@@ -89,7 +97,7 @@ public sealed class InputButton
         }
         if (down && !IsDown)
         {
-            _latched = true;
+            _latched = _tapped = true;
             PressedAt = input.Pointer;
         }
         IsDown = down;
@@ -98,7 +106,14 @@ public sealed class InputButton
     internal void Clear()
     {
         (IsDown, Value) = (false, 0);
-        _latched = false;
+        _latched = _tapped = false;
+    }
+
+    /// <summary>For the controls of a player who is elsewhere: it has no bindings, and is told what they do.</summary>
+    internal void Set(bool down, float value)
+    {
+        if (down && !IsDown) _latched = true;
+        (IsDown, Value) = (down, value);
     }
 }
 

@@ -158,7 +158,7 @@ internal static class Collisions
 
     private static int _stamps;
 
-    private static int Stamp(SceneObject o)
+    internal static int Stamp(SceneObject o)
     {
         var made = o.Colliding ??= new Made();
         var parent = o.Parent is { } p ? Stamp(p) : 0;

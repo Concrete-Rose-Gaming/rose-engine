@@ -36,8 +36,15 @@ public sealed class Player
 
     /// <summary>What they press.</summary>
     internal Input Input { get; }
-    /// <summary>Which way their camera looks, for whoever has it elsewhere.</summary>
-    internal Quaternion? Look { get; set; }
+    /// <summary>On a server: this tick has something of theirs to go by. Without it their objects wait, so that they move as they did for them.</summary>
+    internal bool HasInput { get; set; }
+    /// <summary>What their camera sees, for whoever has it elsewhere.</summary>
+    internal (Quaternion Look, Vector2 Points)? Seen { get; set; }
+
+    /// <summary>3D: which way their camera looks.</summary>
+    public Quaternion Look => Seen?.Look ?? Object?.Scene.MainCamera?.Object.WorldOrientation ?? Quaternion.Identity;
+    /// <summary>2D: the place in the scene that their mouse points at.</summary>
+    public Vector2 PointsAt => Seen?.Points ?? Object?.Scene.PointsAt ?? default;
 
     public override string ToString() => Name;
 }
@@ -75,9 +82,11 @@ internal enum SceneRole
     Player,
 }
 
-/// <summary>What carries messages between a server and its players.</summary>
+/// <summary>What connects a scene on a server with its players.</summary>
 internal interface ISceneWire
 {
+    /// <summary>On the server: something new is in the scene, with all that hangs on it.</summary>
+    void Came(SceneObject o);
     void TellServer(Behaviour from, string message);
     void TellEveryone(Behaviour from, string message);
 }
