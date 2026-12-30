@@ -1,0 +1,3832 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.137, 0.173, 0.306],
+  "realistic": true,
+  "sun": [34, -30]
+},
+  "lastId": 195,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Camera",
+      "position": [0, 2.55, -9.5],
+      "rotation": [16, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.GameCamera",
+  "ViewHeight": 720,
+  "FieldOfView": 52,
+  "Follow": "Hero",
+  "Softness": 0.2,
+  "ShowsOn": "Window",
+  "Part": [0, 0, 1, 1],
+  "PictureSize": [640, 360],
+  "PlayerTurns": true,
+  "Distance": 5.2,
+  "LookHeight": 1,
+  "TurnSpeed": 1
+}
+,{
+  "$type": "Rose.Scenes.CameraEffects",
+  "Glow": 0.8,
+  "GlowFrom": 1,
+  "GlowSize": 0.65,
+  "Brightness": 1,
+  "Contrast": 1.08,
+  "Saturation": 1.12,
+  "Tint": [1, 1, 1],
+  "Corners": 0.28,
+  "CornerColor": [0.039, 0.063, 0.149]
+}
+
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Daylight",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Daylight",
+  "SunColor": [0.725, 0.769, 1],
+  "SunStrength": 0.6,
+  "SkyColor": [0.498, 0.588, 0.784],
+  "GroundColor": [0.353, 0.353, 0.353],
+  "SkyStrength": 0.85,
+  "FogFrom": 22,
+  "FogTo": 62
+}
+,{
+  "$type": "Dawn",
+  "SunColor": [1, 0.86, 0.66],
+  "SunStrength": 1,
+  "SkyColor": [0.66, 0.76, 0.9],
+  "SkyStrength": 1,
+  "Background": [0.98, 0.78, 0.62]
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Music",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.SoundSource",
+  "Sound": {
+    "asset": "Game/Sounds/town",
+    "guid": "d292fda9381d4f249542cf8fa831b38b"
+  },
+  "Bus": "Music",
+  "Volume": 0.7,
+  "Pitch": 1,
+  "PitchVariation": 0,
+  "Loop": true,
+  "PlayOnStart": true,
+  "InWorld": false,
+  "Reach": 0
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Hero",
+      "position": [0, 0.05, -4.5],
+      "prefab": "Hero"
+    },
+    {
+      "id": 5,
+      "name": "Screen",
+      "position": [0, 0, 0],
+      "prefab": "Screen"
+    },
+    {
+      "id": 6,
+      "name": "Ground",
+      "position": [0, -0.5, 0],
+      "scale": [44, 1, 40],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Grass",
+    "guid": "36e875ade8754fa08e5608217749e882"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Square",
+      "position": [0, -0.17, 0],
+      "scale": [9, 0.4, 9],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Path",
+    "guid": "fb34f13373354507b702b5ecd746d8da"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Street to the dock",
+      "position": [0, -0.19, -10],
+      "scale": [2.6, 0.4, 14],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Path",
+    "guid": "fb34f13373354507b702b5ecd746d8da"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Street to the mill",
+      "position": [9.5, -0.19, 1.5],
+      "scale": [14, 0.4, 2.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Path",
+    "guid": "fb34f13373354507b702b5ecd746d8da"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Street west",
+      "position": [-7, -0.19, 3],
+      "scale": [9, 0.4, 2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Path",
+    "guid": "fb34f13373354507b702b5ecd746d8da"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Hedge north",
+      "position": [0, 0.4, 17],
+      "scale": [44, 1.6, 1.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 4, 1]
+}
+
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Bushes",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 13,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-21.029, 1.124, 17.17],
+      "rotation": [0, 41.91, 0],
+      "scale": [2.106, 1.411, 1.711],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.093, 1.152, 17.117],
+      "rotation": [0, 8.47, 0],
+      "scale": [1.943, 1.063, 2.086],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-17.084, 0.917, 17.193],
+      "rotation": [0, 86.83, 0],
+      "scale": [2.223, 1.431, 1.694],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-15.591, 1.111, 16.824],
+      "rotation": [0, 17.12, 0],
+      "scale": [1.894, 1.021, 1.878],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-13.436, 1.237, 17.008],
+      "rotation": [0, 57.63, 0],
+      "scale": [2.1, 1.464, 1.874],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-11.633, 1.299, 17.198],
+      "rotation": [0, 75.62, 0],
+      "scale": [2.266, 1.221, 1.738],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-9.727, 0.928, 17.107],
+      "rotation": [0, 36.04, 0],
+      "scale": [2.377, 1.271, 2.175],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-7.492, 0.9, 16.884],
+      "rotation": [0, 81.92, 0],
+      "scale": [2.076, 1.686, 1.838],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-6.056, 1.152, 17.111],
+      "rotation": [0, 24.28, 0],
+      "scale": [1.77, 1.233, 2.178],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-3.745, 0.947, 16.899],
+      "rotation": [0, 9.09, 0],
+      "scale": [1.748, 1.558, 1.707],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-1.964, 1.079, 16.876],
+      "rotation": [0, 65.87, 0],
+      "scale": [1.805, 1.451, 1.67],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-0.148, 0.985, 16.908],
+      "rotation": [0, 87.38, 0],
+      "scale": [2.343, 1.213, 2.131],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Bush",
+      "parent": 12,
+      "position": [1.626, 1.058, 17.142],
+      "rotation": [0, 57.77, 0],
+      "scale": [1.78, 1.693, 1.728],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Bush",
+      "parent": 12,
+      "position": [3.555, 1.209, 16.932],
+      "rotation": [0, 26.67, 0],
+      "scale": [1.759, 1.063, 1.95],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Bush",
+      "parent": 12,
+      "position": [5.446, 1.141, 16.949],
+      "rotation": [0, 40.79, 0],
+      "scale": [2.467, 1.339, 1.945],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Bush",
+      "parent": 12,
+      "position": [7.72, 0.973, 16.862],
+      "rotation": [0, 81.76, 0],
+      "scale": [2.354, 1.175, 1.714],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Bush",
+      "parent": 12,
+      "position": [9.544, 1.276, 16.879],
+      "rotation": [0, 85.51, 0],
+      "scale": [2.406, 1.422, 1.853],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Bush",
+      "parent": 12,
+      "position": [11.062, 0.915, 17.185],
+      "rotation": [0, 21.46, 0],
+      "scale": [2.264, 1.18, 2.094],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Bush",
+      "parent": 12,
+      "position": [13.258, 1.017, 16.87],
+      "rotation": [0, 64.83, 0],
+      "scale": [1.755, 1.16, 1.936],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Bush",
+      "parent": 12,
+      "position": [15.311, 1.146, 16.912],
+      "rotation": [0, 82.56, 0],
+      "scale": [1.863, 1.012, 1.762],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Bush",
+      "parent": 12,
+      "position": [16.967, 0.924, 16.871],
+      "rotation": [0, 33.19, 0],
+      "scale": [2.158, 1.092, 1.817],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Bush",
+      "parent": 12,
+      "position": [19.135, 1.292, 17.063],
+      "rotation": [0, 62.21, 0],
+      "scale": [2.168, 1.098, 1.621],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.511, 1.264, 17.08],
+      "rotation": [0, 86.65, 0],
+      "scale": [1.717, 1.445, 1.889],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Hedge west",
+      "position": [-20, 0.4, 0],
+      "scale": [1.4, 1.6, 36],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 4, 1]
+}
+
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.072, 1.3, -16.862],
+      "rotation": [0, 6.77, 0],
+      "scale": [2.137, 1.516, 2.14],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.919, 1.217, -14.958],
+      "rotation": [0, 82.35, 0],
+      "scale": [1.981, 1.48, 2.141],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.033, 1.216, -12.977],
+      "rotation": [0, 77.71, 0],
+      "scale": [2.158, 1.437, 1.829],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.956, 0.932, -11.25],
+      "rotation": [0, 57.55, 0],
+      "scale": [2.495, 1.616, 2.037],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.906, 1.132, -9.467],
+      "rotation": [0, 39.65, 0],
+      "scale": [2.371, 1.059, 2.05],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.959, 1.092, -7.782],
+      "rotation": [0, 20.72, 0],
+      "scale": [2.259, 1.348, 1.969],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.098, 0.905, -5.348],
+      "rotation": [0, 27.09, 0],
+      "scale": [2.243, 1.142, 1.702],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 44,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.936, 1.077, -3.457],
+      "rotation": [0, 80.26, 0],
+      "scale": [1.962, 1.466, 1.719],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 45,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.878, 1.266, -1.841],
+      "rotation": [0, 79.22, 0],
+      "scale": [2.008, 1.408, 1.79],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 46,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.001, 1.235, -0.118],
+      "rotation": [0, 76.38, 0],
+      "scale": [2.269, 1.665, 1.766],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 47,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.02, 1.01, 1.801],
+      "rotation": [0, 19.27, 0],
+      "scale": [2.031, 1.438, 1.896],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 48,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.864, 1.293, 3.789],
+      "rotation": [0, 40.72, 0],
+      "scale": [1.76, 1.022, 2.124],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 49,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.917, 1.128, 5.525],
+      "rotation": [0, 27.81, 0],
+      "scale": [2.333, 1.013, 1.682],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 50,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.19, 1.232, 7.673],
+      "rotation": [0, 21.37, 0],
+      "scale": [1.813, 1.033, 1.978],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 51,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.948, 1.162, 9.568],
+      "rotation": [0, 72.66, 0],
+      "scale": [2.467, 1.479, 1.72],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 52,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.129, 0.904, 11.485],
+      "rotation": [0, 42.5, 0],
+      "scale": [2.271, 1.125, 1.763],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 53,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.921, 1.108, 13.307],
+      "rotation": [0, 55.3, 0],
+      "scale": [2.305, 1.275, 2.075],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 54,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-20.165, 1.273, 15.544],
+      "rotation": [0, 65.01, 0],
+      "scale": [1.804, 1.317, 1.975],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 55,
+      "name": "Hedge east",
+      "position": [20.5, 0.4, 0],
+      "scale": [1.4, 1.6, 36],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 4, 1]
+}
+
+      ]
+    },
+    {
+      "id": 56,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.451, 1.128, -16.754],
+      "rotation": [0, 79.14, 0],
+      "scale": [2.337, 1.661, 1.878],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 57,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.382, 1.189, -15.009],
+      "rotation": [0, 73.65, 0],
+      "scale": [2.213, 1.502, 1.728],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 58,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.692, 1.291, -12.96],
+      "rotation": [0, 48.33, 0],
+      "scale": [2.333, 1.224, 2.146],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 59,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.439, 0.933, -11.087],
+      "rotation": [0, 39.68, 0],
+      "scale": [2.14, 1.538, 1.892],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 60,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.624, 0.926, -9.683],
+      "rotation": [0, 71.99, 0],
+      "scale": [1.838, 1.235, 2.073],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 61,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.359, 1.107, -7.716],
+      "rotation": [0, 65.12, 0],
+      "scale": [2.372, 1.483, 2.167],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 62,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.68, 0.934, -5.604],
+      "rotation": [0, 19.93, 0],
+      "scale": [2.121, 1.203, 2.037],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 63,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.509, 1.237, -3.617],
+      "rotation": [0, 50.4, 0],
+      "scale": [1.949, 1.267, 2.107],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 64,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.383, 1.24, -1.56],
+      "rotation": [0, 87.16, 0],
+      "scale": [2.119, 1.401, 1.721],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 65,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.501, 1.142, 0.122],
+      "rotation": [0, 2.5, 0],
+      "scale": [2.476, 1.361, 1.84],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 66,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.525, 1.096, 2.181],
+      "rotation": [0, 62.19, 0],
+      "scale": [1.753, 1.377, 1.848],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 67,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.669, 1.008, 4.174],
+      "rotation": [0, 42.58, 0],
+      "scale": [1.802, 1.304, 2.089],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 68,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.491, 1.027, 6.04],
+      "rotation": [0, 17.23, 0],
+      "scale": [2.194, 1.648, 1.678],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 69,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.309, 0.978, 7.868],
+      "rotation": [0, 20.45, 0],
+      "scale": [2.25, 1.225, 1.813],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 70,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.342, 1.192, 9.672],
+      "rotation": [0, 11.05, 0],
+      "scale": [2.108, 1.175, 1.719],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 71,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.475, 1.05, 11.518],
+      "rotation": [0, 37.21, 0],
+      "scale": [2.123, 1.112, 1.723],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 72,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.555, 1.112, 13.479],
+      "rotation": [0, 76.61, 0],
+      "scale": [2.189, 1.6, 1.74],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 73,
+      "name": "Bush",
+      "parent": 12,
+      "position": [20.624, 1.261, 15.444],
+      "rotation": [0, 28.43, 0],
+      "scale": [1.952, 1.646, 1.731],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 74,
+      "name": "Hedge south west",
+      "position": [-11.5, 0.4, -16],
+      "scale": [18, 1.6, 1.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 4, 1]
+}
+
+      ]
+    },
+    {
+      "id": 75,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-19.201, 1.255, -16.146],
+      "rotation": [0, 21.54, 0],
+      "scale": [2.281, 1.182, 1.658],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 76,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-17.401, 1.069, -15.884],
+      "rotation": [0, 11.34, 0],
+      "scale": [2.022, 1.48, 1.611],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 77,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-15.879, 1.173, -15.835],
+      "rotation": [0, 87.15, 0],
+      "scale": [1.792, 1.354, 2.055],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 78,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-13.798, 1.174, -16.124],
+      "rotation": [0, 6.35, 0],
+      "scale": [1.785, 1.026, 1.931],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 79,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-11.891, 1.127, -16.141],
+      "rotation": [0, 16.61, 0],
+      "scale": [1.863, 1.588, 2.194],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 80,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-9.744, 0.938, -16.175],
+      "rotation": [0, 85.63, 0],
+      "scale": [2.07, 1.535, 1.796],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 81,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-8.12, 1.106, -16.028],
+      "rotation": [0, 54.08, 0],
+      "scale": [1.711, 1.491, 2.107],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 82,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-6.391, 1.082, -15.904],
+      "rotation": [0, 36.48, 0],
+      "scale": [1.856, 1.116, 1.908],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 83,
+      "name": "Bush",
+      "parent": 12,
+      "position": [-4.591, 1.257, -15.879],
+      "rotation": [0, 63.42, 0],
+      "scale": [2.389, 1.441, 1.843],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 84,
+      "name": "Hedge south east",
+      "position": [11.5, 0.4, -16],
+      "scale": [18, 1.6, 1.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 4, 1]
+}
+
+      ]
+    },
+    {
+      "id": 85,
+      "name": "Bush",
+      "parent": 12,
+      "position": [3.56, 1.102, -15.807],
+      "rotation": [0, 72.43, 0],
+      "scale": [1.907, 1.638, 2.047],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 86,
+      "name": "Bush",
+      "parent": 12,
+      "position": [5.567, 1.226, -16.038],
+      "rotation": [0, 80.69, 0],
+      "scale": [2.404, 1.486, 2.06],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 87,
+      "name": "Bush",
+      "parent": 12,
+      "position": [7.459, 1.062, -15.911],
+      "rotation": [0, 6.35, 0],
+      "scale": [1.973, 1.328, 1.606],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 88,
+      "name": "Bush",
+      "parent": 12,
+      "position": [9.113, 1.155, -15.95],
+      "rotation": [0, 20.89, 0],
+      "scale": [2.456, 1.466, 1.803],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 89,
+      "name": "Bush",
+      "parent": 12,
+      "position": [11.196, 1.128, -15.987],
+      "rotation": [0, 35.06, 0],
+      "scale": [2.5, 1.45, 2.021],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 90,
+      "name": "Bush",
+      "parent": 12,
+      "position": [13.157, 1.292, -16.191],
+      "rotation": [0, 55.39, 0],
+      "scale": [2.291, 1.18, 1.841],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 91,
+      "name": "Bush",
+      "parent": 12,
+      "position": [14.63, 0.978, -16.05],
+      "rotation": [0, 8.86, 0],
+      "scale": [1.901, 1.634, 1.93],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 92,
+      "name": "Bush",
+      "parent": 12,
+      "position": [16.805, 1.287, -15.973],
+      "rotation": [0, 89.56, 0],
+      "scale": [2.21, 1.567, 1.646],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 93,
+      "name": "Bush",
+      "parent": 12,
+      "position": [18.759, 1.204, -16.182],
+      "rotation": [0, 83.71, 0],
+      "scale": [1.828, 1.33, 1.701],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 94,
+      "name": "Miss Odette\u0027s house",
+      "position": [-9.5, 0, 6.5],
+      "rotation": [0, 125, 0],
+      "prefab": "Coral house"
+    },
+    {
+      "id": 95,
+      "name": "Bait shop",
+      "position": [7.2, 0, -6.4],
+      "rotation": [0, -60, 0],
+      "prefab": "Mint house"
+    },
+    {
+      "id": 96,
+      "name": "Yellow house",
+      "position": [-7.6, 0, -7.2],
+      "rotation": [0, 55, 0],
+      "prefab": "Yellow house"
+    },
+    {
+      "id": 97,
+      "name": "Coral house",
+      "position": [8.5, 0, 8.6],
+      "rotation": [0, -130, 0],
+      "prefab": "Coral house"
+    },
+    {
+      "id": 98,
+      "name": "Mint house",
+      "position": [-1.5, 0, 11.6],
+      "rotation": [0, 180, 0],
+      "prefab": "Mint house"
+    },
+    {
+      "id": 99,
+      "name": "Street lamps",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 100,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [-3.2, 0, -5],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 101,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [3.2, 0, -5],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 102,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [-4.2, 0, 4.4],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 103,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [4.4, 0, 4.2],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 104,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [-1.8, 0, -13],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 105,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [1.8, 0, -13],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 106,
+      "name": "Street lamp",
+      "parent": 99,
+      "position": [12, 0, 3.1],
+      "prefab": "Street lamp"
+    },
+    {
+      "id": 107,
+      "name": "Trees",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 108,
+      "name": "Cypress",
+      "parent": 107,
+      "position": [-14.5, 0, -2],
+      "rotation": [0, 178.39, 0],
+      "scale": [1.1, 1.1, 1.1],
+      "prefab": "Cypress"
+    },
+    {
+      "id": 109,
+      "name": "Cypress",
+      "parent": 107,
+      "position": [-15.5, 0, 11.5],
+      "rotation": [0, 220.02, 0],
+      "scale": [1.25, 1.25, 1.25],
+      "prefab": "Cypress"
+    },
+    {
+      "id": 110,
+      "name": "Cypress",
+      "parent": 107,
+      "position": [14.5, 0, -11.5],
+      "rotation": [0, 21.08, 0],
+      "scale": [1.2, 1.2, 1.2],
+      "prefab": "Cypress"
+    },
+    {
+      "id": 111,
+      "name": "Cypress",
+      "parent": 107,
+      "position": [4.4, 0, 14],
+      "rotation": [0, 340.3, 0],
+      "prefab": "Cypress"
+    },
+    {
+      "id": 112,
+      "name": "Young cypress",
+      "parent": 107,
+      "position": [-13.5, 0, -12.5],
+      "rotation": [0, 151.45, 0],
+      "prefab": "Young cypress"
+    },
+    {
+      "id": 113,
+      "name": "Cypress",
+      "parent": 107,
+      "position": [15.5, 0, 12.8],
+      "rotation": [0, 189.63, 0],
+      "scale": [1.05, 1.05, 1.05],
+      "prefab": "Cypress"
+    },
+    {
+      "id": 114,
+      "name": "Young cypress",
+      "parent": 107,
+      "position": [-6, 0, 14],
+      "rotation": [0, 215.22, 0],
+      "scale": [0.95, 0.95, 0.95],
+      "prefab": "Young cypress"
+    },
+    {
+      "id": 115,
+      "name": "Big lamp",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "GreatLamp",
+  "Hint": "{Use} Look at the big lamp",
+  "Reach": 2.6,
+  "EndMenu": "The end",
+  "LitSound": {
+    "asset": "Game/Sounds/lit",
+    "guid": "1be2229058b04416912dbfeae3c0ebd0"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 116,
+      "name": "Plinth",
+      "parent": 115,
+      "position": [0, 0.2, 0],
+      "scale": [2.2, 0.4, 2.2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [0.8, 1, 0.8]
+}
+
+      ]
+    },
+    {
+      "id": 117,
+      "name": "Plinth top",
+      "parent": 115,
+      "position": [0, 0.5, 0],
+      "scale": [1.5, 0.25, 1.5],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Iron",
+    "guid": "04321ae7101248d6884fe445110dd4e8"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [0.8, 1, 0.8]
+}
+
+      ]
+    },
+    {
+      "id": 118,
+      "name": "Column",
+      "parent": 115,
+      "position": [0, 2, 0],
+      "scale": [0.3, 3, 0.3],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Iron",
+    "guid": "04321ae7101248d6884fe445110dd4e8"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 119,
+      "name": "Dish",
+      "parent": 115,
+      "position": [0, 3.5, 0],
+      "scale": [1.2, 0.16, 1.2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 120,
+      "name": "Glass",
+      "parent": 115,
+      "position": [0, 4.2, 0],
+      "scale": [1.1, 1.3, 1.1],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Glass",
+    "guid": "f79e0550dcaa47a48a5b9a89507be266"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 121,
+      "name": "Roof",
+      "parent": 115,
+      "position": [0, 5.15, 0],
+      "scale": [1.6, 0.6, 1.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 122,
+      "name": "Bar",
+      "parent": 115,
+      "position": [0.391, 4.2, 0.387],
+      "scale": [0.07, 1.3, 0.07],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 123,
+      "name": "Bar",
+      "parent": 115,
+      "position": [-0.387, 4.2, 0.391],
+      "scale": [0.07, 1.3, 0.07],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 124,
+      "name": "Bar",
+      "parent": 115,
+      "position": [-0.391, 4.2, -0.387],
+      "scale": [0.07, 1.3, 0.07],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 125,
+      "name": "Bar",
+      "parent": 115,
+      "position": [0.387, 4.2, -0.391],
+      "scale": [0.07, 1.3, 0.07],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 126,
+      "name": "Fire",
+      "active": false,
+      "parent": 115,
+      "position": [0, 4.05, 0],
+      "scale": [0.6, 0.75, 0.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Ember",
+    "guid": "80601332f2d14522ab5b5b1a38752585"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.Particles",
+  "Picture": null,
+  "On": true,
+  "Rate": 40,
+  "Burst": 0,
+  "StartFull": false,
+  "Life": 0.9,
+  "Variety": 0.3,
+  "Area": [0.5, 0, 0.5],
+  "Speed": 1,
+  "Spread": 14,
+  "Gravity": 0,
+  "Drag": 0,
+  "Turning": 0,
+  "Size": 0.7,
+  "EndSize": 0.1,
+  "Color": [1, 0.65, 0.25, 0.7],
+  "EndColor": [0.9, 0.15, 0.03, 0],
+  "Shine": true,
+  "StayBehind": true,
+  "RemoveWhenDone": false,
+  "Layer": 5
+}
+
+      ]
+    },
+    {
+      "id": 127,
+      "name": "Fire",
+      "active": false,
+      "parent": 115,
+      "position": [0, 4.2, 0],
+      "scale": [3.2, 3.2, 3.2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Halo",
+    "guid": "e7250f740643433988e52e40d38d7ea0"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 128,
+      "name": "Miss Odette",
+      "position": [2.1, 0, -1.9],
+      "rotation": [0, 200, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Model3D",
+  "Model": {
+    "asset": "Game/character",
+    "guid": "257d289791c5438590eda98ffdd44811"
+  },
+  "Color": [0.847, 0.627, 0.486, 1],
+  "Material": null,
+  "Parts": [],
+  "Animation": "idle",
+  "MovingAnimation": "",
+  "FastAnimation": "",
+  "FastSpeed": 4,
+  "AirAnimation": "",
+  "FadeTime": 0.2
+}
+,{
+  "$type": "Rose.Scenes.CapsuleCollider",
+  "Offset": [0, 0.4, 0],
+  "Solid": true,
+  "Radius": 0.25,
+  "Height": 0.8
+}
+,{
+  "$type": "Talker",
+  "Hint": "{Use} Talk to Miss Odette",
+  "Reach": 1.6,
+  "Speaker": "Miss Odette",
+  "Says": [
+    {
+      "When": "the lamp is lit",
+      "Text": "Would you look at that. I had forgotten how the gulls look in the morning.\n\nThere is coffee on my porch whenever you want it, baby.",
+      "Gives": ""
+    },
+    {
+      "When": "3 embers",
+      "Text": "All three? Then what are you talking to me for?\n\nGo on. Put them in the lamp.",
+      "Gives": ""
+    },
+    {
+      "When": "!lantern",
+      "Text": "There you are. You can feel it too, can\u0027t you? The big lamp went out, and the haints came up from the bayou.\n\nIt burned on three embers. One drifted off into the bayou, one rolled into the old mill, and the third... the old haint took that one for itself.\n\nTake my lantern. Raise it with {Lantern} when they come close: they can\u0027t stand the light.\n\nAnd if it gets to be too much, stand on a porch. That blue paint is there for a reason.",
+      "Gives": "lantern"
+    },
+    {
+      "When": "",
+      "Text": "The dock is down the street, and the bayou behind it. The mill is on the east side, but nobody has seen the key in years.\n\nLittle June plays out by the water. That child knows where everything is.",
+      "Gives": ""
+    }
+  ],
+  "OpensMenu": ""
+}
+
+      ]
+    },
+    {
+      "id": 129,
+      "name": "Brim",
+      "parent": 128,
+      "position": [0, 0.86, 0],
+      "scale": [0.85, 0.04, 0.85],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": null,
+  "Color": [0.902, 0.8, 0.561, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 130,
+      "name": "Crown",
+      "parent": 128,
+      "position": [0, 1, 0],
+      "scale": [0.42, 0.32, 0.42],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": null,
+  "Color": [0.902, 0.8, 0.561, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 131,
+      "name": "Ribbon",
+      "parent": 128,
+      "position": [0, 0.885, 0],
+      "scale": [0.44, 0.06, 0.44],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": null,
+  "Color": [0.722, 0.263, 0.227, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 132,
+      "name": "Beau",
+      "position": [4.55, 0, -4.9],
+      "rotation": [0, -60, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Model3D",
+  "Model": {
+    "asset": "Game/character",
+    "guid": "257d289791c5438590eda98ffdd44811"
+  },
+  "Color": [0.616, 0.702, 0.784, 1],
+  "Material": null,
+  "Parts": [],
+  "Animation": "idle",
+  "MovingAnimation": "",
+  "FastAnimation": "",
+  "FastSpeed": 4,
+  "AirAnimation": "",
+  "FadeTime": 0.2
+}
+,{
+  "$type": "Rose.Scenes.CapsuleCollider",
+  "Offset": [0, 0.4, 0],
+  "Solid": true,
+  "Radius": 0.25,
+  "Height": 0.8
+}
+,{
+  "$type": "Talker",
+  "Hint": "{Use} Talk to Beau",
+  "Reach": 1.6,
+  "Speaker": "Beau",
+  "Says": [
+    {
+      "When": "the lamp is lit",
+      "Text": "Half price on everything today! On everything but the bait.",
+      "Gives": ""
+    },
+    {
+      "When": "",
+      "Text": "Bait, tackle, and things that fell off a boat. What do you need?",
+      "Gives": ""
+    }
+  ],
+  "OpensMenu": "Shop"
+}
+
+      ]
+    },
+    {
+      "id": 133,
+      "name": "Cap",
+      "parent": 132,
+      "position": [0, 0.86, 0],
+      "scale": [0.5, 0.26, 0.5],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": null,
+  "Color": [0.184, 0.353, 0.478, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 134,
+      "name": "Peak",
+      "parent": 132,
+      "position": [0, 0.86, 0.26],
+      "scale": [0.38, 0.04, 0.3],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": null,
+  "Color": [0.184, 0.353, 0.478, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 135,
+      "name": "Sign to the dock",
+      "position": [1.7, 0, -9.6],
+      "rotation": [0, 180, 0],
+      "components": [{
+  "$type": "Talker",
+  "Hint": "{Use} Read",
+  "Reach": 1.4,
+  "Speaker": "",
+  "Says": [
+    {
+      "When": "",
+      "Text": "South: the dock and the bayou.\nMind the third plank.",
+      "Gives": ""
+    }
+  ],
+  "OpensMenu": ""
+}
+
+      ]
+    },
+    {
+      "id": 136,
+      "name": "Post",
+      "parent": 135,
+      "position": [0, 0.4, 0],
+      "scale": [0.08, 0.8, 0.08],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 137,
+      "name": "Board",
+      "parent": 135,
+      "position": [0, 0.8, 0.03],
+      "scale": [0.9, 0.42, 0.06],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 138,
+      "name": "Sign to the mill",
+      "position": [10, 0, -0.6],
+      "rotation": [0, -90, 0],
+      "components": [{
+  "$type": "Talker",
+  "Hint": "{Use} Read",
+  "Reach": 1.4,
+  "Speaker": "",
+  "Says": [
+    {
+      "When": "",
+      "Text": "East: Thibodeaux Rice Mill.\nClosed. Closed for good.",
+      "Gives": ""
+    }
+  ],
+  "OpensMenu": ""
+}
+
+      ]
+    },
+    {
+      "id": 139,
+      "name": "Post",
+      "parent": 138,
+      "position": [0, 0.4, 0],
+      "scale": [0.08, 0.8, 0.08],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 140,
+      "name": "Board",
+      "parent": 138,
+      "position": [0, 0.8, 0.03],
+      "scale": [0.9, 0.42, 0.06],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 141,
+      "name": "Dock",
+      "position": [0, -0.06, -16.4],
+      "scale": [2.6, 0.2, 5],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 142,
+      "name": "Dock posts",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 143,
+      "name": "Dock post",
+      "parent": 142,
+      "position": [-1.2, 0.35, -14.6],
+      "scale": [0.16, 1.2, 0.16],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 144,
+      "name": "Dock post",
+      "parent": 142,
+      "position": [-1.2, 0.35, -18.4],
+      "scale": [0.16, 1.2, 0.16],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 145,
+      "name": "Dock post",
+      "parent": 142,
+      "position": [1.2, 0.35, -14.6],
+      "scale": [0.16, 1.2, 0.16],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 146,
+      "name": "Dock post",
+      "parent": 142,
+      "position": [1.2, 0.35, -18.4],
+      "scale": [0.16, 1.2, 0.16],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 147,
+      "name": "Sea",
+      "position": [0, -0.55, -34],
+      "scale": [90, 0.1, 29],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Water",
+    "guid": "94f165e326904a23af4ae0a7665a6d6e"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 148,
+      "name": "Under water",
+      "position": [0, -1.55, -34],
+      "scale": [90, 0.7, 29],
+      "components": [{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": false,
+  "Size": [1, 1, 1]
+}
+,{
+  "$type": "Water"
+}
+
+      ]
+    },
+    {
+      "id": 149,
+      "name": "Bottom",
+      "position": [0, -2.6, -34],
+      "scale": [90, 0.5, 29],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Mud",
+    "guid": "b826c28c715c45b2a9fa727c5566c0e6"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 150,
+      "name": "Boat",
+      "position": [0, -0.3, -19.9],
+      "components": [{
+  "$type": "Rose.Scenes.Animations",
+  "StartWith": "bob",
+  "WhilePaused": false,
+  "Clips": [
+    {
+      "Name": "bob",
+      "Length": 3,
+      "Loop": true,
+      "Tracks": [
+        {
+          "Object": "",
+          "What": "Position",
+          "Keys": [
+            {
+              "At": 0,
+              "Value": [0, 0, 0, 0],
+              "Asset": null,
+              "Ease": "Smooth"
+            },
+            {
+              "At": 1.5,
+              "Value": [0, 0.08, 0, 0],
+              "Asset": null,
+              "Ease": "Smooth"
+            },
+            {
+              "At": 3,
+              "Value": [0, 0, 0, 0],
+              "Asset": null,
+              "Ease": "Smooth"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+      ]
+    },
+    {
+      "id": 151,
+      "name": "Hull",
+      "parent": 150,
+      "position": [0, 0.05, 0],
+      "scale": [1.5, 0.4, 2.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Mint boards",
+    "guid": "c8d7dc1a06a448a4bc1da3f7220201ba"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 152,
+      "name": "Bow",
+      "parent": 150,
+      "position": [0, 0.05, -1.6],
+      "rotation": [0, 180, 0],
+      "scale": [1.5, 0.4, 0.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ramp",
+  "Material": {
+    "asset": "Game/Materials/Mint boards",
+    "guid": "c8d7dc1a06a448a4bc1da3f7220201ba"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 153,
+      "name": "Bench",
+      "parent": 150,
+      "position": [0, 0.3, 0.2],
+      "scale": [1.5, 0.08, 0.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 154,
+      "name": "Way to the bayou",
+      "position": [0, 0.05, -17.9],
+      "components": [{
+  "$type": "Doorway",
+  "Hint": "{Use} Take the boat into the bayou",
+  "Reach": 1.6,
+  "LeadsTo": "bayou",
+  "Needs": "lantern",
+  "Shut": "Out there without a light? Talk to Miss Odette first.",
+  "Sound": {
+    "asset": "Game/Sounds/door",
+    "guid": "0e1c5423ada9456692b3814ae458b19a"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 155,
+      "name": "Mill wall",
+      "position": [18.2, 2.2, 1.5],
+      "scale": [4, 4.4, 9],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 156,
+      "name": "Mill roof",
+      "position": [17.1, 5.1, 1.5],
+      "rotation": [0, 90, 0],
+      "scale": [9.8, 1.4, 2.3],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ramp",
+  "Material": {
+    "asset": "Game/Materials/Tin",
+    "guid": "ce976b2e4a9540d086c8c696a8f02a4f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 157,
+      "name": "Mill roof",
+      "position": [19.3, 5.1, 1.5],
+      "rotation": [0, -90, 0],
+      "scale": [9.8, 1.4, 2.3],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ramp",
+  "Material": {
+    "asset": "Game/Materials/Tin",
+    "guid": "ce976b2e4a9540d086c8c696a8f02a4f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 158,
+      "name": "Mill door",
+      "position": [16.17, 0.95, 1.5],
+      "scale": [0.1, 1.9, 1.5],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 159,
+      "name": "Mill lock",
+      "position": [16.1, 0.95, 1.1],
+      "scale": [0.08, 0.26, 0.2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Brass",
+    "guid": "068c27cf8f9f49d88b9df0d37d45a88f"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 160,
+      "name": "Mill wheel",
+      "position": [17.6, 2.1, -3.6],
+      "components": [{
+  "$type": "Rose.Scenes.Spin",
+  "Speed": [0, 0, 14]
+}
+
+      ]
+    },
+    {
+      "id": 161,
+      "name": "Axle",
+      "parent": 160,
+      "position": [0, 0, 0.3],
+      "rotation": [90, 0, 0],
+      "scale": [0.4, 1.2, 0.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 162,
+      "name": "Paddle",
+      "parent": 160,
+      "position": [1.3, 0, -0.2],
+      "scale": [1.6, 0.14, 0.8],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 163,
+      "name": "Paddle",
+      "parent": 160,
+      "position": [0.65, 1.126, -0.2],
+      "rotation": [0, 0, 60],
+      "scale": [1.6, 0.14, 0.8],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 164,
+      "name": "Paddle",
+      "parent": 160,
+      "position": [-0.65, 1.126, -0.2],
+      "rotation": [0, 0, 120],
+      "scale": [1.6, 0.14, 0.8],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 165,
+      "name": "Paddle",
+      "parent": 160,
+      "position": [-1.3, 0, -0.2],
+      "rotation": [0, 0, 180],
+      "scale": [1.6, 0.14, 0.8],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 166,
+      "name": "Paddle",
+      "parent": 160,
+      "position": [-0.65, -1.126, -0.2],
+      "rotation": [0, 0, 240],
+      "scale": [1.6, 0.14, 0.8],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 167,
+      "name": "Paddle",
+      "parent": 160,
+      "position": [0.65, -1.126, -0.2],
+      "rotation": [0, 0, 300],
+      "scale": [1.6, 0.14, 0.8],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 168,
+      "name": "Rim",
+      "parent": 160,
+      "position": [0, 0, -0.62],
+      "rotation": [90, 0, 0],
+      "scale": [3.6, 0.06, 3.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 169,
+      "name": "Way into the mill",
+      "position": [15.9, 0.05, 1.5],
+      "rotation": [0, -90, 0],
+      "components": [{
+  "$type": "Doorway",
+  "Hint": "{Use} Open the mill",
+  "Reach": 1.6,
+  "LeadsTo": "mill",
+  "Needs": "Mill key",
+  "Shut": "Locked. The lock is old, but it is a good one.",
+  "Sound": {
+    "asset": "Game/Sounds/door",
+    "guid": "0e1c5423ada9456692b3814ae458b19a"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 170,
+      "name": "Porch light",
+      "position": [15.9, 2.2, 1.5],
+      "scale": [0.22, 0.22, 0.22],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Lamp light",
+    "guid": "e0b9b6eb8cec4fc695481efbb0ed0016"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 171,
+      "name": "Coins",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 172,
+      "name": "Coin",
+      "parent": 171,
+      "position": [-6.9, 0.4, 3.9],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 173,
+      "name": "Coin",
+      "parent": 171,
+      "position": [-3.4, 0.4, -9.4],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 174,
+      "name": "Coin",
+      "parent": 171,
+      "position": [3.7, 0.4, -12.2],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 175,
+      "name": "Coin",
+      "parent": 171,
+      "position": [11.8, 0.4, -3.2],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 176,
+      "name": "Coin",
+      "parent": 171,
+      "position": [-12, 0.4, 1.5],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 177,
+      "name": "Coin",
+      "parent": 171,
+      "position": [6.2, 0.4, 12.2],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 178,
+      "name": "Coin",
+      "parent": 171,
+      "position": [-10, 0.4, 11.3],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 179,
+      "name": "Coin",
+      "parent": 171,
+      "position": [12.8, 0.4, 6],
+      "rotation": [0, 0, 90],
+      "scale": [0.36, 0.06, 0.36],
+      "prefab": "Coin"
+    },
+    {
+      "id": 180,
+      "name": "Barrels",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 181,
+      "name": "Barrel",
+      "parent": 180,
+      "position": [9.4, 0.38, -3.9],
+      "scale": [0.6, 0.76, 0.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 182,
+      "name": "Barrel",
+      "parent": 180,
+      "position": [9.9, 0.38, -4.8],
+      "scale": [0.6, 0.76, 0.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 183,
+      "name": "Barrel",
+      "parent": 180,
+      "position": [-5.1, 0.38, -9.1],
+      "scale": [0.6, 0.76, 0.6],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 184,
+      "name": "Fireflies",
+      "position": [0, 1.2, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Particles",
+  "Picture": null,
+  "On": true,
+  "Rate": 14,
+  "Burst": 0,
+  "StartFull": true,
+  "Life": 5,
+  "Variety": 0.6,
+  "Area": [34, 2, 28],
+  "Speed": 0.35,
+  "Spread": 180,
+  "Gravity": 0,
+  "Drag": 0,
+  "Turning": 0,
+  "Size": 0.07,
+  "EndSize": 0.07,
+  "Color": [1, 0.95, 0.45, 0.95],
+  "EndColor": [0.7, 1, 0.3, 0],
+  "Shine": true,
+  "StayBehind": true,
+  "RemoveWhenDone": false,
+  "Layer": 5
+}
+
+      ]
+    },
+    {
+      "id": 185,
+      "name": "Shop",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Menu",
+  "Escape": false,
+  "OpenAtStart": false,
+  "Pauses": true,
+  "Shade": [0.04, 0.03, 0.07, 0.6]
+}
+
+      ]
+    },
+    {
+      "id": 186,
+      "name": "Shop panel",
+      "parent": 185,
+      "position": [0, 30, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Size": [560, 420],
+  "Color": [0.08, 0.09, 0.16, 0.86],
+  "Picture": null
+}
+
+      ]
+    },
+    {
+      "id": 187,
+      "name": "Shop title",
+      "parent": 186,
+      "position": [0, -22, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Top",
+  "Layer": 0,
+  "Text": "Bait and Sundries",
+  "Font": null,
+  "Size": 40,
+  "Color": [1, 0.78, 0.455, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 188,
+      "name": "Heart button",
+      "parent": 186,
+      "position": [0, 60, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Button",
+  "Does": "Nothing",
+  "Target": "",
+  "Size": [500, 58],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 23,
+  "Font": null,
+  "Sound": null,
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+,{
+  "$type": "ShopItem",
+  "Title": "A bowl of gumbo, one more heart",
+  "Price": 8,
+  "Adds": "hearts",
+  "Most": 3,
+  "Sound": {
+    "asset": "Game/Sounds/buy",
+    "guid": "4939dcfc9b544e3594e117910acaa0d7"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 189,
+      "name": "Reach button",
+      "parent": 186,
+      "position": [0, -14, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Button",
+  "Does": "Nothing",
+  "Target": "",
+  "Size": [500, 58],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 23,
+  "Font": null,
+  "Sound": null,
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+,{
+  "$type": "ShopItem",
+  "Title": "Lamp oil, a wider light",
+  "Price": 10,
+  "Adds": "reach",
+  "Most": 2,
+  "Sound": {
+    "asset": "Game/Sounds/buy",
+    "guid": "4939dcfc9b544e3594e117910acaa0d7"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 190,
+      "name": "Leave shop button",
+      "parent": 186,
+      "position": [0, -120, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Leave",
+  "Does": "CloseMenu",
+  "Target": "",
+  "Size": [500, 58],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 191,
+      "name": "The end",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Menu",
+  "Escape": false,
+  "OpenAtStart": false,
+  "Pauses": true,
+  "Shade": [0.2, 0.1, 0.05, 0.35]
+}
+
+      ]
+    },
+    {
+      "id": 192,
+      "name": "End title",
+      "parent": 191,
+      "position": [0, 150, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "The lamp burns again",
+  "Font": null,
+  "Size": 64,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 193,
+      "name": "End words",
+      "parent": 191,
+      "position": [0, 60, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "The haints have gone back to sleep under the cypresses,\nand Pearl Landing has its morning back.",
+  "Font": null,
+  "Size": 28,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Center",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 194,
+      "name": "Stay button",
+      "parent": 191,
+      "position": [0, -60, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Stay a while",
+  "Does": "CloseMenu",
+  "Target": "",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 195,
+      "name": "End title button",
+      "parent": 191,
+      "position": [0, -130, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "To the title screen",
+  "Does": "GoToScene",
+  "Target": "title",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    }
+  ]
+}

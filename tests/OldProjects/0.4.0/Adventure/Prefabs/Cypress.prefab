@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 15,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Cypress",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 2,
+      "name": "Trunk",
+      "parent": 1,
+      "position": [0, 2.65, 0],
+      "scale": [0.55, 7.7, 0.55],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Foot",
+      "parent": 1,
+      "position": [0, 0.1, 0],
+      "scale": [1.43, 2.6, 1.43],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Knee",
+      "parent": 1,
+      "position": [1.237, -0.05, 0.167],
+      "scale": [0.24, 0.882, 0.24],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Knee",
+      "parent": 1,
+      "position": [-0.301, -0.05, 1.03],
+      "scale": [0.24, 0.725, 0.24],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Knee",
+      "parent": 1,
+      "position": [-0.925, -0.05, -0.795],
+      "scale": [0.24, 0.547, 0.24],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Knee",
+      "parent": 1,
+      "position": [0.144, -0.05, -1.235],
+      "scale": [0.24, 0.716, 0.24],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Leaves",
+      "parent": 1,
+      "position": [0.652, 5.4, 0.622],
+      "rotation": [-0.87, 64.94, -4.34],
+      "scale": [2.5, 0.75, 2.5],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Moss",
+      "parent": 1,
+      "position": [1.049, 4.55, 1.002],
+      "rotation": [-90, 46.32, 0],
+      "scale": [1.5, 1, 1.7],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ground",
+  "Material": {
+    "asset": "Game/Materials/Moss",
+    "guid": "06c2cc6f47f94903a208498d3acee145"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Leaves",
+      "parent": 1,
+      "position": [-1.094, 5.82, 0.792],
+      "rotation": [-7.51, 2.29, 0.66],
+      "scale": [2.25, 0.75, 2.25],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Moss",
+      "parent": 1,
+      "position": [-1.54, 4.97, 1.114],
+      "rotation": [-90, -54.11, 0],
+      "scale": [1.5, 1, 1.7],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ground",
+  "Material": {
+    "asset": "Game/Materials/Moss",
+    "guid": "06c2cc6f47f94903a208498d3acee145"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Leaves",
+      "parent": 1,
+      "position": [-0.645, 6.24, -0.879],
+      "rotation": [-4.53, 37.99, -7.54],
+      "scale": [2, 0.75, 2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Moss",
+      "parent": 1,
+      "position": [-0.971, 5.39, -1.323],
+      "rotation": [-90, -143.72, 0],
+      "scale": [1.5, 1, 1.7],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ground",
+  "Material": {
+    "asset": "Game/Materials/Moss",
+    "guid": "06c2cc6f47f94903a208498d3acee145"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Leaves",
+      "parent": 1,
+      "position": [0.243, 6.66, -1.092],
+      "rotation": [-0.07, 20.98, -4.31],
+      "scale": [1.75, 0.75, 1.75],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Leaves",
+    "guid": "88dbc37c44104a21a1089b60e4179b2d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Moss",
+      "parent": 1,
+      "position": [0.363, 5.81, -1.629],
+      "rotation": [-90, -192.57, 0],
+      "scale": [1.5, 1, 1.7],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ground",
+  "Material": {
+    "asset": "Game/Materials/Moss",
+    "guid": "06c2cc6f47f94903a208498d3acee145"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    }
+  ]
+}

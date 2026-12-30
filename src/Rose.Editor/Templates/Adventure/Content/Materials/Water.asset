@@ -1,0 +1,18 @@
+{
+  "$type": "Rose.Scenes.Material",
+  "Color": [
+    0.184,
+    0.416,
+    0.42
+  ],
+  "Opacity": 0.72,
+  "Roughness": 0.12,
+  "Bumps": {
+    "asset": "Game/Pictures/ripples"
+  },
+  "BumpDepth": 0.35,
+  "PictureSize": [
+    5,
+    5
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 5,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Boardwalk",
+      "position": [0, 0, 0],
+      "scale": [1.5, 0.14, 3],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Box",
+  "Material": {
+    "asset": "Game/Materials/Wood",
+    "guid": "eb20e1c81a1f4faebaad9993fe1cf756"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Post",
+      "parent": 1,
+      "position": [-0.5, -2, -0.42],
+      "scale": [0.09, 6.5, 0.045],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Post",
+      "parent": 1,
+      "position": [-0.5, -2, 0.42],
+      "scale": [0.09, 6.5, 0.045],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Post",
+      "parent": 1,
+      "position": [0.5, -2, -0.42],
+      "scale": [0.09, 6.5, 0.045],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Post",
+      "parent": 1,
+      "position": [0.5, -2, 0.42],
+      "scale": [0.09, 6.5, 0.045],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Dark wood",
+    "guid": "e5078f62d89e4c19acdac0c666ec83b2"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    }
+  ]
+}

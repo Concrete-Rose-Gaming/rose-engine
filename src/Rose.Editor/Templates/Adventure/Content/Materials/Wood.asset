@@ -1,0 +1,16 @@
+{
+  "$type": "Rose.Scenes.Material",
+  "Color": [
+    0.612,
+    0.478,
+    0.361
+  ],
+  "Picture": {
+    "asset": "Game/Pictures/wood"
+  },
+  "PictureSize": [
+    1.6,
+    1.6
+  ],
+  "Roughness": 0.85
+}

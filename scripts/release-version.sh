@@ -12,6 +12,8 @@ if gh release view "v$version" >/dev/null 2>&1; then
   echo "$version is published already. Give Directory.Build.props the next number." >&2
   exit 1
 fi
-files=("$folder"/RoseEngine-*)
-[[ -f "${files[0]}" ]] || { echo "$folder has no archives" >&2; exit 1; }
+files=("$folder"/RoseEngine-{Windows.zip,Mac.zip,Linux.tar.gz})
+for file in "${files[@]}"; do
+  [[ -f "$file" ]] || { echo "$(basename "$file") was not built or did not pass, and a numbered release has every system" >&2; exit 1; }
+done
 gh release create "v$version" --target "$SHA" --title "Rose Engine $version" --notes "$notes" "${files[@]}"

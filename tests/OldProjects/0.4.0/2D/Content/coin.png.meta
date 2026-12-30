@@ -1,0 +1,4 @@
+# Rose asset metadata. Keep this file with its asset; the guid is its identity.
+guid = acb3f89c6310473996c07e6046832dbf
+frame_width = 40
+frame_ms = 110

@@ -1,0 +1,961 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 42,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Screen",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 2,
+      "name": "Hud",
+      "parent": 1,
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Hud"
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Heart",
+      "parent": 2,
+      "position": [22, -20, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [36, 36],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/heart",
+    "guid": "9d0931353a5745c1bd74bdf83037d3f6"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Heart",
+      "parent": 2,
+      "position": [64, -20, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [36, 36],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/heart",
+    "guid": "9d0931353a5745c1bd74bdf83037d3f6"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Heart",
+      "parent": 2,
+      "position": [106, -20, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [36, 36],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/heart",
+    "guid": "9d0931353a5745c1bd74bdf83037d3f6"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Heart",
+      "parent": 2,
+      "position": [148, -20, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [36, 36],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/heart",
+    "guid": "9d0931353a5745c1bd74bdf83037d3f6"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Heart",
+      "parent": 2,
+      "position": [190, -20, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [36, 36],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/heart",
+    "guid": "9d0931353a5745c1bd74bdf83037d3f6"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Heart",
+      "parent": 2,
+      "position": [232, -20, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [36, 36],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/heart",
+    "guid": "9d0931353a5745c1bd74bdf83037d3f6"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Coin picture",
+      "parent": 2,
+      "position": [24, -66, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [30, 30],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/coin-icon",
+    "guid": "e4fd151ee7e24146851619b059a5b30f"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Coins",
+      "parent": 2,
+      "position": [62, -66, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Text": "0",
+  "Font": null,
+  "Size": 28,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Ember picture",
+      "parent": 2,
+      "position": [124, -64, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Size": [32, 32],
+  "Color": [1, 1, 1, 1],
+  "Picture": {
+    "asset": "Game/Pictures/ember-icon",
+    "guid": "272130eef1cd4d3f963781acff7c3724"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Embers",
+      "parent": 2,
+      "position": [162, -66, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Text": "0 / 3",
+  "Font": null,
+  "Size": 28,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Task",
+      "parent": 2,
+      "position": [24, -108, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Text": "",
+  "Font": null,
+  "Size": 21,
+  "Color": [0.86, 0.9, 0.88, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Hint",
+      "parent": 2,
+      "position": [0, 64, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Bottom",
+  "Layer": 0,
+  "Text": "",
+  "Font": null,
+  "Size": 30,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Message",
+      "parent": 1,
+      "position": [0, -150, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Top",
+  "Layer": 0,
+  "Text": "",
+  "Font": null,
+  "Size": 30,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+,{
+  "$type": "Messages",
+  "Seconds": 4
+}
+
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Speech",
+      "parent": 1,
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Menu",
+  "Escape": false,
+  "OpenAtStart": false,
+  "Pauses": true,
+  "Shade": [0.02, 0.03, 0.08, 0.25]
+}
+
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Speech box",
+      "parent": 16,
+      "position": [0, 28, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "Bottom",
+  "Layer": 0,
+  "Size": [900, 220],
+  "Color": [0.08, 0.09, 0.16, 0.86],
+  "Picture": null
+}
+
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Speaker",
+      "parent": 17,
+      "position": [28, -16, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Text": "",
+  "Font": null,
+  "Size": 26,
+  "Color": [1, 0.78, 0.455, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Words",
+      "parent": 17,
+      "position": [28, -54, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "TopLeft",
+  "Layer": 0,
+  "Text": "",
+  "Font": null,
+  "Size": 26,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 844
+}
+
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Go on button",
+      "parent": 17,
+      "position": [-18, 16, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "BottomRight",
+  "Layer": 0,
+  "Text": "Go on",
+  "Does": "Nothing",
+  "Target": "",
+  "Size": [170, 46],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 24,
+  "Font": null,
+  "Sound": null,
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+,{
+  "$type": "SpeechBox",
+  "Speed": 55,
+  "LetterSound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Pause menu",
+      "parent": 1,
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Menu",
+  "Escape": true,
+  "OpenAtStart": false,
+  "Pauses": true,
+  "Shade": [0.04, 0.03, 0.07, 0.6]
+}
+
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Paused",
+      "parent": 21,
+      "position": [0, 270, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Paused",
+  "Font": null,
+  "Size": 52,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Resume button",
+      "parent": 21,
+      "position": [0, 190, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Resume",
+  "Does": "CloseMenu",
+  "Target": "",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Save button",
+      "parent": 21,
+      "position": [0, 124, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Save game",
+  "Does": "SaveGame",
+  "Target": "",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Load button",
+      "parent": 21,
+      "position": [0, 58, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Load game",
+  "Does": "LoadGame",
+  "Target": "",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Controls button",
+      "parent": 21,
+      "position": [0, -8, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Controls",
+  "Does": "OpenMenu",
+  "Target": "Controls menu",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Title button",
+      "parent": 21,
+      "position": [0, -74, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "To the title screen",
+  "Does": "GoToScene",
+  "Target": "title",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Volume text",
+      "parent": 21,
+      "position": [0, -150, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Volume",
+  "Font": null,
+  "Size": 24,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Volume slider",
+      "parent": 21,
+      "position": [0, -182, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Slider",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Value": 1,
+  "PlayerMovesIt": true,
+  "Controls": "Volume",
+  "Size": [260, 24],
+  "Color": [0.29, 0.25, 0.4, 1],
+  "FullColor": [0.95, 0.78, 0.35, 1],
+  "LitColor": [0.8, 0.3, 0.42, 1]
+}
+
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Controls menu",
+      "parent": 1,
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Menu",
+  "Escape": false,
+  "OpenAtStart": false,
+  "Pauses": true,
+  "Shade": [0.04, 0.03, 0.07, 0.6]
+}
+
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Controls title",
+      "parent": 30,
+      "position": [0, 290, 0],
+      "components": [{
+  "$type": "Rose.Scenes.ScreenText",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Controls",
+  "Font": null,
+  "Size": 50,
+  "Color": [0.99, 0.95, 0.86, 1],
+  "Align": "Left",
+  "Wrap": 0
+}
+
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Up key",
+      "parent": 30,
+      "position": [-175, 215, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Up: {Up}",
+  "Does": "ChangeKey",
+  "Target": "Up",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Down key",
+      "parent": 30,
+      "position": [175, 215, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Down: {Down}",
+  "Does": "ChangeKey",
+  "Target": "Down",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Left key",
+      "parent": 30,
+      "position": [-175, 149, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Left: {Left}",
+  "Does": "ChangeKey",
+  "Target": "Left",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Right key",
+      "parent": 30,
+      "position": [175, 149, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Right: {Right}",
+  "Does": "ChangeKey",
+  "Target": "Right",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Jump key",
+      "parent": 30,
+      "position": [-175, 83, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Jump: {Jump}",
+  "Does": "ChangeKey",
+  "Target": "Jump",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Run key",
+      "parent": 30,
+      "position": [175, 83, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Run: {Run}",
+  "Does": "ChangeKey",
+  "Target": "Run",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Use key",
+      "parent": 30,
+      "position": [-175, 17, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Talk, open, use: {Use}",
+  "Does": "ChangeKey",
+  "Target": "Use",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Lantern key",
+      "parent": 30,
+      "position": [175, 17, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Raise the lantern: {Lantern}",
+  "Does": "ChangeKey",
+  "Target": "Lantern",
+  "Size": [330, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Reset keys button",
+      "parent": 30,
+      "position": [0, -60, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Reset",
+  "Does": "ResetKeys",
+  "Target": "",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Controls back button",
+      "parent": 30,
+      "position": [0, -130, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Button",
+  "Spot": "Middle",
+  "Layer": 0,
+  "Text": "Back",
+  "Does": "CloseMenu",
+  "Target": "",
+  "Size": [320, 54],
+  "Color": [0.184, 0.29, 0.333, 1],
+  "LitColor": [0.784, 0.333, 0.239, 1],
+  "Picture": null,
+  "TextColor": [1, 1, 1, 1],
+  "TextSize": 26,
+  "Font": null,
+  "Sound": {
+    "asset": "Game/Sounds/letter",
+    "guid": "2a6befeb6cf8425ca638f8d846b8ef83"
+  },
+  "SavedText": "Saved",
+  "WaitingText": "Press a key",
+  "ConnectingText": "Connecting..."
+}
+
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Curtain",
+      "parent": 1,
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Panel",
+  "Spot": "Middle",
+  "Layer": 390,
+  "Size": [0, 0],
+  "Color": [0.02, 0.02, 0.05, 0],
+  "Picture": null
+}
+,{
+  "$type": "Curtain",
+  "Seconds": 0.6
+}
+
+      ]
+    }
+  ]
+}

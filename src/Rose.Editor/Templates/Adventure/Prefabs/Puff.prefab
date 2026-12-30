@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 1,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Puff",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Particles",
+  "Picture": null,
+  "On": true,
+  "Rate": 0,
+  "Burst": 40,
+  "StartFull": false,
+  "Life": 1.1,
+  "Variety": 0.6,
+  "Area": [0, 0, 0],
+  "Speed": 2,
+  "Spread": 180,
+  "Gravity": -1,
+  "Drag": 2.4,
+  "Turning": 0,
+  "Size": 0.28,
+  "EndSize": 0.05,
+  "Color": [0.75, 0.92, 1, 0.7],
+  "EndColor": [0.5, 0.8, 1, 0],
+  "Shine": true,
+  "StayBehind": true,
+  "RemoveWhenDone": true,
+  "Layer": 5
+}
+
+      ]
+    }
+  ]
+}

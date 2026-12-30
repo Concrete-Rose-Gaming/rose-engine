@@ -69,6 +69,7 @@ internal sealed unsafe partial class EditorApp
         ("2D", "2D starter", "A small platformer: a character to run and jump with, coins to collect and a script to read."),
         ("3D", "3D starter", "A 3D character to walk around a small course, with a camera that follows."),
         ("Online", "Online starter", "A small island where several players collect coins together, with a server and a scene to begin in."),
+        ("Adventure", "The Last Lantern", "A whole small 3D adventure to play and take apart: people, a shop, spirits, puzzles, saved games."),
         ("Empty", "Empty", "Just a camera."),
     ];
 

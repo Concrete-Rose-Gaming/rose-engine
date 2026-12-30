@@ -15,6 +15,7 @@ public partial class TouchLog : Behaviour
 }
 
 /// <summary>Scenes, playing them, and what the editor does with a project, without a window.</summary>
+[Collection("scripts")] // the scripts of a project are known to all while they are loaded
 public sealed class EditorTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("rose-editor-").FullName;
@@ -244,7 +245,7 @@ public sealed class EditorTests : IDisposable
     [Fact]
     public void EveryStarterProjectBuildsAndItsScenesKnowEveryScript()
     {
-        foreach (var kind in new[] { "2D", "3D", "Online", "Empty" })
+        foreach (var kind in new[] { "2D", "3D", "Online", "Adventure", "Empty" })
         {
             var project = EditorProject.Create(Path.Combine(_folder, kind), "A \"game\"", Template(kind));
             var build = project.Build();

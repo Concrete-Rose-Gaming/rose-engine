@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": false,
+    "background": [0.16, 0.14, 0.24],
+    "realistic": false,
+    "sun": [50, -40]
+  },
+  "lastId": 1,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Coin",
+      "position": [0, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Sprite",
+          "Picture": {
+            "asset": "Game/coin"
+          },
+          "Layer": 3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [40, 40, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Coin",
+          "Sound": {
+            "asset": "Game/Sounds/coin"
+          }
+        },
+        {
+          "$type": "Rose.Scenes.Animations",
+          "StartWith": "bob",
+          "Clips": [
+            {
+              "Name": "bob",
+              "Length": 1.6,
+              "Loop": true,
+              "Tracks": [
+                {
+                  "What": "Position",
+                  "Keys": [
+                    {
+                      "At": 0,
+                      "Value": [0, 0, 0, 0]
+                    },
+                    {
+                      "At": 0.8,
+                      "Value": [0, 8, 0, 0]
+                    },
+                    {
+                      "At": 1.6,
+                      "Value": [0, 0, 0, 0]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

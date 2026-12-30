@@ -1,0 +1,10 @@
+{
+  "name": "My Game",
+  "startScene": "title",
+  "width": 1280,
+  "height": 720,
+  "controls": {
+    "Use": ["E", "Pad North"],
+    "Lantern": ["F", "Mouse Left", "Pad RightTrigger"]
+  }
+}
