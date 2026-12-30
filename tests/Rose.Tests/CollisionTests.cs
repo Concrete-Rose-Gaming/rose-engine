@@ -174,7 +174,7 @@ public sealed class CollisionTests : IDisposable
         var u = is3D ? 1f : 64f;
         With(scene, "slope", default, Box(100 * u, u, 20 * u)).Rotation = new(0, 0, degrees);
         var me = With(scene, "me", new(0, 5 * u, 0), box ? Box(0.6f * u, u, 0.6f * u) : new CapsuleCollider { Radius = 0.3f * u, Height = u },
-            new PlayerControl { Style = ControlStyle.Platformer, Speed = 5 * u, Gravity = 20 * u, JumpHeight = u });
+            new PlayerControl { Style = ControlStyle.Platformer, Speed = 5 * u, Gravity = 20 * u, JumpHeight = u, TurnTime = 0 });
         var play = Play(scene);
         Run(play, 1.5f);
         return (play, me);

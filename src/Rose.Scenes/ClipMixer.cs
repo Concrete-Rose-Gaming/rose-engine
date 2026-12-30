@@ -21,7 +21,8 @@ internal sealed class Motion
 
     public void Update(SceneObject o, float seconds)
     {
-        var position = new Vector3(o.WorldPosition.X, 0, o.WorldPosition.Z);
+        // Being taken along by a platform is not walking.
+        var position = (o.WorldPosition - o.Ridden) with { Y = 0 };
         var gone = _last is { } last ? Vector3.Distance(last, position) : 0;
         // Positions change on fixed ticks, which not every drawn frame has: a short wait keeps it from flickering.
         _still = gone > 1e-4f ? 0 : _still + seconds;

@@ -197,6 +197,28 @@ public sealed partial class Input
     public Vector2 Pointer { get; private set; }
     /// <summary>False until the mouse has been over the window, and after it leaves: nothing should look hovered then.</summary>
     public bool HasPointer { get; private set; }
+    /// <summary>
+    /// Set it, and the pointer is gone and the mouse stays with the game, to turn a camera with <see cref="MouseMoved"/>. Then
+    /// there is no <see cref="Pointer"/>. Clear it for a menu.
+    /// </summary>
+    public bool HoldsMouse
+    {
+        get => _holds;
+        set
+        {
+            _holds = value;
+            if (value) HasPointer = false;
+        }
+    }
+    private bool _holds;
+
+    /// <summary>How far the mouse has moved since the last frame, in window units, +y down: for <c>Update</c>.</summary>
+    public Vector2 MouseMoved { get; private set; }
+
+    /// <summary>Feed a movement of the mouse (the engine does this; tests can too).</summary>
+    public void AddMouseMove(Vector2 by) => MouseMoved += by;
+    internal void EndFrame() => MouseMoved = default;
+
     /// <summary>Framebuffer pixels per window unit, for high-density screens. The engine keeps it current.</summary>
     internal float PixelDensity { get; set; } = 1f;
     /// <summary>Where the game's picture starts in the window, in framebuffer pixels (<see cref="Render.Renderer.View"/>).</summary>
@@ -213,6 +235,7 @@ public sealed partial class Input
     /// <summary>Feed the pointer position in framebuffer pixels (the engine does this; tests can too).</summary>
     public void SetPointer(Vector2 position)
     {
+        if (HoldsMouse) return;
         Pointer = position;
         HasPointer = true;
     }
@@ -270,6 +293,7 @@ public sealed partial class Input
                 SetKey((Key)e.Key.Scancode, false);
                 break;
             case SDL.EventType.MouseMotion:
+                AddMouseMove(new Vector2(e.Motion.XRel, e.Motion.YRel));
                 SetPointer(new Vector2(e.Motion.X, e.Motion.Y) * PixelDensity - Origin);
                 break;
             case SDL.EventType.MouseButtonDown:

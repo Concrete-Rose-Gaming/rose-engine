@@ -28,6 +28,15 @@ public sealed partial class GameCamera : Behaviour
     [DataTip("How many pixels a Camera Picture of it has, across and up. More is sharper and takes longer to draw.")]
     public Vector2 PictureSize = new(640, 360);
 
+    [DataTip("3D: the player turns it around what it follows, with the mouse or the right stick of a gamepad.")]
+    public bool PlayerTurns;
+    [DataTip("PlayerTurns: how far it stays from what it follows, in units, if no wall is in the way. 0 looks out of its eyes.")]
+    public float Distance = 5;
+    [DataTip("PlayerTurns: how far above the place of what it follows it looks, in units: at the height of its eyes.")]
+    public float LookHeight = 1.5f;
+    [DataTip("PlayerTurns: how fast it turns. 2 is twice as fast.")]
+    public float TurnSpeed = 1;
+
     internal bool FillsWindow => Part.X <= 0 && Part.Y <= 0 && Part.X + Part.Z >= 1 && Part.Y + Part.W >= 1;
     internal (int Width, int Height) Pixels
     {
@@ -38,14 +47,44 @@ public sealed partial class GameCamera : Behaviour
         }
     }
 
-    private Vector3? _offset;
+    private Vector3? _offset, _pivot;
+    /// <summary>A wall has pushed it so close that it would show what it follows from within.</summary>
+    private bool _inside;
+
+    /// <summary>It looks out of the eyes of an object, which is not seen itself then.</summary>
+    internal bool SeesFrom(SceneObject o) => Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0 && Scene.Find(Follow) == o;
 
     public override void Update(float seconds)
     {
+        _inside = false;
         if (Follow.Length == 0 || Scene.Find(Follow) is not { } target) return;
+        if (Scene.Is3D && PlayerTurns) { Turn(target, seconds); return; }
         _offset ??= Scene.Is3D ? Object.WorldPosition - target.WorldPosition : new Vector3(0, 0, Object.WorldPosition.Z - target.WorldPosition.Z);
         var wanted = target.WorldPosition + _offset.Value;
         Object.WorldPosition = Softness <= 0 ? wanted : Vector3.Lerp(Object.WorldPosition, wanted, 1f - MathF.Exp(-seconds / (Softness * 0.5f)));
+    }
+
+    private void Turn(SceneObject target, float seconds)
+    {
+        var input = Input;
+        input.HoldsMouse = true;
+        // A stick turns half around in a second when it is pushed all the way.
+        var turn = (input.MouseMoved * 0.12f + new Vector2(1, -1) * input.Stick(PadStick.Right) * 180 * seconds) * TurnSpeed;
+        var look = Object.Rotation;
+        look = new Vector3(Math.Clamp(MathF.IEEERemainder(look.X, 360) + turn.Y, -85, 85), look.Y + turn.X, 0);
+        Object.Rotation = look;
+
+        var wanted = target.WorldPosition + new Vector3(0, LookHeight, 0);
+        // Eyes are where the head is; from behind it may trail a little.
+        _pivot = _pivot is not { } last || Distance <= 0 || Softness <= 0 ? wanted : Vector3.Lerp(last, wanted, 1f - MathF.Exp(-seconds / (Softness * 0.2f)));
+        var back = -Vector3.Transform(Vector3.UnitZ, Object.WorldOrientation);
+        var far = MathF.Max(0, Distance);
+        // In front of a wall, not in it or behind it.
+        const float room = 0.25f;
+        if (far > 0 && Scene.Look(_pivot.Value, back, far + room, target) is { } wall) far = MathF.Max(0.1f, wall.Distance - room);
+        Object.WorldPosition = _pivot.Value + back * far;
+        _inside = far < 0.6f;
+        if (Distance <= 0) target.Rotation.Y = look.Y;
     }
 
     /// <summary>Look through it: the renderer's camera is placed where it is, and its picture gets its effects.</summary>
@@ -53,6 +92,7 @@ public sealed partial class GameCamera : Behaviour
     {
         Place(renderer.Camera, renderer.ViewSize, Scene.Is3D, Object.WorldPosition, Object.WorldOrientation, ViewHeight, FieldOfView);
         renderer.Effects = Object.Get<CameraEffects>()?.Now;
+        Scene.Unseen = _inside || (Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0) ? Scene.Find(Follow) : null;
     }
 
     internal static void Place(Camera camera, (int Width, int Height) size, bool is3D, Vector3 position, Quaternion rotation, float viewHeight, float fieldOfView)

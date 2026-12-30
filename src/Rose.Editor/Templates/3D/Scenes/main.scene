@@ -45,8 +45,10 @@
         {
           "$type": "Rose.Scenes.PlayerControl",
           "Speed": 4,
+          "RunSpeed": 6.5,
           "JumpHeight": 1.4,
           "Gravity": 18,
+          "StepHeight": 0.25,
           "JumpSound": {
             "asset": "Game/Sounds/jump"
           }

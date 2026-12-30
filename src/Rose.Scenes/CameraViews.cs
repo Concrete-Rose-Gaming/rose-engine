@@ -59,7 +59,7 @@ internal sealed class CameraViews(SceneHost host)
                 });
                 view.Drawn = true;
             }
-            finally { _drawing = null; }
+            finally { (_drawing, scene.Unseen) = (null, null); }
         }
     }
 

@@ -219,16 +219,43 @@ internal static class Collisions
         return mover.Done(o.Scene.Is3D ? 0 : delta.Z);
     }
 
-    public static Blocked Walk(SceneObject o, Vector3 step)
+    /// <summary>What something with feet stood on after its last step, and where on it that was.</summary>
+    internal readonly record struct Ground(SceneObject Object, int Stamp, Vector3 There, float Facing, Vector3 Place);
+
+    public static Blocked Walk(SceneObject o, Vector3 step, float stepHeight)
     {
         if (!float.IsFinite(step.LengthSquared())) return Blocked.None;
-        var mover = new Mover(o, step);
+        // What it stands on may have moved, and takes it along. Off that, it keeps the pace it was taken along with.
+        Vector3 along = default;
+        if (o.Standing)
+        {
+            if (o.StandsOn is { } on && !on.Object.Destroyed && on.Object.ActiveInScene && Stamp(on.Object) != on.Stamp)
+            {
+                along = Vector3.Transform(on.There, on.Object.World) - on.Place;
+                if (!float.IsFinite(along.LengthSquared())) along = default;
+                if (o.Scene.Is3D) o.Rotation.Y += MathF.IEEERemainder(FacingOf(on.Object) - on.Facing, 360);
+            }
+            o.Carried = Vector3.Lerp(o.Carried, along with { Y = 0 }, 0.2f);
+        }
+        else along = o.Carried;
+
+        var mover = new Mover(o, step, along.Length() + MathF.Max(0, stepHeight));
         if (!mover.Collides) { o.WorldPosition += step; return Blocked.None; }
+        if (along != default) o.Ridden += mover.Ride(along);
         mover.GetOut();
-        o.Standing = mover.Walk(o.Standing);
+        o.Standing = mover.Walk(o.Standing, stepHeight);
         var blocked = mover.Done(o.Scene.Is3D ? 0 : step.Z);
         (o.InTheAir, o.Rising) = ((blocked & Blocked.Below) == 0, step.Y > 0);
+        if (mover.On is { } ground && Matrix4x4.Invert(ground.World, out var into))
+            o.StandsOn = new Ground(ground, Stamp(ground), Vector3.Transform(o.WorldPosition, into), FacingOf(ground), o.WorldPosition);
+        else o.StandsOn = null;
         return blocked;
+    }
+
+    private static float FacingOf(SceneObject o)
+    {
+        var ahead = Vector3.Transform(Vector3.UnitZ, o.WorldOrientation);
+        return MathF.Atan2(ahead.X, ahead.Z) * 180f / MathF.PI;
     }
 
     private sealed class Mover
@@ -243,7 +270,11 @@ internal static class Collisions
         public Vector3 Wanted { get; }
         public bool Collides => _me.Count > 0;
 
-        public Mover(SceneObject o, Vector3 delta)
+        /// <summary>What <see cref="Walk"/> ended up standing on.</summary>
+        public SceneObject? On { get; private set; }
+
+        /// <param name="further">How much further than that it may go, in the scene's units.</param>
+        public Mover(SceneObject o, Vector3 delta, float further = 0)
         {
             (_object, _scene, _unit, _skin) = (o, o.Scene, Unit(o.Scene), Skin(o.Scene));
             if (!_scene.Is3D) delta.Z = 0;
@@ -257,7 +288,7 @@ internal static class Collisions
             Vector3 min = _me[0].Min, max = _me[0].Max;
             foreach (var v in _me) (min, max) = (Vector3.Min(min, v.Min), Vector3.Max(max, v.Max));
             // Room for sliding, for following the ground downhill, and for being let out of a wall.
-            var room = new Vector3(Wanted.Length() * 2.5f) + (max - min) * 0.5f + new Vector3(_skin);
+            var room = new Vector3(Wanted.Length() * 2.5f + further * _unit) + (max - min) * 0.5f + new Vector3(_skin);
             (min, max) = (min - room, max + room);
             foreach (var other in _scene.Objects)
             {
@@ -319,9 +350,10 @@ internal static class Collisions
         /// <summary>The first thing in the way.</summary>
         /// <param name="part">How much of the way is free, 0 to 1.</param>
         /// <param name="normal">Which way the surface it meets faces.</param>
-        private bool Meets(Vector3 way, out float part, out Vector3 normal, out Volume wall)
+        /// <param name="point">Where on that surface.</param>
+        private bool Meets(Vector3 way, out float part, out Vector3 normal, out Volume wall, out Vector3 point)
         {
-            (part, normal, wall) = (1, default, default);
+            (part, normal, wall, point) = (1, default, default, default);
             var met = false;
             foreach (var me in _me)
             {
@@ -329,7 +361,7 @@ internal static class Collisions
                 foreach (var w in _walls)
                 {
                     if (!Overlap(min, max, w.Min, w.Max)) continue;
-                    if (!NarrowPhase.Sweep(w, me, (JQuaternion)w.Turn, (JQuaternion)me.Turn, JVector.Zero, (JVector)(me.Center - w.Center), JVector.Zero, (JVector)way, out _, out _, out var hit, out var at)) continue;
+                    if (!NarrowPhase.Sweep(w, me, (JQuaternion)w.Turn, (JQuaternion)me.Turn, JVector.Zero, (JVector)(me.Center - w.Center), JVector.Zero, (JVector)way, out var touch, out _, out var hit, out var at)) continue;
                     var n = Flat(hit);
                     float free;
                     if (n == default)
@@ -345,7 +377,7 @@ internal static class Collisions
                         free = MathF.Max(0, at - _skin / closing);
                     }
                     if (free >= part) continue;
-                    (part, normal, wall, met) = (free, n, w, true);
+                    (part, normal, wall, point, met) = (free, n, w, w.Center + (Vector3)touch, true);
                 }
             }
             return met;
@@ -357,7 +389,7 @@ internal static class Collisions
             Span<Vector3> met = stackalloc Vector3[6];
             for (var i = 0; i < met.Length && left.LengthSquared() > 1e-14f; i++)
             {
-                if (!Meets(left, out var part, out var n, out var wall)) { Advance(left); return; }
+                if (!Meets(left, out var part, out var n, out var wall, out _)) { Advance(left); return; }
                 Advance(left * part);
                 left *= 1 - part;
                 _blocked |= Side(n);
@@ -385,15 +417,69 @@ internal static class Collisions
             return left;
         }
 
-        /// <returns>It ended up standing on something.</returns>
-        public bool Walk(bool stood)
+        /// <summary>What it stands on takes it along, as far as nothing is in the way.</summary>
+        /// <returns>How far, in the scene's units.</returns>
+        public Vector3 Ride(Vector3 along)
         {
+            var from = _moved;
+            Slide(along * _unit);
+            _blocked = Blocked.None;
+            return (_moved - from) / _unit;
+        }
+
+        /// <summary>
+        /// Whether a surface holds something with feet. With steps, the edge of one does too, however round what stands there is:
+        /// what counts is that it is flat just behind the edge.
+        /// </summary>
+        private bool Holds(in Volume wall, Vector3 normal, Vector3 point, float height)
+        {
+            if (normal.Y >= Walkable) return true;
+            var inward = new Vector3(-normal.X, 0, -normal.Z);
+            if (height <= 0 || normal.Y < 0.01f || inward.LengthSquared() < 1e-6f) return false;
+            const float up = 0.05f;
+            var from = point + Vector3.Normalize(inward) * 0.01f + new Vector3(0, up, 0);
+            return NarrowPhase.RayCast(wall, (JQuaternion)wall.Turn, (JVector)wall.Center, (JVector)from, new JVector(0, -2 * up, 0), out var at, out var top) && at > 0 && top.Y >= Walkable;
+        }
+
+        /// <summary>Up a step: over it, on as far as it goes, and down onto it. Nothing happens when that does not end on firm ground.</summary>
+        private bool Climb(ref Vector3 left, float height)
+        {
+            var (me, moved) = (_me.ToArray(), _moved);
+            var highest = me.Min(v => v.Min.Y) + height + 2 * _skin;
+            var up = new Vector3(0, height, 0);
+            Meets(up, out var part, out _, out _, out _);
+            Advance(up * part);
+            var way = left with { Y = 0 };
+            Meets(way, out var free, out _, out _, out _);
+            if (way.Length() * free > 2 * _skin)
+            {
+                Advance(way * free);
+                var down = new Vector3(0, -height * part - 2 * _skin, 0);
+                if (Meets(down, out var fall, out var normal, out var step, out var point) && point.Y <= highest && Holds(step, normal, point, height))
+                {
+                    Advance(down * fall);
+                    left = way * (1 - free);
+                    return true;
+                }
+            }
+            _me.Clear();
+            _me.AddRange(me);
+            _moved = moved;
+            return false;
+        }
+
+        /// <param name="stood">It stood on something before.</param>
+        /// <param name="height">Of the highest step that it goes up and down as if there were none.</param>
+        /// <returns>It ended up standing on something.</returns>
+        public bool Walk(bool stood, float height)
+        {
+            height = float.IsFinite(height) ? MathF.Max(0, height) * _unit : 0;
             var from = _moved;
             var left = Wanted with { Y = 0 };
             Span<Vector3> met = stackalloc Vector3[6];
             for (var i = 0; i < met.Length && left.LengthSquared() > 1e-14f; i++)
             {
-                if (!Meets(left, out var part, out var n, out var wall)) { Advance(left); break; }
+                if (!Meets(left, out var part, out var n, out var wall, out _)) { Advance(left); break; }
                 Advance(left * part);
                 left *= 1 - part;
                 if (n.Y >= Walkable)
@@ -403,7 +489,8 @@ internal static class Collisions
                     met[i] = n;
                     continue;
                 }
-                // Too steep: a wall, however it leans.
+                // Too steep: a step, or a wall, however it leans. What can be pushed is no step.
+                if (stood && height > 0 && Physics.BodyOf(wall.Object) is null && Climb(ref left, height)) { met[i] = default; continue; }
                 var upright = new Vector3(n.X, 0, n.Z);
                 if (upright.LengthSquared() < 1e-6f || (n.Y < -0.01f && left.Y > 0)) break;
                 upright = Vector3.Normalize(upright);
@@ -420,11 +507,12 @@ internal static class Collisions
 
             // Standing before this step, it follows the ground downhill instead of flying off it.
             var gone = _moved - from;
-            var follow = stood ? 1.2f * new Vector2(gone.X, gone.Z).Length() + MathF.Max(0, gone.Y) + 2 * _skin : 0;
+            var follow = stood ? 1.2f * new Vector2(gone.X, gone.Z).Length() + MathF.Max(0, gone.Y) + 2 * _skin + height : 0;
             var down = new Vector3(0, Wanted.Y - follow, 0);
-            if (down.Y < 0 && Meets(down, out var fall, out var ground, out _) && ground.Y >= Walkable)
+            if (down.Y < 0 && Meets(down, out var fall, out var ground, out var on, out var point) && Holds(on, ground, point, height))
             {
                 Advance(down * fall);
+                On = on.Object;
                 _blocked |= Blocked.Below;
                 return true;
             }

@@ -56,6 +56,7 @@ public sealed class ScenePlayer
     {
         StartNew();
         Scene.Menus.Update(Try);
+        Scene.Host.Input.HoldsMouse = false; // a camera that needs it asks each time, and in a menu none does
         var still = Scene.StandsStill;
         if (!still) Scene.Seconds += seconds;
         Scene.Debug.Begin(fixedStep: false);
@@ -82,6 +83,7 @@ public sealed class ScenePlayer
         var audio = Scene.Host.Audio;
         audio.StopAll();
         Scene.Host.Input.StopCatching();
+        Scene.Host.Input.HoldsMouse = false;
         Scene.Host.Controls.Reset();
         audio.MasterVolume = _volumes[0];
         foreach (var bus in Enum.GetValues<SoundBus>()) audio.SetVolume(bus, _volumes[1 + (int)bus]);
@@ -230,7 +232,7 @@ public sealed class ScenePlayer
     private void PlaceCamera()
     {
         var renderer = Scene.Host.Renderer;
-        renderer.Effects = null;
+        (renderer.Effects, Scene.Unseen) = (null, null);
         if (Scene.MainCamera is { } c) c.Apply(renderer);
         else GameCamera.Place(renderer.Camera, renderer.ViewSize, Scene.Is3D, Scene.Is3D ? new Vector3(0, 3, -8) : default, Scene.Is3D ? SceneObject.FromDegrees(new Vector3(15, 0, 0)) : Quaternion.Identity, 720, 50);
     }
