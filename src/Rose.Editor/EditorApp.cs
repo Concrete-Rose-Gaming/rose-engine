@@ -256,6 +256,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         (_selectedData, _selectedAsset) = (null, null);
         _settings.Opened(project.Root);
         lock (_consoleGate) _console.Clear();
+        if (project.Note is { } note) Log.Info(note);
         ApplyBuild(project.Build());
         var first = project.SceneNames.Contains(project.Info.StartScene) ? project.Info.StartScene : project.SceneNames.FirstOrDefault();
         if (first is null) NewScene("main", is3D: false);

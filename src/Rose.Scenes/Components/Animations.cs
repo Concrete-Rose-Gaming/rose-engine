@@ -149,6 +149,10 @@ public partial struct AnimationClip
         if (what is null || what.IndexOf('.') is not (> 0 and var dot)) return null;
         foreach (var b in o.Behaviours)
             if (what.AsSpan(0, dot).SequenceEqual(FieldReach.NameOf(b))) return (b, what[(dot + 1)..]);
+        // Its class may have been renamed since.
+        if (DataTypes.TryFind(what[..dot], out var type, out _))
+            foreach (var b in o.Behaviours)
+                if (b.GetType() == type) return (b, what[(dot + 1)..]);
         return null;
     }
 }
@@ -267,6 +271,11 @@ internal sealed class FieldReach : IDataVisitor
         (reach._wanted, reach._set, reach._kind, reach._value, reach._asset) = (field, set, FieldKind.None, value, asset);
         b.VisitData(reach);
         return reach;
+    }
+
+    public void Was(string label, string before)
+    {
+        if (before == _wanted) _wanted = label;
     }
 
     /// <summary>Whether this field is the one.</summary>

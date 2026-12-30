@@ -66,6 +66,16 @@ public sealed class DataRangeAttribute(float min, float max) : Attribute
 }
 
 /// <summary>
+/// What a field, a script or another class of data was called before, so that scenes, data files and saved games from then keep what
+/// they have: <c>[DataWas("Speed")] public float WalkSpeed = 3;</c>. Give it once for each earlier name.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property | AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true, Inherited = false)]
+public sealed class DataWasAttribute(string name) : Attribute
+{
+    public string Name { get; } = name;
+}
+
+/// <summary>
 /// A piece of game data that lives in a file of its own (<c>.asset</c>, JSON), built by Forge, loaded by id and shared:
 /// everything that loads the same asset gets the same object, so a change made in the inspector shows everywhere at
 /// once. Like a ScriptableObject in Unity.
@@ -147,6 +157,8 @@ public interface IDataVisitor
 {
     /// <summary>Tip and range for the field that comes next.</summary>
     void Hint(in DataHint hint) { }
+    /// <summary>The field that comes next had another name before, which older files still use.</summary>
+    void Was(string label, string before) { }
     /// <summary>
     /// A small number (a byte, a ushort...) was given a value it cannot hold: returns the value to use instead. The
     /// inspector stops at the limit; the JSON reader refuses.
@@ -184,6 +196,7 @@ public static class DataTypes
     private static readonly Lock Gate = new();
     private static readonly Dictionary<string, (Type Type, Func<DataAsset> Create)> ByName = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, List<string>> ByShortName = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> ByOldName = new(StringComparer.Ordinal);
 
     public static void Register<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>(string name)
         where T : DataAsset, new()
@@ -199,6 +212,12 @@ public static class DataTypes
         }
     }
 
+    /// <summary>A type that files from before call <paramref name="before"/>.</summary>
+    public static void Renamed(string before, string name)
+    {
+        lock (Gate) ByOldName[before] = ByOldName[before[(before.LastIndexOf('.') + 1)..]] = name;
+    }
+
     /// <summary>Drop the types of an assembly that is being unloaded, so the registry does not keep it alive.</summary>
     public static void Forget(System.Reflection.Assembly assembly)
     {
@@ -209,6 +228,7 @@ public static class DataTypes
                 ByName.Remove(name);
                 var shortName = name[(name.LastIndexOf('.') + 1)..];
                 if (ByShortName.TryGetValue(shortName, out var list) && list.Remove(name) && list.Count == 0) ByShortName.Remove(shortName);
+                foreach (var before in ByOldName.Where(o => o.Value == name).Select(o => o.Key).ToList()) ByOldName.Remove(before);
             }
         }
     }
@@ -223,7 +243,9 @@ public static class DataTypes
         {
             if (!ByName.TryGetValue(name, out var found) && ByShortName.TryGetValue(name, out var full) && full.Count == 1)
                 found = ByName[full[0]];
-            (type, create) = (found.Type, found.Create);
+            // A new class may take a name that another gave up, so this comes last.
+            if (found.Type is null && ByOldName.TryGetValue(name, out var now)) found = ByName.GetValueOrDefault(now);
+            (type, create) = (found.Type!, found.Create);
             return found.Type is not null;
         }
     }

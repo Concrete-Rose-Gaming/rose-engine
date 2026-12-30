@@ -112,6 +112,30 @@ public static class DataJson
         private JsonElement? _item;
         private readonly List<string> _path = new();
         private HashSet<string> _read = new(StringComparer.Ordinal);
+        private Dictionary<string, List<string>>? _was;
+
+        public void Was(string label, string before)
+        {
+            _was ??= new(StringComparer.Ordinal);
+            if (!_was.TryGetValue(label, out var names)) _was[label] = names = [];
+            names.Add(before);
+        }
+
+        /// <summary>The value under a name from before. What a saved game holds of one field can be several properties: "Name", "Name?", "Name.keys".</summary>
+        private bool TakeOld(string label, out JsonElement value)
+        {
+            value = default;
+            if (_was is null) return false;
+            var end = label.EndsWith('?') ? "?" : label.EndsWith(".keys", StringComparison.Ordinal) ? ".keys" : label.EndsWith(".values", StringComparison.Ordinal) ? ".values" : "";
+            if (!_was.TryGetValue(label[..^end.Length], out var names)) return false;
+            foreach (var name in names)
+            {
+                if (_read.Contains(name + end) || !_object.TryGetProperty(name + end, out value)) continue; // another field has that name now
+                _read.Add(name + end);
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>A property nothing read is a typo or a field that was renamed: say so rather than drop it.</summary>
         public void CheckAllRead(string type)
@@ -163,7 +187,7 @@ public static class DataJson
             }
             _read.Add(label);
             _known.Add(label);
-            return _object.TryGetProperty(label, out value);
+            return _object.TryGetProperty(label, out value) || TakeOld(label, out value);
         }
 
         private DataException Wrong(string label, string want, JsonElement got) =>
@@ -295,8 +319,8 @@ public static class DataJson
         {
             if (!Take(label, out var e)) return;
             if (e.ValueKind != JsonValueKind.Object) throw Wrong(label, "an object", e);
-            var (outer, outerRead, outerKnown) = (_object, _read, _known);
-            (_object, _read, _known) = (e, new HashSet<string>(StringComparer.Ordinal), new List<string>());
+            var (outer, outerRead, outerKnown, outerWas) = (_object, _read, _known, _was);
+            (_object, _read, _known, _was) = (e, new HashSet<string>(StringComparer.Ordinal), new List<string>(), null);
             _path.Add(label);
             try
             {
@@ -306,7 +330,7 @@ public static class DataJson
             finally
             {
                 _path.RemoveAt(_path.Count - 1);
-                (_object, _read, _known) = (outer, outerRead, outerKnown);
+                (_object, _read, _known, _was) = (outer, outerRead, outerKnown, outerWas);
             }
         }
 

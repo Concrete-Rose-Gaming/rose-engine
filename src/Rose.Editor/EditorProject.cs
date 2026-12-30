@@ -40,7 +40,43 @@ internal sealed partial class EditorProject
         if (!File.Exists(file)) throw new FileNotFoundException($"{root} is not a Rose project: it has no {GameProject.FileName}");
         var project = new EditorProject(root, GameProject.Load(file));
         foreach (var dir in new[] { project.Content, project.Scenes, project.Prefabs, project.Scripts }) Directory.CreateDirectory(dir);
+        project.MoveToThisVersion();
         return project;
+    }
+
+    /// <summary>Where copies go of how the project was before another version of the engine opened it.</summary>
+    public string Backups => Path.Combine(Root, "Backups");
+    /// <summary>What happened to the project when it was opened, if it came from an older version.</summary>
+    public string? Note { get; private set; }
+
+    /// <summary>
+    /// Older projects are read as they are, and written in this version's way when they are saved. So nothing is changed here, but a
+    /// copy is kept for the way back. A newer one is left alone: saving it here would drop what this version doesn't know.
+    /// </summary>
+    private void MoveToThisVersion()
+    {
+        var (theirs, ours) = (Info.Engine, EngineVersion.Number);
+        if (theirs == ours) return;
+        var order = EngineVersion.Compare(theirs, ours);
+        if (order > 0)
+            throw new InvalidDataException($"{Info.Name} was last opened with Rose Engine {theirs}, and this is {ours}. Open it with the newer one, because this one would lose what it doesn't know.");
+        if (order < 0 && Directory.EnumerateFiles(Scenes).Any())
+        {
+            var before = theirs.Length > 0 ? theirs : "an older version";
+            var copy = Path.Combine(Backups, $"From {before}");
+            // One that is there already is from the same version, and closer to how it was.
+            if (!Directory.Exists(copy))
+            {
+                var part = copy + ".part"; // so that half a copy is never taken for one
+                if (Directory.Exists(part)) Directory.Delete(part, recursive: true);
+                foreach (var folder in new[] { Scenes, Prefabs, Scripts }) CopyFolder(folder, Path.Combine(part, Path.GetFileName(folder)));
+                File.Copy(FilePath, Path.Combine(part, GameProject.FileName));
+                Directory.Move(part, copy);
+            }
+            Note = $"This project comes from {(theirs.Length > 0 ? "Rose Engine " + theirs : before)}, and is now one of {ours}. A copy of its scenes, prefabs and scripts as they were is in {Path.GetRelativePath(Root, copy)}.";
+        }
+        Info.Engine = ours;
+        Info.Save(FilePath);
     }
 
     public static EditorProject Create(string folder, string name, string templateFolder)
@@ -49,7 +85,10 @@ internal sealed partial class EditorProject
         if (Directory.Exists(root) && Directory.EnumerateFileSystemEntries(root).Any())
             throw new IOException($"{root} already has files in it. Choose a new folder.");
         CopyFolder(templateFolder, root);
-        var project = Open(root);
+        var project = new EditorProject(root, GameProject.Load(Path.Combine(root, GameProject.FileName)));
+        project.Info.Engine = EngineVersion.Number;
+        project.Info.Save(project.FilePath);
+        project = Open(root);
         project.Info.Name = name;
         project.Info.Save(project.FilePath);
         File.WriteAllText(Path.Combine(root, ".gitignore"), ".rose/\nExport/\n");

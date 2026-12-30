@@ -264,6 +264,84 @@ public sealed class EditorTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Projects as earlier versions of the editor made them. They open, build and play without a complaint, and are the same after they
+    /// are saved. Never change them: put new ones beside them, as README.md says under "A new version".
+    /// </summary>
+    [Fact]
+    public void ProjectsFromEveryEarlierVersionStillWork()
+    {
+        var projects = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "OldProjects"), GameProject.FileName, SearchOption.AllDirectories);
+        Assert.True(projects.Length >= 4);
+        foreach (var file in projects)
+        {
+            var kind = Path.GetRelativePath(Path.Combine(AppContext.BaseDirectory, "OldProjects"), Path.GetDirectoryName(file)!);
+            var folder = Path.Combine(_folder, "old", kind);
+            foreach (var from in Directory.GetFiles(Path.GetDirectoryName(file)!, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(folder, Path.GetRelativePath(Path.GetDirectoryName(file)!, from));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(from, to);
+            }
+            var project = EditorProject.Open(folder);
+            var build = project.Build();
+            Assert.True(build.Succeeded, kind + ": " + string.Join("\n", build.ContentErrors.Concat(build.ScriptProblems.Select(p => p.ToString()))));
+            var scripts = new ScriptHost();
+            scripts.Load(build.Scripts);
+            var host = new SceneHost(new DataStore(project.Built), _input);
+            host.Prefabs.Folder = project.Prefabs;
+            foreach (var name in project.SceneNames)
+            {
+                var path = GameProject.ScenePath(project.Scenes, name);
+                var scene = SceneFile.Load(path, host, m => Assert.Fail($"{kind}: {m}"));
+                var saved = SceneFile.Write(scene);
+                Assert.Equal(saved, SceneFile.Write(SceneFile.Read(saved, host, name, m => Assert.Fail($"{kind}, saved: {m}"))));
+                Run(Play(scene), 2);
+                if (scene.Find("Player") is { } me) Assert.True(me.Position.Y > -300, $"{kind}: the player fell out of the world");
+            }
+            scripts.Unload();
+        }
+    }
+
+    [Fact]
+    public void AProjectFromAnOlderVersionIsCopiedFirstAndANewerOneIsLeftAlone()
+    {
+        var project = EditorProject.Create(Path.Combine(_folder, "game"), "Game", Template("Empty"));
+        Assert.Equal(EngineVersion.Number, project.Info.Engine);
+        Assert.Null(EditorProject.Open(project.Root).Note);
+        Assert.False(Directory.Exists(project.Backups));
+
+        void Said(string engine)
+        {
+            var info = GameProject.Load(project.FilePath);
+            info.Engine = engine;
+            info.Save(project.FilePath);
+        }
+        var scene = GameProject.ScenePath(project.Scenes, "main");
+        var before = File.ReadAllText(scene);
+        Said("0.2.5");
+        Assert.Contains("0.2.5", EditorProject.Open(project.Root).Note);
+        Assert.Equal(EngineVersion.Number, GameProject.Load(project.FilePath).Engine);
+        var copy = Path.Combine(project.Backups, "From 0.2.5");
+        Assert.Equal("0.2.5", GameProject.Load(Path.Combine(copy, GameProject.FileName)).Engine);
+        // Back there once more after a while: the first copy is the one to keep.
+        File.WriteAllText(scene, before + " ");
+        Said("0.2.5");
+        EditorProject.Open(project.Root);
+        Assert.Equal(before, File.ReadAllText(Path.Combine(copy, "Scenes", "main.scene")));
+
+        Said("999.0.0");
+        Assert.Contains("999.0.0", Assert.Throws<InvalidDataException>(() => EditorProject.Open(project.Root)).Message);
+        Assert.Equal("999.0.0", GameProject.Load(project.FilePath).Engine);
+    }
+
+    [Theory]
+    [InlineData("0.4.0", "0.4.9", 0)]
+    [InlineData("0.4.0", "0.10.0", -1)]
+    [InlineData("1.0.0-beta", "0.10.0", 1)]
+    [InlineData("", "0.0.1", -1)]
+    public void VersionsCompareByTheirFirstTwoNumbers(string a, string b, int order) => Assert.Equal(order, EngineVersion.Compare(a, b));
+
     [Fact]
     public void ScriptErrorsSayWhichFileAndLine()
     {

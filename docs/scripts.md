@@ -80,6 +80,22 @@ public partial class Chaser : Behaviour
 
 Setting `Object.Position` puts it there at once, through walls too.
 
+## Giving something another name
+
+When you rename a field, the scenes don't know it: what they have under the old name would be left out, and the **Console** says so. Tell what it was
+called before, and everything comes along: scenes, prefabs, animations and the saved games of your players.
+
+```csharp
+[DataWas("Shooter")]                      // the whole script had another name
+public partial class Cannon : Behaviour
+{
+    [DataWas("Speed")] public float ShotSpeed = 400;
+    [DataWas("Gold"), DataWas("Money")] public int Price = 10; // it had two before
+}
+```
+
+Scenes get the new name when you save them. Leave it there as long as players may have saved games from before.
+
 ## Good to know
 
 - `Update` runs for every object with the script, so look things up in `Start` and remember them.

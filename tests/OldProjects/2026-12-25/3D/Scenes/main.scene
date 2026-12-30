@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": true,
+    "background": [0.62, 0.78, 0.9],
+    "realistic": true,
+    "sun": [50, -40]
+  },
+  "lastId": 14,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Camera",
+      "position": [0, 4.2, -7],
+      "rotation": [26, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.GameCamera",
+          "FieldOfView": 50,
+          "Follow": "Player",
+          "Softness": 0.3
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Player",
+      "position": [0, 0.05, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Model3D",
+          "Model": {
+            "asset": "Game/character"
+          },
+          "Animation": "idle",
+          "MovingAnimation": "walk"
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [0.5, 0.8, 0.5],
+          "Offset": [0, 0.4, 0]
+        },
+        {
+          "$type": "Rose.Scenes.PlayerControl",
+          "Speed": 4,
+          "JumpHeight": 1.4,
+          "Gravity": 18
+        },
+        {
+          "$type": "Respawn",
+          "FallLimit": -8
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Ground",
+      "position": [0, -0.25, 2],
+      "scale": [12, 0.5, 12],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.42, 0.66, 0.36, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Block",
+      "position": [2.5, 0.4, 4],
+      "scale": [1.6, 0.8, 1.6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Block 2",
+      "position": [3.6, 0.8, 6.4],
+      "scale": [1.6, 1.6, 1.6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Bridge",
+      "position": [0.6, 1.35, 8.6],
+      "scale": [5, 0.3, 1.4],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Island",
+      "position": [-2.5, 0.75, 13],
+      "scale": [7, 0.5, 6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.42, 0.66, 0.36, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Coin",
+      "position": [-2, 0.7, 2],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cylinder",
+          "Color": [1, 0.75, 0.2, 1],
+          "Roughness": 0.35,
+          "Metallic": 0.6
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1.2, 6, 1.2],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 140, 0]
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Coin",
+      "position": [2.5, 1.5, 4],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cylinder",
+          "Color": [1, 0.75, 0.2, 1],
+          "Roughness": 0.35,
+          "Metallic": 0.6
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1.2, 6, 1.2],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 140, 0]
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Coin",
+      "position": [3.6, 2.3, 6.4],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cylinder",
+          "Color": [1, 0.75, 0.2, 1],
+          "Roughness": 0.35,
+          "Metallic": 0.6
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1.2, 6, 1.2],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 140, 0]
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Coin",
+      "position": [0.5, 2.2, 8.6],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cylinder",
+          "Color": [1, 0.75, 0.2, 1],
+          "Roughness": 0.35,
+          "Metallic": 0.6
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1.2, 6, 1.2],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 140, 0]
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Coin",
+      "position": [-4, 1.7, 12],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cylinder",
+          "Color": [1, 0.75, 0.2, 1],
+          "Roughness": 0.35,
+          "Metallic": 0.6
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1.2, 6, 1.2],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 140, 0]
+        },
+        {
+          "$type": "Coin"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Roller",
+      "position": [-2, 0.35, 4.5],
+      "scale": [0.7, 0.7, 0.7],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Ball",
+          "Color": [0.8, 0.28, 0.4, 1],
+          "Roughness": 0.4
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [0.9, 0.9, 0.9],
+          "Solid": false
+        },
+        {
+          "$type": "Patrol",
+          "Distance": [-3, 0, 0],
+          "Seconds": 3
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Goal",
+      "position": [-2.5, 1.75, 14.5],
+      "scale": [0.8, 1.4, 0.8],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cone",
+          "Color": [0.45, 0.8, 0.95, 1],
+          "Roughness": 0.3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1.4, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 60, 0]
+        },
+        {
+          "$type": "Goal"
+        }
+      ]
+    }
+  ]
+}

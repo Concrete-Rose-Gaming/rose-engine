@@ -23,7 +23,7 @@ public static class Engine
             using var assets = new AssetStore(device, uploader, options.ContentDirectory);
             using var renderer = new Renderer(device, window, assets, uploader);
             using var audio = new Audio(assets, options.NoSound);
-            Log.Info($"Rose Engine on {device.Driver} ({device.ShaderFormat}), sound on {audio.Driver}, {assets.Manifest.Entries.Count} assets");
+            Log.Info($"Rose Engine {EngineVersion.Text} on {device.Driver} ({device.ShaderFormat}), sound on {audio.Driver}, {assets.Manifest.Entries.Count} assets");
 
             var context = new GameContext(assets, renderer, window, audio, options);
             if (!(options.TickRate > 0)) throw new ArgumentOutOfRangeException(nameof(options), "TickRate must be positive");

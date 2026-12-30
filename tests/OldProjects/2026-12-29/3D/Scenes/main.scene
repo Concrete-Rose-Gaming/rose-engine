@@ -1,0 +1,578 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": true,
+    "background": [0.62, 0.78, 0.9],
+    "realistic": true,
+    "sun": [50, -40]
+  },
+  "lastId": 39,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Camera",
+      "position": [0, 4.2, -7],
+      "rotation": [26, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.GameCamera",
+          "FieldOfView": 50,
+          "Follow": "Player",
+          "Softness": 0.3
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Player",
+      "position": [0, 0.05, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Model3D",
+          "Model": {
+            "asset": "Game/character"
+          },
+          "Animation": "idle",
+          "MovingAnimation": "walk",
+          "AirAnimation": "jump"
+        },
+        {
+          "$type": "Rose.Scenes.CapsuleCollider",
+          "Radius": 0.25,
+          "Height": 0.8,
+          "Offset": [0, 0.4, 0]
+        },
+        {
+          "$type": "Rose.Scenes.PlayerControl",
+          "Speed": 4,
+          "RunSpeed": 6.5,
+          "JumpHeight": 1.4,
+          "Gravity": 18,
+          "StepHeight": 0.25,
+          "JumpSound": {
+            "asset": "Game/Sounds/jump"
+          }
+        },
+        {
+          "$type": "Respawn",
+          "FallLimit": -8
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Ground",
+      "position": [0, -0.25, 2],
+      "scale": [12, 0.5, 12],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.42, 0.66, 0.36, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Block",
+      "position": [2.5, 0.4, 4],
+      "scale": [1.6, 0.8, 1.6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Block 2",
+      "position": [3.6, 0.8, 6.4],
+      "scale": [1.6, 1.6, 1.6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Bridge",
+      "position": [0.6, 1.35, 8.6],
+      "scale": [5, 0.3, 1.4],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Island",
+      "position": [-2.5, 0.75, 13],
+      "scale": [7, 0.5, 6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.42, 0.66, 0.36, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Coin",
+      "position": [-2, 0.7, 2],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "prefab": "Coin"
+    },
+    {
+      "id": 9,
+      "name": "Coin",
+      "position": [2.5, 1.5, 4],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "prefab": "Coin"
+    },
+    {
+      "id": 10,
+      "name": "Coin",
+      "position": [3.6, 2.3, 6.4],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "prefab": "Coin"
+    },
+    {
+      "id": 11,
+      "name": "Coin",
+      "position": [0.5, 2.2, 8.6],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "prefab": "Coin"
+    },
+    {
+      "id": 12,
+      "name": "Coin",
+      "position": [-4, 1.7, 12],
+      "rotation": [0, 0, 90],
+      "scale": [0.5, 0.08, 0.5],
+      "prefab": "Coin"
+    },
+    {
+      "id": 13,
+      "name": "Roller",
+      "position": [-2, 0.35, 4.5],
+      "scale": [0.7, 0.7, 0.7],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Ball",
+          "Color": [0.8, 0.28, 0.4, 1],
+          "Roughness": 0.4
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [0.9, 0.9, 0.9],
+          "Solid": false
+        },
+        {
+          "$type": "Patrol",
+          "Distance": [-3, 0, 0],
+          "Seconds": 3
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Goal",
+      "position": [-2.5, 1.75, 14.5],
+      "scale": [0.8, 1.4, 0.8],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Cone",
+          "Color": [0.45, 0.8, 0.95, 1],
+          "Roughness": 0.3
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1.4, 1],
+          "Solid": false
+        },
+        {
+          "$type": "Rose.Scenes.Spin",
+          "Speed": [0, 60, 0]
+        },
+        {
+          "$type": "Goal",
+          "Sound": {
+            "asset": "Game/Sounds/win"
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Sign",
+      "position": [0, 0.1, -1.7],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Label",
+          "Text": "Walk with {Up,Left,Down,Right}, jump with {Jump}.",
+          "Size": 0.32,
+          "Color": [0.12, 0.14, 0.2, 1]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Coin counter",
+      "position": [24, -20, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Text": "Coins",
+          "Size": 36,
+          "Color": [0.12, 0.14, 0.2, 1]
+        },
+        {
+          "$type": "CoinCounter"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Pause menu",
+      "components": [
+        {
+          "$type": "Rose.Scenes.Menu",
+          "Escape": true
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Paused",
+      "parent": 17,
+      "position": [0, 255, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Text": "Paused",
+          "Size": 56
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Resume button",
+      "parent": 17,
+      "position": [0, 180, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Resume",
+          "Does": "CloseMenu"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Save button",
+      "parent": 17,
+      "position": [0, 110, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Save game",
+          "Does": "SaveGame"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "Load button",
+      "parent": 17,
+      "position": [0, 40, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Load game",
+          "Does": "LoadGame"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Controls button",
+      "parent": 17,
+      "position": [0, -30, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Controls",
+          "Does": "OpenMenu",
+          "Target": "Controls menu"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Restart button",
+      "parent": 17,
+      "position": [0, -100, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Start again",
+          "Does": "RestartScene"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Quit button",
+      "parent": 17,
+      "position": [0, -170, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Quit",
+          "Does": "Quit"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Volume text",
+      "parent": 17,
+      "position": [0, -225, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Text": "Volume",
+          "Size": 24
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Volume slider",
+      "parent": 17,
+      "position": [0, -255, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Slider",
+          "Spot": "Middle",
+          "Value": 1,
+          "Controls": "Volume"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Crate",
+      "position": [-3.6, 0.3, 0.4],
+      "scale": [0.6, 0.6, 0.6],
+      "prefab": "Crate"
+    },
+    {
+      "id": 25,
+      "name": "Crate",
+      "position": [-2.9, 0.3, 0.4],
+      "scale": [0.6, 0.6, 0.6],
+      "prefab": "Crate"
+    },
+    {
+      "id": 26,
+      "name": "Crate",
+      "position": [-3.25, 0.9, 0.4],
+      "scale": [0.6, 0.6, 0.6],
+      "prefab": "Crate"
+    },
+    {
+      "id": 27,
+      "name": "Ramp",
+      "position": [2.5, 0.4, 2.2],
+      "scale": [1.6, 0.8, 2],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Ramp",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.RampCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Controls menu",
+      "components": [
+        {
+          "$type": "Rose.Scenes.Menu"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Controls title",
+      "parent": 31,
+      "position": [0, 255, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Text": "Controls",
+          "Size": 56
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Up key",
+      "parent": 31,
+      "position": [0, 180, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Up: {Up}",
+          "Does": "ChangeKey",
+          "Target": "Up",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Down key",
+      "parent": 31,
+      "position": [0, 110, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Down: {Down}",
+          "Does": "ChangeKey",
+          "Target": "Down",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Left key",
+      "parent": 31,
+      "position": [0, 40, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Left: {Left}",
+          "Does": "ChangeKey",
+          "Target": "Left",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Right key",
+      "parent": 31,
+      "position": [0, -30, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Right: {Right}",
+          "Does": "ChangeKey",
+          "Target": "Right",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Jump key",
+      "parent": 31,
+      "position": [0, -100, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Jump: {Jump}",
+          "Does": "ChangeKey",
+          "Target": "Jump",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Reset keys button",
+      "parent": 31,
+      "position": [0, -170, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Reset",
+          "Does": "ResetKeys",
+          "Size": [360, 56]
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Back button",
+      "parent": 31,
+      "position": [0, -240, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Back",
+          "Does": "CloseMenu",
+          "Size": [360, 56]
+        }
+      ]
+    }
+  ]
+}

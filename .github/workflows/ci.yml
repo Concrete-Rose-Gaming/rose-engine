@@ -11,6 +11,10 @@ on:
         description: Build and test the Mac apps too
         type: boolean
         default: true
+      release:
+        description: Publish it as the numbered release that Directory.Build.props names (only on main)
+        type: boolean
+        default: false
 
 jobs:
   linux:
@@ -149,3 +153,6 @@ jobs:
           path: downloads
       - name: Replace the files of the latest-build release
         run: scripts/release.sh downloads
+      - name: The numbered release
+        if: inputs.release
+        run: scripts/release-version.sh downloads

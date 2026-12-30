@@ -14,6 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 platform="${1:?usage: scripts/package.sh win-x64|macos|linux-x64}"
 name="rose-$platform"
+version="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props)"
 out="artifacts/$name"
 work="artifacts/package-$platform"
 
@@ -48,7 +49,7 @@ copy_games() { # rid: every executable at the top of the folder, where people lo
 
 readme() { # file name, how to start things
   cat >"$out/$1" <<TXT
-Rose Engine
+Rose Engine $version
 
 Keep everything in this folder together: the programs need the files next to them.
 
@@ -73,7 +74,7 @@ plist() { # executable, display name, bundle id, bundle folder
   <key>CFBundleIdentifier</key><string>$3</string>
   <key>CFBundleName</key><string>$2</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
