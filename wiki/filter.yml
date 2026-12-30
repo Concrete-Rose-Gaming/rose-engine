@@ -1,0 +1,5 @@
+# What the source generators write into every component: nothing that anybody calls.
+apiRules:
+  - exclude:
+      uidRegex: \.(VisitData|VisitState|VisitShared|DataTypeName|VisitFields)(\(|$)
+      type: Member

@@ -1,0 +1,19 @@
+- name: Get it
+  href: downloads.md
+- name: Make games
+  href: guide/
+  homepage: ../docs/index.md
+- name: Recipes
+  href: recipes/
+  homepage: recipes/index.md
+- name: The engine in C#
+  href: engine/
+  homepage: engine/index.md
+- name: Servers
+  href: servers/
+  homepage: servers/index.md
+- name: Reference
+  href: obj/api/
+  homepage: reference.md
+- name: Answers
+  href: answers.md
