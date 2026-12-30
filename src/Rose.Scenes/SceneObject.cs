@@ -211,6 +211,9 @@ public sealed class SceneObject
 
     /// <summary>The last <see cref="Walk"/> ended on the ground, so the next one follows it downhill.</summary>
     internal bool Standing;
+    /// <summary>The last <see cref="Walk"/> did not end on the ground: it jumps or falls.</summary>
+    public bool InTheAir { get; internal set; }
+    internal bool Rising;
     internal Collisions.Made? Colliding;
 
     public override string ToString() => Name;

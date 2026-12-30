@@ -28,7 +28,36 @@ public partial class Chest : Behaviour
 }
 ```
 
+A new clip starts at its own first key. With `clips.Play("shut", 0.3f)` things go there from where they are now, in 0.3 seconds, so a door that is only
+half open does not jump.
+
 ## Characters
 
-A glTF model or an Aseprite file can have clips of its own. The **Animation** field of a **Model3D** or **Sprite** names the one to play, and
-**MovingAnimation** the one while the object moves: `idle` and `walk`, for instance. In Aseprite, a clip is a tag.
+A glTF model or an Aseprite file can have clips of its own. In Aseprite, a clip is a tag. The fields of a **Model3D** or **Sprite** name the one to
+play:
+
+- **Animation** when nothing else is going on, such as `idle`.
+- **MovingAnimation** while the object moves, such as `walk`, and **FastAnimation** when it goes at least as fast as **FastSpeed**, such as `run`.
+- **AirAnimation** while it jumps or falls.
+
+A model goes smoothly from each into the next, in **FadeTime** seconds. From walking into running its feet go on from where they are in their step.
+
+### Playing a clip once
+
+`Play` plays a clip once over the others and then goes back to them: an attack, a wave, opening a chest. For a model, you can say which part of it
+the clip is for. Then the legs go on walking while the arm waves:
+
+```csharp
+public partial class Waves : Behaviour
+{
+    public string Arm = "arm-right"; // the name it has in the model's file
+
+    public override void Update(float seconds)
+    {
+        var model = Object.Get<Model3D>()!;
+        if (model.Playing is null && Input.Button("Wave").TakePress()) model.Play("wave", from: Arm);
+    }
+}
+```
+
+`Playing` is the clip while it goes on, and null when it is over. With `stay: true` it stays at its end, for lying down, until `Stop()`.

@@ -43,5 +43,4 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 
 ## What is not there yet
 
-Painting tile maps (the free LDtk does that), going smoothly from one animation over into another, and 3D models that collide by their own
-shape. Arabic, Hindi and other writing whose letters join or run from right to left is not laid out properly.
+Painting tile maps (the free LDtk does that), and 3D models that collide by their own shape. Arabic, Hindi and other writing whose letters join or run from right to left is not laid out properly.

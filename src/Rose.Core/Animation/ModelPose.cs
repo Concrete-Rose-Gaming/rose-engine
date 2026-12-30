@@ -93,6 +93,26 @@ public sealed class ModelPose
         Changed();
     }
 
+    /// <summary>
+    /// Move the pose towards another of the same model: 0 changes nothing, 1 is the other alone. With <paramref name="only"/>,
+    /// one for each node, the rest of the nodes stay as they are: to wave with an arm while the legs walk.
+    /// </summary>
+    public void Blend(ModelPose other, float weight, ReadOnlySpan<bool> only = default)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (other._model != _model) throw new ArgumentException("The poses are of different models", nameof(other));
+        if (!(weight > 0f)) return;
+        weight = MathF.Min(weight, 1f);
+        for (var i = 0; i < _translation.Length; i++)
+        {
+            if (!only.IsEmpty && !only[i]) continue;
+            _translation[i] = Vector3.Lerp(_translation[i], other._translation[i], weight);
+            _rotation[i] = Quaternion.Slerp(_rotation[i], other._rotation[i], weight);
+            _scale[i] = Vector3.Lerp(_scale[i], other._scale[i], weight);
+        }
+        Changed();
+    }
+
     /// <summary>The time inside the clip that <paramref name="seconds"/> lands on.</summary>
     public static float ClipTime(ModelClip clip, float seconds, bool loop)
     {

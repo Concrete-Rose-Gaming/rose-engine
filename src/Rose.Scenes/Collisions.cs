@@ -226,7 +226,9 @@ internal static class Collisions
         if (!mover.Collides) { o.WorldPosition += step; return Blocked.None; }
         mover.GetOut();
         o.Standing = mover.Walk(o.Standing);
-        return mover.Done(o.Scene.Is3D ? 0 : step.Z);
+        var blocked = mover.Done(o.Scene.Is3D ? 0 : step.Z);
+        (o.InTheAir, o.Rising) = ((blocked & Blocked.Below) == 0, step.Y > 0);
+        return blocked;
     }
 
     private sealed class Mover

@@ -15,6 +15,9 @@ A picture or animated sprite. With no picture chosen it is a plain coloured rect
 - **FlipX**: Draws it the other way around, left and right.
 - **Animation**: The animation to play: a tag in the Aseprite file. Empty plays every frame.
 - **MovingAnimation**: The animation while it is moving, if it has one of its own.
+- **FastAnimation**: The animation while it goes at least as fast as **FastSpeed**, such as running.
+- **FastSpeed**: In units per second.
+- **AirAnimation**: The animation while it jumps or falls. It is played once, and stays at its end until it lands.
 
 ### Shape3D
 
@@ -36,6 +39,10 @@ An animated 3D model from a glTF file in Content.
 - **Parts**: Other materials for some of its parts.
 - **Animation**: The clip to play. Empty stands still.
 - **MovingAnimation**: The clip while it is moving, if it has one of its own.
+- **FastAnimation**: The clip while it goes at least as fast as **FastSpeed**, such as running.
+- **FastSpeed**: In units per second.
+- **AirAnimation**: The clip while it jumps or falls. It is played once, and stays at its end until it lands.
+- **FadeTime**: How many seconds it takes to go over from one clip into another. 0 is at once.
 
 ### Label
 

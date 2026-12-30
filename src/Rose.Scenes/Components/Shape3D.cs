@@ -56,25 +56,55 @@ public sealed partial class Model3D : Behaviour
     [DataTip("The clip while it is moving, if it has one of its own.")]
     public string MovingAnimation = "";
 
+    [DataTip("The clip while it goes at least as fast as FastSpeed, such as running.")]
+    public string FastAnimation = "";
+    [DataTip("In units per second.")]
+    public float FastSpeed = 4;
+    [DataTip("The clip while it jumps or falls. It is played once, and stays at its end until it lands.")]
+    public string AirAnimation = "";
+    [DataTip("How many seconds it takes to go over from one clip into another. 0 is at once.")]
+    public float FadeTime = 0.2f;
+
     private readonly Motion _motion = new();
-    private ModelPose? _pose;
-    private Formats.ModelFile? _posed;
+    private ClipMixer? _mixer;
 
-    public override void Update(float seconds) => _motion.Update(Object.WorldPosition, seconds);
+    public override void Update(float seconds) => _motion.Update(Object, seconds);
 
-    private Formats.ModelFile? File() =>
+    private ModelFile? File() =>
         Model != default && Scene.Host.Assets.Manifest.Find(Model) is { Kind: AssetKind.Model } ? Scene.Host.Assets.LoadModel(Model) : null;
 
     public override (Vector3 Min, Vector3 Max)? Bounds => File() is { } f ? (f.BoundsMin, f.BoundsMax) : null;
 
+    /// <summary>
+    /// Play a clip once, over the others: an attack, a wave. The same clip can be played again before it is over.
+    /// </summary>
+    /// <param name="from">Only this part of the model and what hangs on it, by its name in the file: the legs go on walking while an arm waves.</param>
+    /// <param name="stay">It stays at its end until <see cref="Stop"/>: lying down.</param>
+    public void Play(string clip, string from = "", bool stay = false)
+    {
+        if (File() is not { } file) return;
+        var mixer = Mixer(file);
+        if (file.FindClip(clip) is not { } found) { Log.Warn($"The model of {Object.Name} has no clip called '{clip}'"); return; }
+        var only = from.Length == 0 ? null : mixer.Under(from);
+        if (from.Length > 0 && only is null) { Log.Warn($"The model of {Object.Name} has no part called '{from}'"); return; }
+        mixer.Play(found, Scene.Seconds, FadeTime, stay, only);
+    }
+
+    /// <summary>Go back from what <see cref="Play"/> started, before it is over.</summary>
+    public void Stop() => _mixer?.Stop(Scene.Seconds);
+
+    /// <summary>The clip that <see cref="Play"/> started, or null when it is over.</summary>
+    public string? Playing => _mixer?.Playing(Scene.Seconds);
+
+    private ClipMixer Mixer(ModelFile file) => _mixer?.File == file ? _mixer : _mixer = new ClipMixer(file);
+
     public override void Draw(Renderer renderer)
     {
         if (File() is not { } file) return;
-        if (_pose is null || _posed != file) (_pose, _posed) = (new ModelPose(file), file);
-        _pose.Reset();
-        var name = _motion.Moving && MovingAnimation.Length > 0 ? MovingAnimation : Animation;
-        if (name.Length > 0 && file.FindClip(name) is { } clip) _pose.Sample(clip, (float)Scene.Seconds);
-        renderer.Models.Draw(Scene.Host.Model(Model), Object.World, _pose, Color, surfaces: Scene.Host.Surfaces.For(file, Material, Parts));
+        var name = _motion.Choose(Animation, MovingAnimation, FastAnimation, FastSpeed, AirAnimation);
+        var air = name.Length > 0 && name == AirAnimation;
+        var pose = Mixer(file).Pose(Scene.Seconds, name, FadeTime, loop: !air, steps: !air && name.Length > 0 && (name == MovingAnimation || name == FastAnimation));
+        renderer.Models.Draw(Scene.Host.Model(Model), Object.World, pose, Color, surfaces: Scene.Host.Surfaces.For(file, Material, Parts));
     }
 }
 
