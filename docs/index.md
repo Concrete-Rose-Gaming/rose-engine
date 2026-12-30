@@ -43,6 +43,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 
 - [Every component](components.md)
 - [Keys of the editor](keys.md)
+- [Versions, and projects from older ones](versions.md)
 
 ## What is not there yet
 

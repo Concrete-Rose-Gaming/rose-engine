@@ -236,6 +236,39 @@ public sealed class SaveTests : IDisposable
         Assert.Equal(0, play.Scene.Get().Count);
     }
 
+    /// <summary>A scene, a saved game and an animation from before the script and its fields were called something else.</summary>
+    [Fact]
+    public void WhatWasRenamedKeepsWhatItHad()
+    {
+        static string Before(string text) => text.Replace("Rose.Tests.Shopkeeper", "Rose.Tests.Trader").Replace("\"Gold\"", "\"Money\"").Replace("\"Name\": \"sword\"", "\"Label\": \"sword\"")
+            .Replace("\"_visits", "\"_calls").Replace("\"_met", "\"_known").Replace("Shopkeeper.Gold", "Trader.Coins");
+        var scene = NewScene();
+        var o = scene.Add("shop");
+        o.Add(new Shopkeeper { Gold = 40, Goods = [new ShopItem { Name = "sword", Price = 3 }] });
+        o.Add(new Animations { Clips = [new AnimationClip { Name = "earn", Length = 1, Tracks = [new AnimationTrack { What = "Shopkeeper.Gold", Keys = [new AnimationKey { Value = new Vector4(7, 0, 0, 0) }] }] }] });
+        var text = Before(SceneFile.Write(scene));
+        Assert.Contains("Trader.Coins", text);
+        var warnings = new List<string>();
+        var again = SceneFile.Read(text, _host, "level", warnings.Add);
+        Assert.Empty(warnings);
+        var keeper = Assert.Single(again.All<Shopkeeper>());
+        Assert.Equal((40, "sword", 3), (keeper.Gold, keeper.Goods[0].Name, keeper.Goods[0].Price));
+        Assert.Contains("\"Gold\"", SceneFile.Write(again));
+
+        var play = Play(again);
+        Run(play, 0.1f);
+        (keeper.Visits, keeper.Met["Ann"]) = ("two", 2);
+        again.SaveGame();
+        var path = Path.Combine(_host.Saves.Folder!, "save.save");
+        File.WriteAllText(path, Before(File.ReadAllText(path)));
+        again.LoadGame();
+        Run(play, 0.1f);
+        keeper = Assert.Single(play.Scene.All<Shopkeeper>());
+        Assert.Equal((40, "two", 2), (keeper.Gold, keeper.Visits, keeper.Met["Ann"]));
+        keeper.Object.Get<Animations>()!.Play("earn");
+        Assert.Equal(7, keeper.Gold);
+    }
+
     [Fact]
     public void WhatTouchedWhenItWasSavedIsNotTouchedAgain()
     {
@@ -312,6 +345,25 @@ internal static class SaveTestScene
 }
 
 /// <summary>One of every kind of thing a script can remember.</summary>
+[DataWas("Trader")]
+public partial class Shopkeeper : Behaviour
+{
+    [DataWas("Coins"), DataWas("Money")] public int Gold;
+    public List<ShopItem> Goods = new();
+    [DataWas("_calls")] private string? _visits;
+    [DataWas("_known")] private Dictionary<string, int> _met = new();
+
+    [DataIgnore] public string? Visits { get => _visits; set => _visits = value; }
+    [DataIgnore] public Dictionary<string, int> Met => _met;
+}
+
+[DataStruct]
+public partial struct ShopItem
+{
+    [DataWas("Label")] public string Name;
+    public int Price;
+}
+
 public partial class Rememberer : Behaviour
 {
     private enum Mood { Calm, Angry }

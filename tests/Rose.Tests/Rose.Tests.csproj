@@ -25,6 +25,7 @@
   <ItemGroup>
     <None Include="../../src/Rose.Engine/Content/Fonts/default.ttf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Sounds/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../OldProjects/**" LinkBase="OldProjects" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

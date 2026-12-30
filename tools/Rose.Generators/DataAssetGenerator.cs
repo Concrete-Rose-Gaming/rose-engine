@@ -30,6 +30,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     private const string LinesAttribute = "Rose.Data.DataLinesAttribute";
     private const string KindAttribute = "Rose.Data.DataKindAttribute";
     private const string ColorAttribute = "Rose.Data.DataColorAttribute";
+    private const string WasAttribute = "Rose.Data.DataWasAttribute";
     private const string SceneObjectClass = "Rose.Scenes.SceneObject";
     private const string V = "global::Rose.Data.";
 
@@ -143,6 +144,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
                     type.Name, member.Name, memberType.ToDisplayString()));
                 continue;
             }
+            AppendWas(body, member, "");
             if (hint is not null) body.Append("        visitor.Hint(").Append(hint).AppendLine(");");
             if (byRef) body.Append("        ").AppendLine(stmt);
             else body.Append("        { var __t = ").Append(access).Append("; ").Append(stmt).Append(' ').Append(access).AppendLine(" = __t; }");
@@ -198,7 +200,13 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
             sb.AppendLine();
             sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
             // Named per type: a data class deriving from another has one of its own.
-            sb.Append("    internal static void __RoseRegisterData_").Append(ReplicationGenerator.Fnv1a32(fullName).ToString("x8")).Append("() => ").Append(V).Append("DataTypes.Register<").Append(t).Append(">(").Append(Literal(fullName)).AppendLine(");");
+            sb.Append("    internal static void __RoseRegisterData_").Append(ReplicationGenerator.Fnv1a32(fullName).ToString("x8")).AppendLine("()").AppendLine("    {")
+                .Append("        ").Append(V).Append("DataTypes.Register<").Append(t).Append(">(").Append(Literal(fullName)).AppendLine(");");
+            // Without a dot it is another name in the same namespace, as when only the class was renamed.
+            var space = type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString() + ".";
+            foreach (var name in NamesBefore(type))
+                sb.Append("        ").Append(V).Append("DataTypes.Renamed(").Append(Literal(name.IndexOf('.') >= 0 ? name : space + name)).Append(", ").Append(Literal(fullName)).AppendLine(");");
+            sb.AppendLine("    }");
         }
         sb.AppendLine("}");
         model.Source = sb.ToString();
@@ -236,9 +244,21 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
                 default:
                     continue;
             }
-            if (stmt is not null) body.Append("        ").AppendLine(stmt);
+            if (stmt is null) continue;
+            AppendWas(body, member, prefix);
+            body.Append("        ").AppendLine(stmt);
         }
         return body.ToString();
+    }
+
+    private static IEnumerable<string> NamesBefore(ISymbol symbol) => symbol.GetAttributes()
+        .Where(a => a.AttributeClass?.ToDisplayString() == WasAttribute && a.ConstructorArguments.Length == 1)
+        .Select(a => a.ConstructorArguments[0].Value as string).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!);
+
+    private static void AppendWas(StringBuilder body, ISymbol member, string prefix)
+    {
+        foreach (var name in NamesBefore(member))
+            body.Append("        visitor.Was(").Append(Literal(prefix + member.Name.TrimStart('@'))).Append(", ").Append(Literal(prefix + name)).AppendLine(");");
     }
 
     /// <summary>The fields marked [Shared], public or not. They hold what a scene file can hold.</summary>

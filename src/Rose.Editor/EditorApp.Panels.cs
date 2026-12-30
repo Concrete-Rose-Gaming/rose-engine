@@ -448,6 +448,9 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.MenuItem("Scripts")) ShowHelp("scripts");
             if (ImGui.MenuItem("Every component")) ShowHelp("components");
             if (ImGui.MenuItem("Keys of the editor")) ShowHelp("keys");
+            if (ImGui.MenuItem("Versions")) ShowHelp("versions");
+            ImGui.Separator();
+            ImGui.TextDisabled($"Rose Engine {EngineVersion.Text}");
             ImGui.EndMenu();
         }
         if (_project is not null)

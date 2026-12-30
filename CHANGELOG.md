@@ -1,0 +1,16 @@
+# What is new in Rose Engine
+
+What the numbers mean is in [docs/versions.md](docs/versions.md).
+
+## 0.4.0
+
+The first version with a number of its own. What went into it since the first Rose Editor:
+
+- **Scenes:** objects that hang on others, prefabs, a physics engine, animation, menus with buttons, sliders and text boxes, controls that the
+  player can change, sound and music, particles, saved games.
+- **The editor:** undo for everything, a script editor with colours, a material editor, a panel with the speed of the game, and a guide on F1.
+- **3D:** realistic light and materials, shadows, glow, fog, decals, see-through materials, several cameras, big worlds, shaders of your own.
+- **Online:** games made in Rose Editor can be played on a server, with rooms, names, chat and saved players. For games written in code: accounts,
+  open rooms, daily backups, a status page, and bots to try how many players a server holds.
+- **Projects** say which version they were last opened with. Older ones still open, and a copy of how they were is kept first.
+- **Renaming:** `[DataWas("Old")]` on a field or a script keeps what scenes and saved games have under the old name.

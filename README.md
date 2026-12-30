@@ -118,6 +118,18 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--dev-tools`, `--seconds N` | Open F1 tools at startup; quit after N seconds |
 | `--no-sound` | Leave the speakers alone |
 
+### A new version
+
+The engine's number is `<Version>` in `Directory.Build.props`; [docs/versions.md](docs/versions.md) says what each part of it promises. To
+publish one:
+
+1. Write what is new under its number in `CHANGELOG.md`.
+2. Copy the starter projects as they are now, from `src/Rose.Editor/Templates`, into a new folder in `tests/OldProjects`. From then on a
+   test opens, builds and plays them with every later version. Never change what is there already.
+3. **Actions > ci > Run workflow** on main, with **release** ticked. When every system has passed, the archives become the release
+   `v0.4.0`, which nothing replaces later, unlike **latest build**.
+4. Give `Directory.Build.props` the next number.
+
 ### Windows, Mac and Linux executables
 
 Download them from the repository's **Releases** page, under **Rose Engine, latest build**. Every push to main replaces them, once

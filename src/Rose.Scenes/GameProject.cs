@@ -12,6 +12,8 @@ public sealed class GameProject
     public const string FileName = "project.rose";
 
     public string Name { get; set; } = "My Game";
+    /// <summary>The version of the engine that the project was last opened with. Empty in one from before 0.4.</summary>
+    public string Engine { get; set; } = "";
     public string StartScene { get; set; } = "main";
     public int Width { get; set; } = 1280;
     public int Height { get; set; } = 720;
@@ -37,6 +39,7 @@ public sealed class GameProject
                 switch (e.Name)
                 {
                     case "name": p.Name = e.Value.GetString() ?? p.Name; break;
+                    case "engine": p.Engine = e.Value.GetString() ?? ""; break;
                     case "startScene": p.StartScene = e.Value.GetString() ?? p.StartScene; break;
                     case "server": p.Server = e.Value.GetString() ?? ""; break;
                     case "onlineScene": p.OnlineScene = e.Value.GetString() ?? ""; break;
@@ -69,6 +72,7 @@ public sealed class GameProject
         {
             w.WriteStartObject();
             w.WriteString("name", Name);
+            if (Engine.Length > 0) w.WriteString("engine", Engine);
             w.WriteString("startScene", StartScene);
             if (Server.Length > 0) w.WriteString("server", Server);
             if (OnlineScene.Length > 0) w.WriteString("onlineScene", OnlineScene);
