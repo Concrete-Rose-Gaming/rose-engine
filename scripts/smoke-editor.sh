@@ -65,6 +65,12 @@ grep -q "Marked by a tool" "$work/exports/Smoke 2D/Game/Scenes/main.scene" || { 
 show "$work/exports/Smoke 2D/Smoke 2D$exe" $flags 2>&1 | tee "$work/log.txt"
 ! grep -q "Smoke.Mark" "$work/log.txt" || { echo "the exported game lacks the plugin's component" >&2; exit 1; }
 echo "PASS editor: runs the tool of a plugin"
+# Other code editors have to understand the project too: what .NET itself makes of it is what they show. With a plugin and tools in it.
+dotnet build "$work/projects/Smoke 2D" -nologo -v q
+code="$work/projects/Smoke 2D/.rose"
+[[ -f "$code/Code/Scripts/bin/Debug/net10.0/Scripts.dll" && -f "$code/Code/Tools/bin/Debug/net10.0/Tools.dll" ]] || { echo "the solution of a project did not build its scripts and tools" >&2; exit 1; }
+[[ -f "$code/Engine/Rose.Scenes.xml" ]] || { echo "a project lacks the descriptions of the engine" >&2; exit 1; }
+echo "PASS editor: the project's solution builds, with the engine's descriptions beside it"
 # A game online: a server and another player's window start beside the editor, and everybody meets. Then the exported server.
 online="--seconds 25 --size 1280x720 ${ROSE_FLAGS:-}"
 show "$editor" "$work/projects/Smoke Online" --new Online --play --players 2 --export-server "$work/exports" $online 2>&1 | tee "$work/log.txt"

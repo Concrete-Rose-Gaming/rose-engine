@@ -12,6 +12,7 @@ public readonly record struct TextStyle(float Size)
     public AssetId Font { get; init; }
     /// <summary>Red, green, blue and how solid it is, each 0 to 1.</summary>
     public Vector4 Color { get; init; } = Vector4.One;
+    /// <summary>How several lines stand to each other.</summary>
     public TextAlign Align { get; init; }
     /// <summary>The widest a line may be before it goes on in the next. 0 never breaks a line by itself.</summary>
     public float Wrap { get; init; }
@@ -47,6 +48,8 @@ public sealed class TextPainter
     internal TextPainter(GpuDevice device, AssetStore assets, StagingUploader uploader) => (_device, _assets, _uploader, _version) = (device, assets, uploader, assets.Version);
 
     /// <summary>How much room text takes, in the units of its size.</summary>
+    /// <param name="text">The text, which may have several lines.</param>
+    /// <param name="style">Its size, font and so on.</param>
     public Vector2 Measure(ReadOnlySpan<char> text, in TextStyle style)
     {
         if (!Arrange(text, style)) return default;
@@ -61,6 +64,10 @@ public sealed class TextPainter
     /// <param name="layer">Put text on a higher layer than what is behind it: within a layer the order is not promised.</param>
     /// <param name="pixelsPerUnit">How big a unit is on the screen: the camera's zoom, for text in the world.</param>
     /// <param name="scale">Stretches the finished text.</param>
+    /// <param name="batch">What to write into.</param>
+    /// <param name="text">The text, which may have several lines.</param>
+    /// <param name="style">Its size, font and so on.</param>
+    /// <param name="rotation">How far it is turned, in radians.</param>
     public void Draw(SpriteBatch batch, ReadOnlySpan<char> text, Vector3 position, in TextStyle style, Vector2? anchor = null, int layer = 0,
         float rotation = 0, float pixelsPerUnit = 1, Vector2? scale = null)
     {
@@ -89,6 +96,13 @@ public sealed class TextPainter
         }
     }
 
+    /// <summary>Write on the screen, or into the world, straight and as it is.</summary>
+    /// <param name="batch">What to write into: <see cref="Renderer.Ui"/> or <see cref="Renderer.Sprites"/>.</param>
+    /// <param name="text">The text, which may have several lines.</param>
+    /// <param name="position">Where the text's box is placed.</param>
+    /// <param name="style">Its size, font and so on.</param>
+    /// <param name="anchor">The point of the box that goes there: (0, 1) is its top-left corner, (0.5, 0.5) its middle, (0, 0) bottom-left.</param>
+    /// <param name="layer">Put text on a higher layer than what is behind it.</param>
     public void Draw(SpriteBatch batch, ReadOnlySpan<char> text, Vector2 position, in TextStyle style, Vector2? anchor = null, int layer = 0) =>
         Draw(batch, text, new Vector3(position, 0), style, anchor, layer);
 

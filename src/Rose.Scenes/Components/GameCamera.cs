@@ -4,7 +4,14 @@ using Rose.Render;
 
 namespace Rose.Scenes;
 
-public enum CameraShowsOn { Window, Pictures }
+/// <summary>Where the picture of a camera goes.</summary>
+public enum CameraShowsOn
+{
+    /// <summary>In the game's window.</summary>
+    Window,
+    /// <summary>On things in the scene that show it, such as a screen or a mirror.</summary>
+    Pictures,
+}
 
 /// <summary>
 /// What the player sees through. The first one that fills the window is used, so switch it off to look through the next. One that
@@ -12,28 +19,39 @@ public enum CameraShowsOn { Window, Pictures }
 /// </summary>
 public sealed partial class GameCamera : Behaviour
 {
+    /// <summary>2D: how many units fit from the bottom of the window to the top. Smaller is closer.</summary>
     [DataTip("2D: how many units fit from the bottom of the window to the top. Smaller is closer.")]
     public float ViewHeight = 720;
+    /// <summary>3D: how wide it sees, in degrees from bottom to top.</summary>
     [DataRange(10, 120)] [DataTip("3D: how wide it sees, in degrees from bottom to top.")]
     public float FieldOfView = 50;
+    /// <summary>The name of an object to keep in view. Online, a player's own comes first. It keeps the distance it starts with in 3D, and centres in 2D.</summary>
     [DataTip("The name of an object to keep in view. Online, a player's own comes first. It keeps the distance it starts with in 3D, and centres in 2D.")]
     public string Follow = "";
+    /// <summary>0 sticks to what it follows; higher trails behind more softly.</summary>
     [DataRange(0, 1)] [DataTip("0 sticks to what it follows; higher trails behind more softly.")]
     public float Softness = 0.3f;
 
+    /// <summary>Window: the player looks through it. Pictures: it is seen only where a Camera Picture in the scene shows it, as on a television.</summary>
     [DataTip("Window: the player looks through it. Pictures: it is seen only where a Camera Picture in the scene shows it, as on a television.")]
     public CameraShowsOn ShowsOn;
+    /// <summary>Window: the part it fills, from 0 to 1: left, bottom, width and height. 0, 0, 1, 1 is all of it.</summary>
     [DataRange(0, 1)] [DataTip("Window: the part it fills, from 0 to 1: left, bottom, width and height. 0, 0, 1, 1 is all of it.")]
     public Vector4 Part = new(0, 0, 1, 1);
+    /// <summary>How many pixels a Camera Picture of it has, across and up. More is sharper and takes longer to draw.</summary>
     [DataTip("How many pixels a Camera Picture of it has, across and up. More is sharper and takes longer to draw.")]
     public Vector2 PictureSize = new(640, 360);
 
+    /// <summary>3D: the player turns it around what it follows, with the mouse or the right stick of a gamepad.</summary>
     [DataTip("3D: the player turns it around what it follows, with the mouse or the right stick of a gamepad.")]
     public bool PlayerTurns;
+    /// <summary>PlayerTurns: how far it stays from what it follows, in units, if no wall is in the way. 0 looks out of its eyes.</summary>
     [DataTip("PlayerTurns: how far it stays from what it follows, in units, if no wall is in the way. 0 looks out of its eyes.")]
     public float Distance = 5;
+    /// <summary>PlayerTurns: how far above the place of what it follows it looks, in units: at the height of its eyes.</summary>
     [DataTip("PlayerTurns: how far above the place of what it follows it looks, in units: at the height of its eyes.")]
     public float LookHeight = 1.5f;
+    /// <summary>PlayerTurns: how fast it turns. 2 is twice as fast.</summary>
     [DataTip("PlayerTurns: how fast it turns. 2 is twice as fast.")]
     public float TurnSpeed = 1;
 

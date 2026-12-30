@@ -12,5 +12,7 @@
          (the dev host, Forge, tests) opt out with <RoseJitOnly>true</RoseJitOnly>. -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The descriptions of the engine are for people who write scripts. Finished games have no use for them. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>
 </Project>

@@ -8,22 +8,38 @@ namespace Rose.Formats;
 /// Every vertex is skinned: a rigid part simply has one bone at weight 255. <paramref name="Tangent"/> runs along
 /// the texture's u; its w (+1 or -1) says which way v runs: bitangent = cross(normal, tangent.xyz) * w.
 /// </summary>
+/// <param name="Position">Where it is, in the model's space.</param>
+/// <param name="Normal">The direction that the surface faces.</param>
+/// <param name="Tangent">The direction of x in the bump picture. The last number is 1 or -1 for which way y goes.</param>
+/// <param name="Uv">The place in the texture.</param>
+/// <param name="Color">Its colour, packed as <see cref="Geometry.MeshBuilder.Pack"/> does.</param>
+/// <param name="Bones">Four bone numbers, one in each byte.</param>
+/// <param name="Weights">How much each of the four bones moves it, one in each byte, 255 in all.</param>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public readonly record struct ModelVertex(Vector3 Position, Vector3 Normal, Vector4 Tangent, Vector2 Uv, uint Color, uint Bones, uint Weights)
 {
     /// <summary>Four bone indices, one per byte, the first in the low byte.</summary>
+    /// <param name="i">Which of the four, from 0.</param>
     public int Bone(int i) => (int)(Bones >> (8 * i)) & 0xFF;
     /// <summary>Four weights, one per byte (0..255, summing to 255).</summary>
+    /// <param name="i">Which of the four, from 0.</param>
     public int Weight(int i) => (int)(Weights >> (8 * i)) & 0xFF;
 }
 
 /// <summary>A node of the model's tree, in the pose it rests in. Parents always come before their children.</summary>
+/// <param name="Name">What it is called in the model's file.</param>
+/// <param name="Parent">The number of the node it hangs on, or -1.</param>
+/// <param name="Translation">Where it is, from its parent.</param>
+/// <param name="Rotation">How it is turned, from its parent.</param>
+/// <param name="Scale">How big it is, times its parent.</param>
 public sealed record ModelNode(string Name, int Parent, Vector3 Translation, Quaternion Rotation, Vector3 Scale);
 
 /// <summary>
 /// An entry of the skinning palette: vertices are bound to bones, a bone follows a node.
 /// <paramref name="InverseBind"/> takes a vertex from the model's space into the node's space at bind time.
 /// </summary>
+/// <param name="Node">The number of the node that it follows.</param>
+/// <param name="InverseBind">Takes a vertex from the model's space into the node's.</param>
 public readonly record struct ModelBone(int Node, Matrix4x4 InverseBind);
 
 /// <summary>
@@ -33,26 +49,35 @@ public readonly record struct ModelBone(int Node, Matrix4x4 InverseBind);
 /// </summary>
 /// <param name="Texture">Base colour texture (sRGB).</param>
 /// <param name="AlphaCutoff">Pixels whose texture alpha is below this are not drawn (0 = opaque).</param>
+/// <param name="Name">What it is called in the model's file.</param>
+/// <param name="DoubleSided">Seen from behind too.</param>
 public sealed record ModelMaterial(string Name, int Texture, bool DoubleSided, float AlphaCutoff)
 {
     /// <summary>Tangent-space normal map (linear, +y up as in glTF).</summary>
     public int NormalTexture { get; init; } = -1;
+    /// <summary>How strong the bumps are.</summary>
     public float NormalScale { get; init; } = 1f;
     /// <summary>glTF metal/roughness texture: roughness in green, metalness in blue, multiplied by the factors.</summary>
     public int MetalRoughTexture { get; init; } = -1;
+    /// <summary>How much like metal it is, from 0 to 1.</summary>
     public float Metallic { get; init; } = 1f;
+    /// <summary>How rough it is: 0 is a mirror, 1 has no shine.</summary>
     public float Roughness { get; init; } = 1f;
     /// <summary>Ambient occlusion in red.</summary>
     public int OcclusionTexture { get; init; } = -1;
+    /// <summary>How dark the hollows are, from 0 to 1.</summary>
     public float OcclusionStrength { get; init; } = 1f;
     /// <summary>Light the surface gives off itself (sRGB texture times the linear factor).</summary>
     public int EmissiveTexture { get; init; } = -1;
+    /// <summary>The light that it gives off by itself.</summary>
     public Vector3 Emissive { get; init; }
     /// <summary>What is behind shows through: as much as the texture's alpha times <see cref="Opacity"/> leaves.</summary>
     public bool SeeThrough { get; init; }
+    /// <summary>How solid it is: 0 is not there, 1 hides what is behind.</summary>
     public float Opacity { get; init; } = 1f;
 
     /// <summary>Does texture <paramref name="index"/> hold colours (sampled as sRGB) rather than data?</summary>
+    /// <param name="index">The number of the texture.</param>
     public bool IsColor(int index) => index >= 0 && (index == Texture || index == EmissiveTexture);
 }
 
@@ -61,19 +86,41 @@ public sealed record ModelMaterial(string Name, int Texture, bool DoubleSided, f
 /// <paramref name="Lod"/> is the level of detail it belongs to: 0 is the full model; a model may carry simpler
 /// copies (1, 2, ...) for far away, and the renderer draws one level per instance.
 /// </summary>
+/// <param name="Vertices">The corners.</param>
+/// <param name="Indices">Three numbers of corners for each triangle.</param>
+/// <param name="Material">The number of the material, or -1.</param>
+/// <param name="Lod">The level of detail. 0 is the full model.</param>
 public sealed record ModelPrimitive(ModelVertex[] Vertices, uint[] Indices, int Material, int Lod = 0);
 
-public enum ModelImageFormat : byte { Png = 1, Jpeg = 2, Rgba8 = 3 }
+/// <summary>How a texture in a model is stored.</summary>
+public enum ModelImageFormat : byte
+{
+    /// <summary>A PNG file.</summary>
+    Png = 1,
+    /// <summary>A JPEG file.</summary>
+    Jpeg = 2,
+    /// <summary>Four bytes for each pixel: red, green, blue, and how solid it is.</summary>
+    Rgba8 = 3,
+}
 
 /// <summary>
 /// A texture as stored: still compressed (PNG or JPEG, decoded when the model loads) or raw RGBA8.
 /// Identical images in different models have identical bytes, so a renderer can share them.
 /// </summary>
+/// <param name="Format">How it is stored.</param>
+/// <param name="Width">Its width in pixels.</param>
+/// <param name="Height">Its height in pixels.</param>
+/// <param name="Bytes">The picture in that format.</param>
 public sealed record ModelImage(ModelImageFormat Format, int Width, int Height, byte[] Bytes)
 {
+    /// <summary>A picture from plain pixels.</summary>
+    /// <param name="width">Its width in pixels.</param>
+    /// <param name="height">Its height in pixels.</param>
+    /// <param name="rgba">Four bytes for each pixel, rows from the top. They are not copied.</param>
     public static ModelImage FromRgba(int width, int height, byte[] rgba) => new(ModelImageFormat.Rgba8, width, height, rgba);
 
     /// <summary>The image as RGBA8 with its full mip chain (straight alpha).</summary>
+    /// <param name="nameForErrors">What to call it in an error.</param>
     public TextureFile Decode(string nameForErrors = "texture")
     {
         var (w, h, rgba) = Format switch
@@ -89,16 +136,41 @@ public sealed record ModelImage(ModelImageFormat Format, int Width, int Height, 
     }
 }
 
-public enum ModelChannelPath : byte { Translation = 0, Rotation = 1, Scale = 2 }
-public enum ModelInterpolation : byte { Linear = 0, Step = 1 }
+/// <summary>What of a node an animation moves.</summary>
+public enum ModelChannelPath : byte
+{
+    /// <summary>Where it is.</summary>
+    Translation = 0,
+    /// <summary>How it is turned.</summary>
+    Rotation = 1,
+    /// <summary>How big it is.</summary>
+    Scale = 2,
+}
+/// <summary>What happens between two keys of an animation.</summary>
+public enum ModelInterpolation : byte
+{
+    /// <summary>It goes evenly from one to the next.</summary>
+    Linear = 0,
+    /// <summary>It stays as it was until the next.</summary>
+    Step = 1,
+}
 
 /// <summary>Keyframes for one property of one node. Values hold 3 floats per key (4 for rotations).</summary>
+/// <param name="Node">The number of the node that it moves.</param>
+/// <param name="Path">What of the node it moves.</param>
+/// <param name="Interpolation">What happens between keys.</param>
+/// <param name="Times">The time of each key in seconds.</param>
+/// <param name="Values">The numbers of each key, one after the other.</param>
 public sealed record ModelChannel(int Node, ModelChannelPath Path, ModelInterpolation Interpolation, float[] Times, float[] Values)
 {
+    /// <summary>How many numbers there are for each key.</summary>
     public int Width => Path == ModelChannelPath.Rotation ? 4 : 3;
 }
 
 /// <summary>A named animation, e.g. "walk". Times are seconds.</summary>
+/// <param name="Name">What it is called.</param>
+/// <param name="Duration">How long it is in seconds.</param>
+/// <param name="Channels">What moves, and how.</param>
 public sealed record ModelClip(string Name, float Duration, ModelChannel[] Channels);
 
 /// <summary>
@@ -109,20 +181,30 @@ public sealed record ModelClip(string Name, float Duration, ModelChannel[] Chann
 /// </summary>
 public sealed class ModelFile
 {
+    /// <summary>The first four bytes of a compiled model file.</summary>
     public const uint Magic = 0x4C444D52; // "RMDL"
+    /// <summary>The version of the format that this engine reads and writes.</summary>
     public const uint Version = 4;
     /// <summary>Bone indices are bytes.</summary>
     public const int MaxBones = 256;
+    /// <summary>The most nodes that a model may have.</summary>
     public const int MaxNodes = 65535;
 
+    /// <summary>The nodes, parents before their children.</summary>
     public required IReadOnlyList<ModelNode> Nodes { get; init; }
+    /// <summary>The bones that bend the model. Empty when nothing does.</summary>
     public required IReadOnlyList<ModelBone> Bones { get; init; }
+    /// <summary>What its surfaces are made of.</summary>
     public required IReadOnlyList<ModelMaterial> Materials { get; init; }
+    /// <summary>The pictures that its materials use.</summary>
     public required IReadOnlyList<ModelImage> Textures { get; init; }
+    /// <summary>Its triangles, in a group for each material.</summary>
     public required IReadOnlyList<ModelPrimitive> Primitives { get; init; }
+    /// <summary>Its animations.</summary>
     public required IReadOnlyList<ModelClip> Clips { get; init; }
     /// <summary>Box around the model in its rest pose.</summary>
     public Vector3 BoundsMin { get; init; }
+    /// <summary>The highest corner of the box around the model at rest.</summary>
     public Vector3 BoundsMax { get; init; }
 
     /// <summary>Triangles in the full model (level of detail 0).</summary>
@@ -131,6 +213,7 @@ public sealed class ModelFile
     public int LodCount => Primitives.Count == 0 ? 0 : Primitives.Max(p => p.Lod) + 1;
 
     /// <summary>The node with this name, or -1.</summary>
+    /// <param name="name">The name in the model's file.</param>
     public int FindNode(string name)
     {
         for (var i = 0; i < Nodes.Count; i++)
@@ -142,6 +225,8 @@ public sealed class ModelFile
     /// A clip made for another model with the same skeleton (say a shared animation library), with its channels
     /// pointed at this model's nodes by name. Channels for nodes this model lacks are dropped.
     /// </summary>
+    /// <param name="clip">The clip. It is not changed.</param>
+    /// <param name="from">The model that the clip came with.</param>
     public ModelClip Rebind(ModelClip clip, ModelFile from)
     {
         var channels = new List<ModelChannel>(clip.Channels.Length);
@@ -154,8 +239,11 @@ public sealed class ModelFile
     }
 
     /// <summary>The clip with this name (case is ignored), or null.</summary>
+    /// <param name="name">The name to look for.</param>
     public ModelClip? FindClip(string name) => Clips.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Write the file in its compiled form.</summary>
+    /// <param name="stream">Where to write it. It is left open.</param>
     public void Write(Stream stream)
     {
         Validate();
@@ -262,6 +350,8 @@ public sealed class ModelFile
         }
     }
 
+    /// <summary>Read a compiled model. Throws an InvalidDataException when it is something else, damaged, or of another version.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static ModelFile Read(ReadOnlySpan<byte> data)
     {
         var r = new SpanReader(data);

@@ -9,6 +9,10 @@ namespace Rose;
 /// <summary>The engine owns the loop. Games implement <see cref="IGame"/> and call <see cref="Run"/>.</summary>
 public static class Engine
 {
+    /// <summary>Open the window, run a game until it ends, and clean up. Returns only then.</summary>
+    /// <param name="game">The game to run.</param>
+    /// <param name="options">The window, the content and so on.</param>
+    /// <returns>The exit code for the program: 0 when all went well.</returns>
     public static int Run(IGame game, EngineOptions options)
     {
         ArgumentNullException.ThrowIfNull(game);

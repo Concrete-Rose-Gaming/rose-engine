@@ -7,7 +7,27 @@ using Rose.Render;
 namespace Rose.Scenes;
 
 /// <summary>The part of the screen something keeps to, whatever the shape of the window.</summary>
-public enum ScreenSpot { TopLeft, Top, TopRight, Left, Middle, Right, BottomLeft, Bottom, BottomRight }
+public enum ScreenSpot
+{
+    /// <summary>The top left corner.</summary>
+    TopLeft,
+    /// <summary>The middle of the top edge.</summary>
+    Top,
+    /// <summary>The top right corner.</summary>
+    TopRight,
+    /// <summary>The middle of the left edge.</summary>
+    Left,
+    /// <summary>The middle of the screen.</summary>
+    Middle,
+    /// <summary>The middle of the right edge.</summary>
+    Right,
+    /// <summary>The bottom left corner.</summary>
+    BottomLeft,
+    /// <summary>The middle of the bottom edge.</summary>
+    Bottom,
+    /// <summary>The bottom right corner.</summary>
+    BottomRight,
+}
 
 /// <summary>
 /// Something on the screen instead of in the world: a score, a health bar, a button. The object's position says how far
@@ -17,8 +37,10 @@ public enum ScreenSpot { TopLeft, Top, TopRight, Left, Middle, Right, BottomLeft
 /// </summary>
 public abstract partial class ScreenItem : Behaviour
 {
+    /// <summary>The part of the screen it keeps to, or of what it hangs on if that is on the screen too. The object's position moves it from there, right and up; the screen counts as 720 high.</summary>
     [DataTip("The part of the screen it keeps to, or of what it hangs on if that is on the screen too. The object's position moves it from there, right and up; the screen counts as 720 high.")]
     public ScreenSpot Spot;
+    /// <summary>Higher layers are drawn over lower ones. Within a layer, things further down the object list are on top. What it hangs on counts with it.</summary>
     [DataTip("Higher layers are drawn over lower ones. Within a layer, things further down the object list are on top. What it hangs on counts with it.")]
     public int Layer;
 
@@ -121,15 +143,21 @@ internal readonly struct ScreenPainter(Scene scene, Renderer renderer, Vector2 m
 /// <summary>Text on the screen: a score, a title, a hint. In a script, <c>Object.Get&lt;ScreenText&gt;()!.Text = "Coins: 3"</c>.</summary>
 public sealed partial class ScreenText : ScreenItem
 {
+    /// <summary>{Jump} in it shows the key for that control.</summary>
     [DataTip("{Jump} in it shows the key for that control.")]
     [DataLines] public string Text = "Text";
+    /// <summary>A .ttf or .otf file in Content. Leave empty for the engine's own font.</summary>
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
     [DataKind(AssetKind.Font)] public AssetId Font;
+    /// <summary>How high a line of letters is, on a screen that counts as 720 high.</summary>
     [DataTip("How high a line of letters is, on a screen that counts as 720 high.")]
     public float Size = 32;
+    /// <summary>Its colour. The last number is how solid it is.</summary>
     public Vector4 Color = Vector4.One;
+    /// <summary>How the lines of longer text line up with each other.</summary>
     [DataTip("How the lines of longer text line up with each other.")]
     public TextAlign Align;
+    /// <summary>Where a line goes on in the next. 0 never breaks a line by itself.</summary>
     [DataTip("Where a line goes on in the next. 0 never breaks a line by itself.")]
     public float Wrap;
 
@@ -144,10 +172,13 @@ public sealed partial class ScreenText : ScreenItem
 /// <summary>A coloured box or a picture on the screen: behind text, or as a background.</summary>
 public sealed partial class Panel : ScreenItem
 {
+    /// <summary>Width and height on a screen that counts as 720 high. 0 fills the screen that way, or what it hangs on.</summary>
     [DataTip("Width and height on a screen that counts as 720 high. 0 fills the screen that way, or what it hangs on.")]
     public Vector2 Size = new(400, 300);
+    /// <summary>The last number is how solid it is. A picture's colours are multiplied by it.</summary>
     [DataTip("The last number is how solid it is. A picture's colours are multiplied by it.")]
     public Vector4 Color = new(0.10f, 0.09f, 0.14f, 0.85f);
+    /// <summary>A PNG file in Content, stretched to the size. Leave empty for a plain box.</summary>
     [DataTip("A PNG file in Content, stretched to the size. Leave empty for a plain box.")]
     [DataKind(AssetKind.Sprite)] public AssetId Picture;
 
@@ -199,29 +230,43 @@ public enum ButtonAction
 /// </summary>
 public sealed partial class Button : ScreenItem
 {
+    /// <summary>{Jump} in it shows the key for that control.</summary>
     [DataTip("{Jump} in it shows the key for that control.")]
     public string Text = "Button";
+    /// <summary>What pressing it does.</summary>
     public ButtonAction Does;
+    /// <summary>The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.</summary>
     [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.")]
     public string Target = "";
+    /// <summary>Width and height on a screen that counts as 720 high.</summary>
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(260, 56);
+    /// <summary>Its colour. The last number is how solid it is.</summary>
     public Vector4 Color = new(0.29f, 0.25f, 0.40f, 1);
+    /// <summary>Its colour while it is pointed at, or chosen with the keyboard.</summary>
     [DataTip("Its colour while it is pointed at, or chosen with the keyboard.")]
     public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
+    /// <summary>A PNG file in Content, stretched to the size. Leave empty for a plain box.</summary>
     [DataTip("A PNG file in Content, stretched to the size. Leave empty for a plain box.")]
     [DataKind(AssetKind.Sprite)] public AssetId Picture;
+    /// <summary>The colour of the text on it.</summary>
     public Vector4 TextColor = Vector4.One;
+    /// <summary>How high the letters are.</summary>
     public float TextSize = 28;
+    /// <summary>A .ttf or .otf file in Content. Leave empty for the engine's own font.</summary>
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
     [DataKind(AssetKind.Font)] public AssetId Font;
+    /// <summary>Played when it is pressed. Leave empty for none.</summary>
     [DataTip("Played when it is pressed. Leave empty for none.")]
     [DataKind(AssetKind.Sound)] public AssetId Sound;
+    /// <summary>What it says for a moment once it has saved the game.</summary>
     [DataTip("What it says for a moment once it has saved the game.")]
     public string SavedText = "Saved";
+    /// <summary>What it says while it waits for the player to press a new key.</summary>
     [DataTip("What it says while it waits for the player to press a new key.")]
     public string WaitingText = "Press a key";
 
+    /// <summary>What it says while the game goes online.</summary>
     [DataTip("What it says while the game goes online.")]
     public string ConnectingText = "Connecting...";
 
@@ -270,7 +315,9 @@ public enum SliderUse
     Nothing,
     /// <summary>How loud everything is.</summary>
     Volume,
+    /// <summary>How loud the music is.</summary>
     MusicVolume,
+    /// <summary>How loud the sound effects are.</summary>
     EffectsVolume,
 }
 
@@ -280,15 +327,22 @@ public enum SliderUse
 /// </summary>
 public sealed partial class Slider : ScreenItem
 {
+    /// <summary>Where it is, from 0 to 1.</summary>
     [DataRange(0, 1)] public float Value = 0.5f;
+    /// <summary>Turn it off for a bar that only shows something, like health.</summary>
     [DataTip("Turn it off for a bar that only shows something, like health.")]
     public bool PlayerMovesIt = true;
+    /// <summary>The loudness it sets by itself.</summary>
     [DataTip("The loudness it sets by itself.")]
     public SliderUse Controls;
+    /// <summary>Width and height on a screen that counts as 720 high.</summary>
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(260, 24);
+    /// <summary>The colour of the empty part.</summary>
     public Vector4 Color = new(0.29f, 0.25f, 0.40f, 1);
+    /// <summary>The colour of the full part.</summary>
     public Vector4 FullColor = new(0.95f, 0.78f, 0.35f, 1);
+    /// <summary>The full part's colour while it is pointed at, or chosen with the keyboard.</summary>
     [DataTip("The full part's colour while it is pointed at, or chosen with the keyboard.")]
     public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
 
@@ -345,21 +399,31 @@ public enum TextBoxUse
 /// </summary>
 public sealed partial class TextBox : ScreenItem
 {
+    /// <summary>What is in it. Scripts can read and change it.</summary>
     [DataTip("What is in it. Scripts can read and change it.")]
     public string Text = "";
+    /// <summary>Shown faintly while it is empty: what to type here.</summary>
     [DataTip("Shown faintly while it is empty: what to type here.")]
     public string Hint = "Type here";
+    /// <summary>The most letters that fit.</summary>
     [DataRange(1, 1000)] [DataTip("The most letters that fit.")]
     public int MaxLength = 100;
+    /// <summary>What the buttons that go online take from it, without a script.</summary>
     [DataTip("What the buttons that go online take from it, without a script.")]
     public TextBoxUse Holds;
+    /// <summary>Width and height on a screen that counts as 720 high.</summary>
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(360, 48);
+    /// <summary>Its colour. The last number is how solid it is.</summary>
     public Vector4 Color = new(0.16f, 0.14f, 0.22f, 0.95f);
+    /// <summary>The colour of its edge while the player types in it, or points at it.</summary>
     [DataTip("The colour of its edge while the player types in it, or points at it.")]
     public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
+    /// <summary>The colour of the text in it.</summary>
     public Vector4 TextColor = Vector4.One;
+    /// <summary>How high the letters are.</summary>
     public float TextSize = 26;
+    /// <summary>A .ttf or .otf file in Content. Leave empty for the engine's own font.</summary>
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
     [DataKind(AssetKind.Font)] public AssetId Font;
 
@@ -447,12 +511,16 @@ public sealed partial class TextBox : ScreenItem
 /// </summary>
 public sealed partial class Menu : Behaviour
 {
+    /// <summary>Escape opens it, and closes it again: a pause menu.</summary>
     [DataTip("Escape opens it, and closes it again: a pause menu.")]
     public bool Escape;
+    /// <summary>It is open when the scene starts: a title screen.</summary>
     [DataTip("It is open when the scene starts: a title screen.")]
     public bool OpenAtStart;
+    /// <summary>The game stands still while it is open.</summary>
     [DataTip("The game stands still while it is open.")]
     public bool Pauses = true;
+    /// <summary>Drawn over the game, behind the menu. The last number is how solid it is; 0 is none.</summary>
     [DataTip("Drawn over the game, behind the menu. The last number is how solid it is; 0 is none.")]
     public Vector4 Shade = new(0.04f, 0.03f, 0.07f, 0.6f);
 

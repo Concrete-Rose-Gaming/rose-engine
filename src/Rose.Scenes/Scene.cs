@@ -12,6 +12,8 @@ public sealed class SceneHost : IDisposable
     private readonly Data.DataStore? _fixedData;
     private int _version;
 
+    /// <summary>What scenes need, from the engine.</summary>
+    /// <param name="context">The engine's services.</param>
     public SceneHost(GameContext context)
     {
         (Prefabs, Surfaces, Views) = (new Prefabs(this), new Surfaces(this), new CameraViews(this));
@@ -58,11 +60,17 @@ public sealed class SceneHost : IDisposable
     private readonly Dictionary<AssetId, Handle<Model>> _models = new();
     private readonly Dictionary<ShapeKind, Handle<Mesh>> _shapes = new();
 
+    /// <summary>The content that Forge built.</summary>
     public Assets.AssetStore Assets { get; }
+    /// <summary>What scenes are drawn with.</summary>
     public Renderer Renderer { get; }
+    /// <summary>Keys, mouse and gamepads.</summary>
     public Input Input { get; }
+    /// <summary>Sounds and music.</summary>
     public Audio Audio { get; }
 
+    /// <summary>A model on the graphics card, loaded the first time it is asked for.</summary>
+    /// <param name="id">The id of a model in Content.</param>
     public Handle<Model> Model(AssetId id)
     {
         Refresh();
@@ -83,6 +91,8 @@ public sealed class SceneHost : IDisposable
         }
     }
 
+    /// <summary>The mesh of a simple shape, made the first time it is asked for.</summary>
+    /// <param name="kind">Which shape.</param>
     public Handle<Mesh> Shape(ShapeKind kind)
     {
         if (!_shapes.TryGetValue(kind, out var handle)) _shapes[kind] = handle = Renderer.Meshes.Create(Shapes.Build(kind), kind.ToString());
@@ -115,14 +125,19 @@ public sealed class Scene
     private readonly List<SceneObject> _objects = new();
     private readonly List<SceneObject> _doomed = new();
 
+    /// <summary>An empty scene.</summary>
+    /// <param name="host">What it draws, sounds and listens with.</param>
     public Scene(SceneHost host) => (Host, Menus, Debug) = (host, new Menus(this), new DebugView(this));
 
+    /// <summary>What it draws, sounds and listens with.</summary>
     public SceneHost Host { get; }
     /// <summary>What scripts show over the game while it is played in the editor.</summary>
     public DebugView Debug { get; }
+    /// <summary>What the scene is called: the name of its file.</summary>
     public string Name { get; set; } = "";
     /// <summary>A 3D scene has depth and sunlight; a 2D one looks straight at x and y, one unit to a pixel at zoom 1.</summary>
     public bool Is3D { get; set; }
+    /// <summary>The colour behind everything.</summary>
     public Vector3 Background = new(0.13f, 0.12f, 0.17f);
     /// <summary>3D: light things like the real world, with shadows, instead of in the engine's flat cel-shaded steps.</summary>
     public bool Realistic;
@@ -242,8 +257,13 @@ public sealed class Scene
     /// The same for a game whose settings say that it has rooms, each a game of its own for a few: into a new one, for friends. They
     /// need its code, which is <see cref="Room"/>. <see cref="GoOnline"/> goes to an open room instead, with whoever is there.
     /// </summary>
+    /// <param name="playerName">What others see the player called. Empty is as in <see cref="GoOnline"/>.</param>
+    /// <param name="password">With a name, as in <see cref="GoOnline"/>.</param>
     public void MakeRoom(string playerName = "", string password = "") => Connect(playerName, password, RoomWish.New);
     /// <summary>Into the room that a friend made.</summary>
+    /// <param name="code">The code of the room, from the friend's <see cref="Room"/>.</param>
+    /// <param name="playerName">What others see the player called. Empty is as in <see cref="GoOnline"/>.</param>
+    /// <param name="password">With a name, as in <see cref="GoOnline"/>.</param>
     public void JoinRoom(string code, string playerName = "", string password = "") => Connect(playerName, password, RoomWish.Code, code);
 
     private void Connect(string playerName, string password, RoomWish wish, string code = "")
@@ -289,6 +309,7 @@ public sealed class Scene
     internal string? Next { get; private set; }
 
     /// <summary>The first active object with this name, or null.</summary>
+    /// <param name="name">The name, with capitals as they are.</param>
     public SceneObject? Find(string name)
     {
         foreach (var o in _objects)
@@ -305,7 +326,8 @@ public sealed class Scene
         return Find(name);
     }
 
-    /// <summary>The object with this name, switched off ones too: how a script gets a template to <see cref="Spawn"/>.</summary>
+    /// <summary>The object with this name, switched off ones too: how a script gets a template to <see cref="Spawn(SceneObject, Vector3)"/>.</summary>
+    /// <param name="name">The name, with capitals as they are.</param>
     public SceneObject? FindTemplate(string name) => _objects.FirstOrDefault(o => !o.Destroyed && o.Name == name);
 
     /// <summary>Every component of a kind on active objects.</summary>
@@ -333,6 +355,9 @@ public sealed class Scene
         }
     }
 
+    /// <summary>Put a new, empty object into the scene.</summary>
+    /// <param name="name">What to call it.</param>
+    /// <returns>The object, to put components on.</returns>
     public SceneObject Add(string name)
     {
         var o = new SceneObject { Name = name };
@@ -379,6 +404,9 @@ public sealed class Scene
     }
 
     /// <summary>Put a copy of <paramref name="template"/>, with its components and all that hangs on it, into the scene, switched on. The copy hangs on nothing.</summary>
+    /// <param name="template">The object to copy. It is not changed.</param>
+    /// <param name="position">Where the copy goes.</param>
+    /// <returns>The copy.</returns>
     public SceneObject Spawn(SceneObject template, Vector3 position)
     {
         ArgumentNullException.ThrowIfNull(template);
@@ -438,6 +466,9 @@ public sealed class Scene
 
     /// <summary>Put the prefab with this name into the scene.</summary>
     /// <exception cref="FileNotFoundException">There is no such prefab.</exception>
+    /// <param name="prefab">The name of the prefab. Throws when there is none.</param>
+    /// <param name="position">Where it goes.</param>
+    /// <returns>The new object.</returns>
     public SceneObject Spawn(string prefab, Vector3 position)
     {
         var from = Host.Prefabs.Get(prefab);
@@ -450,6 +481,10 @@ public sealed class Scene
         return o;
     }
 
+    /// <summary>Put the prefab with this name into a 2D scene, at depth 0.</summary>
+    /// <param name="prefab">The name of the prefab. Throws when there is none.</param>
+    /// <param name="position">Where it goes.</param>
+    /// <returns>The new object.</returns>
     public SceneObject Spawn(string prefab, Vector2 position) => Spawn(prefab, new Vector3(position, 0));
 
     /// <summary>Give a use of a prefab the components and the hanging objects that the prefab has. A prefab that is not there leaves it bare, and the scene as it was.</summary>
@@ -496,8 +531,14 @@ public sealed class Scene
             if (b is not MissingBehaviour) to.Add(b.Copy<Behaviour>());
     }
 
+    /// <summary>Put a copy of an object into a 2D scene, at the depth of the original.</summary>
+    /// <param name="template">The object to copy. It is not changed.</param>
+    /// <param name="position">Where the copy goes.</param>
+    /// <returns>The copy.</returns>
     public SceneObject Spawn(SceneObject template, Vector2 position) => Spawn(template, new Vector3(position, template.Position.Z));
 
+    /// <summary>Take an object and all that hangs on it out of the scene, after this update. <see cref="SceneObject.Destroyed"/> is true at once.</summary>
+    /// <param name="o">The object.</param>
     public void Destroy(SceneObject o)
     {
         if (o.Destroyed) return;
@@ -532,8 +573,16 @@ public sealed class Scene
     /// <param name="direction">Which way. Its length does not matter.</param>
     /// <param name="except">Not this one, nor what hangs on it: usually the object that looks.</param>
     /// <returns>What is there, or null when the way is free.</returns>
+    /// <param name="from">Where to look from.</param>
+    /// <param name="distance">How far to look, in units.</param>
     public Seen? Look(Vector3 from, Vector3 direction, float distance, SceneObject? except = null) => Collisions.Look(this, from, direction, distance, except);
 
+    /// <summary>Look along a line in a 2D scene for the first solid collider.</summary>
+    /// <param name="from">Where to look from.</param>
+    /// <param name="direction">Which way. Any length but 0.</param>
+    /// <param name="distance">How far to look, in units.</param>
+    /// <param name="except">An object to look through, such as the one that looks.</param>
+    /// <returns>What is there, or null.</returns>
     public Seen? Look(Vector2 from, Vector2 direction, float distance, SceneObject? except = null) => Look(new Vector3(from, 0), new Vector3(direction, 0), distance, except);
 
     private readonly List<(SoundSource Source, Playing Sound)> _sounding = new();
@@ -573,6 +622,7 @@ public sealed class Scene
     /// same name is replaced.
     /// </summary>
     /// <returns>Whether it worked. If not, the log says why: a full disk, for one.</returns>
+    /// <param name="name">What to call the saved game.</param>
     public bool SaveGame(string name = OneGame)
     {
         if (Role == SceneRole.Alone) return Host.Saves.Write(name, () => SaveFile.Write(this));
@@ -581,17 +631,23 @@ public sealed class Scene
     }
 
     /// <summary>Go on from a saved game after this update. Scripts are told with <see cref="Behaviour.OnLoaded"/> instead of <see cref="Behaviour.Start"/>.</summary>
+    /// <param name="name">The name it was saved under.</param>
     public void LoadGame(string name = OneGame) => NextGame = name;
 
+    /// <summary>Whether there is a saved game of this name.</summary>
+    /// <param name="name">The name it was saved under.</param>
     public bool HasGame(string name = OneGame) => Host.Saves.Has(name);
     /// <summary>Every saved game, the newest first.</summary>
     public IReadOnlyList<SavedGame> SavedGames => Host.Saves.All;
+    /// <summary>Delete a saved game. It cannot be brought back.</summary>
+    /// <param name="name">The name it was saved under.</param>
     public void DeleteGame(string name = OneGame) => Host.Saves.Delete(name);
 
     /// <summary>The saved game asked for, loaded after the update.</summary>
     internal string? NextGame { get; set; }
 
     /// <summary>Go to another scene of the project by name (or this one again, to restart it) after this update.</summary>
+    /// <param name="sceneName">The name of the scene.</param>
     public void Load(string sceneName) => Next = sceneName;
 
     internal Menus Menus { get; }
@@ -605,6 +661,7 @@ public sealed class Scene
     public bool StandsStill => Paused || Menus.Pausing;
 
     /// <summary>Open the menu that the object with this name is. The one already open waits under it.</summary>
+    /// <param name="name">The name of the object with the menu.</param>
     public void OpenMenu(string name) => Menus.Show(name);
     /// <summary>Close the open menu, back to the one before it or to the game.</summary>
     public void CloseMenu() => Menus.Close();

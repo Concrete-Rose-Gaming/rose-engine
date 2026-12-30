@@ -4,7 +4,16 @@ using Rose.Assets;
 
 namespace Rose.Render;
 
-public enum TextAlign { Left, Center, Right }
+/// <summary>How lines of text stand to each other.</summary>
+public enum TextAlign
+{
+    /// <summary>They begin at the same place.</summary>
+    Left,
+    /// <summary>Their middles are at the same place.</summary>
+    Center,
+    /// <summary>They end at the same place.</summary>
+    Right,
+}
 
 /// <summary>
 /// Where each letter of a text goes. Units are whatever the size is in; x runs right from the left edge of the text's box

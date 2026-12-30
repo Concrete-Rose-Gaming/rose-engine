@@ -26,6 +26,8 @@ public sealed class ModelPose
         Version++;
     }
 
+    /// <summary>A pose for a model, which starts as the model rests.</summary>
+    /// <param name="model">The model that it is for.</param>
     public ModelPose(ModelFile model)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
@@ -37,7 +39,9 @@ public sealed class ModelPose
         Reset();
     }
 
+    /// <summary>The model that this is a pose of.</summary>
     public ModelFile Model => _model;
+    /// <summary>How many nodes the model has.</summary>
     public int NodeCount => _translation.Length;
 
     /// <summary>Back to the rest pose.</summary>
@@ -55,12 +59,19 @@ public sealed class ModelPose
     /// Put the clip at <paramref name="seconds"/> into the pose. Nodes the clip does not move keep what they had.
     /// With <paramref name="loop"/> time wraps around the clip; otherwise it holds the last frame.
     /// </summary>
+    /// <param name="clip">A clip of this model, or one made for it with <see cref="ModelFile.Rebind"/>.</param>
+    /// <param name="seconds">The time in the clip.</param>
+    /// <param name="loop">Start again after the end.</param>
     public void Sample(ModelClip clip, float seconds, bool loop = true) => Blend(clip, seconds, 1f, loop);
 
     /// <summary>
     /// Move the pose towards the clip at <paramref name="seconds"/>: 0 changes nothing, 1 is the clip alone.
     /// Sample one clip and blend a second over it to fade between them.
     /// </summary>
+    /// <param name="clip">A clip of this model, or one made for it with <see cref="ModelFile.Rebind"/>.</param>
+    /// <param name="seconds">The time in the clip.</param>
+    /// <param name="weight">How much of the clip there is in the result, from 0 to 1.</param>
+    /// <param name="loop">Start again after the end.</param>
     public void Blend(ModelClip clip, float seconds, float weight, bool loop = true)
     {
         ArgumentNullException.ThrowIfNull(clip);
@@ -97,6 +108,9 @@ public sealed class ModelPose
     /// Move the pose towards another of the same model: 0 changes nothing, 1 is the other alone. With <paramref name="only"/>,
     /// one for each node, the rest of the nodes stay as they are: to wave with an arm while the legs walk.
     /// </summary>
+    /// <param name="other">The pose to move towards. It is not changed.</param>
+    /// <param name="weight">How much of it there is in the result, from 0 to 1.</param>
+    /// <param name="only">For each node, whether it takes part. Leave it out for all.</param>
     public void Blend(ModelPose other, float weight, ReadOnlySpan<bool> only = default)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -114,6 +128,9 @@ public sealed class ModelPose
     }
 
     /// <summary>The time inside the clip that <paramref name="seconds"/> lands on.</summary>
+    /// <param name="clip">The clip.</param>
+    /// <param name="seconds">The time since it started.</param>
+    /// <param name="loop">Start again after the end.</param>
     public static float ClipTime(ModelClip clip, float seconds, bool loop)
     {
         if (clip.Duration <= 0f || float.IsNaN(seconds)) return 0f;
@@ -144,17 +161,30 @@ public sealed class ModelPose
         return (lo, span > 0f ? (t - times[lo]) / span : 0f);
     }
 
+    /// <summary>Where a node is, from its parent.</summary>
+    /// <param name="node">The number of the node, from <see cref="ModelFile.FindNode"/>.</param>
     public Vector3 GetTranslation(int node) => _translation[node];
+    /// <summary>How a node is turned, from its parent.</summary>
+    /// <param name="node">The number of the node, from <see cref="ModelFile.FindNode"/>.</param>
     public Quaternion GetRotation(int node) => _rotation[node];
+    /// <summary>How big a node is, times its parent.</summary>
+    /// <param name="node">The number of the node, from <see cref="ModelFile.FindNode"/>.</param>
     public Vector3 GetScale(int node) => _scale[node];
 
     /// <summary>Move one node by hand, after sampling (aim a head, bend a spine).</summary>
+    /// <param name="node">The number of the node, from <see cref="ModelFile.FindNode"/>.</param>
+    /// <param name="translation">Where it is, from its parent.</param>
+    /// <param name="rotation">How it is turned, from its parent.</param>
+    /// <param name="scale">How big it is, times its parent.</param>
     public void SetLocal(int node, Vector3 translation, Quaternion rotation, Vector3 scale)
     {
         (_translation[node], _rotation[node], _scale[node]) = (translation, rotation, scale);
         Changed();
     }
 
+    /// <summary>Turn one node by hand, after sampling. What hangs on it turns along.</summary>
+    /// <param name="node">The number of the node, from <see cref="ModelFile.FindNode"/>.</param>
+    /// <param name="rotation">How it is turned, from its parent.</param>
     public void SetRotation(int node, Quaternion rotation)
     {
         _rotation[node] = rotation;
@@ -162,6 +192,7 @@ public sealed class ModelPose
     }
 
     /// <summary>A node's place in the model's own space. Multiply by the model's world matrix to place things in hands.</summary>
+    /// <param name="node">The number of the node, from <see cref="ModelFile.FindNode"/>.</param>
     public Matrix4x4 NodeMatrix(int node)
     {
         UpdateWorld();
@@ -181,6 +212,7 @@ public sealed class ModelPose
     }
 
     /// <summary>The skinning matrix of one bone: from the bind pose to this pose.</summary>
+    /// <param name="bone">The number of the bone in <see cref="ModelFile.Bones"/>.</param>
     public Matrix4x4 BoneMatrix(int bone)
     {
         UpdateWorld();
@@ -192,6 +224,7 @@ public sealed class ModelPose
     /// Write the bone matrices the way the GPU reads them: three Vector4 rows per bone (row r holds column r of
     /// the matrix, so a point p moves to (dot(row0, p), dot(row1, p), dot(row2, p))).
     /// </summary>
+    /// <param name="destination">Where to write them. It needs room for three rows for each bone.</param>
     public void WritePalette(Span<Vector4> destination)
     {
         var bones = _model.Bones.Count;

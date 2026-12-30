@@ -1,9 +1,13 @@
 namespace Rose;
 
+/// <summary>How the engine starts: the window, where the content is, and settings for tests.</summary>
 public sealed record EngineOptions
 {
+    /// <summary>What the window is called.</summary>
     public string Title { get; init; } = "Rose Engine";
+    /// <summary>The width of the window at the start.</summary>
     public int Width { get; init; } = 1280;
+    /// <summary>The height of the window at the start.</summary>
     public int Height { get; init; } = 720;
     /// <summary>Directory holding Forge output (manifest.bin and compiled assets).</summary>
     public string ContentDirectory { get; init; } = "Built";
@@ -17,9 +21,11 @@ public sealed record EngineOptions
     public double? FixedFrameDelta { get; init; }
     /// <summary>Fixed simulation ticks per second. The MMO server runs at 20; the client matches it.</summary>
     public double TickRate { get; init; } = 60;
+    /// <summary>Run without showing the window, for tests.</summary>
     public bool HiddenWindow { get; init; }
     /// <summary>Opens the window at this place on the screen, over all others and without taking the keyboard: Rose Editor's way to show other players beside it.</summary>
     public (int X, int Y)? Beside { get; init; }
+    /// <summary>Let the graphics driver check every call and report mistakes. Slow.</summary>
     public bool GpuDebug { get; init; }
     /// <summary>Play sounds to nobody: everything behaves the same, but the speakers are left alone.</summary>
     public bool NoSound { get; init; }
@@ -33,6 +39,7 @@ public sealed record EngineOptions
     /// share a folder (scripts/package.sh), else <c>Built</c> next to it, else the Resources folder of a macOS .app
     /// bundle (code signing wants data kept out of Contents/MacOS).
     /// </summary>
+    /// <param name="game">The name of the game's own folder in Built.</param>
     public static string ShippedContentDirectory(string game)
     {
         var beside = Path.Combine(AppContext.BaseDirectory, "Built");
@@ -46,6 +53,8 @@ public sealed record EngineOptions
     /// Parse the engine's shared command-line flags; unknown arguments are left for the game.
     /// Throws <see cref="ArgumentException"/> (naming the flag) on a bad value.
     /// </summary>
+    /// <param name="args">The arguments of the program.</param>
+    /// <param name="defaults">What holds where no flag says otherwise.</param>
     public static EngineOptions Parse(string[] args, EngineOptions? defaults = null)
     {
         try

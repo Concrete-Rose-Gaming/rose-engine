@@ -4,10 +4,15 @@ using System.Runtime.InteropServices;
 namespace Rose.Geometry;
 
 /// <summary>One mesh vertex, 28 bytes. Keep in sync with the vertex attributes in MeshRenderer and mesh.vert.hlsl.</summary>
+/// <param name="Position">Where it is.</param>
+/// <param name="Normal">The direction that the surface faces. Its length is 1.</param>
+/// <param name="Color">Its colour, packed as <see cref="MeshBuilder.Pack"/> does.</param>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public readonly record struct MeshVertex(Vector3 Position, Vector3 Normal, uint Color);
 
 /// <summary>Geometry on the CPU: vertices plus a 32-bit triangle index list.</summary>
+/// <param name="Vertices">The corners.</param>
+/// <param name="Indices">Three numbers of corners for each triangle, clockwise seen from the front.</param>
 public sealed record MeshData(MeshVertex[] Vertices, uint[] Indices);
 
 /// <summary>
@@ -20,12 +25,16 @@ public sealed class MeshBuilder
     private readonly List<MeshVertex> _vertices = new();
     private readonly List<uint> _indices = new();
 
+    /// <summary>How many corners there are so far.</summary>
     public int VertexCount => _vertices.Count;
+    /// <summary>How many triangles there are so far.</summary>
     public int TriangleCount => _indices.Count / 3;
 
+    /// <summary>What was added so far, as a mesh. The builder can go on after it.</summary>
     public MeshData Build() => new(_vertices.ToArray(), _indices.ToArray());
 
     /// <summary>Pack a 0..1 colour the way <see cref="MeshVertex.Color"/> stores it (R in the low byte).</summary>
+    /// <param name="color">Red, green, blue and how solid it is, each from 0 to 1.</param>
     public static uint Pack(Vector4 color)
     {
         var c = Vector4.Clamp(color, Vector4.Zero, Vector4.One) * 255f + new Vector4(0.5f);
@@ -33,8 +42,19 @@ public sealed class MeshBuilder
     }
 
     /// <summary>One flat-shaded triangle, clockwise seen from its front.</summary>
+    /// <param name="a">The first corner.</param>
+    /// <param name="b">The second corner.</param>
+    /// <param name="c">The third corner.</param>
+    /// <param name="color">The colour, each number from 0 to 1.</param>
     public void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector4 color) => AddTriangle(a, b, c, color, color, color);
 
+    /// <summary>One flat-shaded triangle with a colour at each corner, clockwise seen from its front. One without an area is left out.</summary>
+    /// <param name="a">The first corner.</param>
+    /// <param name="b">The second corner.</param>
+    /// <param name="c">The third corner.</param>
+    /// <param name="colorA">The colour at the first.</param>
+    /// <param name="colorB">The colour at the second.</param>
+    /// <param name="colorC">The colour at the third.</param>
     public void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector4 colorA, Vector4 colorB, Vector4 colorC)
     {
         var cross = Vector3.Cross(b - a, c - a);
@@ -51,6 +71,14 @@ public sealed class MeshBuilder
     }
 
     /// <summary>One flat quad, corners clockwise seen from its front.</summary>
+    /// <param name="a">The first corner.</param>
+    /// <param name="b">The second corner.</param>
+    /// <param name="c">The third corner.</param>
+    /// <param name="d">The fourth corner.</param>
+    /// <param name="colorA">The colour at the first.</param>
+    /// <param name="colorB">The colour at the second.</param>
+    /// <param name="colorC">The colour at the third.</param>
+    /// <param name="colorD">The colour at the fourth.</param>
     public void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector4 colorA, Vector4 colorB, Vector4 colorC, Vector4 colorD)
     {
         AddTriangle(a, b, c, colorA, colorB, colorC);
@@ -58,6 +86,9 @@ public sealed class MeshBuilder
     }
 
     /// <summary>A polygon lying at height <paramref name="y"/>, facing up.</summary>
+    /// <param name="rings">The outline, then any holes in it, as x and z.</param>
+    /// <param name="y">The height it lies at.</param>
+    /// <param name="color">Its colour.</param>
     public void AddPolygon(IReadOnlyList<Vector2[]> rings, float y, Vector4 color)
     {
         var points = Polygon.Triangulate(rings);
@@ -69,6 +100,12 @@ public sealed class MeshBuilder
     /// A polygon pulled up into a block: its top, and walls that fade from <paramref name="wallTop"/>
     /// to <paramref name="wallBottom"/>. The underside is left open because a map is never seen from below.
     /// </summary>
+    /// <param name="rings">The outline, then any holes in it, as x and z.</param>
+    /// <param name="bottom">The height of its underside.</param>
+    /// <param name="top">The height of its top.</param>
+    /// <param name="topColor">The colour of the top.</param>
+    /// <param name="wallTop">The colour of the walls at the top.</param>
+    /// <param name="wallBottom">The colour of the walls at the bottom.</param>
     public void AddPrism(IReadOnlyList<Vector2[]> rings, float bottom, float top, Vector4 topColor, Vector4 wallTop, Vector4 wallBottom)
     {
         AddPolygon(rings, top, topColor);
@@ -86,6 +123,10 @@ public sealed class MeshBuilder
     }
 
     /// <summary>A flat band of <paramref name="width"/> just inside the polygon's edges, for borders and highlights.</summary>
+    /// <param name="rings">The outline, then any holes in it, as x and z.</param>
+    /// <param name="y">The height it lies at.</param>
+    /// <param name="width">How wide the band is.</param>
+    /// <param name="color">Its colour.</param>
     public void AddBorder(IReadOnlyList<Vector2[]> rings, float y, float width, Vector4 color)
     {
         for (var r = 0; r < rings.Count; r++)
@@ -114,6 +155,13 @@ public sealed class MeshBuilder
     }
 
     /// <summary>An upright cone of flat facets, coloured from base to tip. Low side counts make rocks and peaks.</summary>
+    /// <param name="center">The middle of its base.</param>
+    /// <param name="radius">How far the base reaches from there.</param>
+    /// <param name="height">How high it is.</param>
+    /// <param name="sides">How many sides it has, at least 3.</param>
+    /// <param name="baseColor">The colour at the base.</param>
+    /// <param name="tipColor">The colour at the tip.</param>
+    /// <param name="turn">How far it is turned, in radians.</param>
     public void AddCone(Vector3 center, float radius, float height, int sides, Vector4 baseColor, Vector4 tipColor, float turn = 0f)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(sides, 3);

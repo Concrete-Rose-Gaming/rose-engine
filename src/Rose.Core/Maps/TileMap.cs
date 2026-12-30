@@ -8,19 +8,29 @@ public enum TileKind : byte
 {
     /// <summary>Nothing here: no ground to stand on, and you can see through to the floor below.</summary>
     Void = 0,
+    /// <summary>Ground to walk on.</summary>
     Ground = 1,
+    /// <summary>A wall.</summary>
     Wall = 2,
     /// <summary>One tile of stairs climbing north: enter from the south on this floor, leave to the north on the floor above.</summary>
     StairsNorth = 3,
+    /// <summary>One tile of stairs climbing east: enter from the west on this floor, leave to the east on the floor above.</summary>
     StairsEast = 4,
+    /// <summary>One tile of stairs climbing south: enter from the north on this floor, leave to the south on the floor above.</summary>
     StairsSouth = 5,
+    /// <summary>One tile of stairs climbing west: enter from the east on this floor, leave to the west on the floor above.</summary>
     StairsWest = 6,
 }
 
 /// <summary>A place in a zone: where, and on which floor (0 is the lowest).</summary>
+/// <param name="Position">Where, in world units.</param>
+/// <param name="Floor">Which floor. 0 is the lowest.</param>
 public readonly record struct MapPosition(Vector2 Position, int Floor);
 
 /// <summary>One tile of one floor. Y counts north.</summary>
+/// <param name="X">Which column, counted east.</param>
+/// <param name="Y">Which row, counted north.</param>
+/// <param name="Floor">Which floor. 0 is the lowest.</param>
 public readonly record struct TileCoord(int X, int Y, int Floor);
 
 /// <summary>
@@ -35,7 +45,9 @@ public readonly record struct TileCoord(int X, int Y, int Floor);
 public sealed class TileMap
 {
     // Steps: the four sides, then the diagonals between them.
+    /// <summary>The eight directions to step in: the four sides, then the corners.</summary>
     public const int North = 0, East = 1, South = 2, West = 3, NorthEast = 4, SouthEast = 5, SouthWest = 6, NorthWest = 7;
+    /// <summary>How many directions there are.</summary>
     public const int Directions = 8;
     private static readonly sbyte[] Dx = [0, 1, 0, -1, 1, 1, -1, -1];
     private static readonly sbyte[] Dy = [1, 0, -1, 0, 1, -1, -1, 1];
@@ -46,6 +58,7 @@ public sealed class TileMap
     /// </summary>
     public const float Skin = 1f / 8;
 
+    /// <summary>The narrowest that a body may be: half its width.</summary>
     public const float MinRadius = 1f;
 
     private const byte UpperHalf = 0x80;
@@ -55,6 +68,8 @@ public sealed class TileMap
     private readonly int _floorTiles;
 
     /// <exception cref="InvalidDataException">The map is malformed, or has stairs that lead nowhere.</exception>
+    /// <summary>A map to walk on. Throws an InvalidDataException when the file does not add up.</summary>
+    /// <param name="file">The map as Forge built it.</param>
     public TileMap(MapFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
@@ -80,9 +95,13 @@ public sealed class TileMap
         CheckStairsLeadSomewhere();
     }
 
+    /// <summary>Tiles from west to east.</summary>
     public int Width { get; }
+    /// <summary>Tiles from south to north.</summary>
     public int Height { get; }
+    /// <summary>How many floors there are.</summary>
     public int Floors { get; }
+    /// <summary>The side of a tile in world units.</summary>
     public int TileSize { get; }
     /// <summary>World position of the south-west corner.</summary>
     public Vector2 Origin { get; }
@@ -91,10 +110,15 @@ public sealed class TileMap
     /// <summary>Changes when any tile does. Client and server must agree on it, or prediction fights the server.</summary>
     public uint ContentHash { get; }
 
+    /// <summary>Whether the map has this tile.</summary>
+    /// <param name="t">The tile.</param>
     public bool Contains(TileCoord t) => (uint)t.X < (uint)Width && (uint)t.Y < (uint)Height && (uint)t.Floor < (uint)Floors;
     /// <summary>The tile's node index, or -1 outside the map.</summary>
+    /// <param name="t">The tile.</param>
     public int Node(TileCoord t) => Contains(t) ? (t.Floor * Height + t.Y) * Width + t.X : -1;
 
+    /// <summary>The tile that a node index stands for.</summary>
+    /// <param name="node">An index from <see cref="Node"/>.</param>
     public TileCoord Coord(int node)
     {
         var (floor, rest) = Math.DivRem(node, _floorTiles);
@@ -103,32 +127,51 @@ public sealed class TileMap
     }
 
     /// <summary>What is there. Outside the map is <see cref="TileKind.Wall"/>; the upper half of stairs reports the stairs.</summary>
+    /// <param name="t">The tile.</param>
     public TileKind this[TileCoord t] => Node(t) is >= 0 and var n ? Kind(n) : TileKind.Wall;
 
     /// <summary>True on the floor a flight of stairs leads up to, at the stairs' own square.</summary>
+    /// <param name="t">The tile.</param>
     public bool IsUpperHalf(TileCoord t) => Node(t) is >= 0 and var n && (_tiles[n] & UpperHalf) != 0;
 
+    /// <summary>Whether something can stand there. False outside the map.</summary>
+    /// <param name="t">The tile.</param>
     public bool IsWalkable(TileCoord t) => Node(t) is >= 0 and var n && Walkable(n);
 
     /// <summary>Whether you can step from the tile in this direction without changing floor. Diagonals need the whole corner clear.</summary>
+    /// <param name="from">The tile to step from.</param>
+    /// <param name="direction">One of the eight, such as <see cref="North"/>.</param>
     public bool CanStep(TileCoord from, int direction) => Node(from) is >= 0 and var n && (_open[n] >> direction & 1) != 0;
 
     /// <summary>All of <see cref="CanStep"/> for a node, as one bit per direction.</summary>
+    /// <param name="node">An index from <see cref="Node"/>.</param>
     public byte OpenSteps(int node) => _open[node];
 
     /// <summary>The same square's node on the other floor a stairs tile joins, or -1 when the node is not stairs.</summary>
+    /// <param name="node">An index from <see cref="Node"/>.</param>
     public int OtherHalf(int node) => !IsStairs(Kind(node)) ? -1 : (_tiles[node] & UpperHalf) != 0 ? node - _floorTiles : node + _floorTiles;
 
+    /// <summary>What to add to a node index for one step in a direction.</summary>
+    /// <param name="direction">One of the eight, such as <see cref="North"/>.</param>
     public int NodeOffset(int direction) => Dy[direction] * Width + Dx[direction];
 
+    /// <summary>The middle of a tile in the world.</summary>
+    /// <param name="t">The tile.</param>
     public Vector2 Center(TileCoord t) => Origin + new Vector2(t.X + 0.5f, t.Y + 0.5f) * TileSize;
 
+    /// <summary>The tile that a place is on. It can be outside the map.</summary>
+    /// <param name="p">The place.</param>
     public TileCoord TileAt(MapPosition p) => new(Column(p.Position.X), Row(p.Position.Y), p.Floor);
 
     /// <summary>Whether a square body can stand here: every tile it touches is ground it could walk between.</summary>
+    /// <param name="p">Where the middle of the body is.</param>
+    /// <param name="radius">Half its width.</param>
     public bool Fits(MapPosition p, float radius) => Fits(p, radius, Skin);
 
     /// <summary>The same with your own tolerance for touching a neighbouring tile, up to <see cref="Skin"/>.</summary>
+    /// <param name="p">Where the middle of the body is.</param>
+    /// <param name="radius">Half its width.</param>
+    /// <param name="tolerance">How far it may reach into the next tile.</param>
     public bool Fits(MapPosition p, float radius, float tolerance)
     {
         CheckRadius(radius);
@@ -145,6 +188,8 @@ public sealed class TileMap
     }
 
     /// <summary>The same place, moved out of any wall beside it that the body dips into: standing flush, as if it had walked up.</summary>
+    /// <param name="p">Where the middle of the body is.</param>
+    /// <param name="radius">Half its width.</param>
     public MapPosition Settle(MapPosition p, float radius)
     {
         CheckRadius(radius);
@@ -163,6 +208,8 @@ public sealed class TileMap
     /// The middle of the closest walkable tile, on the same floor if it has any. Use it to place things.
     /// False only when nothing on the map is walkable.
     /// </summary>
+    /// <param name="near">Where it would best be.</param>
+    /// <param name="found">The place, when the result is true.</param>
     public bool TryFindNearest(MapPosition near, out MapPosition found)
     {
         var floor = Math.Clamp(near.Floor, 0, Floors - 1);
@@ -184,6 +231,7 @@ public sealed class TileMap
     /// Bodies must be narrower than a tile: the middle of a stairs tile is where the floor changes, and a wider
     /// body would still overlap the tile before it.
     /// </summary>
+    /// <param name="radius">Half the width of the body. A wrong one throws an ArgumentOutOfRangeException.</param>
     public void CheckRadius(float radius)
     {
         if (!(radius >= MinRadius && radius <= TileSize * 0.5f - Skin))
@@ -197,6 +245,8 @@ public sealed class TileMap
     /// The floor you are on after walking to <paramref name="position"/>: past the middle of a stairs tile it is
     /// the floor above, before it the floor below. Exactly on the middle, nothing changes.
     /// </summary>
+    /// <param name="position">Where the walk ended.</param>
+    /// <param name="floor">The floor it began on.</param>
     public int FloorAfterMove(Vector2 position, int floor)
     {
         var node = Node(new TileCoord(Column(position.X), Row(position.Y), floor));
@@ -207,8 +257,11 @@ public sealed class TileMap
             : fromMiddle < 0 ? floor - 1 : floor;
     }
 
+    /// <summary>Whether this is one of the four kinds of stairs.</summary>
+    /// <param name="kind">What is on the tile.</param>
     public static bool IsStairs(TileKind kind) => kind is >= TileKind.StairsNorth and <= TileKind.StairsWest;
     /// <summary>The direction a stairs tile climbs in.</summary>
+    /// <param name="stairs">One of the four kinds of stairs.</param>
     public static int UpDirection(TileKind stairs) => stairs - TileKind.StairsNorth;
     private static int Opposite(int side) => (side + 2) & 3;
 

@@ -8,8 +8,15 @@ namespace Rose.Platform;
 /// </summary>
 public sealed class Window : IDisposable
 {
+    /// <summary>The SDL window, for calls of your own.</summary>
     public nint Handle { get; private set; }
 
+    /// <summary>Open a window. Throws an <see cref="SdlException"/> when that fails.</summary>
+    /// <param name="title">What it is called.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="hidden">Do not show it, for tests.</param>
+    /// <param name="beside">A place on the screen to open it at, over all others and without taking the keyboard. Null: where the system puts it.</param>
     public Window(string title, int width, int height, bool hidden = false, (int X, int Y)? beside = null)
     {
         var flags = SDL.WindowFlags.Resizable | SDL.WindowFlags.HighPixelDensity;
@@ -26,12 +33,14 @@ public sealed class Window : IDisposable
         if (!hidden) SDL.ShowWindow(Handle);
     }
 
+    /// <summary>What the window is called.</summary>
     public string Title
     {
         get => SDL.GetWindowTitle(Handle);
         set => Sdl.Check(SDL.SetWindowTitle(Handle, value), "SDL_SetWindowTitle");
     }
 
+    /// <summary>The size of the picture in it in pixels, which can be more than its size on the desktop.</summary>
     public (int Width, int Height) SizeInPixels
     {
         get
@@ -51,6 +60,7 @@ public sealed class Window : IDisposable
         }
     }
 
+    /// <summary>Close the window.</summary>
     public void Dispose()
     {
         if (Handle == 0) return;

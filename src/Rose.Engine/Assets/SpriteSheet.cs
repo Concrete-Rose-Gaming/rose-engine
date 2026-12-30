@@ -11,15 +11,24 @@ namespace Rose.Assets;
 /// </summary>
 public sealed class SpriteSheet
 {
+    /// <summary>A frame, ready to draw.</summary>
+    /// <param name="Texture">The picture it is in.</param>
+    /// <param name="Uv">Its place there: left, top, width and height, from 0 to 1.</param>
+    /// <param name="Size">Its size in pixels, without the empty edges.</param>
+    /// <param name="Offset">How far its top left corner is from that of the whole frame, in pixels, +y down.</param>
+    /// <param name="DurationMs">How long it is shown, in thousandths of a second.</param>
     public readonly record struct DrawFrame(Handle<Texture> Texture, Vector4 Uv, Vector2 Size, Vector2 Offset, int DurationMs)
     {
+        /// <summary>Nothing of it can be seen, so there is nothing to draw.</summary>
         public bool IsEmpty => !Texture.IsValid;
     }
 
     private readonly DrawFrame[] _drawFrames;
     private readonly Dictionary<string, SpriteTag> _tags = new(StringComparer.Ordinal);
 
+    /// <summary>What the sprite is called in the content.</summary>
     public string Name { get; }
+    /// <summary>The id of the sprite in the content.</summary>
     public AssetId Id { get; }
     /// <summary>Untrimmed frame size in pixels.</summary>
     public Vector2 CanvasSize { get; }
@@ -27,6 +36,7 @@ public sealed class SpriteSheet
     public Vector2 Pivot { get; }
     /// <summary>The compiled frame list (atlas rectangles and durations), for <see cref="SpriteAnimation"/>.</summary>
     public IReadOnlyList<SpriteFrame> Frames { get; }
+    /// <summary>Its named animations.</summary>
     public IReadOnlyList<SpriteTag> Tags { get; }
     /// <summary>What plays when a sprite has no tag: every frame, forward, looping.</summary>
     public SpriteTag WholeAnimation { get; }
@@ -54,17 +64,24 @@ public sealed class SpriteSheet
         }
     }
 
+    /// <summary>How many frames it has.</summary>
     public int FrameCount => _drawFrames.Length;
 
+    /// <summary>A frame, ready to draw.</summary>
+    /// <param name="index">Which one, from 0.</param>
     public DrawFrame Frame(int index) => _drawFrames[index];
 
     /// <summary>The tag with this name, or null.</summary>
+    /// <param name="name">The name of the tag.</param>
     public SpriteTag? FindTag(string name) => _tags.GetValueOrDefault(name);
 
     /// <summary>The tag with this name; throws with the available names if it is missing.</summary>
+    /// <param name="name">The name of the tag.</param>
     public SpriteTag Tag(string name) => FindTag(name)
         ?? throw new KeyNotFoundException($"Sprite '{Name}' has no tag '{name}' (it has: {(Tags.Count == 0 ? "none" : string.Join(", ", Tags.Select(t => t.Name)))})");
 
     /// <summary>Which frame of <paramref name="tag"/> (or the whole sprite) shows <paramref name="seconds"/> after it started.</summary>
+    /// <param name="tag">The tag, or null for the whole sprite.</param>
+    /// <param name="seconds">The time since it started.</param>
     public int FrameAt(SpriteTag? tag, double seconds) => SpriteAnimation.FrameAt(Frames, tag ?? WholeAnimation, seconds);
 }

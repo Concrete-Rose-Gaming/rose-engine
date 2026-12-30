@@ -2,6 +2,12 @@
 
 What the numbers mean is in [docs/versions.md](docs/versions.md).
 
+## Not in a numbered version yet
+
+- **Visual Studio Code and Visual Studio know the engine:** point at a method, field or class of the engine in a script to read what it does, what it needs
+  and what it changes. **Project > Open in a code editor** opens the whole project there. Older projects get what it takes when they are opened.
+- **Everything that scripts can use has a description,** and so does each parameter.
+
 ## 0.4.0
 
 The first version with a number of its own. What went into it since the first Rose Editor:

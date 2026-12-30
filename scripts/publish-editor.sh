@@ -26,7 +26,9 @@ done
 rm -f "$out"/forge.*
 # The NuGet package's symbolic links arrive as copies; programs load the plain name.
 find "$out" -name 'libSDL3.so.*' -delete
-find "$out" \( -name '*.pdb' -o -name '*.dbg' -o -name '*.xml' \) -delete
+# Built/Editor/Reference keeps its .xml files: they are what a code editor says about the engine.
+find "$out" \( -name '*.pdb' -o -name '*.dbg' -o -name '*.xml' \) ! -path '*/Reference/*' -delete
+[[ -f "$out/Built/Editor/Reference/Rose.Scenes.dll" && -f "$out/Built/Editor/Reference/Rose.Scenes.xml" ]] || { echo "the descriptions of the engine are missing from $out" >&2; exit 1; }
 if [[ "$rid" == win-* ]]; then
   # SDL and ImGui need Microsoft's C++ runtime, which a fresh Windows doesn't have. It may be shipped beside a program,
   # and exported games get it from the player's folder.

@@ -9,17 +9,23 @@ namespace Rose;
 /// <summary>What a sound counts as, so a player can turn down the music and still hear the game.</summary>
 public enum SoundBus
 {
+    /// <summary>Sounds of things that happen.</summary>
     Effects,
+    /// <summary>Music.</summary>
     Music,
     /// <summary>Clicks and beeps of menus.</summary>
     Interface,
 }
 
 /// <summary>A sound that was started. It stays safe to use after the sound has ended: it then does nothing.</summary>
+/// <param name="Slot">Which of the engine's places for sounds it plays in.</param>
+/// <param name="Turn">Which sound in that place, so that a later one is not taken for it.</param>
 public readonly record struct Playing(int Slot, int Turn);
 
 /// <summary>Where sounds are heard from, and which way is right.</summary>
 /// <param name="Flat">2D: distances ignore z, which there only says what is drawn in front.</param>
+/// <param name="Position">Where the ears are.</param>
+/// <param name="Right">The direction of the right ear. Its length is 1.</param>
 public readonly record struct Listener(Vector3 Position, Vector3 Right, bool Flat);
 
 /// <summary>
@@ -123,9 +129,13 @@ public sealed unsafe class Audio : IDisposable
         }
     }
 
+    /// <summary>How loud everything on a bus is, from 0 to 1.</summary>
+    /// <param name="bus">Sound effects or music.</param>
     public float GetVolume(SoundBus bus) => _buses[(int)bus];
 
     /// <summary>How loud everything on a bus is, from 0 to 1. Sounds already playing follow.</summary>
+    /// <param name="bus">Sound effects or music.</param>
+    /// <param name="volume">0 is silent, 1 is full.</param>
     public void SetVolume(SoundBus bus, float volume)
     {
         _buses[(int)bus] = Within(volume, 0, 1);
@@ -168,10 +178,23 @@ public sealed unsafe class Audio : IDisposable
     /// <param name="pitch">2 is an octave higher and twice as fast. Changing it a little each time keeps a repeated sound from tiring.</param>
     /// <param name="pan">-1 is left, 1 is right.</param>
     /// <param name="fadeIn">Seconds to reach its volume.</param>
+    /// <param name="sound">The id of a sound in Content.</param>
+    /// <param name="bus">Which volume of the player's settings it goes by.</param>
+    /// <param name="loop">Start again after the end, until it is stopped.</param>
+    /// <returns>The sound that plays, to stop or change it by.</returns>
     public Playing Play(AssetId sound, SoundBus bus = SoundBus.Effects, float volume = 1, float pitch = 1, float pan = 0, bool loop = false, float fadeIn = 0) =>
         Start(sound, new Slot { Bus = bus, Volume = volume, Pan = Within(pan, -1, 1), Loop = loop }, pitch, fadeIn);
 
     /// <summary>Play a sound somewhere in the world: quieter further from the <see cref="Listener"/>, gone at <paramref name="reach"/>, and from its side.</summary>
+    /// <param name="sound">The id of a sound in Content.</param>
+    /// <param name="position">Where it is.</param>
+    /// <param name="reach">How far away it can still be heard, in units.</param>
+    /// <param name="bus">Which volume of the player's settings it goes by.</param>
+    /// <param name="volume">1 is as it was recorded.</param>
+    /// <param name="pitch">2 is an octave higher and twice as fast.</param>
+    /// <param name="loop">Start again after the end, until it is stopped.</param>
+    /// <param name="fadeIn">Seconds to reach its volume.</param>
+    /// <returns>The sound that plays, to stop, move or change it by.</returns>
     public Playing PlayAt(AssetId sound, Vector3 position, float reach, SoundBus bus = SoundBus.Effects, float volume = 1, float pitch = 1, bool loop = false, float fadeIn = 0) =>
         Start(sound, new Slot { Bus = bus, Volume = volume, Loop = loop, Placed = true, Position = position, Reach = reach }, pitch, fadeIn);
 
@@ -239,9 +262,12 @@ public sealed unsafe class Audio : IDisposable
     }
 
     /// <summary>Whether it is still going (or held by a pause), and not on its way out.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
     public bool IsPlaying(Playing p) => TryGet(p, out var i) && !_slots[i].Ending && (_slots[i].Paused || _paused || Mixer.TrackPlaying(_slots[i].Track));
 
     /// <param name="fadeOut">Seconds to fade away over.</param>
+    /// <summary>Stop a sound. Nothing happens when it is over already.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
     public void Stop(Playing p, float fadeOut = 0)
     {
         if (TryGet(p, out var i)) End(ref _slots[i], fadeOut);
@@ -261,7 +287,11 @@ public sealed unsafe class Audio : IDisposable
         Release(ref s);
     }
 
+    /// <summary>Hold a sound where it is, until <see cref="Resume"/>.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
     public void Pause(Playing p) => SetPaused(p, true);
+    /// <summary>Let a sound go on after <see cref="Pause"/>.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
     public void Resume(Playing p) => SetPaused(p, false);
 
     private void SetPaused(Playing p, bool paused)
@@ -271,6 +301,9 @@ public sealed unsafe class Audio : IDisposable
         ApplyPause(ref _slots[i]);
     }
 
+    /// <summary>Change how loud a sound is while it plays.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
+    /// <param name="volume">1 is as it was recorded. At most 8.</param>
     public void SetVolume(Playing p, float volume)
     {
         if (!TryGet(p, out var i)) return;
@@ -278,12 +311,17 @@ public sealed unsafe class Audio : IDisposable
         ApplyGain(ref _slots[i]);
     }
 
+    /// <summary>Change how high and fast a sound is while it plays.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
+    /// <param name="pitch">1 is as it was recorded, 2 an octave higher and twice as fast. From 0.05 to 20.</param>
     public void SetPitch(Playing p, float pitch)
     {
         if (TryGet(p, out var i)) Mixer.SetTrackFrequencyRatio(_slots[i].Track, Within(pitch, 0.05f, 20));
     }
 
     /// <summary>Move a sound started with <see cref="PlayAt"/>.</summary>
+    /// <param name="p">What <see cref="PlayAt"/> gave.</param>
+    /// <param name="position">Where it is now.</param>
     public void SetPosition(Playing p, Vector3 position)
     {
         if (!TryGet(p, out var i) || !_slots[i].Placed || _slots[i].Position == position) return;
@@ -292,6 +330,7 @@ public sealed unsafe class Audio : IDisposable
     }
 
     /// <summary>How far into the sound it is, in seconds, to the sample: the clock to keep in time with music by.</summary>
+    /// <param name="p">What <see cref="Play"/> gave.</param>
     public double Seconds(Playing p)
     {
         if (!TryGet(p, out var i)) return 0;
@@ -315,6 +354,10 @@ public sealed unsafe class Audio : IDisposable
     /// Play music, over and over, fading from what played before. Asking for the music that is already playing lets it go on
     /// from where it is, so every scene can ask for its music and a restart does not cut it off.
     /// </summary>
+    /// <param name="sound">The id of a sound in Content.</param>
+    /// <param name="volume">1 is as it was recorded.</param>
+    /// <param name="fade">Seconds to go over from the music before.</param>
+    /// <param name="loop">Start again after the end.</param>
     public Playing PlayMusic(AssetId sound, float volume = 1, float fade = 1, bool loop = true)
     {
         if (sound == default) return default;
@@ -330,6 +373,8 @@ public sealed unsafe class Audio : IDisposable
         return _music = Play(sound, SoundBus.Music, volume, loop: loop, fadeIn: before ? fade : 0);
     }
 
+    /// <summary>Stop the music.</summary>
+    /// <param name="fade">Seconds to fade away over.</param>
     public void StopMusic(float fade = 1) => Stop(_music, fade);
 
     // ---- all of them ----
@@ -406,12 +451,14 @@ public sealed unsafe class Audio : IDisposable
     // ---- loading ----
 
     /// <summary>Load a sound before it is needed, so its first use does not wait for the disk.</summary>
+    /// <param name="sound">The id of a sound in Content.</param>
     public void Preload(AssetId sound)
     {
         if (sound != default && Available) Load(sound);
     }
 
     /// <summary>How long a sound is in seconds; 0 when it cannot be played or has no end.</summary>
+    /// <param name="sound">The id of a sound in Content.</param>
     public double Length(AssetId sound)
     {
         if (!Available || Load(sound) is not (not 0 and var audio)) return 0;
@@ -458,6 +505,7 @@ public sealed unsafe class Audio : IDisposable
             if (Mixer.Generate(_mixer, (nint)p, into.Length * sizeof(float)) < 0) throw new SdlException("MIX_Generate");
     }
 
+    /// <summary>Stop everything and let go of the speakers. The engine does this at the end.</summary>
     public void Dispose()
     {
         if (Available)
