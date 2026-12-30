@@ -8,11 +8,13 @@ public partial class PressLog : Behaviour
 {
     public int Presses, Updates;
     public float Slid = -1;
+    public string Entered = "";
     public bool Throws, Always;
     public override bool RunsWhilePaused => Always;
     public override void Update(float seconds) => Updates++;
     public override void OnPress() { Presses++; if (Throws) throw new InvalidOperationException("broken"); }
     public override void OnSlide(float value) => Slid = value;
+    public override void OnEnter(string text) => Entered += text + ";";
 }
 
 /// <summary>Things on the screen and menus, played without a window: the picture then counts as 1280 by 720.</summary>
@@ -90,6 +92,54 @@ public sealed class MenuTests : IDisposable
         Assert.False(title.Shown);
         _scene.OpenMenu("box");
         Assert.True(title.Shown);
+    }
+
+    [Fact]
+    public void ThePlayerTypesInATextBox()
+    {
+        var box = Put("name", new TextBox { Spot = ScreenSpot.Middle, Size = new(300, 50), MaxLength = 8 });
+        var log = Log(box);
+        var player = Play();
+        var jump = _input.Button("Jump").Bind(Key.Space);
+        Write("no");
+        Assert.Equal("", box.Text);
+
+        Click(player, 640, 360);
+        Assert.True(box.IsTyping);
+        Assert.True(_scene.Menus.TakesEscape);
+        Write("Rosa");
+        Tap(player, Key.Space); // the space itself comes as text
+        Assert.False(jump.TakePress());
+        Tap(player, Key.Left);
+        Tap(player, Key.Backspace);
+        Write("i\u0007");
+        Assert.Equal("Roia", box.Text);
+        Tap(player, Key.Home);
+        Tap(player, Key.Delete);
+        Tap(player, Key.End);
+        Write("\U0001F339 long name");
+        Assert.Equal("oia\U0001F339 lo", box.Text);
+        for (var i = 0; i < 4; i++) Tap(player, Key.Backspace);
+        Assert.Equal("oia", box.Text); // the rose goes in one
+        Tap(player, Key.Enter);
+        Assert.False(box.IsTyping);
+        Assert.Equal("oia;", log.Entered);
+        Assert.False(_scene.Menus.TakesEscape);
+        Tap(player, Key.Space);
+        Assert.True(jump.TakePress());
+
+        // Escape and a click elsewhere end it as well, without telling anybody.
+        box.StartTyping();
+        Write("x");
+        Tap(player, Key.Escape);
+        Assert.False(_input.IsTyping);
+        box.StartTyping();
+        Click(player, 100, 100);
+        Assert.False(_input.IsTyping);
+        Assert.Equal("oia;", log.Entered);
+        Assert.Empty(_errors);
+
+        void Write(string text) { _input.Type(text); Frame(player); }
     }
 
     [Fact]

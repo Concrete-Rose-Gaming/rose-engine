@@ -22,6 +22,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     public const string StructAttribute = "Rose.Data.DataStructAttribute";
     private const string BaseClass = "Rose.Data.DataAsset";
     private const string BehaviourClass = "Rose.Scenes.Behaviour";
+    private const string SharedAttribute = "Rose.Scenes.SharedAttribute";
     private const string StructInterface = "Rose.Data.IDataStruct";
     private const string IgnoreAttribute = "Rose.Data.DataIgnoreAttribute";
     private const string TipAttribute = "Rose.Data.DataTipAttribute";
@@ -148,6 +149,9 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         }
         model.Diagnostics.AddRange(e.Diagnostics);
         if (e.Diagnostics.Count > 0) return model;
+        var shared = DerivesFrom(type, BehaviourClass) ? Shared(e, type, location) : "";
+        model.Diagnostics.AddRange(e.Diagnostics);
+        if (e.Diagnostics.Count > 0) return model;
         var state = DerivesFrom(type, BehaviourClass) ? State(e, type) : null;
 
         var t = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -180,6 +184,12 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
             sb.AppendLine();
             sb.Append("    public override void VisitState(").Append(V).AppendLine("IDataVisitor visitor)");
             sb.AppendLine("    {").AppendLine("        base.VisitState(visitor);").Append(state).AppendLine("    }");
+        }
+        if (shared.Length > 0)
+        {
+            sb.AppendLine();
+            sb.Append("    public override void VisitShared(").Append(V).AppendLine("IDataVisitor visitor)");
+            sb.AppendLine("    {").AppendLine("        base.VisitShared(visitor);").Append(shared).AppendLine("    }");
         }
         foreach (var (field, members) in e.Enums)
             sb.Append("    private static readonly ").Append(V).Append("DataEnum ").Append(field).Append(" = new(").Append(members).AppendLine(");");
@@ -227,6 +237,20 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
                     continue;
             }
             if (stmt is not null) body.Append("        ").AppendLine(stmt);
+        }
+        return body.ToString();
+    }
+
+    /// <summary>The fields marked [Shared], public or not. They hold what a scene file can hold.</summary>
+    private static string Shared(Emitter e, INamedTypeSymbol type, LocationInfo? location)
+    {
+        var body = new StringBuilder();
+        foreach (var f in type.GetMembers().OfType<IFieldSymbol>())
+        {
+            if (!f.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == SharedAttribute)) continue;
+            var stmt = f.IsStatic || f.IsConst || f.IsReadOnly ? null : Statement(e, f.Type, "visitor", Literal(f.Name), "this." + Escape(f.Name), 0);
+            if (stmt is not null) body.Append("        ").AppendLine(stmt);
+            else e.Diagnostics.Add(new DiagnosticInfo(DataDiagnostics.NotShareable, LocationInfo.From(f.Locations.FirstOrDefault()) ?? location, type.Name, f.Name, f.Type.ToDisplayString()));
         }
         return body.ToString();
     }
@@ -448,6 +472,9 @@ internal static class DataDiagnostics
         "[DataAsset] class '{0}' needs a public parameterless constructor, so assets can be created when they load", Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor UnsupportedType = new("RSG024", "Unsupported data field type",
         "'{1}' of {0} has type '{2}', which data cannot hold (use numbers, bool, string, enums, Vector2-4, AssetId, data assets, [DataStruct] structs or List<> of these), or mark it [DataIgnore]",
+        Category, DiagnosticSeverity.Error, true);
+    public static readonly DiagnosticDescriptor NotShareable = new("RSG030", "Field cannot be [Shared]",
+        "'{1}' of {0} cannot be [Shared]: it has type '{2}', or is static or readonly (use numbers, bool, string, enums, Vector2-4, AssetId, data assets, [DataStruct] structs or List<> of these)",
         Category, DiagnosticSeverity.Error, true);
     public static readonly DiagnosticDescriptor ReadOnlyField = new("RSG025", "Data field is readonly",
         "'{1}' of {0} is readonly, so it cannot be loaded or edited; remove readonly or mark it [DataIgnore]", Category, DiagnosticSeverity.Error, true);

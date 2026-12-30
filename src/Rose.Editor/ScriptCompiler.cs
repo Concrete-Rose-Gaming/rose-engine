@@ -46,8 +46,10 @@ internal static unsafe class ScriptCompiler
         foreach (var file in files)
             trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(File.ReadAllText(file), System.Text.Encoding.UTF8), parse, file));
 
-        // A new name each time: two versions of an assembly with one name confuse the debugger and stack traces.
-        var compilation = CSharpCompilation.Create($"Scripts_{Guid.NewGuid():N}", trees, References.Value,
+        // Named by what is in it: two versions of an assembly with one name confuse the debugger, and a server and its players
+        // tell by the name whether they have the same scripts, also when each was built on another computer.
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\0', trees.Select(t => t.ToString().ReplaceLineEndings("\n")))));
+        var compilation = CSharpCompilation.Create($"Scripts_{Convert.ToHexStringLower(hash.AsSpan(0, 16))}", trees, References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Debug, nullableContextOptions: NullableContextOptions.Annotations));
         CSharpGeneratorDriver.Create([new DataAssetGenerator().AsSourceGenerator()], parseOptions: parse)
             .RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var generatorProblems);
@@ -94,6 +96,8 @@ internal sealed class ScriptHost
 {
     private AssemblyLoadContext? _context;
     private Assembly? _assembly;
+
+    public Assembly? Assembly => _assembly;
 
     public void Load(byte[]? assembly)
     {

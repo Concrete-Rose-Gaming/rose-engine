@@ -202,6 +202,9 @@ public sealed partial class Animations : Behaviour
 
     private int Find(string clip) => Clips.FindIndex(c => c.Name == clip);
 
+    /// <summary>What is Online itself is moved by the server; what hangs on it moves with each player.</summary>
+    public override RunsOn RunsOn => Object?.Get<Online>() is not null ? RunsOn.Server : RunsOn.Players;
+
     public override void Start()
     {
         if (StartWith.Length > 0 && _playing is null) Play(StartWith);

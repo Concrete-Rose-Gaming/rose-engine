@@ -101,6 +101,7 @@ public static class SceneFile
             if (o.Moved != Vector3.Zero) Numbers(w, "moved", o.Moved.X, o.Moved.Y, o.Moved.Z);
             if (o.Turned != Vector3.Zero) Numbers(w, "turned", o.Turned.X, o.Turned.Y, o.Turned.Z);
             if (o.Grown != Vector3.One) Numbers(w, "grown", o.Grown.X, o.Grown.Y, o.Grown.Z);
+            if (o.Player is { } p && o.Parent?.Player != p) w.WriteBoolean("mine", p.Object == o);
             w.WriteStartArray("state");
             foreach (var b in o.Behaviours) w.WriteRawValue(b.Started ? DataJson.Write(new SavedState(b), nameOf: data.NameOf, anyNumber: true) : "null");
             w.WriteEndArray();

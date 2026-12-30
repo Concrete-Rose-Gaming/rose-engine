@@ -55,9 +55,12 @@ internal sealed class Physics : IDisposable
     public static Body? BodyOf(SceneObject o)
     {
         for (var p = o; p is not null; p = p.Parent)
-            if (p.Get<Body>() is { } body) return body;
+            if (Moves(p) is { } body) return body;
         return null;
     }
+
+    /// <summary>The body of what physics moves here. With a player, the server moves what is <see cref="Online"/>.</summary>
+    private static Body? Moves(SceneObject o) => o.Get<Body>() is { } body && (o.Scene.Role != SceneRole.Player || !o.IsOnline) ? body : null;
 
     public void Step(float seconds)
     {
@@ -91,7 +94,7 @@ internal sealed class Physics : IDisposable
 
     private void Match(SceneObject o, List<Collisions.Volume> volumes, float seconds)
     {
-        var body = o.Get<Body>();
+        var body = Moves(o);
         var unit = Collisions.Unit(_scene);
         Vector3 position = o.WorldPosition * unit;
         if (!_scene.Is3D) position.Z = 0;

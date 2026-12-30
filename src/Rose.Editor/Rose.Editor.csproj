@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+    <ProjectReference Include="../Rose.Multiplayer/Rose.Multiplayer.csproj" />
     <ProjectReference Include="../Rose.Tools/Rose.Tools.csproj" />
     <ProjectReference Include="../../tools/Forge/Forge.csproj" />
     <!-- Run inside the editor when it compiles scripts, not on the editor's own code. -->

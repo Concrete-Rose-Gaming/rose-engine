@@ -238,6 +238,23 @@ Something to press on the screen, with the mouse, or with the arrow keys and Ent
 - **Sound**: Played when it is pressed. Leave empty for none.
 - **SavedText**: What it says for a moment once it has saved the game.
 - **WaitingText**: What it says while it waits for the player to press a new key.
+- **ConnectingText**: What it says while the game goes online.
+
+### Text Box
+
+A line of text that the player can type: a name, a chat. They click it, and are done with Enter, which scripts are told in `OnEnter`, or with
+Escape. Meanwhile the keyboard does nothing else.
+
+- **Text**: What is in it. Scripts can read and change it.
+- **Hint**: Shown faintly while it is empty: what to type here.
+- **MaxLength**: The most letters that fit.
+- **Holds**: What the buttons that [go online](online.md) take from it, without a script: the player's name, a password, or the code of a friend's room. A password shows as dots.
+- **Size**: Width and height on a screen that counts as 720 high.
+- **Color**: Its colour. The last number is how solid it is.
+- **LitColor**: The colour of its edge while the player types in it, or points at it.
+- **TextColor**: The colour of its text.
+- **TextSize**: How high a line of letters is.
+- **Font**: A .ttf or .otf file in Content. Leave empty for the engine's own font.
 
 ### Slider
 
@@ -284,3 +301,18 @@ Makes a sound: by itself when the game starts, or when a script calls `Play`. On
 - **InWorld**: Comes from where the object is: quieter further from the camera, and from its side.
 - **Reach**: In the world: how far away it can still be heard. 0 is 1200 in a 2D scene and 30 in a 3D one.
 
+## Players
+
+### Player Start
+
+A place where players come into the game. When the game starts, the player gets a copy of a prefab here, which belongs to them: a script on it finds
+them as `Player`. A scene without a Player Start is played with whatever you put into it yourself.
+
+- **Prefab**: the name of the prefab that a player gets.
+
+### Online
+
+For what everybody sees the same: players, monsters, doors, what lies around to be taken. In a game for one player it changes nothing.
+[Games online](online.md) says how to use it.
+
+- **Everywhere**: All players know of it, wherever they are. For what has no place, such as the score or the weather, in a game whose settings say how far players see.

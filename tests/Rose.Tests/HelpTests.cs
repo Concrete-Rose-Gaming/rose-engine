@@ -35,7 +35,8 @@ public sealed class HelpTests
                 Assert.True(script.Length > 0, "not a whole script, which could be pasted into a new one:\n" + block.Text);
                 File.WriteAllText(Path.Combine(folder, script + ".cs"), block.Text);
             }
-            Assert.Empty(ScriptCompiler.Compile(folder).Problems);
+            var problems = ScriptCompiler.Compile(folder).Problems;
+            Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

@@ -29,6 +29,8 @@ public sealed class SceneHost : IDisposable
         Controls = new Controls(input);
     }
 
+    internal static readonly Audio Silence = Audio.Nothing();
+
     /// <summary>The size of the game's picture in pixels.</summary>
     internal Vector2 ViewSize => Renderer is null ? new Vector2(1280, 720) : new Vector2(Renderer.ViewSize.Width, Renderer.ViewSize.Height);
 
@@ -36,6 +38,9 @@ public sealed class SceneHost : IDisposable
     internal Action? Quit { get; set; }
     /// <summary>Someone is there to see what scripts show with <see cref="Scene.Debug"/>.</summary>
     internal bool ShowsDebug { get; set; }
+
+    /// <summary>Null when the game has no server.</summary>
+    internal IConnection? Connection { get; set; }
 
     internal Prefabs Prefabs { get; }
     internal Surfaces Surfaces { get; }
@@ -176,6 +181,99 @@ public sealed class Scene
             return false; // under a circle it is not part of, which is broken when its own turn comes
         }
     }
+
+    // ---- players ----
+
+    internal SceneRole Role { get; set; }
+    /// <summary>With a player: steps are done again from where the server said, so what they made heard or asked for was so already.</summary>
+    internal bool Repeats { get; set; }
+    internal ISceneWire? Wire { get; set; }
+    internal List<Player> PlayerList { get; private set; } = new();
+
+    /// <summary>The game goes on in this scene, with those who were in the last one.</summary>
+    internal void TakeOver(Scene last) => (Role, Wire, PlayerList) = (last.Role, last.Wire, last.PlayerList);
+    /// <summary>Everybody who plays, in the order they came.</summary>
+    public IReadOnlyList<Player> Players => PlayerList;
+    /// <summary>The player at this computer. Null on a server, and in a scene without a <see cref="PlayerStart"/>.</summary>
+    public Player? Me => PlayerList.Find(p => p.IsMe);
+    /// <summary>What happens is decided here: on the server, or in a game for one.</summary>
+    public bool Decides => Role != SceneRole.Player;
+
+    /// <summary>Whether a component runs in this copy of the scene.</summary>
+    internal bool Runs(Behaviour b)
+    {
+        if (Role == SceneRole.Alone) return true;
+        if (!b.Object.IsOnline) return Role == SceneRole.Player;
+        return b.RunsOn switch
+        {
+            RunsOn.Players => Role == SceneRole.Player,
+            // With its owner it goes by the ticks of the server, not by drawn frames: see ScenePlayer.StepMine.
+            RunsOn.ServerAndOwner => Role == SceneRole.Server,
+            _ => Role == SceneRole.Server,
+        };
+    }
+
+    /// <summary>On a server what goes by a player's controls waits until there are some.</summary>
+    internal bool Waits(Behaviour b) => Role == SceneRole.Server && b.RunsOn == RunsOn.ServerAndOwner && b.Object.Player is { HasInput: false };
+
+    /// <summary>2D: the place in the scene under the mouse.</summary>
+    internal Vector2? PointsAt => Host.Renderer is { } r && Host.Input.HasPointer ? r.Camera.ScreenToWorld(Host.Input.Pointer, r.ViewSize.Width, r.ViewSize.Height) : null;
+
+    // ---- a server ----
+
+    /// <summary>
+    /// Go and play on the server that the project's settings name. What it does and whether it worked show in
+    /// <see cref="Connection"/> and <see cref="ConnectionProblem"/>, some moments later. Then its scene takes the place of this one.
+    /// </summary>
+    /// <param name="playerName">
+    /// What others see the player called. Without one they are who they were the last time, or a guest with a number. The computer
+    /// remembers everybody who played on it.
+    /// </param>
+    /// <param name="password">With a name: they can come back from another computer with the two. A name that is new gets an account.</param>
+    public void GoOnline(string playerName = "", string password = "") => Connect(playerName, password, RoomWish.Any);
+    /// <summary>
+    /// The same for a game whose settings say that it has rooms, each a game of its own for a few: into a new one, for friends. They
+    /// need its code, which is <see cref="Room"/>. <see cref="GoOnline"/> goes to an open room instead, with whoever is there.
+    /// </summary>
+    public void MakeRoom(string playerName = "", string password = "") => Connect(playerName, password, RoomWish.New);
+    /// <summary>Into the room that a friend made.</summary>
+    public void JoinRoom(string code, string playerName = "", string password = "") => Connect(playerName, password, RoomWish.Code, code);
+
+    private void Connect(string playerName, string password, RoomWish wish, string code = "")
+    {
+        if (Host.Connection is { } server) server.Join(playerName, password, wish, code);
+        else Log.Warn("The game has no server. Project > Settings has a place for its address");
+    }
+
+    /// <summary>The code of the room that the player is in, to tell a friend. Empty in a game without rooms. <c>{Room}</c> in a text on the screen shows it.</summary>
+    public string Room => Host.Connection?.Room ?? "";
+
+    /// <summary>A text as the player reads it: with keys in place of the names of controls.</summary>
+    internal string Fill(string text) => Host.Controls.Fill(text.Replace("{Room}", Room, StringComparison.Ordinal));
+
+    /// <summary>Leave the server, for the scene that the game begins with. Without one, nothing happens.</summary>
+    public void GoOffline() => Host.Connection?.Leave();
+    /// <summary>Whether the game is played on a server.</summary>
+    public ConnectionState Connection => Host.Connection?.State ?? ConnectionState.Offline;
+    /// <summary>Why the game could not go online, or is not any more, as a sentence for the player. Empty when all is well.</summary>
+    public string ConnectionProblem => Host.Connection?.Problem ?? "";
+    /// <summary>What the player called themselves the last time they went online on this computer, or empty.</summary>
+    public string LastPlayerName => Host.Connection?.LastName ?? "";
+
+    private int _starts;
+
+    /// <summary>Give a player what they play with, at the next <see cref="PlayerStart"/>.</summary>
+    internal void Bring(Player player)
+    {
+        player.Object = null; // of the last scene
+        var starts = All<PlayerStart>().ToList();
+        if (starts.Count == 0) return;
+        var start = starts[_starts++ % starts.Count];
+        var o = Spawn(start.Prefab, start.Object.WorldPosition);
+        o.Rotation += start.Object.Rotation;
+        (o.Player, player.Object) = (player, o);
+    }
+
     /// <summary>Seconds since the scene started playing.</summary>
     public double Seconds { get; internal set; }
     /// <summary>The last number given to an object. New objects count on from here, so a number is never used twice.</summary>
@@ -189,6 +287,15 @@ public sealed class Scene
         foreach (var o in _objects)
             if (o.Name == name && !o.Destroyed && o.ActiveInScene) return o;
         return null;
+    }
+
+    /// <summary>The same, but rather one of the player at this computer than anybody else's.</summary>
+    internal SceneObject? FindMine(string name)
+    {
+        if (Role == SceneRole.Player)
+            foreach (var o in _objects)
+                if (o.Name == name && !o.Destroyed && o.Player is { IsMe: true } && o.ActiveInScene) return o;
+        return Find(name);
     }
 
     /// <summary>The object with this name, switched off ones too: how a script gets a template to <see cref="Spawn"/>.</summary>
@@ -266,13 +373,16 @@ public sealed class Scene
     public SceneObject Spawn(SceneObject template, Vector3 position)
     {
         ArgumentNullException.ThrowIfNull(template);
+        MayBring(template);
         var hanging = template.Descendants.Where(d => !d.Destroyed).ToList();
+        var parts = _lastPart;
         var o = Copy(template, 0);
         (o.Active, o.Position) = (true, position);
         var copies = new Dictionary<int, int> { [template.Id] = o.Id };
         // Parents come before what hangs on them.
         foreach (var d in hanging)
             if (copies.TryGetValue(d.ParentId, out var parent)) copies[d.Id] = Copy(d, parent).Id;
+        Remember(o, new Origin(o.Id, parts, null, template.Id));
         return o;
 
         SceneObject Copy(SceneObject from, int parent)
@@ -284,14 +394,50 @@ public sealed class Scene
         }
     }
 
+    /// <summary>On a server: how something that is not in the scene's file came to be, so that the players' computers can make it too.</summary>
+    /// <param name="Root">The object that was asked for. Others came along with it.</param>
+    /// <param name="Parts">Where the numbers of parts stood.</param>
+    internal sealed record Origin(int Root, int Parts, string? Prefab, int Template);
+
+    private void Remember(SceneObject o, Origin origin)
+    {
+        if (Role != SceneRole.Server) return;
+        o.Origin = origin;
+        foreach (var d in o.Descendants) d.Origin = origin;
+        Wire?.Came(o);
+    }
+
+    private bool _makes;
+
+    private void MayBring(SceneObject from)
+    {
+        if (Role == SceneRole.Player && !_makes && (from.Get<Online>() is not null || from.Descendants.Any(d => d.Get<Online>() is not null)))
+            throw new InvalidOperationException($"{from.Name} is Online, so only the server can bring it in. Ask it to with TellServer");
+    }
+
+    /// <summary>With a player: make what the server made, with the same numbers.</summary>
+    internal SceneObject MakeAsThere(Origin origin)
+    {
+        var numbers = (LastId, _lastPart);
+        (LastId, _lastPart, _makes) = (origin.Root - 1, origin.Parts, true);
+        try { return origin.Prefab is { } prefab ? Spawn(prefab, default(Vector3)) : Spawn(ById(origin.Template) ?? throw new InvalidDataException("what it is a copy of is not there"), default(Vector3)); }
+        finally { (LastId, _lastPart, _makes) = (numbers.LastId, numbers._lastPart, false); }
+    }
+
+    /// <summary>With a player: from here on its own objects get numbers that the server does not use.</summary>
+    internal void CountApart() => (LastId, _lastPart) = (1 << 30, -(1 << 30));
+
     /// <summary>Put the prefab with this name into the scene.</summary>
     /// <exception cref="FileNotFoundException">There is no such prefab.</exception>
     public SceneObject Spawn(string prefab, Vector3 position)
     {
         var from = Host.Prefabs.Get(prefab);
+        MayBring(from);
         var o = new SceneObject { Name = from.Name, Prefab = prefab, Position = position, Rotation = from.Rotation, Scale = from.Scale };
+        var parts = _lastPart;
         Insert(_objects.Count, o);
         Fill(o, from, asParts: true);
+        Remember(o, new Origin(o.Id, parts, prefab, 0));
         return o;
     }
 
@@ -418,7 +564,12 @@ public sealed class Scene
     /// same name is replaced.
     /// </summary>
     /// <returns>Whether it worked. If not, the log says why: a full disk, for one.</returns>
-    public bool SaveGame(string name = OneGame) => Host.Saves.Write(name, () => SaveFile.Write(this));
+    public bool SaveGame(string name = OneGame)
+    {
+        if (Role == SceneRole.Alone) return Host.Saves.Write(name, () => SaveFile.Write(this));
+        Log.Warn("Only a game for one can be saved as it is. On a server, what a player keeps goes into Player.Progress");
+        return false;
+    }
 
     /// <summary>Go on from a saved game after this update. Scripts are told with <see cref="Behaviour.OnLoaded"/> instead of <see cref="Behaviour.Start"/>.</summary>
     public void LoadGame(string name = OneGame) => NextGame = name;

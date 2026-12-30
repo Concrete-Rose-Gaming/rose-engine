@@ -50,5 +50,17 @@ SHADER
   ls "$work/projects/Smoke 2D/.rose/Built"/*.rshader > /dev/null || { echo "the editor did not compile a shader" >&2; exit 1; }
   echo "PASS editor: compiles a shader"
 fi
+# A game online: a server and another player's window start beside the editor, and everybody meets. Then the exported server.
+online="--seconds 25 --size 1280x720 ${ROSE_FLAGS:-}"
+show "$editor" "$work/projects/Smoke Online" --new Online --play --players 2 --export-server "$work/exports" $online 2>&1 | tee "$work/log.txt"
+grep -q "^.*Player 2: Joined as client" "$work/log.txt" && grep -q "Joined as client" <(grep -v "Player 2" "$work/log.txt") || { echo "two players did not meet on the editor's server" >&2; exit 1; }
+server="$work/exports/Smoke Online Server/Server$exe"
+"$server" keygen --out "$work/server.key"
+"$server" run --key "$work/server.key" --port 0 --ticks 30 2>&1 | tee "$work/log.txt"
+grep -q "Stopped after 30 ticks" "$work/log.txt" || { echo "the exported server did not run" >&2; exit 1; }
+# A server for a Raspberry Pi: the program has to be one for its processor (183 in the file's header).
+show "$editor" "$work/projects/Smoke Online" --export-server "$work/pi" --server-for linux-arm64 --frames 3 ${ROSE_FLAGS:-}
+[[ "$(od -An -tu1 -j18 -N1 "$work/pi/Smoke Online Server/Server" | tr -d ' ')" == 183 ]] || { echo "the server for a Raspberry Pi is not one" >&2; exit 1; }
+echo "PASS editor: two players on a server, an exported one, and one for a Raspberry Pi"
 "$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png"
 rm -rf "$work"

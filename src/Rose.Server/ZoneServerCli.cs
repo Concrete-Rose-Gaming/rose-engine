@@ -304,6 +304,7 @@ public static class ZoneServerCli
         {
             zone.RememberPlayers(new PlayerFolder(PlayerFolder.Of(folder!)));
             login.Deleted += zone.Forget;
+            zone.Net.NameOf = login.NameOf;
         }
         try { login?.Start(); }
         catch (InvalidOperationException ex) { return Fail(ex.Message); }

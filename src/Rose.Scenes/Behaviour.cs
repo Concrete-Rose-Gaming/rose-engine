@@ -27,14 +27,20 @@ public abstract class Behaviour : DataAsset
     /// <summary>The scene the object is in.</summary>
     public Scene Scene => Object.Scene;
     /// <summary>Keys and mouse: <c>Input.IsDown(Key.Space)</c>, or named actions.</summary>
-    protected Input Input => Scene.Host.Input;
+    /// <remarks>Of an object that belongs to a player it is what that player presses, also on a server. There only the controls of the project come across, not single keys.</remarks>
+    protected Input Input => Player?.Input ?? Scene.Host.Input;
+    /// <summary>Whose object this is, or null. What hangs on it belongs to the same player.</summary>
+    public Player? Player => Object.Player;
     /// <summary>Sounds and music: <c>Audio.Play(CoinSound)</c>, where <c>CoinSound</c> is a public <see cref="AssetId"/> field.</summary>
-    protected Audio Audio => Scene.Host.Audio;
+    protected Audio Audio => Scene.Repeats ? SceneHost.Silence : Scene.Host.Audio;
     /// <summary>Lines, words and numbers over the game, seen only in the editor: <c>Debug.Value("speed", speed)</c>.</summary>
     protected DebugView Debug => Scene.Debug;
 
     /// <summary>Whether it is still updated while the game stands still for a menu. Most scripts should stand still too.</summary>
     public virtual bool RunsWhilePaused => false;
+
+    /// <summary>For a game online: where it runs when it is on an <see cref="Online"/> object, or on what hangs on one.</summary>
+    public virtual RunsOn RunsOn => RunsOn.Server;
 
     internal bool Started { get; set; }
     /// <summary>It threw while playing, so it is left alone until the scene starts again.</summary>
@@ -58,8 +64,42 @@ public abstract class Behaviour : DataAsset
     public virtual void OnLeave(SceneObject other) { }
     /// <summary>The <see cref="Button"/> on this object was pressed.</summary>
     public virtual void OnPress() { }
+    /// <summary>Somebody came into the game. Called where the script runs, for all scripts there are, also for those who came before the script.</summary>
+    public virtual void OnJoin(Player player) { }
+    /// <summary>Somebody left the game. Their objects go right after this.</summary>
+    public virtual void OnQuit(Player player) { }
+    /// <summary>
+    /// Ask the server for something, from the computer of a player: to buy, to open, to say. There the same component hears it in
+    /// <see cref="OnAsked"/>. The object has to be <see cref="Online"/>. In a game for one, it is heard at once.
+    /// </summary>
+    public void TellServer(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (Scene.Repeats) return;
+        if (Scene.Role == SceneRole.Player) Scene.Wire?.TellServer(this, message);
+        else if (Scene.Me is { } me) OnAsked(me, message);
+    }
+    /// <summary>
+    /// On the server: a player used <see cref="TellServer"/>. Anybody can send anything, whenever they like, so check that this player may
+    /// do it, and can: that they are near, and have the gold.
+    /// </summary>
+    public virtual void OnAsked(Player player, string message) { }
+    /// <summary>
+    /// Tell all players that something happened that is over at once: a hit, a bang. The same component hears it in <see cref="OnTold"/>.
+    /// What lasts belongs in a <see cref="SharedAttribute"/> field, which those who come later get too.
+    /// </summary>
+    public void TellEveryone(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (Scene.Role == SceneRole.Alone) OnTold(message);
+        else if (Scene.Role == SceneRole.Server) Scene.Wire?.TellEveryone(this, message);
+    }
+    /// <summary>With every player: the server used <see cref="TellEveryone"/>. The place for sounds and sparks.</summary>
+    public virtual void OnTold(string message) { }
     /// <summary>The player moved the <see cref="Slider"/> on this object, to <paramref name="value"/>, 0 to 1.</summary>
     public virtual void OnSlide(float value) { }
+    /// <summary>The player pressed Enter in the <see cref="TextBox"/> on this object.</summary>
+    public virtual void OnEnter(string text) { }
     /// <summary>Every drawn frame. Built-in components also draw while the scene is being edited; scripts only while playing.</summary>
     public virtual void Draw(Renderer renderer) { }
 
@@ -69,6 +109,8 @@ public abstract class Behaviour : DataAsset
     public override void VisitData(IDataVisitor visitor) { }
     /// <summary>What it remembers besides its data, for saved games: private fields too. Written by the generator.</summary>
     public virtual void VisitState(IDataVisitor visitor) { }
+    /// <summary>The fields that are <see cref="SharedAttribute"/>. Written by the generator.</summary>
+    public virtual void VisitShared(IDataVisitor visitor) { }
 }
 
 /// <summary>

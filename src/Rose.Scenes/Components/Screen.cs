@@ -134,7 +134,7 @@ public sealed partial class ScreenText : ScreenItem
     public float Wrap;
 
     private TextStyle Style => new(Size) { Font = Font, Color = Color, Align = Align, Wrap = Wrap };
-    private string Filled => Scene.Host.Controls.Fill(Text);
+    private string Filled => Scene.Fill(Text);
 
     // Never quite 0, which would mean the whole screen.
     internal override Vector2 Area => Vector2.Max(Scene.Host.Renderer?.Text.Measure(Filled, Style) ?? default, new Vector2(0.01f));
@@ -183,6 +183,14 @@ public enum ButtonAction
     ChangeKey,
     /// <summary>Give every control the keys the game was made with.</summary>
     ResetKeys,
+    /// <summary>Go and play on the game's server. While that takes a moment, and when it does not work, the button says so.</summary>
+    GoOnline,
+    /// <summary>For a game with rooms: the same, into a new room for friends, who need its code.</summary>
+    MakeRoom,
+    /// <summary>For a game with rooms: the same, into the room whose code is in a <see cref="TextBox"/>.</summary>
+    JoinRoom,
+    /// <summary>Leave the server, for the scene that the game begins with. A player who is alone goes to the scene named by its target.</summary>
+    GoOffline,
 }
 
 /// <summary>
@@ -214,11 +222,28 @@ public sealed partial class Button : ScreenItem
     [DataTip("What it says while it waits for the player to press a new key.")]
     public string WaitingText = "Press a key";
 
+    [DataTip("What it says while the game goes online.")]
+    public string ConnectingText = "Connecting...";
+
     [DataIgnore] private long _saved;
+    [DataIgnore] private bool _connects;
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
     internal string Game => Target.Length > 0 ? Target : Scene.OneGame;
-    internal override bool Usable => Does != ButtonAction.LoadGame || Scene.HasGame(Game);
+    internal override bool Usable => Does switch
+    {
+        ButtonAction.LoadGame => Scene.HasGame(Game),
+        ButtonAction.GoOnline or ButtonAction.MakeRoom or ButtonAction.JoinRoom => Scene.Connection == ConnectionState.Offline,
+        _ => true,
+    };
+
+    /// <summary>It is the one that says how it goes.</summary>
+    internal void Connects()
+    {
+        foreach (var b in Scene.All<Button>()) b._connects = b == this;
+    }
+
+    private string? Connecting => !_connects ? null : Scene.Connection == ConnectionState.Connecting ? ConnectingText : Scene.ConnectionProblem is { Length: > 0 } problem ? problem : null;
 
     internal void Save()
     {
@@ -229,9 +254,12 @@ public sealed partial class Button : ScreenItem
     {
         var faint = Usable ? Vector4.One : new Vector4(1, 1, 1, 0.35f);
         // The clock on the wall: the game's own stands still while a menu is open.
-        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Scene.Host.Controls.Fill(Text);
-        p.Box(p.Middle, p.Size, (p.Lit ? LitColor : Color) * faint, Picture);
-        p.Text(text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center });
+        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Connecting is { } says ? says : Scene.Fill(Text);
+        var style = new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center };
+        // Why it could not connect is longer than what the button is made for.
+        var wide = text == Connecting ? Scene.Host.Renderer!.Text.Measure(text, style with { Size = TextSize * p.Scale }).X + TextSize * p.Scale : 0;
+        p.Box(p.Middle, p.Size with { X = Math.Max(p.Size.X, wide) }, (p.Lit ? LitColor : Color) * faint, Picture);
+        p.Text(text, p.Middle, new Vector2(0.5f), style);
     }
 }
 
@@ -295,6 +323,121 @@ public sealed partial class Slider : ScreenItem
         p.Box(p.Middle, p.Size, Color);
         var full = p.Size.X * (float.IsFinite(Value) ? Math.Clamp(Value, 0, 1) : 0);
         if (full > 0) p.Box(p.Middle - new Vector2((p.Size.X - full) * 0.5f, 0), p.Size with { X = full }, p.Lit ? LitColor : FullColor);
+    }
+}
+
+/// <summary>What a <see cref="TextBox"/> is for by itself.</summary>
+public enum TextBoxUse
+{
+    /// <summary>Nothing: scripts read what is in it.</summary>
+    Nothing,
+    /// <summary>What the player is called when a button takes them online. The name they had the last time is there already.</summary>
+    PlayerName,
+    /// <summary>With the name, to come back from another computer. It shows dots.</summary>
+    Password,
+    /// <summary>The code of a friend's room, for a button that joins it.</summary>
+    RoomCode,
+}
+
+/// <summary>
+/// A line of text that the player can type: a name, a chat. They click it, and are done with Enter, which scripts are told in
+/// <see cref="Behaviour.OnEnter"/>, or Escape. Meanwhile the keyboard does nothing else.
+/// </summary>
+public sealed partial class TextBox : ScreenItem
+{
+    [DataTip("What is in it. Scripts can read and change it.")]
+    public string Text = "";
+    [DataTip("Shown faintly while it is empty: what to type here.")]
+    public string Hint = "Type here";
+    [DataRange(1, 1000)] [DataTip("The most letters that fit.")]
+    public int MaxLength = 100;
+    [DataTip("What the buttons that go online take from it, without a script.")]
+    public TextBoxUse Holds;
+    [DataTip("Width and height on a screen that counts as 720 high.")]
+    public Vector2 Size = new(360, 48);
+    public Vector4 Color = new(0.16f, 0.14f, 0.22f, 0.95f);
+    [DataTip("The colour of its edge while the player types in it, or points at it.")]
+    public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
+    public Vector4 TextColor = Vector4.One;
+    public float TextSize = 26;
+    [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
+    [DataKind(AssetKind.Font)] public AssetId Font;
+
+    [DataIgnore] private int _caret;
+
+    public override void Start()
+    {
+        if (Holds == TextBoxUse.PlayerName && Text.Length == 0) Text = Scene.LastPlayerName;
+    }
+
+    internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
+    internal override bool Usable => true;
+
+    /// <summary>The player is typing in it now.</summary>
+    public bool IsTyping => Scene.Menus.Typing == this;
+    /// <summary>As if the player had clicked it: for a chat that opens with a key.</summary>
+    public void StartTyping() => Scene.Menus.Type(this);
+
+    internal void Begin() => _caret = Text.Length;
+
+    internal void Edit(Typed typed)
+    {
+        _caret = Math.Clamp(_caret, 0, Text.Length);
+        switch (typed.Key)
+        {
+            case Key.None:
+                var text = string.Concat(typed.Text.Where(c => !char.IsControl(c)));
+                var room = Math.Max(0, MaxLength - Text.Length);
+                if (text.Length > room) text = text[..(room > 0 && char.IsHighSurrogate(text[room - 1]) ? room - 1 : room)];
+                Text = Text.Insert(_caret, text);
+                _caret += text.Length;
+                break;
+            case Key.Backspace: (Text, _caret) = (Text.Remove(Before(_caret), _caret - Before(_caret)), Before(_caret)); break;
+            case Key.Delete: Text = Text.Remove(_caret, After(_caret) - _caret); break;
+            case Key.Left: _caret = Before(_caret); break;
+            case Key.Right: _caret = After(_caret); break;
+            case Key.Home: _caret = 0; break;
+            case Key.End: _caret = Text.Length; break;
+        }
+    }
+
+    // Some letters, and every little picture, are two characters to C#.
+    private int Before(int at) => at >= 2 && char.IsLowSurrogate(Text[at - 1]) ? at - 2 : Math.Max(0, at - 1);
+    private int After(int at) => at + 1 < Text.Length && char.IsHighSurrogate(Text[at]) ? at + 2 : Math.Min(Text.Length, at + 1);
+
+    internal override void DrawAt(in ScreenPainter p)
+    {
+        var edge = 2 * p.Scale;
+        p.Box(p.Middle, p.Size, Color);
+        if (IsTyping || p.Lit)
+        {
+            var (across, up) = (new Vector2((p.Size.X + edge) * 0.5f, 0), new Vector2(0, (p.Size.Y + edge) * 0.5f));
+            foreach (var side in (ReadOnlySpan<int>)[-1, 1])
+            {
+                p.Box(p.Middle + across * side, new Vector2(edge, p.Size.Y + 2 * edge), LitColor);
+                p.Box(p.Middle + up * side, new Vector2(p.Size.X, edge), LitColor);
+            }
+        }
+        var style = new TextStyle(TextSize) { Font = Font, Color = TextColor };
+        var left = p.Middle - new Vector2(p.Size.X * 0.5f - 10 * p.Scale, 0);
+        var width = p.Size.X / p.Scale - 20;
+        if (Text.Length == 0 && !IsTyping)
+        {
+            p.Text(Hint, left, new Vector2(0, 0.5f), style with { Color = TextColor with { W = TextColor.W * 0.45f } });
+            return;
+        }
+        var shown = Holds == TextBoxUse.Password ? new string('\u2022', Text.Length) : Text;
+        var caret = Math.Clamp(_caret, 0, shown.Length);
+        // What is too long shows the part around where the player types.
+        var from = 0;
+        while (from < caret && Wide(shown[from..caret]) > width) from += char.IsHighSurrogate(shown[from]) ? 2 : 1;
+        var to = shown.Length;
+        while (to > caret && Wide(shown[from..to]) > width) to -= char.IsLowSurrogate(shown[to - 1]) ? 2 : 1;
+        p.Text(shown[from..to], left, new Vector2(0, 0.5f), style);
+        if (IsTyping && Environment.TickCount64 / 500 % 2 == 0)
+            p.Box(left + new Vector2(Wide(shown[from..caret]) * p.Scale + edge * 0.5f, 0), new Vector2(edge, TextSize * p.Scale), TextColor);
+
+        float Wide(string text) => text.Length == 0 ? 0 : Scene.Host.Renderer?.Text.Measure(text, style).X ?? 0;
     }
 }
 

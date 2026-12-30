@@ -33,6 +33,8 @@ public sealed partial class Sprite : Behaviour
     private readonly Motion _motion = new();
     [DataIgnore] private Once? _once;
 
+    public override RunsOn RunsOn => RunsOn.Players;
+
     public override void Update(float seconds) => _motion.Update(Object, seconds);
 
     /// <summary>Play an animation once, in place of the others: an attack, a wave.</summary>

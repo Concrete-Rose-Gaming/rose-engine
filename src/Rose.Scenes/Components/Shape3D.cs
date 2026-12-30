@@ -68,6 +68,8 @@ public sealed partial class Model3D : Behaviour
     private readonly Motion _motion = new();
     private ClipMixer? _mixer;
 
+    public override RunsOn RunsOn => RunsOn.Players;
+
     public override void Update(float seconds) => _motion.Update(Object, seconds);
 
     private ModelFile? File() =>

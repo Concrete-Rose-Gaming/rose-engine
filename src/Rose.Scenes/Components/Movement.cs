@@ -43,6 +43,8 @@ public sealed partial class PlayerControl : Behaviour
     /// <summary>A jump asked for a moment too early or too late counts: nobody presses to the frame.</summary>
     private const float Forgiven = 0.1f;
 
+    public override RunsOn RunsOn => RunsOn.ServerAndOwner;
+
     private float _fall, _asked, _flown = 1;
     private int _jumped;
     private bool _grounded, _held, _rising;
@@ -65,7 +67,7 @@ public sealed partial class PlayerControl : Behaviour
         var falls = Scene.Is3D || Style == ControlStyle.Platformer;
         if (Style == ControlStyle.Platformer) walk.Y = 0;
         if (walk.LengthSquared() > 1) walk = Vector2.Normalize(walk);
-        if (Scene.Is3D && ByCamera && Scene.MainCamera is { } camera) walk = ByLook(walk, camera.Object.WorldOrientation);
+        if (Scene.Is3D && ByCamera && (Player?.Seen?.Look ?? Scene.MainCamera?.Object.WorldOrientation) is { } look) walk = ByLook(walk, look);
         Go(walk * (RunSpeed > 0 && Input.Button("Run").IsDown ? RunSpeed : Speed), seconds, falls && !_grounded);
 
         var before = Object.WorldPosition - Object.Ridden;

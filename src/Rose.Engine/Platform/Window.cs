@@ -10,11 +10,20 @@ public sealed class Window : IDisposable
 {
     public nint Handle { get; private set; }
 
-    public Window(string title, int width, int height, bool hidden = false)
+    public Window(string title, int width, int height, bool hidden = false, (int X, int Y)? beside = null)
     {
         var flags = SDL.WindowFlags.Resizable | SDL.WindowFlags.HighPixelDensity;
         if (hidden) flags |= SDL.WindowFlags.Hidden;
-        Handle = Sdl.Check(SDL.CreateWindow(title, width, height, flags), "SDL_CreateWindow");
+        if (beside is not { } place)
+        {
+            Handle = Sdl.Check(SDL.CreateWindow(title, width, height, flags), "SDL_CreateWindow");
+            return;
+        }
+        SDL.SetHint(SDL.Hints.WindowActivateWhenShown, "0");
+        Handle = Sdl.Check(SDL.CreateWindow(title, width, height, flags | SDL.WindowFlags.AlwaysOnTop | SDL.WindowFlags.Hidden), "SDL_CreateWindow");
+        // Where windows place themselves (Wayland) this does nothing.
+        SDL.SetWindowPosition(Handle, place.X, place.Y);
+        if (!hidden) SDL.ShowWindow(Handle);
     }
 
     public string Title

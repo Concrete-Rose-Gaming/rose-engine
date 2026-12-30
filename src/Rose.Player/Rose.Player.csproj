@@ -9,6 +9,6 @@
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+    <ProjectReference Include="../Rose.Multiplayer/Rose.Multiplayer.csproj" />
   </ItemGroup>
 </Project>

@@ -16,7 +16,7 @@ public sealed partial class GameCamera : Behaviour
     public float ViewHeight = 720;
     [DataRange(10, 120)] [DataTip("3D: how wide it sees, in degrees from bottom to top.")]
     public float FieldOfView = 50;
-    [DataTip("The name of an object to keep in view. It keeps the distance it starts with in 3D, and centres in 2D.")]
+    [DataTip("The name of an object to keep in view. Online, a player's own comes first. It keeps the distance it starts with in 3D, and centres in 2D.")]
     public string Follow = "";
     [DataRange(0, 1)] [DataTip("0 sticks to what it follows; higher trails behind more softly.")]
     public float Softness = 0.3f;
@@ -52,12 +52,12 @@ public sealed partial class GameCamera : Behaviour
     private bool _inside;
 
     /// <summary>It looks out of the eyes of an object, which is not seen itself then.</summary>
-    internal bool SeesFrom(SceneObject o) => Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0 && Scene.Find(Follow) == o;
+    internal bool SeesFrom(SceneObject o) => Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0 && Scene.FindMine(Follow) == o;
 
     public override void Update(float seconds)
     {
         _inside = false;
-        if (Follow.Length == 0 || Scene.Find(Follow) is not { } target) return;
+        if (Follow.Length == 0 || Scene.FindMine(Follow) is not { } target) return;
         if (Scene.Is3D && PlayerTurns) { Turn(target, seconds); return; }
         _offset ??= Scene.Is3D ? Object.WorldPosition - target.WorldPosition : new Vector3(0, 0, Object.WorldPosition.Z - target.WorldPosition.Z);
         var wanted = target.WorldPosition + _offset.Value;
@@ -106,7 +106,7 @@ public sealed partial class GameCamera : Behaviour
     {
         Place(renderer.Camera, renderer.ViewSize, Scene.Is3D, Object.WorldPosition, Object.WorldOrientation, ViewHeight, FieldOfView);
         renderer.Effects = EffectsNow();
-        Scene.Unseen = _inside || (Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0) ? Scene.Find(Follow) : null;
+        Scene.Unseen = _inside || (Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0) ? Scene.FindMine(Follow) : null;
     }
 
     internal static void Place(Camera camera, (int Width, int Height) size, bool is3D, Vector3 position, Quaternion rotation, float viewHeight, float fieldOfView)

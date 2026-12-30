@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rose.Multiplayer: scenes made in Rose Editor, played online. A scene runs on a server as a zone of Rose.Server, and
+       players see it through Rose.Net. Rose.Scenes itself knows nothing of networks. -->
+  <PropertyGroup>
+    <!-- It is in RosePlayer and Rose Editor, which load scripts at run time. -->
+    <RoseJitOnly>true</RoseJitOnly>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+    <ProjectReference Include="../Rose.Server/Rose.Server.csproj" />
+    <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+    <InternalsVisibleTo Include="RoseEditor" />
+  </ItemGroup>
+</Project>

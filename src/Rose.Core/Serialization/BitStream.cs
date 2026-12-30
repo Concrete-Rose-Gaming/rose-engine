@@ -117,6 +117,14 @@ public ref struct BitReader
         _bitPosition = 0;
     }
 
+    /// <summary>Go on where another reader of the same bytes stopped, at its <see cref="BitPosition"/>.</summary>
+    public BitReader(ReadOnlySpan<byte> data, long bitPosition)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((ulong)bitPosition, (ulong)data.Length * 8);
+        _data = data;
+        _bitPosition = bitPosition;
+    }
+
     public readonly long BitPosition => _bitPosition;
     public readonly long BitsRemaining => (long)_data.Length * 8 - _bitPosition;
 
@@ -141,7 +149,7 @@ public ref struct BitReader
     }
 
     /// <summary>Fill <paramref name="destination"/> with the next bytes. Fast when byte aligned.</summary>
-    public void ReadBytes(Span<byte> destination)
+    public void ReadBytes(scoped Span<byte> destination)
     {
         if (BitsRemaining < (long)destination.Length * 8) throw new InvalidDataException("Read past the end of the payload");
         if ((_bitPosition & 7) == 0)

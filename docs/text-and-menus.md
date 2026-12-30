@@ -5,7 +5,7 @@ behind it.
 
 ## On the screen
 
-**Add > On the screen** has **Text**, **Button**, **Slider or bar** and **Panel or picture**. Each has a **Spot**, a corner, an edge or the middle, that it keeps
+**Add > On the screen** has **Text**, **Button**, **Text box**, **Slider or bar** and **Panel or picture**. Each has a **Spot**, a corner, an edge or the middle, that it keeps
 to whatever the size of the window. Its **Position** moves it from there, right and up. The screen counts as 720 high.
 
 Hang a button on a panel, and it keeps to a spot of the panel.
@@ -39,6 +39,24 @@ public partial class BuySword : Behaviour
 ```
 
 Buttons work with the mouse, with the arrow keys and Enter, and with a gamepad.
+
+## Typing
+
+A **Text Box** is a line that the player types in. `Object.Get<TextBox>()!.Text` is what it says now, and a script on the same object is told when the
+player presses Enter:
+
+```csharp
+public partial class AskName : Behaviour
+{
+    public override void OnEnter(string text)
+    {
+        Scene.Progress.Set("name", text);
+        Scene.Load("level 1");
+    }
+}
+```
+
+To open one with a key, as chats do, call its `StartTyping()`.
 
 ## Menus
 

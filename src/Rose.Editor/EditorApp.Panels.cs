@@ -68,6 +68,7 @@ internal sealed unsafe partial class EditorApp
     [
         ("2D", "2D starter", "A small platformer: a character to run and jump with, coins to collect and a script to read."),
         ("3D", "3D starter", "A 3D character to walk around a small course, with a camera that follows."),
+        ("Online", "Online starter", "A small island where several players collect coins together, with a server and a scene to begin in."),
         ("Empty", "Empty", "Just a camera."),
     ];
 
@@ -123,7 +124,7 @@ internal sealed unsafe partial class EditorApp
         {
             // The game's own pause menu needs Escape.
             if (ImGui.IsKeyPressed(ImGuiKey.Escape, false) && (_paused || !_playing.Scene.Menus.TakesEscape)) { Stop(); return; }
-            if (ImGui.IsKeyPressed(ImGuiKey.F6, false)) _paused = !_paused;
+            if (ImGui.IsKeyPressed(ImGuiKey.F6, false) && CanPause) _paused = !_paused;
             return;
         }
         if (_scene is null) return;
@@ -388,6 +389,18 @@ internal sealed unsafe partial class EditorApp
             ImGui.Separator();
             if (ImGui.MenuItem("Export game...", "", false, editing && _exporting is null)) ChooseFolder(Export);
             ImGui.SetItemTooltip("Make a folder with the finished game in it, to give to people");
+            if (ImGui.BeginMenu("Export server", editing && _exporting is null))
+            {
+                void For(string system, string player)
+                {
+                    if (ImGui.MenuItem(system + "...", "", false, Directory.Exists(player))) ChooseFolder(folder => ExportServer(folder, player));
+                }
+                For("For this computer", PlayerFolder);
+                if (!OperatingSystem.IsLinux()) For("For Linux", Path.Combine(ServersFolder, "linux-x64"));
+                For("For a Raspberry Pi", Path.Combine(ServersFolder, "linux-arm64"));
+                ImGui.EndMenu();
+            }
+            ImGui.SetItemTooltip("For a game online: make a folder with the program that all players connect to");
             ImGui.Separator();
             if (ImGui.MenuItem("Quit")) AskToSave(_context.Quit);
             ImGui.EndMenu();
@@ -507,6 +520,7 @@ internal sealed unsafe partial class EditorApp
         if (menu is not null) ImGui.TextDisabled($"In {menu.Name}");
         if (ImGui.MenuItem("Text##screen")) AddOnScreen("Text", new ScreenText { Spot = ScreenSpot.Top }, new Vector3(0, -40, 0));
         if (ImGui.MenuItem("Button")) AddOnScreen("Button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle }, default);
+        if (ImGui.MenuItem("Text box")) AddOnScreen("Text box", new Rose.Scenes.TextBox { Spot = ScreenSpot.Middle }, default);
         if (ImGui.MenuItem("Slider or bar")) AddOnScreen("Slider", new Rose.Scenes.Slider { Spot = ScreenSpot.Middle }, default);
         if (ImGui.MenuItem("Panel or picture")) AddOnScreen("Panel", new Panel { Spot = ScreenSpot.Middle }, default);
         ImGui.Separator();
@@ -551,14 +565,17 @@ internal sealed unsafe partial class EditorApp
                 if (ToolButton("Scale", _tool == Tool.Scale, "Make it bigger or smaller (R)")) _tool = Tool.Scale;
                 if (ToolButton("Snap", _snap, "Move in steps on the grid. Holding Ctrl does the opposite while you drag.")) _snap = !_snap;
             }
-            var width = ImGui.CalcTextSize("Play  Stop  Pause  Step").X + ImGui.GetStyle().FramePadding.X * 6;
+            var width = ImGui.CalcTextSize("Play  1 player  Stop  Pause").X + ImGui.GetStyle().FramePadding.X * 6;
             ImGui.SetCursorPosX((ImGui.GetWindowWidth() - width) * 0.5f);
-            if (_playing is null) { if (ToolButton("Play", false, "Play this scene (F5)")) Play(); }
+            if (_playing is null) { if (ToolButton("Play", false, "Play this scene (F5)")) Play(); ChoosePlayers(); }
             else
             {
                 if (ToolButton("Stop", true, "Back to editing, with everything as it was (F5, or Esc if the game does not use it)")) Stop();
+                // A server and the other players don't wait.
+                ImGui.BeginDisabled(!CanPause);
                 if (ToolButton("Pause", _paused, "F6")) _paused = !_paused;
                 if (ToolButton("Step", false, "One frame at a time")) (_paused, _step) = (true, true);
+                ImGui.EndDisabled();
             }
             var hint = _playing is not null ? "Playing. Changes made now are not kept."
                 : _scene!.Is3D ? "Right mouse: look, with WASD to fly   Middle: slide   Wheel: closer" : "Right mouse: slide   Wheel: zoom";
@@ -567,6 +584,17 @@ internal sealed unsafe partial class EditorApp
             ImGui.EndMenuBar();
         }
         ImGui.End();
+    }
+
+    private bool CanPause => _host.Connection is null or { State: ConnectionState.Offline };
+
+    private void ChoosePlayers()
+    {
+        if (ToolButton(_players == 1 ? "1 player" : $"{_players} players", _players > 1, "How many try the game. With more than one, a server starts too, and a window opens for each of the others.")) ImGui.OpenPopup("players");
+        if (!ImGui.BeginPopup("players")) return;
+        for (var n = 1; n <= Trial.MostPlayers; n++)
+            if (ImGui.MenuItem(n == 1 ? "1 player" : $"{n} players, on a server", "", n == _players)) _players = n;
+        ImGui.EndPopup();
     }
 
     private static bool ToolButton(string label, bool on, string tip)
@@ -1562,11 +1590,40 @@ internal sealed unsafe partial class EditorApp
             var size = stackalloc int[2] { info.Width, info.Height };
             if (ImGui.InputInt2("Window size", size)) (info.Width, info.Height) = (Math.Clamp(size[0], 160, 7680), Math.Clamp(size[1], 90, 4320));
             changed |= ImGui.IsItemDeactivatedAfterEdit();
+            changed |= DrawOnline(info);
             changed |= DrawControls(info);
             if (changed) Attempt(() => info.Save(_project.FilePath));
         }
         ImGui.End();
         if (!_showProject) StopAsking();
+    }
+
+    private bool DrawOnline(GameProject info)
+    {
+        ImGui.SeparatorText("Online");
+        var changed = false;
+        const string Same = "The same as the first scene";
+        if (ImGui.BeginCombo("Server's scene", info.OnlineScene.Length > 0 ? info.OnlineScene : Same))
+        {
+            foreach (var s in _project!.SceneNames.Prepend(""))
+                if (ImGui.Selectable(s.Length > 0 ? s : Same, s == info.OnlineScene)) (info.OnlineScene, changed) = (s, true);
+            ImGui.EndCombo();
+        }
+        ImGui.SetItemTooltip("Where players come to when they go online: it needs a Player Start. The first scene can be a title then, with a button.");
+        var room = info.RoomSize;
+        if (ImGui.DragInt("Players in a room", ref room, 0.2f, 0, 100, room > 0 ? "%d" : "no rooms, one world for all")) info.RoomSize = Math.Clamp(room, 0, 100);
+        ImGui.SetItemTooltip("For a game that a few play together: each room is a game of its own. Buttons make a room, or join one by its code.");
+        changed |= ImGui.IsItemDeactivatedAfterEdit();
+        var sight = info.Sight;
+        if (ImGui.DragFloat("Players see", ref sight, 1, 0, 1e6f, sight > 0 ? "%.0f far" : "everything")) info.Sight = MathF.Max(0, sight);
+        ImGui.SetItemTooltip("How far from their character players get to know of things. For big scenes: make it reach a little past the edges of the screen.");
+        changed |= ImGui.IsItemDeactivatedAfterEdit();
+        var server = info.Server;
+        if (ImGui.InputTextWithHint("Server", "name:7777#code", ref server, 128)) info.Server = server.Trim();
+        ImGui.SetItemTooltip("The address that the server says when it starts. File > Export server makes one.\nWhile you play in the editor, a server on this computer is used instead.");
+        changed |= ImGui.IsItemDeactivatedAfterEdit();
+        if (info.Server.Length > 0 && !Net.ServerAddress.TryParse(info.Server, out _)) ImGui.TextWrapped("That is not a whole address. It looks like play.example.com:7777# and then a code of 26 letters and digits.");
+        return changed;
     }
 
     /// <summary>The control that waits for a key to be pressed.</summary>

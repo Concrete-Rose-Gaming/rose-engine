@@ -244,7 +244,7 @@ public sealed class EditorTests : IDisposable
     [Fact]
     public void EveryStarterProjectBuildsAndItsScenesKnowEveryScript()
     {
-        foreach (var kind in new[] { "2D", "3D", "Empty" })
+        foreach (var kind in new[] { "2D", "3D", "Online", "Empty" })
         {
             var project = EditorProject.Create(Path.Combine(_folder, kind), "A \"game\"", Template(kind));
             var build = project.Build();
@@ -292,6 +292,21 @@ public sealed class EditorTests : IDisposable
         var game = Path.Combine(output, "Cave_ Two", "Game");
         Assert.All(new[] { "project.rose", "Scripts.dll", "Scenes/main.scene", "Content/manifest.bin" }, f => Assert.True(File.Exists(Path.Combine(game, f)), f));
         Assert.Empty(Directory.EnumerateFiles(output, "*.cs", SearchOption.AllDirectories));
+
+        // A server is without what only a screen needs, and one put over it keeps its players.
+        for (var i = 0; i < 2; i++) Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server.exe"), project.ExportServer(output, player));
+        var server = Path.Combine(output, "Cave_ Two Server");
+        Assert.True(File.Exists(Path.Combine(server, "Game", "Scripts.dll")));
+        Assert.False(Directory.Exists(Path.Combine(server, "Game", "Engine")));
+        Assert.False(File.Exists(Path.Combine(server, "SDL3.dll")));
+        Assert.DoesNotContain("chmod", File.ReadAllText(Path.Combine(server, "Read me.txt")));
+        Directory.CreateDirectory(Path.Combine(server, "Players"));
+        project.ExportServer(output, player);
+        Assert.True(Directory.Exists(Path.Combine(server, "Players")));
+        var linux = Directory.CreateDirectory(Path.Combine(_folder, "linux")).FullName;
+        File.WriteAllText(Path.Combine(linux, "RosePlayer"), "program");
+        Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server"), project.ExportServer(output, linux));
+        Assert.Contains("chmod +x Server", File.ReadAllText(Path.Combine(server, "Read me.txt")));
 
         project.Info.Name = "Documents";
         Directory.CreateDirectory(Path.Combine(output, "Documents"));
