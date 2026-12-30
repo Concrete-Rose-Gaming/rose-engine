@@ -11,8 +11,18 @@ using Rose.Scenes;
 namespace Rose.Tests;
 
 /// <summary>The wiki has to stay true: its recipes compile and do what they say, and the C# of the other pages fits the engine.</summary>
-public sealed class WikiTests : IDisposable
+[Collection("scripts")] // the scripts of a project are known to all while they are loaded
+public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposable
 {
+    /// <summary>Unloads the recipes after the last test here: other projects have a Coin too.</summary>
+    public sealed class RecipeScripts : IDisposable
+    {
+        public void Dispose()
+        {
+            if (Recipes.IsValueCreated) Recipes.Value.Unload();
+        }
+    }
+
     private static string Wiki([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "wiki"));
 
     private static IEnumerable<string> Code(string file) =>
