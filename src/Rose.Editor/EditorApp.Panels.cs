@@ -486,6 +486,8 @@ internal sealed unsafe partial class EditorApp
                 }
             if (ImGui.MenuItem("3D model")) Add("Model", at, new Model3D());
             if (ImGui.MenuItem("Crate to push")) Add("Crate", at + new Vector3(0, 0.5f, 0), new Shape3D { Color = new(0.72f, 0.52f, 0.33f, 1) }, new BoxCollider { Size = Vector3.One }, new Body());
+            // An evening, so that it shows what it does.
+            if (ImGui.MenuItem("Daylight")) Add("Daylight", at, new Daylight { SunColor = new(1, 0.72f, 0.5f), SunStrength = 0.7f, SkyStrength = 0.6f, FogTo = 120 });
         }
         else
         {

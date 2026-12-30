@@ -88,7 +88,10 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         var fullName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
         var location = LocationInfo.From(node is TypeDeclarationSyntax td ? td.Identifier.GetLocation() : node.GetLocation());
         var model = new DataModel { HintName = SafeHint(fullName) + "." + ReplicationGenerator.Fnv1a32(fullName).ToString("x8") + ".Data.g.cs" };
-        var what = isStruct ? "[DataStruct] struct" : DerivesFrom(type, BehaviourClass) || DerivesFrom(type, ToolClass) ? "Script" : "[DataAsset] class";
+        // What a script works out in a property of its own, such as the health that it keeps elsewhere, is not a setting. Reading it before the
+        // script is in a scene could fail, too.
+        var isScript = DerivesFrom(type, BehaviourClass) || DerivesFrom(type, ToolClass);
+        var what = isStruct ? "[DataStruct] struct" : isScript ? "Script" : "[DataAsset] class";
 
         var partial = type.DeclaringSyntaxReferences.All(r => r.GetSyntax() is TypeDeclarationSyntax t && t.Modifiers.Any(SyntaxKind.PartialKeyword));
         if (!partial) model.Diagnostics.Add(new DiagnosticInfo(DataDiagnostics.NotPartial, location, what, type.Name));
@@ -129,7 +132,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
                     (memberType, byRef) = (f.Type, true);
                     break;
                 case IPropertySymbol { IsIndexer: false, GetMethod.DeclaredAccessibility: Accessibility.Public, SetMethod: { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } } p
-                    when p.RefKind == RefKind.None:
+                    when p.RefKind == RefKind.None && (!isScript || ReplicationGenerator.IsAutoProperty(p)):
                     (memberType, byRef) = (p.Type, false);
                     break;
                 default:

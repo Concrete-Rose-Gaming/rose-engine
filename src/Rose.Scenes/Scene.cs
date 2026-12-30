@@ -633,6 +633,7 @@ public sealed class Scene
             var light = renderer.Lighting;
             light.Style = Realistic ? LightingStyle.Realistic : LightingStyle.Toon;
             light.HazeColor = Background;
+            Daylight.Apply(this, light);
             var (up, around) = (Sun.X * MathF.PI / 180f, Sun.Y * MathF.PI / 180f);
             light.ToLight = new Vector3(MathF.Sin(around) * MathF.Cos(up), MathF.Sin(up), -MathF.Cos(around) * MathF.Cos(up));
         }
