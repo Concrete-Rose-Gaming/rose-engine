@@ -206,14 +206,19 @@ public sealed class SceneObject
     /// Move like something with feet: it goes up and down slopes of at most 50 degrees at an even pace, stands still on
     /// them, and slides off steeper ones. For this y is up, and <paramref name="step"/>.Y is how far it falls or jumps.
     /// </summary>
+    /// <param name="stepHeight">It goes up and down steps that are no higher than this as if they were not there.</param>
+    /// <remarks>What it stands on takes it along when that moves or turns.</remarks>
     /// <returns><see cref="Blocked.Below"/> when it stands on something.</returns>
-    public Blocked Walk(Vector3 step) => Collisions.Walk(this, step);
+    public Blocked Walk(Vector3 step, float stepHeight = 0) => Collisions.Walk(this, step, stepHeight);
 
     /// <summary>The last <see cref="Walk"/> ended on the ground, so the next one follows it downhill.</summary>
     internal bool Standing;
     /// <summary>The last <see cref="Walk"/> did not end on the ground: it jumps or falls.</summary>
     public bool InTheAir { get; internal set; }
     internal bool Rising;
+    internal Collisions.Ground? StandsOn;
+    /// <summary>How far what it stands on takes it along in a step, evened out, and how far that was altogether.</summary>
+    internal Vector3 Carried, Ridden;
     internal Collisions.Made? Colliding;
 
     public override string ToString() => Name;

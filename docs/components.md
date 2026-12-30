@@ -67,6 +67,10 @@ What the player sees through. The first one that fills the window is used. See [
 - **ShowsOn**: **Window**: the player looks through it. **Pictures**: it is seen only where a **Camera Picture** in the scene shows it, as on a television.
 - **Part**: The part of the window it fills, from 0 to 1: left, bottom, width and height.
 - **PictureSize**: How many pixels a Camera Picture of it has, across and up. More is sharper and takes longer to draw.
+- **PlayerTurns**: 3D: the player turns it around what it follows, with the mouse or the right stick of a gamepad.
+- **Distance**: For **PlayerTurns**: how far it stays from what it follows, in units, if no wall is in the way. 0 looks out of its eyes.
+- **LookHeight**: For **PlayerTurns**: how far above the place of what it follows it looks, in units: at the height of its eyes.
+- **TurnSpeed**: For **PlayerTurns**: how fast it turns. 2 is twice as fast.
 
 ### Camera Picture
 
@@ -119,12 +123,20 @@ Changes the whole picture of the camera on the same object: glow, colours, darke
 
 ### Player Control
 
-Lets the player move the object with the keys or a gamepad, by the controls Left, Right, Up, Down and Jump of the project. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a **Body**.
+Lets the player move the object with the keys or a gamepad, by the controls Left, Right, Up, Down, Jump and Run of the project. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a **Body**. Moving ground takes it along. See [Walking and jumping](moving.md).
 
 - **Style**: **TopDown** walks in every direction. **Platformer** runs left and right, jumps and falls.
 - **Speed**: Units per second. Around 250 suits a 2D scene, around 5 a 3D one.
+- **RunSpeed**: The speed while Run is held. 0: it does not run.
+- **SpeedUpTime**: How many seconds it takes to get up to its speed, and to stop. 0 is at once.
 - **JumpHeight**: How high a jump goes, in units. Used by the platformer style and in 3D.
+- **Jumps**: How many jumps it has before it has to land: 2 for a double jump.
+- **ShortJumps**: Letting go of Jump early makes a lower jump.
+- **AirControl**: How well it can be steered in the air. 1 is as on the ground, 0 not at all.
 - **Gravity**: How fast it falls, in units per second per second. Used by the platformer style and in 3D.
+- **StepHeight**: It goes up and down steps that are no higher than this, in units, as if they were not there. Around 0.3 suits a 3D scene.
+- **ByCamera**: 3D: Up is away from the camera, whichever way that looks. Off, it is always the same way.
+- **TurnTime**: 3D: how many seconds it takes to turn around to the way it walks. 0 is at once.
 - **JumpSound**: Played at each jump. Leave empty for none.
 
 ### Spin

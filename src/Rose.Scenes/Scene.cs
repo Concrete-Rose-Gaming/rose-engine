@@ -460,6 +460,9 @@ public sealed class Scene
     /// Draw everything. While editing, scripts are not asked to draw (they may count on having started), and an object
     /// that cannot be drawn is reported once instead of stopping the rest.
     /// </summary>
+    /// <summary>What the camera that draws looks out of.</summary>
+    internal SceneObject? Unseen { get; set; }
+
     internal void Draw(bool editing, Action<Behaviour, Exception> failed, SceneTimings? timings = null, Shown what = Shown.Everything)
     {
         var renderer = Host.Renderer;
@@ -479,6 +482,7 @@ public sealed class Scene
             foreach (var b in o.Behaviours.ToArray())
             {
                 if (b.Faulted || (editing && b.GetType().Assembly != typeof(Behaviour).Assembly)) continue;
+                if (Unseen is { } unseen && b is not ScreenItem && (o == unseen || o.IsUnder(unseen))) continue;
                 if (what != Shown.Everything && b is ScreenItem != (what == Shown.Screen)) continue;
                 var since = timings is null ? default : SceneTimings.Now;
                 try { b.Draw(renderer); }

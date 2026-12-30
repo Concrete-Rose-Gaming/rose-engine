@@ -291,9 +291,9 @@ public sealed class InputTests : IDisposable
         project.Controls.Add(new("Shoot", [MouseButton.Left, PadButton.RightTrigger]));
         project.Save(path);
         project = GameProject.Load(path);
-        Assert.Equal(["Left", "Right", "Up", "Down", "Jump", "Shoot"], project.Controls.Select(c => c.Name));
+        Assert.Equal(["Left", "Right", "Up", "Down", "Jump", "Run", "Shoot"], project.Controls.Select(c => c.Name));
         Assert.Equal([Key.J], project.Controls[4].Keys);
-        Assert.Equal([MouseButton.Left, PadButton.RightTrigger], project.Controls[5].Keys);
+        Assert.Equal([MouseButton.Left, PadButton.RightTrigger], project.Controls[6].Keys);
 
         var file = Path.Combine(_folder, "own", "settings.json");
         SceneHost Start()

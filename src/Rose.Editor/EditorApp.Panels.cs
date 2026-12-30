@@ -477,7 +477,7 @@ internal sealed unsafe partial class EditorApp
         }
         if (ImGui.MenuItem("Player"))
         {
-            if (_scene.Is3D) Add("Player", at + new Vector3(0, 0.5f, 0), new Shape3D { Shape = ShapeKind.Cylinder, Color = new(0.9f, 0.45f, 0.55f, 1) }, new CapsuleCollider { Radius = 0.5f, Height = 1 }, new PlayerControl { Speed = 5, JumpHeight = 1.5f, Gravity = 20 });
+            if (_scene.Is3D) Add("Player", at + new Vector3(0, 0.5f, 0), new Shape3D { Shape = ShapeKind.Cylinder, Color = new(0.9f, 0.45f, 0.55f, 1) }, new CapsuleCollider { Radius = 0.5f, Height = 1 }, new PlayerControl { Speed = 5, JumpHeight = 1.5f, Gravity = 20, StepHeight = 0.3f });
             else Add("Player", at, new Sprite { Color = new(0.9f, 0.45f, 0.55f, 1) }, new BoxCollider(), new PlayerControl());
         }
         if (ImGui.MenuItem("Camera")) Add("Camera", at + (_scene.Is3D ? new Vector3(0, 3, -8) : default), new GameCamera());
@@ -860,7 +860,7 @@ internal sealed unsafe partial class EditorApp
                 {
                     var made = (Behaviour)create();
                     if (made is Collider collider) Fit(collider, o, is3D);
-                    if (made is PlayerControl control && is3D) (control.Speed, control.JumpHeight, control.Gravity) = (5, 1.5f, 20);
+                    if (made is PlayerControl control && is3D) (control.Speed, control.JumpHeight, control.Gravity, control.StepHeight) = (5, 1.5f, 20, 0.3f);
                     if (made is Label label && is3D) label.Size = 0.5f;
                     o.Add(made);
                     changed = true;

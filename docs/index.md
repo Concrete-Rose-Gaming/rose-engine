@@ -29,6 +29,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 - [Text, buttons and menus](text-and-menus.md)
 - [Sound and music](sound.md)
 - [Materials](materials.md)
+- [Walking and jumping](moving.md)
 - [Cameras](cameras.md)
 - [Particles](particles.md)
 - [Animation](animation.md)

@@ -67,7 +67,7 @@ public static class Engine
         var last = SDL.GetTicksNS();
         var started = last;
         var frames = 0;
-        var running = true;
+        var (running, holds) = (true, false);
         while (running)
         {
             context.Input.PixelDensity = context.Window.PixelDensity;
@@ -100,6 +100,8 @@ public static class Engine
                 game.FixedUpdate(clock.StepSnapshot(i, steps));
             var time = clock.Snapshot();
             game.Update(time);
+            context.Input.EndFrame();
+            if (context.Input.HoldsMouse != holds) SDL.SetWindowRelativeMouseMode(context.Window.Handle, holds = context.Input.HoldsMouse);
             game.Render(time, renderer);
             foreach (var overlay in context.Overlays) overlay.Frame(time);
             context.Audio.Update();

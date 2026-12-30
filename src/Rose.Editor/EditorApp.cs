@@ -96,6 +96,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         BeginFrameCost();
         // A step is one frame: too short to be a sound.
         _context.Audio.Paused = _playing is not null && _paused;
+        if (_paused) _context.Input.HoldsMouse = false;
         if (_playing is not null && (!_paused || _step))
         {
             var (playing, delta) = (_playing, _step ? 1f / 60f : time.Delta);
@@ -193,6 +194,9 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     public void Frame(in Time time)
     {
         var since = System.Diagnostics.Stopwatch.GetTimestamp();
+        // While the game has the mouse, it is not over any panel.
+        if (_context.Input.HoldsMouse) _ui.IO.ConfigFlags |= ImGuiConfigFlags.NoMouse;
+        else _ui.IO.ConfigFlags &= ~ImGuiConfigFlags.NoMouse;
         _ui.NewFrame(time.Delta);
         Shortcuts();
         Pose();

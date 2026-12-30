@@ -11,6 +11,7 @@ public sealed record Control(string Name, IReadOnlyList<InputBinding> Keys)
         new("Up", [Key.W, Key.Up, PadButton.LeftStickUp, PadButton.Up]),
         new("Down", [Key.S, Key.Down, PadButton.LeftStickDown, PadButton.Down]),
         new("Jump", [Key.Space, PadButton.South]),
+        new("Run", [Key.LeftShift, PadButton.West]),
     ];
 }
 
