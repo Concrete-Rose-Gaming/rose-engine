@@ -22,7 +22,7 @@ internal sealed record Plugin(string Folder, string Name, string Version, string
     public string Text => Version.Length > 0 ? $"{Name} {Version}" : Name;
 
     /// <summary>It has scripts or tools, which are programs, and run with everything that its user may do.</summary>
-    public bool HasPrograms => new[] { Scripts, Tools }.Any(f => Directory.Exists(f) && Directory.EnumerateFiles(f, "*.cs", SearchOption.AllDirectories).Any());
+    public bool HasPrograms => new[] { Scripts, Tools }.Any(f => EditorProject.Sources([f]).Count > 0);
 
     public static Plugin Read(string folder)
     {

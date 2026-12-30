@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
     <ProjectReference Include="../Rose.Server/Rose.Server.csproj" />
+    <!-- Not used here, but RosePlayer has to have it for the scripts of a game. -->
+    <ProjectReference Include="../Rose.Lua/Rose.Lua.csproj" />
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

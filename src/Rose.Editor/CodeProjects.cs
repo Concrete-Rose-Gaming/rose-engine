@@ -49,8 +49,12 @@ internal sealed partial class EditorProject
           <ItemGroup>
             <Compile Include="$(MSBuildThisFileDirectory)$(MSBuildProjectName).cs" Visible="false" />
             <Compile Include="$(MSBuildProjectDirectory)/../Plugins/*/$(MSBuildProjectName)/**/*.cs" LinkBase="Plugins" />
-            <Reference Include="$(MSBuildThisFileDirectory)Rose.Core.dll;$(MSBuildThisFileDirectory)Rose.Engine.dll;$(MSBuildThisFileDirectory)Rose.Scenes.dll;$(MSBuildThisFileDirectory)SDL3-CS.dll" />
+            <Reference Include="$(MSBuildThisFileDirectory)Rose.Core.dll;$(MSBuildThisFileDirectory)Rose.Engine.dll;$(MSBuildThisFileDirectory)Rose.Scenes.dll;$(MSBuildThisFileDirectory)Rose.Lua.dll;$(MSBuildThisFileDirectory)SDL3-CS.dll" />
             <Analyzer Include="$(MSBuildThisFileDirectory)Rose.Generators.dll" />
+          </ItemGroup>
+          <!-- What scripts in Lua are to those in C#. -->
+          <ItemGroup Condition="'$(MSBuildProjectName)' == 'Scripts'">
+            <Compile Include="$(MSBuildThisFileDirectory)Lua/*.cs" Visible="false" />
           </ItemGroup>
           <ItemGroup Condition="'$(MSBuildProjectName)' == 'Tools'">
             <Reference Include="$(MSBuildThisFileDirectory)Rose.Editing.dll;$(MSBuildThisFileDirectory)Hexa.NET.ImGui.dll;$(MSBuildThisFileDirectory)HexaGen.Runtime.dll" />
@@ -86,6 +90,7 @@ internal sealed partial class EditorProject
             Put(Path.Combine(EngineCopy, "After.props"), After.Replace("LANGUAGE", ScriptCompiler.Language, StringComparison.Ordinal));
             Put(Path.Combine(EngineCopy, "Scripts.cs"), ScriptCompiler.Usings);
             Put(Path.Combine(EngineCopy, "Tools.cs"), ScriptCompiler.Usings + ScriptCompiler.ToolUsings);
+            WriteLuaClasses();
 
             var scripts = Path.Combine(Scripts, "Scripts.csproj");
             var tools = Path.Combine(Tools, "Tools.csproj");
@@ -119,6 +124,22 @@ internal sealed partial class EditorProject
         {
             if (!File.Exists(path) || File.ReadAllText(path) != text) File.WriteAllText(path, text);
         }
+    }
+
+    /// <summary>The classes that scripts in Lua become, so that C# which uses them is not underlined. One with a mistake keeps the class it had.</summary>
+    private void WriteLuaClasses()
+    {
+        var folder = Path.Combine(EngineCopy, "Lua");
+        var files = ScriptFiles.Where(f => Path.GetExtension(f) == LuaScripts.Extension).ToList();
+        if (files.Count == 0 && !Directory.Exists(folder)) return;
+        Directory.CreateDirectory(folder);
+        foreach (var (file, code) in LuaScripts.Read(files).Classes)
+        {
+            var path = Path.Combine(folder, Path.GetFileNameWithoutExtension(file) + ".cs");
+            if (!File.Exists(path) || File.ReadAllText(path) != code) File.WriteAllText(path, code);
+        }
+        var names = files.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal);
+        foreach (var old in Directory.EnumerateFiles(folder, "*.cs").Where(f => !names.Contains(Path.GetFileNameWithoutExtension(f)))) File.Delete(old);
     }
 
     private static string SolutionText(bool withTools)

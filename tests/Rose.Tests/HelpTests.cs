@@ -31,6 +31,12 @@ public sealed class HelpTests
                     Assert.InRange(shader.NumSamplers, 1u, 2u);
                     continue;
                 }
+                if (Regex.Match(block.Text, @"^local (\w+) = Script \{", RegexOptions.Multiline) is { Success: true } lua)
+                {
+                    Assert.EndsWith("return " + lua.Groups[1].Value, block.Text);
+                    File.WriteAllText(Path.Combine(folder, lua.Groups[1].Value + ".lua"), block.Text);
+                    continue;
+                }
                 var script = Regex.Match(block.Text, @"public partial class (\w+) : (Behaviour|EditorTool)").Groups[1].Value;
                 Assert.True(script.Length > 0, "not a whole script, which could be pasted into a new one:\n" + block.Text);
                 File.WriteAllText(Path.Combine(folder, script + ".cs"), block.Text);

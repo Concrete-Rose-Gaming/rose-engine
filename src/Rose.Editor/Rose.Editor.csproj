@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
     <ProjectReference Include="../Rose.Editing/Rose.Editing.csproj" />
+    <ProjectReference Include="../Rose.Lua/Rose.Lua.csproj" />
     <ProjectReference Include="../Rose.Multiplayer/Rose.Multiplayer.csproj" />
     <ProjectReference Include="../Rose.Tools/Rose.Tools.csproj" />
     <ProjectReference Include="../../tools/Forge/Forge.csproj" />
@@ -34,7 +35,7 @@
   <!-- The engine as other code editors want it, with the descriptions that they show: CodeProjects.cs puts a copy into each project. -->
   <Target Name="RoseReference" DependsOnTargets="ResolveReferences" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
-      <_RoseReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'Rose.Core' or '%(Filename)' == 'Rose.Engine' or '%(Filename)' == 'Rose.Scenes' or '%(Filename)' == 'Rose.Editing' or '%(Filename)' == 'Rose.Generators' or '%(Filename)' == 'SDL3-CS' or '%(Filename)' == 'Hexa.NET.ImGui' or '%(Filename)' == 'HexaGen.Runtime'" />
+      <_RoseReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'Rose.Core' or '%(Filename)' == 'Rose.Engine' or '%(Filename)' == 'Rose.Scenes' or '%(Filename)' == 'Rose.Lua' or '%(Filename)' == 'Rose.Editing' or '%(Filename)' == 'Rose.Generators' or '%(Filename)' == 'SDL3-CS' or '%(Filename)' == 'Hexa.NET.ImGui' or '%(Filename)' == 'HexaGen.Runtime'" />
       <!-- Those of SDL and ImGui are 12 MB, and hardly say anything. -->
       <_RoseDescription Condition="$([System.String]::Copy('%(Filename)').StartsWith('Rose.'))" Include="@(_RoseReference->'%(RootDir)%(Directory)%(Filename).xml')" />
       <_RoseReference Include="@(_RoseDescription)" Condition="Exists('%(FullPath)')" />

@@ -1,7 +1,7 @@
 # Rose Editor
 
 Rose Editor makes small 2D and 3D games. You put objects in a scene, give them components that say what they do, and write a script
-in C# for what no component does. Nothing else has to be installed.
+in C# or Lua for what no component does. Nothing else has to be installed.
 
 New here? Start with [Your first 2D game](first-2d-game.md). It takes about half an hour and needs no pictures or experience.
 
@@ -25,6 +25,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 
 - [Objects, parents and prefabs](objects.md)
 - [Scripts](scripts.md)
+- [Scripts in Lua](lua.md)
 - [Colliders and physics](collision.md)
 - [Keys, mouse and gamepads](controls.md)
 - [Text, buttons and menus](text-and-menus.md)

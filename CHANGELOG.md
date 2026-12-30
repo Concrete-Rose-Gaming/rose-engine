@@ -4,6 +4,8 @@ What the numbers mean is in [docs/versions.md](docs/versions.md).
 
 ## Not in a numbered version yet
 
+- **Scripts in Lua:** a script can be written in Lua as well as in C#, and a game can have both. Fields show in the Inspector, and saved games, online
+  play, exported games and servers work the same. The guide is [docs/lua.md](docs/lua.md).
 - **Visual Studio Code and Visual Studio know the engine:** point at a method, field or class of the engine in a script to read what it does, what it needs
   and what it changes. **Project > Open in a code editor** opens the whole project there. Older projects get what it takes when they are opened.
 - **Everything that scripts can use has a description,** and so does each parameter.
