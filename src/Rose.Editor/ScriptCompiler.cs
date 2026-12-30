@@ -32,6 +32,7 @@ internal static unsafe class ScriptCompiler
         global using Rose.Data;
         global using Rose.Render;
         global using Rose.Scenes;
+        global using Rose.Scripting;
         """;
     internal const string ToolUsings = """
 
@@ -47,7 +48,7 @@ internal static unsafe class ScriptCompiler
         "System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Collections.Concurrent", "System.Collections.Immutable", "System.Console",
         "System.Linq", "System.Memory", "System.Numerics.Vectors", "System.ObjectModel", "System.Runtime.Extensions", "System.Runtime.InteropServices",
         "System.Text.Json", "System.Text.RegularExpressions", "System.Threading", "System.Threading.Tasks", "System.Diagnostics.Debug", "netstandard",
-        "Rose.Core", "Rose.Engine", "Rose.Scenes", "SDL3-CS"));
+        "Rose.Core", "Rose.Engine", "Rose.Scenes", "Rose.Lua", "SDL3-CS"));
     private static readonly Lazy<IReadOnlyList<MetadataReference>> ToolReferences = new(() => FindReferences("Rose.Editing", "Hexa.NET.ImGui", "HexaGen.Runtime"));
 
     /// <param name="forEditor">Tools, which may use the editor as well.</param>
@@ -57,8 +58,14 @@ internal static unsafe class ScriptCompiler
         var parse = new CSharpParseOptions(LanguageVersion.Latest);
         var trees = new List<SyntaxTree> { CSharpSyntaxTree.ParseText(forEditor ? Usings + ToolUsings : Usings, parse) };
         var walk = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden };
-        var files = folders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", walk).Order(StringComparer.Ordinal)).ToList();
-        if (files.Count == 0) return (null, []);
+        List<string> Files(string ending) => folders.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*" + ending, walk).Order(StringComparer.Ordinal)).ToList();
+        var (files, lua) = (Files(".cs"), Files(LuaScripts.Extension));
+        if (files.Count + lua.Count == 0) return (null, []);
+        if (forEditor && lua.Count > 0) return (null, lua.Select(f => new ScriptProblem(f, 1, "tools for the editor are written in C#")).ToList());
+        // Without its class, every script that uses one with a mistake would seem to have one too.
+        var (classes, mistakes) = LuaScripts.Read(lua);
+        if (mistakes.Count > 0) return (null, mistakes);
+        foreach (var (file, code) in classes) trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(code, System.Text.Encoding.UTF8), parse, file));
         foreach (var file in files)
             trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(File.ReadAllText(file), System.Text.Encoding.UTF8), parse, file));
 
@@ -81,6 +88,14 @@ internal static unsafe class ScriptCompiler
             .Select(d => (Message: d.GetMessage(), Place: d.Location.GetLineSpan()))
             .Select(d => new ScriptProblem(d.Place.Path ?? "", string.IsNullOrEmpty(d.Place.Path) ? 0 : d.Place.StartLinePosition.Line + 1, d.Message))
             .Distinct().ToList();
+        // The only mistake that a script in Lua can still have here, and what comes of it means nothing in Lua.
+        foreach (var unknown in result.Diagnostics.Where(d => d.Id is "CS0246" or "CS0234" && d.Location.GetLineSpan().Path.EndsWith(LuaScripts.Extension, StringComparison.Ordinal)).ToList())
+        {
+            var place = unknown.Location.GetMappedLineSpan();
+            var file = unknown.Location.GetLineSpan().Path;
+            problems.RemoveAll(p => p.File == file);
+            problems.Add(new ScriptProblem(file, place.StartLinePosition.Line + 1, $"there is no class of data called '{unknown.Location.SourceTree!.GetText().ToString(unknown.Location.SourceSpan)}'"));
+        }
         return result.Success && problems.Count == 0 ? (output.ToArray(), []) : (null, problems);
     }
 
@@ -132,7 +147,9 @@ internal sealed class ScriptHost
     {
         foreach (var assembly in new[] { Assembly, Tools }) if (assembly is not null) DataTypes.Forget(assembly);
         (Assembly, Tools) = (null, null);
-        _context?.Unload();
+        if (_context is null) return;
+        Rose.Scripting.LuaWorld.Forget();
+        _context.Unload();
         _context = null;
     }
 }

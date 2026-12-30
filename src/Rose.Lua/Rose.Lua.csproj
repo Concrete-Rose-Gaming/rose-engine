@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Rose.Lua: scripts written in Lua. Each .lua file becomes a component class of its own, made by Rose Editor's ScriptCompiler with the
+       script's fields in it, so the Inspector, scenes, saved games and online play treat it like one in C#. What is here runs the Lua in it. -->
+  <PropertyGroup>
+    <!-- It is in RosePlayer and Rose Editor, which load scripts at run time. -->
+    <RoseJitOnly>true</RoseJitOnly>
+    <RootNamespace>Rose.Scripting</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />
+    <!-- The Lua interpreter, in plain C#. MIT licensed. -->
+    <PackageReference Include="LuaCSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Tests" />
+    <InternalsVisibleTo Include="RoseEditor" />
+  </ItemGroup>
+</Project>

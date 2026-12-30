@@ -16,6 +16,7 @@ public sealed class DocumentationTests : IDisposable
     [InlineData("Rose.Core")]
     [InlineData("Rose.Engine")]
     [InlineData("Rose.Scenes")]
+    [InlineData("Rose.Lua")]
     [InlineData("Rose.Editing")]
     public void EverythingThatScriptsCanUseIsDescribed(string name)
     {
@@ -30,7 +31,7 @@ public sealed class DocumentationTests : IDisposable
         var (missing, seen) = (new List<string>(), 0);
         Namespace(symbols.GlobalNamespace);
         Assert.True(missing.Count == 0, $"Say in a /// comment what these do:\n{string.Join('\n', missing)}");
-        Assert.True(seen > 20, $"only {seen} things were looked at");
+        Assert.True(seen > (name == "Rose.Lua" ? 5 : 20), $"only {seen} things were looked at");
 
         void Namespace(INamespaceSymbol space)
         {
@@ -89,6 +90,15 @@ public sealed class DocumentationTests : IDisposable
         Assert.True(File.Exists(Path.Combine(project.Root, ".rose", "Engine", "Rose.Scenes.xml")));
         Assert.False(Directory.Exists(project.Tools));
         Assert.DoesNotContain("Tools", File.ReadAllText(solution));
+
+        // Scripts in Lua are classes to those in C#.
+        project.CreateScript("Door", lua: true);
+        project.Build();
+        var door = Path.Combine(project.Root, ".rose", "Engine", "Lua", "Door.cs");
+        Assert.Contains("class Door", File.ReadAllText(door));
+        File.Delete(Path.Combine(project.Scripts, "Door.lua"));
+        project.Build();
+        Assert.False(File.Exists(door));
 
         // The first tool brings a project of its own.
         project.CreateTool("Row");

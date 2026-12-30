@@ -221,7 +221,8 @@ internal sealed unsafe partial class EditorApp
     private void DrawRemembered(Behaviour b)
     {
         var list = new StateList(_playing!.Scene);
-        b.VisitState(list);
+        if (b is Rose.Scripting.LuaBehaviour lua) list.Lines.AddRange(lua.Remembered);
+        else b.VisitState(list);
         if (list.Lines.Count == 0 || !ImGui.TreeNodeEx("Remembers")) return;
         foreach (var (name, value) in list.Lines)
         {

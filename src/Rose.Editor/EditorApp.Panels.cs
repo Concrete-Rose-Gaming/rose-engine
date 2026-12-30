@@ -57,7 +57,7 @@ internal sealed unsafe partial class EditorApp
     private string? _dialog;
     private string _newName = "", _newFolder = "";
     private int _newTemplate;
-    private bool _new3D;
+    private bool _new3D, _newLua;
     private Action? _afterSaving;
     // A folder chosen in the system's own dialog, which answers on another thread.
     private string? _chosenFolder;
@@ -1338,7 +1338,7 @@ internal sealed unsafe partial class EditorApp
                     ImGui.SameLine();
                     if (ImGui.Button("Open in another program"))
                     {
-                        if (Path.GetExtension(s.Path) == ".cs") OpenInCodeEditor(s.Path);
+                        if (Path.GetExtension(s.Path) is ".cs" or LuaScripts.Extension) OpenInCodeEditor(s.Path);
                         else SDL.OpenURL(new Uri(s.Path).AbsoluteUri);
                     }
                     ImGui.SetItemTooltip("Scripts open with the whole project, so that Visual Studio Code or Visual Studio knows the engine");
@@ -1382,7 +1382,7 @@ internal sealed unsafe partial class EditorApp
 
     private bool _showInfo = true, _showWarnings = true, _showErrors = true;
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"([^\\/:*?""<>|()]+\.cs)(?:, line |:line )(\d+)")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"([^\\/:*?""<>|()]+\.(?:cs|lua))(?:, line |:line )(\d+)")]
     internal static partial System.Text.RegularExpressions.Regex PlaceInScript();
 
     private void DrawConsole()
@@ -1467,6 +1467,8 @@ internal sealed unsafe partial class EditorApp
             _newFolder = Path.Combine(string.IsNullOrEmpty(documents) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : documents, "Rose Projects");
         }
         _new3D = _scene?.Is3D ?? false;
+        // As the last one, or as the project already does it.
+        _newLua |= _project is { } project && project.ScriptFiles is { Count: > 0 } all && all.All(f => Path.GetExtension(f) == LuaScripts.Extension);
     }
 
     /// <summary>Go on with <paramref name="then"/>, after offering to save if anything would be lost.</summary>
@@ -1541,7 +1543,11 @@ internal sealed unsafe partial class EditorApp
         if (Modal("New script", width))
         {
             var enter = NameField();
-            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim()))))
+            if (ImGui.RadioButton("C#", !_newLua)) _newLua = false;
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Lua", _newLua)) _newLua = true;
+            ImGui.SetItemTooltip("Both can do the same, and a project can have scripts in both");
+            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim(), _newLua))))
             {
                 ImGui.CloseCurrentPopup();
                 StartBuild();

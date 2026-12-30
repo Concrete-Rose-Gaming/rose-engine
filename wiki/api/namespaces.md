@@ -69,6 +69,11 @@ summary: 'Scenes, objects, scripts, and every component of Rose Editor.'
 ---
 
 ---
+uid: Rose.Scripting
+summary: 'Scripts written in Lua, as scripts in C# see them.'
+---
+
+---
 uid: Rose.Serialization
 summary: 'Packs values into as few bits as they need.'
 ---

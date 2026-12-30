@@ -12,6 +12,8 @@
   href: ../../docs/objects.md
 - name: Scripts
   href: ../../docs/scripts.md
+- name: Scripts in Lua
+  href: ../../docs/lua.md
 - name: Colliders and physics
   href: ../../docs/collision.md
 - name: Walking and jumping

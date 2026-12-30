@@ -83,5 +83,22 @@ grep -q "Stopped after 30 ticks" "$work/log.txt" || { echo "the exported server 
 show "$editor" "$work/projects/Smoke Online" --export-server "$work/pi" --server-for linux-arm64 --frames 3 ${ROSE_FLAGS:-}
 [[ "$(od -An -tu1 -j18 -N1 "$work/pi/Smoke Online Server/Server" | tr -d ' ')" == 183 ]] || { echo "the server for a Raspberry Pi is not one" >&2; exit 1; }
 echo "PASS editor: two players on a server, an exported one, and one for a Raspberry Pi"
-"$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png" adventure "$frames/game-Adventure.png"
+# The same games with their scripts in Lua: played in the editor, exported, and on an exported server.
+lua="tests/Rose.Tests/Lua"
+for kind in 2D Online; do
+  game="Smoke Lua $kind"
+  show "$editor" "$work/projects/$game" --new "$kind" --frames 3 ${ROSE_FLAGS:-}
+  rm "$work/projects/$game/Scripts"/*.cs
+  cp "$lua/$kind"/*.lua "$work/projects/$game/Scripts/"
+done
+show "$editor" "$work/projects/Smoke Lua 2D" --play --export "$work/exports" $flags 2>&1 | tee "$work/log.txt"
+show "$work/exports/Smoke Lua 2D/Smoke Lua 2D$exe" $flags --capture "$frames/game-Lua.png" 2>&1 | tee -a "$work/log.txt"
+show "$editor" "$work/projects/Smoke Lua Online" --play --players 2 --export-server "$work/exports" $online 2>&1 | tee -a "$work/log.txt"
+grep -q "Player 2: Joined as client" "$work/log.txt" || { echo "two players did not meet in a game with scripts in Lua" >&2; exit 1; }
+"$work/exports/Smoke Lua Online Server/Server$exe" run --key "$work/server.key" --port 0 --ticks 30 2>&1 | tee -a "$work/log.txt"
+grep -q "Stopped after 30 ticks" "$work/log.txt" || { echo "the exported server with scripts in Lua did not run" >&2; exit 1; }
+! grep -E "\[error\]|stopped:|\.lua" "$work/log.txt" || { echo "scripts in Lua went wrong" >&2; exit 1; }
+dotnet build "$work/projects/Smoke Lua 2D" -nologo -v q
+echo "PASS editor: scripts in Lua, in the editor, an exported game and an exported server"
+"$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game2d "$frames/game-Lua.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png" adventure "$frames/game-Adventure.png"
 rm -rf "$work"

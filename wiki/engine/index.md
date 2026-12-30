@@ -23,6 +23,7 @@ Start with [a first game in C#](first-game.md).
 | `Rose.Engine` | The window, the graphics card, assets, sprites, 3D, text, sound, input, the game loop | yes |
 | `Rose.Tools` | The developer tools behind F1, in debug builds only | yes |
 | `Rose.Scenes` | What Rose Editor makes: scenes, components, scripts, collisions, saved games | yes |
+| `Rose.Lua` | Runs scripts written in [Lua](../../docs/lua.md) | yes |
 | `Rose.Editing` | What [tools for the editor](../../docs/tools.md) are written against | yes |
 
 They depend on each other one way only: `Core` ← `Sim` ← `Net` ← `Server`, and `Core` ← `Engine` ← `Scenes`. Keep your own rules in a project that refers to

@@ -113,8 +113,8 @@ internal sealed partial class EditorProject
     public IReadOnlyList<string> ScriptFiles => Sources(With(Scripts, p => p.Scripts));
     public IReadOnlyList<string> ToolFiles => Sources(With(Tools, p => p.Tools));
 
-    private static List<string> Sources(IEnumerable<string> folders) =>
-        folders.SelectMany(f => Directory.EnumerateFiles(f, "*.cs", SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase)).ToList();
+    internal static List<string> Sources(IEnumerable<string> folders) =>
+        folders.Where(Directory.Exists).SelectMany(f => Directory.EnumerateFiles(f, "*", SearchOption.AllDirectories).Where(p => Path.GetExtension(p) is ".cs" or LuaScripts.Extension).Order(StringComparer.OrdinalIgnoreCase)).ToList();
 
     /// <summary>Compile content and scripts. Safe to run off the main thread: it only touches files.</summary>
     public ProjectBuild Build()
@@ -183,12 +183,40 @@ internal sealed partial class EditorProject
 
         """;
 
-    public string CreateScript(string name)
+    public const string NewLuaScript = """
+        -- A component of your own. Add it to an object in the Inspector with "Add component".
+        -- What is in the table shows there too, and is saved with the scene.
+        local NAME = Script {
+            Speed = 100,
+        }
+
+        -- Once, when the game starts.
+        function NAME:Start()
+        end
+
+        -- Every frame. self.Input:IsDown(Key.E) tells whether a key is held.
+        function NAME:Update(seconds)
+        end
+
+        -- When this object's Box Collider touches another one.
+        function NAME:OnTouch(other)
+        end
+
+        return NAME
+
+        """;
+
+    // Words that Lua keeps for itself, which C# would take as a name.
+    private static readonly HashSet<string> LuaWords = ["and", "elseif", "end", "function", "local", "nil", "not", "or", "repeat", "then", "until", "self"];
+
+    public string CreateScript(string name, bool lua = false)
     {
         CheckScriptName(name, "script");
-        var path = Path.Combine(Scripts, name + ".cs");
-        if (File.Exists(path)) throw new IOException($"there is already a script called {name}");
-        File.WriteAllText(path, NewScript.Replace("NAME", name, StringComparison.Ordinal));
+        if (lua && LuaWords.Contains(name)) throw new InvalidDataException($"'{name}' means something in Lua already");
+        // One class has one name, whichever language it is in.
+        if (ScriptFiles.Any(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(f) == Scripts)) throw new IOException($"there is already a script called {name}");
+        var path = Path.Combine(Scripts, name + (lua ? LuaScripts.Extension : ".cs"));
+        File.WriteAllText(path, (lua ? NewLuaScript : NewScript).Replace("NAME", name, StringComparison.Ordinal));
         return path;
     }
 

@@ -245,6 +245,11 @@ public sealed class ScenePlayer
     private void Fail(Behaviour b, Exception ex)
     {
         b.Faulted = true;
+        if (ex is ScriptException script)
+        {
+            _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {script.Message}{(script.File is null ? "" : $" ({script.File}:line {script.Line})")}");
+            return;
+        }
         // The first line of the stack is where in the script it happened.
         var where = ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(".cs:line", StringComparison.Ordinal))?.Trim();
         _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {ex.GetType().Name}: {ex.Message}{(where is null ? "" : $" ({where})")}");

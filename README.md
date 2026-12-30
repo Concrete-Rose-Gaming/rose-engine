@@ -17,6 +17,7 @@ own samples and tests.
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders, and Noto Sans, the default font) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser, network traffic. Dev builds only |
 | `src/Rose.Scenes` | What the editor makes: scenes of objects with components, scripts, simple collisions, the scene and project files, and playing them |
+| `src/Rose.Lua` | Scripts in Lua: runs them, and gives them the engine. The editor makes a component class of each `.lua` file |
 | `src/Rose.Editor` | **Rose Editor** (`RoseEditor`): the application games are made in, with 2D, 3D, online and empty starter projects and a small adventure to take apart |
 | `src/Rose.Player` | The program an exported game runs in |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
@@ -44,7 +45,7 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 2. Drag things in the scene; W, E and R switch between moving, turning and scaling. Drag pictures, models and sounds in from **Content**, or add
    shapes, walls, a player, text, a sound and a camera with **+ Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
 3. The **Inspector** shows the selected object's components. Everything can be undone (Ctrl+Z). Stopping play puts the scene back as it was.
-4. **New script** makes a component of your own in C#. It compiles when it is saved, errors show beside it and in the **Console**, and
+4. **New script** makes a component of your own in C# or Lua. It compiles when it is saved, errors show beside it and in the **Console**, and
    its public fields show in the Inspector:
 
    ```csharp
@@ -58,12 +59,12 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 5. **File > Export game** writes a folder with the finished game and its own executable, for the system the editor runs on.
 
 A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, WAV, OGG, MP3, FLAC, TTF, OTF, LDtk, data assets), `Scenes/*.scene`
-(JSON) and `Scripts/*.cs`. `.rose/` is a cache, with the games saved while testing.
+(JSON) and `Scripts/*.cs` and `Scripts/*.lua`. `.rose/` is a cache, with the games saved while testing.
 
 **The help** says how all of it is done. Press F1 in the editor, or read it here:
 
 - [Your first 2D game](docs/first-2d-game.md) and [your first 3D game](docs/first-3d-game.md), step by step
-- [Objects, parents and prefabs](docs/objects.md), [scripts](docs/scripts.md), [colliders and physics](docs/collision.md),
+- [Objects, parents and prefabs](docs/objects.md), [scripts](docs/scripts.md) in C# or [Lua](docs/lua.md), [colliders and physics](docs/collision.md),
   [keys, mouse and gamepads](docs/controls.md), [text, buttons and menus](docs/text-and-menus.md), [sound and music](docs/sound.md),
   [materials](docs/materials.md), [animation](docs/animation.md), [saved games](docs/saving.md),
   [finding out what is wrong](docs/debugging.md), [giving your game to people](docs/exporting.md)

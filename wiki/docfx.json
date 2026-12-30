@@ -9,6 +9,7 @@
             "src/Rose.Core/*.csproj",
             "src/Rose.Editing/*.csproj",
             "src/Rose.Engine/*.csproj",
+            "src/Rose.Lua/*.csproj",
             "src/Rose.Multiplayer/*.csproj",
             "src/Rose.Net/*.csproj",
             "src/Rose.Scenes/*.csproj",
