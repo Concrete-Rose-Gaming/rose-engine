@@ -48,6 +48,8 @@ jobs:
         run: scripts/two-players.sh linux-x64 8
       - name: Two players meet in a private room by its code
         run: scripts/two-players.sh linux-x64 8 rooms
+      - name: Two players make accounts and sign in
+        run: scripts/two-players.sh linux-x64 8 accounts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

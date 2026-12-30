@@ -37,6 +37,8 @@ public enum NetRefusal : byte
     ProtocolViolation = 8,
     Kicked = 9,
     ServerShutdown = 10,
+    /// <summary>The same account joined from somewhere else.</summary>
+    AccountInUse = 11,
 }
 
 /// <summary>Wire constants and the plaintext connect request.</summary>
@@ -103,7 +105,7 @@ public static class NetProtocol
     internal static (NetRefusal Reason, string Message) ReadRefusal(ReadOnlySpan<byte> data)
     {
         if (data.Length == 0) return (NetRefusal.None, "");
-        var reason = data[0] <= (byte)NetRefusal.ServerShutdown ? (NetRefusal)data[0] : NetRefusal.None;
+        var reason = data[0] <= (byte)NetRefusal.AccountInUse ? (NetRefusal)data[0] : NetRefusal.None;
         string message;
         try { message = Encoding.UTF8.GetString(data[1..Math.Min(data.Length, 201)]); }
         catch (ArgumentException) { message = ""; }

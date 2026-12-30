@@ -72,7 +72,7 @@ public sealed class SandboxGame : IGame
         _wave = context.Input.Button("Wave").Bind(Key.Space, PadButton.South);
         _start = context.Input.Button("Start").Bind(Key.Enter, PadButton.Start);
         _window = context.Window;
-        _name = PlayerName.From(_options.Name);
+        _name = PlayerName.From(_options.Name ?? _options.Account);
 
         var schema = SandboxSimulation.CreateSchema();
         var rpcs = SandboxZone.CreateRpcSchema();
@@ -135,7 +135,17 @@ public sealed class SandboxGame : IGame
     private void Join(string host, int port)
     {
         ConnectToken token;
-        if (_options.Token is { } text)
+        if (_options.Account is { } account)
+        {
+            var login = new LoginClient(_options.Login!, SandboxZone.ProtocolId);
+            var password = Environment.GetEnvironmentVariable("ROSE_PASSWORD") ?? AskForPassword(account);
+            // Waits: nothing is on the screen yet. A game with a sign-in screen looks at the task from its update instead.
+            var answer = (_options.NewAccount ? login.CreateAccountAsync(account, password) : login.SignInAsync(account, password)).GetAwaiter().GetResult();
+            if (!answer.Ok) throw new InvalidOperationException(answer.Text);
+            Log.Info(answer.Text);
+            token = answer.Token!;
+        }
+        else if (_options.Token is { } text)
         {
             if (!ConnectToken.TryParse(text, out token)) throw new ArgumentException("--token is not a Rose connect token (it starts with rose1.)");
         }
@@ -145,6 +155,20 @@ public sealed class SandboxGame : IGame
             token = authority.Issue((ulong)Random.Shared.NextInt64(1, long.MaxValue), TimeSpan.FromMinutes(5));
         }
         _net.Connect(host, port, token);
+    }
+
+    private static string AskForPassword(string account)
+    {
+        Console.Write($"Password for {account}: ");
+        if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
+        var typed = new System.Text.StringBuilder();
+        while (Console.ReadKey(intercept: true) is { Key: not ConsoleKey.Enter } key)
+        {
+            if (key.Key == ConsoleKey.Backspace) typed.Length = Math.Max(0, typed.Length - 1);
+            else if (!char.IsControl(key.KeyChar)) typed.Append(key.KeyChar);
+        }
+        Console.WriteLine();
+        return typed.ToString();
     }
 
     /// <summary>Listen mode: host the zone in this process, then join it over UDP like any other client.</summary>

@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace Rose.Net;
 
 /// <summary>
-/// What a client needs to join a zone server, handed out by the login service (M4) or, until then,
+/// What a client needs to join a zone server, handed out by the login server or
 /// by <c>server token</c> on the command line. The client keeps the two session keys and sends
 /// <see cref="Sealed"/> to the server, which only the server (holding the same secret key as the
 /// issuer) can open. The client never learns the secret key and cannot forge or alter a token.
@@ -74,7 +74,7 @@ public sealed class ConnectToken
 public readonly record struct ConnectTokenData(ulong AccountId, long ExpiresUnixSeconds, byte[] ClientToServerKey, byte[] ServerToClientKey, Guid TokenId);
 
 /// <summary>
-/// Issues and opens connect tokens with one secret key shared by the login service and the zone
+/// Issues and opens connect tokens with one secret key shared by the login server and the zone
 /// servers (never by clients). Tokens are AES-256-GCM sealed and bound to the protocol id and
 /// expiry, so a token for another game, another build or a tampered expiry is refused.
 /// </summary>

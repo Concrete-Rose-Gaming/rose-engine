@@ -10,10 +10,13 @@ namespace Rose.Server;
 /// The command line every Rose zone server shares:
 /// <code>
 /// server keygen [--out server.key]                          make the secret token key (keep it private)
-/// server token --key server.key [--account N] [--hours H]   issue a connect token (until the login service, M4)
+/// server token --key server.key [--account N] [--hours H]   issue a connect token to someone without an account
 /// server run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100]
 ///            [--ticks N] [--net-loss 0..1] [--net-delay ms]  run the zone until Ctrl+C or SIGTERM
 ///            [--rooms N [--room-size 8]]                    instead of one shared zone, up to N private rooms with codes
+///            [--accounts DIR [--new-accounts no]]           players make accounts and sign in, on TCP with the same port number
+/// server accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
+///                                                           without one of those, list them. Works while the server runs
 /// </code>
 /// </summary>
 public static class ZoneServerCli
@@ -29,7 +32,8 @@ public static class ZoneServerCli
             usage:
               {name} keygen [--out server.key]
               {name} token --key server.key [--account N] [--hours H]
-              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")}
+              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")} [--accounts DIR [--new-accounts yes|no]]
+              {name} accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
             """;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -49,8 +53,9 @@ public static class ZoneServerCli
             {
                 "keygen" => ["out"],
                 "token" => ["key", "account", "hours"],
-                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "rooms", "room-size"],
-                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay"],
+                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "rooms", "room-size"],
+                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts"],
+                "accounts" => ["accounts", "ban", "reason", "unban", "new-password", "delete"],
                 _ => null,
             };
             if (allowed is null) return Fail($"unknown command '{args[0]}'\n{usage}");
@@ -60,6 +65,7 @@ public static class ZoneServerCli
             {
                 "keygen" => Keygen(flags),
                 "token" => Token(flags, protocolId),
+                "accounts" => Accounts(flags),
                 _ => RunZone(flags, protocolId, tickRate, createZone, createLobby),
             };
         }
@@ -112,6 +118,51 @@ public static class ZoneServerCli
         return 0;
     }
 
+    private static int Accounts(Dictionary<string, string> flags)
+    {
+        if (!flags.TryGetValue("accounts", out var folder)) return Fail("--accounts is required: the folder that run --accounts uses");
+        if (!Directory.Exists(folder)) return Fail($"There is no folder {folder}");
+        var asked = flags.Keys.Where(k => k is "ban" or "unban" or "new-password" or "delete").ToArray();
+        if (asked.Length > 1) return Fail("One change at a time");
+        if (flags.ContainsKey("reason") && asked is not ["ban"]) return Fail("--reason only makes sense with --ban");
+        using var accounts = new AccountFolder(folder);
+        if (asked.Length == 0)
+        {
+            var count = 0;
+            foreach (var a in accounts.All())
+            {
+                count++;
+                Console.WriteLine($"{a.Name,-LoginRules.MaxName} {a.Id,19}  made {a.Created:yyyy-MM-dd}, last here {a.LastSignIn:yyyy-MM-dd HH:mm} UTC{(a.Banned is null ? "" : $"  BANNED {a.Banned}")}");
+            }
+            Console.WriteLine($"{count} account(s)");
+            return 0;
+        }
+        var name = flags[asked[0]];
+        string? password = null;
+        var found = asked[0] switch
+        {
+            "ban" => accounts.Change(name, a => a with { Banned = flags.GetValueOrDefault("reason", ""), Sessions = [] }),
+            "unban" => accounts.Change(name, a => a with { Banned = null }),
+            "delete" => accounts.Remove(name),
+            _ => SetPassword(),
+        };
+        if (!found) return Fail($"There is no account called {name}");
+        Console.WriteLine(asked[0] switch
+        {
+            "ban" => $"{name} is banned. If they are playing now, they can go on until they leave.",
+            "unban" => $"{name} can sign in again.",
+            "delete" => $"{name} is gone.",
+            _ => $"The new password of {name} is {password}. They should change it once they are in.",
+        });
+        return 0;
+
+        bool SetPassword()
+        {
+            var hash = Passwords.Hash(password = Passwords.Random());
+            return accounts.Change(name, a => a with { Password = hash, Sessions = [] });
+        }
+    }
+
     private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
         Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby)
     {
@@ -128,6 +179,7 @@ public static class ZoneServerCli
             TokenKey = Key(flags),
             TickRate = tickRate,
             Conditioner = loss > 0 || delay > 0 ? new LinkConditioner(loss, delay) : null,
+            OneSessionPerAccount = flags.ContainsKey("accounts"),
         };
         if (options.Port is < 0 or > 65535) return Fail("--port must be 0 to 65535");
         var maxTicks = Get(flags, "ticks", 0L);
@@ -143,6 +195,10 @@ public static class ZoneServerCli
         }
         else if (flags.ContainsKey("room-size")) return Fail("--room-size only makes sense with --rooms");
 
+        if (flags.TryGetValue("new-accounts", out var open) && (open is not ("yes" or "no") || !flags.ContainsKey("accounts")))
+            return Fail("--new-accounts is yes or no, and only makes sense with --accounts");
+        if (flags.ContainsKey("accounts") && options.Port == 0) return Fail("--accounts needs a --port of its own, not 0");
+
         using var zone = lobby is null ? createZone(options) : createLobby!(options, lobby);
         using var cancel = new CancellationTokenSource();
         // Ctrl+C, and SIGTERM from systemd or docker: stop the loop so clients are told the server is going.
@@ -154,6 +210,19 @@ public static class ZoneServerCli
         }
         using var onInterrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
         using var onTerminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
+
+        using var accounts = flags.TryGetValue("accounts", out var folder) ? new AccountFolder(folder) : null;
+        using var login = accounts is null ? null : new LoginServer(accounts, LoginServer.LoadCertificate(Path.Combine(folder!, "login.pfx")), new LoginOptions
+        {
+            Port = options.Port,
+            BindAddress = options.BindAddress,
+            ProtocolId = protocolId,
+            TokenKey = options.TokenKey,
+            NewAccounts = open != "no",
+        });
+        try { login?.Start(); }
+        catch (InvalidOperationException ex) { return Fail(ex.Message); }
+        if (login is not null) Log.Info($"Players sign in on TCP {login.Port}. The address for the game: <this server>:{login.Port}#{login.Code}");
 
         var report = Stopwatch.StartNew();
         long lastSent = 0, lastReceived = 0;

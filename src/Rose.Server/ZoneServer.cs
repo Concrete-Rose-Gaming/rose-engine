@@ -13,7 +13,7 @@ public interface IZoneRules<TInput> : ISimulation where TInput : unmanaged, IRpc
     void Attach(IZoneNet net);
     /// <summary>Create the player's entity. The zone gives it a NetId and a <see cref="NetOwner"/> afterwards if it has none.</summary>
     Entity SpawnPlayer(NetConnection connection);
-    /// <summary>The player left (or was dropped). Usually destroys the entity; persistence (M4) saves it first.</summary>
+    /// <summary>The player left (or was dropped). Usually destroys the entity.</summary>
     void DespawnPlayer(NetConnection connection, Entity player);
     /// <summary>Apply one input to the player. At most one per player per tick; never trust its contents.</summary>
     void ApplyInput(NetConnection connection, Entity player, in TInput input, in Time time);

@@ -12,7 +12,7 @@ own samples and tests.
 | `src/Rose.Core` | No SDL, no GPU: handles, time, projection math, polygons and mesh building, binary asset formats, model poses and clip sampling, zone maps and walking on them, logging |
 | `src/Rose.Sim` | No SDL: sparse-set entity world, NetIds, replicated components, snapshot delta codec, pathfinding, headless loop |
 | `src/Rose.Net` | No SDL: the transport. LiteNetLib under connect tokens and AES-GCM, snapshot fragments, RPC framing, input stream, lobby messages |
-| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, and the server command line |
+| `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, accounts and signing in, and the server command line |
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, text, sound effects and music, the loop, `IGame` |
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders, and Noto Sans, the default font) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
@@ -93,7 +93,7 @@ scripts/smoke-models.sh                # headless: render the Model Viewer's glT
 scripts/run-modelviewer.sh             # look at glTF models; --extra DIR adds a folder of your own
 dotnet test tests/Rose.Tests           # unit tests, including two real clients on one zone over loopback UDP
 scripts/publish-sandbox.sh linux-x64   # Native AOT client into artifacts/ (add "tools" to keep F1)
-scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~3 MB file)
+scripts/publish-server.sh linux-x64    # Native AOT dedicated server into artifacts/ (one ~7 MB file)
 scripts/two-players.sh                 # the M3 gate on one machine: AOT server + two AOT bot clients must see each other
 scripts/rose-server.sh help            # the M3 gate across networks: run the server on a Pi or any Linux box (see below)
 artifacts/sandbox-linux-x64/Sandbox --headless --ticks 200   # no window: 1,000-entity replication benchmark
@@ -106,6 +106,7 @@ it through the real transport. Other flags (they work under the dev host too):
 | --- | --- |
 | `--listen 7777 --key server.key` | Listen mode open to others on UDP 7777 |
 | `--connect HOST:7777 --token rose1....` | Join a dedicated server or a listen host |
+| `--connect HOST:7777#CODE --sign-in NAME` | Join a server run with `--accounts`; `--new-account NAME` makes the account first. The password comes from `ROSE_PASSWORD` or is asked for in the terminal |
 | `--connect HOST:7777 --key server.key` | Same, minting its own token from the key (dev only) |
 | `--connect ... --create-room` | Open a private room on a server run with `--rooms`; its code is in the window title and the log. Enter starts the game |
 | `--connect ... --room K7QF2` | Join a friend's room by its code |
@@ -157,8 +158,8 @@ scripts/publish-server.sh linux-x64                      # or linux-arm64 for a 
 Sandbox --connect <server address>:7777 --token rose1....  # on each player's machine
 ```
 
-Tokens stand in for the login service until M4: whoever holds `server.key` can mint them, so it never leaves the
-server. Each player needs a client from the same commit as the server.
+Whoever holds `server.key` can mint tokens, so it never leaves the server. To let players make accounts and sign in
+instead of sending each a token, see [accounts](#accounts). Each player needs a client from the same commit as the server.
 
 **Getting the clients.** See [the downloads](#windows-mac-and-linux-executables). Unpack the whole folder; the game needs the `Built` folder and the SDL library next to it.
 Then, in a terminal in the folder that holds the game:
@@ -201,7 +202,7 @@ default; if you turned on `ufw`, also run `sudo ufw allow 7777/udp`.
    (often <http://192.168.1.1> or <http://192.168.0.1>, or the ISP's app), find **DHCP reservation** (or
    "static lease" / "reserved IP") and pin that address to the Pi, so it doesn't change.
 2. Find **port forwarding** (also called "virtual server", "NAT" or "gaming"; ISP apps usually have it under
-   advanced network settings). Add: protocol **UDP**, external port **7777**, internal IP
+   advanced network settings). Add: protocol **UDP** (both UDP and TCP if the server has accounts), external port **7777**, internal IP
    the Pi's address, internal port **7777**.
 3. On the Pi, `curl -4 ifconfig.me` prints your public address. The remote player connects to that:
    `Sandbox --connect 203.0.113.25:7777 --token ...`. The player at home connects to the Pi's home address
@@ -218,8 +219,37 @@ or put both players and the Pi on [Tailscale](https://tailscale.com) (free for p
 connects to the Pi's `100.x` Tailscale address and nothing needs forwarding).
 
 Home addresses change now and then (usually after a router restart), so check `ifconfig.me` before a session.
-Only UDP 7777 is opened, and the server only lets in holders of a sealed token, but keep the Pi updated
+The server only lets in holders of a sealed token, or players who sign in if it has accounts, but keep the Pi updated
 (`sudo apt update && sudo apt full-upgrade`) and delete the port forward when you are done testing.
+
+### Accounts
+
+Run the server with `--accounts` and a folder to keep them in, and players make an account with a name and a password
+instead of being sent tokens:
+
+```sh
+./sandbox-server run --key server.key --port 7777 --accounts accounts   # prints the address for the game, with its code
+Sandbox --connect <server>:7777#0A1B2C3D4E5F6G7H8J9K0M1N2P --new-account Eddie   # the first time; asks for a password
+Sandbox --connect <server>:7777#0A1B2C3D4E5F6G7H8J9K0M1N2P --sign-in Eddie       # after that
+```
+
+Signing in uses **TCP** with the same port number as the game's UDP, so let both through (most routers have a "both"
+choice). The code after `#` is how a client knows that it talks to the right server and nobody in between: keep
+`accounts/login.pfx`, or the code changes. `--new-accounts no` stops new ones. An account plays from one place at a time.
+
+These work while the server runs:
+
+```sh
+./sandbox-server accounts --accounts accounts                                  # list them
+./sandbox-server accounts --accounts accounts --ban NAME --reason "..."        # and --unban NAME
+./sandbox-server accounts --accounts accounts --new-password NAME              # for someone who forgot theirs: prints a new one
+./sandbox-server accounts --accounts accounts --delete NAME
+```
+
+With the service script it is `sudo rose-server accounts on`, and then `rose-server accounts` with the same options.
+A game of your own puts the address in the client and calls `LoginClient` from its sign-in screen; each answer holds the
+token for `NetClient.Connect`, a sentence for the player if it did not work, and a `Session` to keep on the player's
+machine, which signs in the next time without a password.
 
 ### Private rooms with codes
 
@@ -344,7 +374,7 @@ player still needs their own connect token: the code finds a room, it does not l
   the client's last acknowledged snapshot; `ClientReplicator` decodes into the client world, spawning and
   destroying entities by NetId. Compare `ReplicationSchema.Fingerprint` in the handshake.
 - **Transport.** `Rose.Net` runs on LiteNetLib (UDP; reliable ordered and unreliable channels). A client joins
-  with a **connect token**: the login service (until M4, `sandbox-server token`) seals the account id, an expiry
+  with a **connect token**: the login server (or `sandbox-server token`) seals the account id, an expiry
   and two session keys with AES-256-GCM under a secret only it and the zone servers hold. The server checks the
   protocol id, the build (replication and RPC schema fingerprints), the seal and the expiry. Each connection
   attempt brings a fresh random salt, and both sides derive that session's keys from the token's keys and the
@@ -372,6 +402,11 @@ player still needs their own connect token: the code finds a room, it does not l
   without loss there is nothing to correct; any difference is eased out over a few frames. Everyone else is
   drawn two ticks in the past, blended between the snapshots either side (`InterpolationClock`,
   `ClientReplicator.TryGetBracket`).
+- **Accounts.** `LoginServer` makes accounts, checks passwords and hands out connect tokens over TLS, on TCP and on threads
+  of its own, so a password check never holds up a tick; zones only see the token, so they can run elsewhere with the same
+  `server.key`. The server's certificate is its own work and clients pin its key through the code in the address, so a server
+  needs no domain name. Passwords are kept as salted PBKDF2 hashes, remembered sign-ins as hashes too; guesses are limited per
+  account and per address. `IAccountStore` is where they are kept: `AccountFolder` is a JSON file each.
 - **Rooms.** `LobbyServer<TInput>` runs many private copies of a zone on one port, one per started room, with nothing
   shared between them: a zone's rules get an `IZoneNet` that reaches only their own players, so the same
   `IZoneRules` works in a room and in a `ZoneServer`. Add `LobbyMessages.Register(schema)` to the game's RPC schema on
