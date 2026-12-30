@@ -24,6 +24,13 @@ public sealed class HelpTests
         {
             foreach (var block in Pages.Single(p => p.Name == name).Blocks.Where(b => b.Kind == HelpPage.Kind.Code))
             {
+                if (block.Text.Contains("SV_Target0", StringComparison.Ordinal))
+                {
+                    var source = Path.Combine(folder, "a.frag.hlsl");
+                    var shader = Formats.ShaderFile.Read(new Forge.ShaderImporter().Import(new Forge.ImportInput(source, System.Text.Encoding.UTF8.GetBytes(block.Text), new Forge.MetaFile { Id = new AssetId(Guid.NewGuid()) })).Data);
+                    Assert.InRange(shader.NumSamplers, 1u, 2u);
+                    continue;
+                }
                 var script = Regex.Match(block.Text, @"public partial class (\w+) : Behaviour").Groups[1].Value;
                 Assert.True(script.Length > 0, "not a whole script, which could be pasted into a new one:\n" + block.Text);
                 File.WriteAllText(Path.Combine(folder, script + ".cs"), block.Text);

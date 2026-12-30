@@ -31,7 +31,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     private bool _buildAgain;
     private FileSystemWatcher? _watcher;
     private long _filesChanged;
-    private IReadOnlyList<ScriptProblem> _problems = [];
+    private IReadOnlyList<ScriptProblem> _problems = [], _shaderProblems = [];
     private Task<string>? _exporting;
     private readonly Settings _settings = Settings.Load();
 
@@ -315,6 +315,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         foreach (var e in build.ContentErrors) Log.Error(e);
         foreach (var p in build.ScriptProblems) Log.Error(p.ToString());
         _problems = build.ScriptProblems;
+        _shaderProblems = _project!.ShaderProblems(build.ContentErrors);
         var name = _scene?.Name;
         var text = _scene is null ? null : SceneFile.Write(_scene);
         var data = _unsavedData.Select(id => (Id: id, Json: _host.Data.ToJson(_host.Data.Load(id)))).ToList();

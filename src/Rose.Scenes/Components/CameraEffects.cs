@@ -40,3 +40,35 @@ public sealed partial class CameraEffects : Behaviour
         }
     }
 }
+
+/// <summary>
+/// Changes the whole picture of the camera on the same object with a shader of your own. Several are done one after another, in
+/// their order on the object, before its <see cref="CameraEffects"/>.
+/// </summary>
+public sealed partial class PictureShader : Behaviour
+{
+    [DataTip("A .frag.hlsl file in Content.")]
+    [DataKind(AssetKind.Shader)] public AssetId Shader;
+    [DataRange(0, 1)] [DataTip("How much of it there is. At 0 it is left out.")]
+    public float Amount = 1;
+    [DataTip("For the shader to use as it likes.")]
+    public Vector4 Color = Vector4.One;
+    [DataRange(-100, 100)] [DataTip("For the shader to use as it likes.")]
+    public Vector4 Numbers;
+    [DataTip("A picture for the shader to use, such as noise or scratches. It repeats.")]
+    [DataKind(AssetKind.Texture)] public AssetId Picture;
+
+    private PictureStep? _step;
+
+    internal PictureStep Now
+    {
+        get
+        {
+            var s = _step ??= new PictureStep();
+            var assets = Scene.Host.Assets;
+            (s.Shader, s.Amount, s.Color, s.Numbers, s.Seconds) = (Shader, Amount, Color, Numbers, (float)Scene.Seconds);
+            s.Picture = Picture != default && assets.Manifest.Find(Picture) is { Kind: AssetKind.Texture } ? assets.LoadTexture(Picture) : default;
+            return s;
+        }
+    }
+}

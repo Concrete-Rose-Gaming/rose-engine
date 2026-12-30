@@ -119,6 +119,16 @@ Changes the whole picture of the camera on the same object: glow, colours, darke
 - **Corners**: How much the corners turn into the colour below. 0 is not at all.
 - **CornerColor**: That colour.
 
+### Picture Shader
+
+Changes the whole picture of the camera on the same object with a shader of your own. Several are done one after another, in their order on the object, before its Camera Effects. See [Shaders of your own](shaders.md).
+
+- **Shader**: A .frag.hlsl file in Content.
+- **Amount**: How much of it there is. At 0 it is left out.
+- **Color**: For the shader to use as it likes.
+- **Numbers**: For the shader to use as it likes.
+- **Picture**: A picture for the shader to use, such as noise or scratches. It repeats.
+
 ## What moves
 
 ### Player Control

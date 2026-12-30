@@ -12,7 +12,7 @@ internal sealed record ProjectBuild(IReadOnlyList<string> ContentErrors, byte[]?
 }
 
 /// <summary>A project folder: where things are, making a new one, building it, and exporting the finished game.</summary>
-internal sealed class EditorProject
+internal sealed partial class EditorProject
 {
     private EditorProject(string root, GameProject info) => (Root, Info) = (root, info);
 
@@ -76,7 +76,7 @@ internal sealed class EditorProject
         IReadOnlyList<string> errors;
         try
         {
-            var builder = new ContentBuilder([new TextureImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter(), new FontImporter()]);
+            var builder = new ContentBuilder([new TextureImporter(), new ShaderImporter(), new GltfImporter(), new LdtkImporter(), new SoundImporter(), new FontImporter()]);
             errors = builder.Build(new BuildOptions { Roots = [new ContentRoot("Game", Content)], OutputDirectory = Built }, log).Errors;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors = [ex.Message]; }
@@ -140,6 +140,56 @@ internal sealed class EditorProject
         File.WriteAllText(path, Rose.Data.DataJson.Write(new Material()));
         return "Game/Materials/" + name;
     }
+
+    private const string NewShader = """
+        // Makes a new picture of what the camera sees. This runs once for each pixel.
+        Texture2D<float4> Picture : register(t0, space2);
+        SamplerState PictureSampler : register(s0, space2);
+
+        cbuffer Step : register(b0, space3)
+        {
+            float2 Size;     // of the picture, in pixels
+            float Seconds;   // since the scene started
+            float Amount;    // the fields of the Picture Shader
+            float4 Color;
+            float4 Numbers;
+        };
+
+        // uv is the place in the picture: (0, 0) is the top left, (1, 1) the bottom right.
+        float4 main(float2 uv : TEXCOORD0) : SV_Target0
+        {
+            float4 color = Picture.SampleLevel(PictureSampler, uv, 0);
+            float gray = dot(color.rgb, float3(0.3, 0.6, 0.1));
+            color.rgb = lerp(color.rgb, gray * Color.rgb, Amount);
+            return color; // color.a says how much it glows: leave it as it was
+        }
+
+        """;
+
+    private const string ShaderExtension = ".frag.hlsl";
+
+    public IReadOnlyList<string> ShaderFiles => Directory.EnumerateFiles(Content, "*" + ShaderExtension, SearchOption.AllDirectories).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>What to call a shader where people see it.</summary>
+    public static string ShaderName(string path) => Path.GetFileName(path) is var f && f.EndsWith(ShaderExtension, StringComparison.OrdinalIgnoreCase) ? f[..^ShaderExtension.Length] : f;
+
+    /// <summary>Make a new shader in Content/Shaders. Returns its file.</summary>
+    public string CreateShader(string name)
+    {
+        if (SafeName(name) != name || name.Contains('.')) throw new InvalidDataException($"'{name}' cannot be the name of a shader: leave out dots and signs such as / and ?");
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(Content, "Shaders")).FullName, name + ShaderExtension);
+        if (File.Exists(path)) throw new IOException($"there is already a shader called {name}");
+        File.WriteAllText(path, NewShader);
+        return path;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"([^\n]+\.hlsli?):(\d+):\d+: error: ([^\n]+)")]
+    private static partial System.Text.RegularExpressions.Regex ShaderError();
+
+    /// <summary>Which shaders do not compile, and where, from what a build said about Content.</summary>
+    internal IReadOnlyList<ScriptProblem> ShaderProblems(IEnumerable<string> contentErrors) => contentErrors
+        .Select(e => ShaderError().Match(e)).Where(m => m.Success)
+        .Select(m => new ScriptProblem(Path.GetFullPath(m.Groups[1].Value.Trim(), Content), int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), m.Groups[3].Value.Trim())).ToList();
 
     /// <summary>Copy files into Content (one dropped on the window, say), next to what is there: nothing is overwritten.</summary>
     public string Import(string file)

@@ -977,6 +977,9 @@ internal sealed unsafe partial class EditorApp
             ImGui.SetItemTooltip("What things are made of: a colour or picture, how it shines, bumps and glow");
             ImGui.SameLine();
         }
+        if (ImGui.Button("New shader...")) Ask("New shader");
+        ImGui.SetItemTooltip("Changes the whole picture of a camera, with a Picture Shader on it");
+        ImGui.SameLine();
         ImGui.TextDisabled("Drag things into the scene. Double-click a sound to hear it, a script or prefab to change it.");
         if (!ImGui.BeginChild("files")) { ImGui.EndChild(); return; }
         var size = 72 * ImGui.GetStyle().FontScaleDpi;
@@ -991,8 +994,12 @@ internal sealed unsafe partial class EditorApp
         foreach (var path in _project.ScriptFiles)
             if (Tile(path, Path.GetFileNameWithoutExtension(path), _problems.Any(p => p.File == path) ? "Script (errors)" : "Script", size, null, false) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 EditScript(path);
+        foreach (var path in _project.ShaderFiles)
+            if (Tile(path, EditorProject.ShaderName(path), _shaderProblems.Any(p => p.File == path) ? "Shader (errors)" : "Shader", size, null, false) && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                EditScript(path);
         foreach (var e in _host.Assets.Manifest.Entries.ToArray())
         {
+            if (e.Kind == AssetKind.Shader) continue; // its file is there already, also when it does not compile
             // Atlas pages are how sprites are stored, not something to use.
             if (!e.Name.StartsWith("Game/", StringComparison.Ordinal)) continue;
             var kind = e.Kind == AssetKind.Data ? ShortName(_host.Data.TypeNameOf(e.Id)) : e.Kind.ToString();
@@ -1278,7 +1285,7 @@ internal sealed unsafe partial class EditorApp
                     if (ImGui.Button("Save") || (s.Unsaved && ImGui.GetIO().KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.S, false))) Attempt(s.Save);
                     ImGui.SameLine();
                     if (ImGui.Button("Open in another program")) SDL.OpenURL(new Uri(s.Path).AbsoluteUri);
-                    if (_problems.FirstOrDefault(p => p.File == s.Path) is { } problem)
+                    if (_problems.Concat(_shaderProblems).FirstOrDefault(p => p.File == s.Path) is { } problem)
                     {
                         ImGui.SameLine();
                         ImGui.TextColored(new Vector4(1, 0.5f, 0.45f, 1), $"Line {problem.Line}: {problem.Message}");
@@ -1396,7 +1403,7 @@ internal sealed unsafe partial class EditorApp
 
     private void Ask(string dialog)
     {
-        (_dialog, _message, _newName) = (dialog, "", dialog switch { "New project" => "My Game", "New scene" => "level", "New material" => "Material", _ => "MyScript" });
+        (_dialog, _message, _newName) = (dialog, "", dialog switch { "New project" => "My Game", "New scene" => "level", "New material" => "Material", "New shader" => "Shader", _ => "MyScript" });
         if (_newFolder.Length == 0)
         {
             var documents = SDL.GetUserFolder(SDL.Folder.Documents);
@@ -1478,6 +1485,16 @@ internal sealed unsafe partial class EditorApp
         {
             var enter = NameField();
             if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim()))))
+            {
+                ImGui.CloseCurrentPopup();
+                StartBuild();
+            }
+            ImGui.EndPopup();
+        }
+        if (Modal("New shader", width))
+        {
+            var enter = NameField();
+            if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateShader(_newName.Trim()))))
             {
                 ImGui.CloseCurrentPopup();
                 StartBuild();

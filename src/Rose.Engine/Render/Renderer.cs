@@ -308,7 +308,7 @@ public sealed unsafe class Renderer : IDisposable
             // The world goes into a picture as big as the view, and that with its effects into the target.
             var world = _effects!.Begin((uint)view.W, (uint)view.H);
             DrawWorld(cmd, world, EffectsRenderer.Format, (uint)view.W, (uint)view.H, new SDL.Rect { W = view.W, H = view.H }, has3D, picture: true);
-            DrawCallsLastFrame += _effects.Glow(cmd, effects) + 1;
+            DrawCallsLastFrame += _effects.Steps(cmd, effects) + _effects.Glow(cmd, effects) + 1;
         }
         else DrawWorld(cmd, target, format, width, height, view, has3D, picture);
 

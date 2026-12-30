@@ -17,9 +17,11 @@
     <!-- Run inside the editor when it compiles scripts, not on the editor's own code. -->
     <ProjectReference Include="../../tools/Rose.Generators/Rose.Generators.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <!-- Forge's shader compilers. Projects use the engine's shaders, which are compiled already, so leave 60 MB out. -->
-    <PackageReference Include="SDL3-CS.Native.Shadercross" ExcludeAssets="all" />
-    <PackageReference Include="Vortice.Dxc.Native" ExcludeAssets="all" />
+    <!-- Forge's shader compilers, for shaders of a project's own. On Windows both packages bring the same one, and neither has
+         one for the Mac: there a project's shaders have to be compiled on another system. -->
+    <PackageReference Include="SDL3-CS.Native.Shadercross" />
+    <PackageReference Include="Vortice.Dxc.Native" Condition="$(RuntimeIdentifier.StartsWith('win'))" ExcludeAssets="all" />
+    <PackageReference Include="Vortice.Dxc.Native" Condition="!$(RuntimeIdentifier.StartsWith('win'))" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Templates/**" />
