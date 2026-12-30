@@ -38,6 +38,9 @@ internal sealed unsafe partial class EditorApp
     private const string Objects = "Objects", Inspector = "Inspector", ContentPanel = "Content", AnimationPanel = "Animation", ConsolePanel = "Console", ScriptsPanel = "Script";
     private readonly List<OpenScript> _openScripts = new();
     private string? _focusScript;
+    private (string Path, int Line)? _goTo;
+    private int _goToFrames;
+    private bool _scriptsFocused;
     private readonly HashSet<AssetId> _unsavedData = new();
     private string? _madeData;
     private AssetId? _selectedData;
@@ -302,6 +305,8 @@ internal sealed unsafe partial class EditorApp
         Panel(AnimationPanel, DrawAnimation);
         if (!_animationShown) CommitAnimation();
         Panel(ConsolePanel, DrawConsole);
+        _speedShown = false;
+        Panel(SpeedPanel, DrawSpeed);
         DrawScripts();
         if (_frontContent > 0 && --_frontContent == 0) ImGui.SetWindowFocus(ContentPanel);
         if (_frontAnimation) { ImGui.SetWindowFocus(AnimationPanel); _frontAnimation = false; }
@@ -312,7 +317,7 @@ internal sealed unsafe partial class EditorApp
             _showConsole = false;
         }
         if (_playing is null) DrawSceneView();
-        else DrawPlayingFrame();
+        else { DrawOverGame(); DrawPlayingFrame(); }
         DropAsset();
         Dialogs();
     }
@@ -349,6 +354,7 @@ internal sealed unsafe partial class EditorApp
         ImGuiP.DockBuilderDockWindow(ContentPanel, bottom);
         ImGuiP.DockBuilderDockWindow(AnimationPanel, bottom);
         ImGuiP.DockBuilderDockWindow(ConsolePanel, bottom);
+        ImGuiP.DockBuilderDockWindow(SpeedPanel, bottom);
         ImGuiP.DockBuilderDockWindow(ScriptsPanel, bottom);
         ImGuiP.DockBuilderFinish(dock);
     }
@@ -412,6 +418,8 @@ internal sealed unsafe partial class EditorApp
             ImGui.MenuItem("Grid", "", ref _showGrid);
             ImGui.MenuItem("Things on the screen", "", ref _showScreen);
             ImGui.SetItemTooltip("Scores, buttons and other things that stay on the screen while the game moves behind them");
+            ImGui.MenuItem("Colliders while playing", "", ref _showColliders);
+            ImGui.SetItemTooltip("The spaces that things take up, as green lines over the running game");
             if (ImGui.MenuItem("Look at selection", "F", false, editing && _selected.Count > 0)) FocusSelection();
             if (ImGui.MenuItem("Reset panels")) _resetLayout = true;
             ImGui.EndMenu();
@@ -692,7 +700,7 @@ internal sealed unsafe partial class EditorApp
         {
             // The running copy: look, and try things. Stopping puts it all back.
             if (_playing.Scene.Objects.FirstOrDefault(o => _selected.Contains(o.Id)) is { } live) DrawObject(live);
-            else ImGui.TextDisabled("Select an object to watch it.");
+            else ImGui.TextWrapped("Select an object to watch it. While the game is paused, click it in the picture.");
         }
         else
         {
@@ -795,6 +803,7 @@ internal sealed unsafe partial class EditorApp
                         b.VisitData(_dataEditor);
                         _dataEditor.Choices = null;
                     }
+                    if (_playing is not null) DrawRemembered(b);
                     if (_dataEditor.Changed)
                     {
                         changed = true;
@@ -1197,19 +1206,34 @@ internal sealed unsafe partial class EditorApp
 
     // ---- scripts and console ----
 
-    private void EditScript(string path)
+    /// <summary>Open a script, at a line if there is one to go to.</summary>
+    private void EditScript(string path, int line = 0)
     {
         Attempt(() =>
         {
             if (_openScripts.All(s => s.Path != path)) _openScripts.Add(new OpenScript(path));
             _focusScript = path;
+            if (line > 0) (_goTo, _goToFrames, _scriptsFocused) = ((path, line), 60, false);
         });
+    }
+
+    /// <summary>Where a line begins and ends, in bytes, as the text field counts.</summary>
+    internal static (int From, int To) LineAt(string text, int line)
+    {
+        var start = 0;
+        for (var n = 1; n < line && text.IndexOf('\n', start) is var end and >= 0; n++) start = end + 1;
+        var stop = text.IndexOf('\n', start) is var e and >= 0 ? e : text.Length;
+        var from = System.Text.Encoding.UTF8.GetByteCount(text.AsSpan(0, start));
+        return (from, from + System.Text.Encoding.UTF8.GetByteCount(text.AsSpan(start, stop - start)));
     }
 
     private void DrawScripts()
     {
         if (_openScripts.Count == 0) return;
-        if (_focusScript is not null) ImGui.SetNextWindowFocus();
+        // The click that asked for a line still belongs to the panel it was in, so this takes a few frames. A panel that
+        // can't be shown must not keep taking the keyboard.
+        if (_goTo is not null && --_goToFrames < 0) _goTo = null;
+        if (_focusScript is not null || (_goTo is not null && !ImGui.IsAnyMouseDown() && !_scriptsFocused)) ImGui.SetNextWindowFocus();
         if (ImGui.Begin(ScriptsPanel) && ImGui.BeginTabBar("scripts"))
         {
             foreach (var s in _openScripts.ToList())
@@ -1228,7 +1252,23 @@ internal sealed unsafe partial class EditorApp
                     }
                     var room = (nuint)(System.Text.Encoding.UTF8.GetByteCount(s.Text) + 65536);
                     if (!_codeFont.IsNull) ImGui.PushFont(_codeFont, 0);
-                    if (ImGui.InputTextMultiline("##text", ref s.Text, room, new Vector2(-1, -1), ImGuiInputTextFlags.AllowTabInput)) s.Unsaved = true;
+                    var (from, to) = (-1, 0);
+                    if (_goTo is { } go && go.Path == s.Path)
+                    {
+                        // The text field has to be the one in use before a line in it can be chosen, which takes it a frame.
+                        _scriptsFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
+                        if (_scriptsFocused && !ImGui.IsAnyMouseDown()) ImGui.SetKeyboardFocusHere();
+                        (from, to) = LineAt(s.Text, go.Line);
+                    }
+                    ImGuiInputTextCallback choose = data =>
+                    {
+                        (data->SelectionStart, data->SelectionEnd, data->CursorPos) = (from, to, to);
+                        _goTo = null;
+                        return 0;
+                    };
+                    // A field that takes the Tab key can't be put to use from here, so it doesn't until then.
+                    var typing = from < 0 ? ImGuiInputTextFlags.AllowTabInput : ImGuiInputTextFlags.CallbackAlways;
+                    if (ImGui.InputTextMultiline("##text", ref s.Text, room, new Vector2(-1, -1), typing, from < 0 ? null! : choose)) s.Unsaved = true;
                     if (!_codeFont.IsNull) ImGui.PopFont();
                     ImGui.EndTabItem();
                 }
@@ -1243,29 +1283,54 @@ internal sealed unsafe partial class EditorApp
         ImGui.End();
     }
 
+    private bool _showInfo = true, _showWarnings = true, _showErrors = true;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"([^\\/:*?""<>|()]+\.cs)(?:, line |:line )(\d+)")]
+    internal static partial System.Text.RegularExpressions.Regex PlaceInScript();
+
     private void DrawConsole()
     {
         if (ImGui.Button("Clear")) lock (_consoleGate) _console.Clear();
         ImGui.SameLine();
         if (ImGui.Button("Copy"))
             lock (_consoleGate) ImGui.SetClipboardText(string.Join("\n", _console.Select(l => l.Text)));
+        (LogLevel Level, string Text)[] lines;
+        lock (_consoleGate) lines = _console.ToArray();
+        Filter("Errors", l => l == LogLevel.Error, ref _showErrors);
+        Filter("Warnings", l => l == LogLevel.Warn, ref _showWarnings);
+        Filter("Messages", l => l < LogLevel.Warn, ref _showInfo);
         if (ImGui.BeginChild("lines"))
         {
-            (LogLevel, string)[] lines;
-            lock (_consoleGate) lines = _console.ToArray();
             var atEnd = ImGui.GetScrollY() >= ImGui.GetScrollMaxY();
-            foreach (var (level, text) in lines)
+            for (var i = 0; i < lines.Length; i++)
             {
+                var (level, text) = lines[i];
+                // The same again and again is one line with a number.
+                var times = 1;
+                while (i + 1 < lines.Length && lines[i + 1] == lines[i]) { times++; i++; }
+                if (!(level == LogLevel.Error ? _showErrors : level == LogLevel.Warn ? _showWarnings : _showInfo)) continue;
                 var color = level switch { LogLevel.Error => new Vector4(1, 0.5f, 0.45f, 1), LogLevel.Warn => new Vector4(1, 0.82f, 0.4f, 1), _ => new Vector4(0.8f, 0.8f, 0.82f, 1) };
                 ImGui.PushStyleColor(ImGuiCol.Text, color);
                 ImGui.PushTextWrapPos(0);
-                ImGui.TextUnformatted(text);
+                ImGui.TextUnformatted(times == 1 ? text : $"{text}  (x {times})");
                 ImGui.PopTextWrapPos();
                 ImGui.PopStyleColor();
+                if (!ImGui.IsItemHovered() || PlaceInScript().Match(text) is not { Success: true } place) continue;
+                var script = _project!.ScriptFiles.FirstOrDefault(f => Path.GetFileName(f) == place.Groups[1].Value.Trim());
+                if (script is null) continue;
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                ImGui.SetTooltip("Click to go to that line");
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) EditScript(script, int.Parse(place.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
             }
             if (atEnd) ImGui.SetScrollHereY(1);
         }
         ImGui.EndChild();
+
+        void Filter(string name, Func<LogLevel, bool> which, ref bool on)
+        {
+            ImGui.SameLine();
+            ImGui.Checkbox($"{name} ({lines.Count(l => which(l.Level))})###{name}", ref on);
+        }
     }
 
     // ---- welcome and dialogs ----

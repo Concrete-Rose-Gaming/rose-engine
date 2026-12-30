@@ -34,6 +34,8 @@ public sealed class SceneHost : IDisposable
 
     /// <summary>What <see cref="Scene.Quit"/> does. The program that plays the scene sets it.</summary>
     internal Action? Quit { get; set; }
+    /// <summary>Someone is there to see what scripts show with <see cref="Scene.Debug"/>.</summary>
+    internal bool ShowsDebug { get; set; }
 
     internal Prefabs Prefabs { get; }
     internal Surfaces Surfaces { get; }
@@ -104,9 +106,11 @@ public sealed class Scene
     private readonly List<SceneObject> _objects = new();
     private readonly List<SceneObject> _doomed = new();
 
-    public Scene(SceneHost host) => (Host, Menus) = (host, new Menus(this));
+    public Scene(SceneHost host) => (Host, Menus, Debug) = (host, new Menus(this), new DebugView(this));
 
     public SceneHost Host { get; }
+    /// <summary>What scripts show over the game while it is played in the editor.</summary>
+    public DebugView Debug { get; }
     public string Name { get; set; } = "";
     /// <summary>A 3D scene has depth and sunlight; a 2D one looks straight at x and y, one unit to a pixel at zoom 1.</summary>
     public bool Is3D { get; set; }
@@ -436,7 +440,7 @@ public sealed class Scene
     /// Draw everything. While editing, scripts are not asked to draw (they may count on having started), and an object
     /// that cannot be drawn is reported once instead of stopping the rest.
     /// </summary>
-    internal void Draw(bool editing, Action<Behaviour, Exception> failed)
+    internal void Draw(bool editing, Action<Behaviour, Exception> failed, SceneTimings? timings = null)
     {
         var renderer = Host.Renderer;
         renderer.ClearColor = new Vector4(Background, 1);
@@ -455,12 +459,14 @@ public sealed class Scene
             foreach (var b in o.Behaviours.ToArray())
             {
                 if (b.Faulted || (editing && b.GetType().Assembly != typeof(Behaviour).Assembly)) continue;
+                var since = timings is null ? default : SceneTimings.Now;
                 try { b.Draw(renderer); }
                 catch (Exception ex)
                 {
                     b.Faulted = true;
                     failed(b, ex);
                 }
+                timings?.Add(b.GetType(), since);
             }
         }
     }

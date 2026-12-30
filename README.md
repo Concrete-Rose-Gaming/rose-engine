@@ -61,6 +61,20 @@ A project is a folder that suits version control: `project.rose`, `Content/` (PN
 **Content** shows a small picture of each thing in it: models, materials, prefabs and scenes too. Click one and the Inspector shows it big, with its size
 and its animations; drag a model or material there to turn it.
 
+**When something is wrong.** Click a message in the **Console** that names a script, and the script opens at that line. While the game is played,
+the Inspector shows what a script remembers, its private fields too. **Pause** (F6) stops the moment: click things in the picture to look into
+them, and **Step** goes on by one frame. **View > Colliders while playing** draws what things bump into. A script can show what it is thinking, which
+only the editor draws, so it can stay in the finished game:
+
+```csharp
+Debug.Value("speed", speed);                              // a number in the corner
+Debug.Line(Object.WorldPosition, target.WorldPosition);   // also Box, Circle and Text
+Debug.Circle(Object.WorldPosition, Reach, seconds: 2);    // stays for two seconds
+```
+
+**When it is slow.** The **Speed** panel shows how long each frame of the played game takes, and which kind of component it goes to. Click a bar that
+stands out: the game pauses and the panel shows that one frame.
+
 **Sound.** A **Sound Source** component plays a sound or the scene's music, everywhere or from where its object stands. Double-click a sound in
 Content to hear it. In a script, a public `AssetId` field picks a sound and `Audio` plays it:
 

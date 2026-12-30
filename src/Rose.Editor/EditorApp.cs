@@ -68,7 +68,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             }
             if (level == LogLevel.Error) _showConsole = true;
         };
-        _host = new SceneHost(context) { Quit = () => _stopping = true };
+        _host = new SceneHost(context) { Quit = () => _stopping = true, ShowsDebug = true };
         _history = new History(() => _scene!, Log.Warn, RestoreData);
         _previews = new Previews(_host);
         _ui = new ImGuiBackend(context.Renderer.Device, context.Window.Handle, context.Assets, context.Renderer.TargetFormats);
@@ -86,16 +86,20 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
 
     public void FixedUpdate(in Time time)
     {
-        if (_playing is not null && (!_paused || _step)) _playing.FixedUpdate(time.Fixed);
+        BeginFrameCost();
+        var step = time.Fixed;
+        if (_playing is { } playing && (!_paused || _step)) Clock(ref _updating, () => playing.FixedUpdate(step));
     }
 
     public void Update(in Time time)
     {
+        BeginFrameCost();
         // A step is one frame: too short to be a sound.
         _context.Audio.Paused = _playing is not null && _paused;
         if (_playing is not null && (!_paused || _step))
         {
-            _playing.Update(_step ? 1f / 60f : time.Delta);
+            var (playing, delta) = (_playing, _step ? 1f / 60f : time.Delta);
+            Clock(ref _updating, () => playing.Update(delta));
             _step = false;
             if (_stopping) Stop();
         }
@@ -120,7 +124,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     public void Render(in Time time, Render.Renderer renderer)
     {
         _previews.Make(renderer);
-        if (_playing is not null) _playing.Draw();
+        if (_playing is { } playing) Clock(ref _drawing, playing.Draw);
         else if (_scene is not null)
         {
             PlaceEditCamera(renderer);
@@ -152,16 +156,19 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             return true;
         }
         // The backend is given a key's release even when the game has the keyboard, so nothing sticks.
-        return _ui.ProcessEvent(in e) || _playing is null;
+        return _ui.ProcessEvent(in e) || _playing is null || _paused; // a click on a paused game is not for the game
     }
 
     public void Frame(in Time time)
     {
+        var since = System.Diagnostics.Stopwatch.GetTimestamp();
         _ui.NewFrame(time.Delta);
         Shortcuts();
         Pose();
         DrawLayout();
         _ui.EndFrame();
+        _panels = System.Diagnostics.Stopwatch.GetTimestamp() - since;
+        _frameOver = true;
     }
 
     public void Upload(StagingUploader uploader) => _ui.Upload(uploader);
@@ -440,6 +447,8 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             if (Unattended) ExitCode = 1;
         });
         (_paused, _stopping) = (false, false);
+        (_frame, _chosenFrame, _measured) = (null, null, 0);
+        _frames.Clear();
         _context.Input.ReleaseAll();
         ImGui.SetWindowFocus((string?)null!);
     }

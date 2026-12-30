@@ -30,6 +30,8 @@ public abstract class Behaviour : DataAsset
     protected Input Input => Scene.Host.Input;
     /// <summary>Sounds and music: <c>Audio.Play(CoinSound)</c>, where <c>CoinSound</c> is a public <see cref="AssetId"/> field.</summary>
     protected Audio Audio => Scene.Host.Audio;
+    /// <summary>Lines, words and numbers over the game, seen only in the editor: <c>Debug.Value("speed", speed)</c>.</summary>
+    protected DebugView Debug => Scene.Debug;
 
     /// <summary>Whether it is still updated while the game stands still for a menu. Most scripts should stand still too.</summary>
     public virtual bool RunsWhilePaused => false;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 
 namespace Rose.Scenes;
@@ -29,9 +30,12 @@ public sealed class ScenePlayer
     private readonly float[] _volumes;
 
     public Scene Scene { get; private set; }
+    /// <summary>Set to have the time of everything measured.</summary>
+    internal SceneTimings? Timings { get; set; }
 
     public void FixedUpdate(float seconds)
     {
+        Scene.Debug.Begin(fixedStep: true);
         StartNew();
         var still = Scene.StandsStill;
         Scene.StepSeconds = seconds;
@@ -39,7 +43,10 @@ public sealed class ScenePlayer
         if (!still)
         {
             if (Scene.Physics is null && Scene.All<Body>().Any()) Scene.Physics = new Physics(Scene);
+            var since = Stopwatch.GetTimestamp();
             Scene.Physics?.Step(seconds);
+            FindPairs();
+            if (Timings is { } timings) timings.Physics += Stopwatch.GetTimestamp() - since;
             Touch();
         }
         After();
@@ -51,6 +58,7 @@ public sealed class ScenePlayer
         Scene.Menus.Update(Try);
         var still = Scene.StandsStill;
         if (!still) Scene.Seconds += seconds;
+        Scene.Debug.Begin(fixedStep: false);
         Each(b => { if (!still || b.RunsWhilePaused) b.Update(seconds); });
         After();
         Listen();
@@ -59,7 +67,7 @@ public sealed class ScenePlayer
     public void Draw()
     {
         PlaceCamera();
-        Scene.Draw(editing: false, Fail);
+        Scene.Draw(editing: false, Fail, Timings);
     }
 
     /// <summary>Playing is over: silence, no more physics, and loudness and keys as they were before the player changed them.</summary>
@@ -116,8 +124,10 @@ public sealed class ScenePlayer
 
     private void Try(Behaviour b, Action<Behaviour> action)
     {
+        var since = Timings is null ? default : SceneTimings.Now;
         try { action(b); }
         catch (Exception ex) { Fail(b, ex); }
+        Timings?.Add(b.GetType(), since);
     }
 
     private void Fail(Behaviour b, Exception ex)
@@ -128,10 +138,14 @@ public sealed class ScenePlayer
         _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {ex.GetType().Name}: {ex.Message}{(where is null ? "" : $" ({where})")}");
     }
 
-    private void Touch()
+    private void FindPairs()
     {
         Collisions.Pairs(Scene, _pairs);
         Scene.Physics?.AddPairs(_pairs);
+    }
+
+    private void Touch()
+    {
         (_before, _touching) = (_touching, _before);
         _touching.Clear();
         foreach (var (a, b) in _pairs)
