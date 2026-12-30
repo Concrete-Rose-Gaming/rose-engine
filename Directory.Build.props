@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- The engine's version, for everything in here: docs/versions.md and README.md, "A new version". -->
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

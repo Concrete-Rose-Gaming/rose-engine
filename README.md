@@ -129,8 +129,8 @@ publish one:
    test opens, builds and plays them with every later version. Never change what is there already.
 3. **Actions > ci > Run workflow** on main, with **release** ticked. When every system has passed, the archives become the release
    `v0.4.0`, which nothing replaces later, unlike **latest build**.
-4. Give `Directory.Build.props` the next number: the last part one higher, so that projects still go both ways between main and the
-   release. Whoever adds something new raises the middle part instead.
+4. Give `Directory.Build.props` the next number right away, with the middle part one higher. A project that was opened with new things in it
+   then doesn't open in the release, which would drop them. For a release of repairs alone, raise only the last part.
 
 ### Windows, Mac and Linux executables
 
