@@ -284,7 +284,7 @@ each other down; the server's own log and its status page say how long its ticks
 the bots' connections bad ones. On a server with `--rooms` they fill room after room. In a game of your own, `Bots.Run` takes what
 your bots do each tick.
 
-### Private rooms with codes
+### Rooms, private or open
 
 Run the server with `--rooms` and, instead of one shared zone, each group of friends gets a room of its own:
 
@@ -297,6 +297,11 @@ Sandbox --connect <server>:7777 --token rose1.... --name Bob --room K7QF2
 The first player in leads the room and presses Enter to start. Friends can still join, or come back, with the same
 code while the game runs; if the leader goes, the next player leads; the room closes when the last one leaves. Every
 player still needs their own connect token: the code finds a room, it does not let anyone onto the server.
+
+A room can also be open to everybody on the server. `--any-room` puts a player in the fullest open room that has space, or
+makes one if there is none; `--open-room` makes one in any case. The leader can close a room to all but those with the code, open it
+again, and remove somebody, who then can't come back to that room. In a game of your own, `LobbyClient` does all of this: `JoinAny`,
+`Create` with a size of its own, `AskForRooms` for a list to choose from, `SetOpen` and `Remove`.
 
 ## How the pieces fit
 

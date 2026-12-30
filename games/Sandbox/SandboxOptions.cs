@@ -14,6 +14,8 @@ namespace Sandbox;
 /// --token TOKEN                the connect token to join with (sandbox-server token --key ...)
 /// --key FILE                   the server's secret key: a listen host uses it, a client mints its own token (dev only)
 /// --create-room                open a private room on that server (it must run with --rooms); the code is in the window title
+/// --open-room                  the same, but anybody on the server can find it and join
+/// --any-room                   join an open room with whoever is there, or open one if there is none
 /// --room CODE                  join a friend's room by its code
 /// --name NAME                  what the others in the room see you as
 /// --net-loss 0..1              drop this fraction of outgoing unreliable packets (testing)
@@ -35,7 +37,10 @@ public sealed record SandboxOptions
     public bool NewAccount { get; init; }
     public string? KeyFile { get; init; }
     public bool CreateRoom { get; init; }
+    public bool OpenRoom { get; init; }
+    public bool AnyRoom { get; init; }
     public Rose.Net.RoomCode? Room { get; init; }
+    public bool WantsRoom => CreateRoom || OpenRoom || AnyRoom || Room is not null;
     public string? Name { get; init; }
     public double Loss { get; init; }
     public int DelayMs { get; init; }
@@ -81,6 +86,8 @@ public sealed record SandboxOptions
                 case "--token": o = o with { Token = Value() }; break;
                 case "--key": o = o with { KeyFile = Value() }; break;
                 case "--create-room": o = o with { CreateRoom = true }; break;
+                case "--open-room": o = o with { OpenRoom = true }; break;
+                case "--any-room": o = o with { AnyRoom = true }; break;
                 case "--room":
                     var r = Value();
                     if (!Rose.Net.RoomCode.TryParse(r, out var code)) throw new ArgumentException($"--room wants a 5-character room code, got '{r}'");
@@ -115,8 +122,8 @@ public sealed record SandboxOptions
         if (o.Account is not null && o.Login is null) throw new ArgumentException("--sign-in and --new-account need --connect HOST:PORT#CODE, as the server printed it");
         if (o.ConnectHost is not null && o.Account is null && o.Token is null && o.KeyFile is null) throw new ArgumentException("--connect needs --sign-in, --token or --key");
         if (o.ConnectHost is null && o.Token is not null) throw new ArgumentException("--token only makes sense with --connect");
-        if (o.CreateRoom && o.Room is not null) throw new ArgumentException("Use --create-room or --room, not both");
-        if (o.ConnectHost is null && (o.CreateRoom || o.Room is not null)) throw new ArgumentException("--create-room and --room need --connect to a server running with --rooms");
+        if ((o.CreateRoom ? 1 : 0) + (o.OpenRoom ? 1 : 0) + (o.AnyRoom ? 1 : 0) + (o.Room is null ? 0 : 1) > 1) throw new ArgumentException("Use one of --create-room, --open-room, --any-room and --room");
+        if (o.ConnectHost is null && o.WantsRoom) throw new ArgumentException("--create-room, --open-room, --any-room and --room need --connect to a server running with --rooms");
         return o;
     }
 }

@@ -282,6 +282,80 @@ public sealed class LobbyTests : IDisposable
     }
 
     [Fact]
+    public void AnybodyFindsAnOpenRoomAndNobodyAClosedOne()
+    {
+        var alice = Create(1, "Alice"); // closed
+        var bob = Connect(2);
+        bob.Lobby.JoinAny(PlayerName.From("Bob"));
+        Assert.True(Until(() => bob.Lobby.Room is not null));
+        Assert.Equal(("Bob", true, 2), (bob.Names, bob.Lobby.Room!.Open, bob.Lobby.Room.Size));
+
+        var cleo = Connect(3);
+        IReadOnlyList<OpenRoomInfo>? listed = null;
+        cleo.Lobby.RoomsListed += rooms => listed = rooms;
+        cleo.Lobby.AskForRooms();
+        Assert.True(Until(() => listed is not null));
+        Assert.Equal([new OpenRoomInfo(bob.Lobby.Room.Code, RoomPhase.Waiting, "Bob", 1, 2)], listed);
+
+        // With Bob rather than in a room of her own. Then his is full, and there is no space for a third.
+        cleo.Lobby.JoinAny(PlayerName.From("Cleo"));
+        Assert.True(Until(() => bob.Names == "Bob,Cleo" && cleo.Names == "Bob,Cleo"));
+        var dan = Connect(4);
+        dan.Lobby.JoinAny(default);
+        Refused(dan, RoomRefusal.TooManyRooms);
+        dan.Lobby.AskForRooms();
+        listed = null;
+        dan.Lobby.RoomsListed += rooms => listed = rooms;
+        Assert.True(Until(() => listed is not null));
+        Assert.Empty(listed!);
+
+        // Until Alice opens hers.
+        alice.Lobby.SetOpen(true);
+        Assert.True(Until(() => alice.Lobby.Room!.Open));
+        dan.Lobby.JoinAny(PlayerName.From("Dan"));
+        Assert.True(Until(() => alice.Names == "Alice,Dan"));
+        dan.Lobby.SetOpen(false);
+        Refused(dan, RoomRefusal.NotLeader);
+    }
+
+    [Fact]
+    public void WhoTheLeaderRemovesStaysOut()
+    {
+        var alice = Connect(1);
+        alice.Lobby.Create(PlayerName.From("Alice"), open: true, size: 200); // more than the server allows
+        Assert.True(Until(() => alice.Lobby.Room is not null));
+        Assert.Equal(2, alice.Lobby.Room!.Size);
+        var bob = Join(2, "Bob", alice.Lobby.Room.Code);
+        alice.Lobby.Start();
+        Assert.True(Until(() => alice.Players == 2 && bob.Players == 2));
+
+        bob.Lobby.Remove(alice.Net.ClientId);
+        Refused(bob, RoomRefusal.NotLeader);
+        alice.Lobby.Remove(bob.Net.ClientId);
+        Refused(bob, RoomRefusal.Removed);
+        Assert.Null(bob.Lobby.Room);
+        Assert.True(Until(() => alice.Players == 1 && bob.Net.World.NetEntityCount == 0));
+
+        // Not with the code, and not by chance: he gets a room of his own.
+        bob.Lobby.Join(alice.Lobby.Room.Code, default);
+        Refused(bob, RoomRefusal.Removed);
+        bob.Lobby.JoinAny(PlayerName.From("Bob"));
+        Assert.True(Until(() => bob.Lobby.Room is not null));
+        Assert.NotEqual(alice.Lobby.Room.Code, bob.Lobby.Room!.Code);
+    }
+
+    [Fact]
+    public void ASmallerRoomIsFullSooner()
+    {
+        var alice = Connect(1);
+        alice.Lobby.Create(PlayerName.From("Alice"), size: 1);
+        Assert.True(Until(() => alice.Lobby.Room is { Size: 1, Open: false }));
+        var bob = Connect(2);
+        bob.Lobby.Join(alice.Lobby.Room!.Code, default);
+        Refused(bob, RoomRefusal.RoomFull);
+    }
+
+    [Fact]
     public void GuessingCodesIsCutOffEvenAfterReconnecting()
     {
         var alice = Create(1, "Alice");

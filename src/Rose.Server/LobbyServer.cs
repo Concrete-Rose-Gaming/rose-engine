@@ -15,20 +15,26 @@ public sealed record LobbyOptions
 }
 
 /// <summary>
-/// Private rooms on one server. A player creates a room and gets a <see cref="RoomCode"/>; friends join
-/// with it; the leader (whoever has been there longest) starts the game. Each started room runs its own copy
+/// Rooms on one server. A player creates a room and gets a <see cref="RoomCode"/>; friends join
+/// with it, and if the room is open anybody can find it; the leader (whoever has been there longest) starts the game. Each started room runs its own copy
 /// of the game's rules in its own world, so rooms never see each other. Friends can join a game already
 /// running, or come back to it with the same code. A room closes when its last player leaves.
 /// The game's RPC schema must include <see cref="LobbyMessages"/>.
 /// </summary>
 public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IRpcMessage<TInput>
 {
-    private sealed class Room(LobbyServer<TInput> lobby, RoomCode code) : IZoneNet
+    private sealed class Room(LobbyServer<TInput> lobby, RoomCode code, int size) : IZoneNet
     {
         public readonly RoomCode Code = code;
+        public readonly int Size = size;
+        public bool Open;
+        /// <summary>Accounts the leader removed: they stay out.</summary>
+        public readonly HashSet<ulong> Removed = new();
+        public bool Takes(ulong account) => Open && Members.Count < Size && !Removed.Contains(account);
         /// <summary>In the order they joined: the first is the leader.</summary>
         public readonly List<NetConnection> Members = new();
         public Zone<TInput>? Zone;
+        public RoomPhase Phase => Zone is null ? RoomPhase.Waiting : RoomPhase.Playing;
 
         public RpcHandlers Rpcs { get; } = new(RpcDirection.ToServer);
         public IReadOnlyList<NetConnection> Connections => Members;
@@ -49,7 +55,11 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         public string? Saved;
         /// <summary>Has been sent a room's world, so after leaving it must be sent an empty one.</summary>
         public bool HasWorld;
+        /// <summary>When they last got the list of rooms.</summary>
+        public long ListedAt = long.MinValue / 2;
     }
+
+    private const int MostListed = 50;
 
     private readonly Func<IZoneRules<TInput>> _createRules;
     private readonly LobbyOptions _options;
@@ -79,7 +89,8 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         Net.Disconnected += OnDisconnected;
         Net.InputReceived = OnInput;
         Net.ZoneRpcs = c => _clients.TryGetValue(c.ClientId, out var client) && client.Room is { Zone: not null } room ? room.Rpcs : null;
-        Net.Rpcs.On<CreateRoom>(OnCreate).On<JoinRoom>(OnJoin).On<LeaveRoom>(OnLeave).On<StartRoom>(OnStart);
+        Net.Rpcs.On<CreateRoom>(OnCreate).On<JoinRoom>(OnJoin).On<LeaveRoom>(OnLeave).On<StartRoom>(OnStart)
+            .On<JoinAnyRoom>(OnJoinAny).On<ListRooms>(OnList).On<OpenRoom>(OnOpen).On<RemoveFromRoom>(OnRemove);
     }
 
     public NetServer Net { get; }
@@ -222,12 +233,77 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     {
         if (!Find(sender, out var c, out var client)) return;
         if (client.Room is not null) { Refuse(c, RoomRefusal.AlreadyInRoom); return; }
+        MakeRoom(c, client, PlayerName.FromWire(m.NameA, m.NameB), m.Open, m.Size);
+    }
+
+    private void MakeRoom(NetConnection c, Client client, PlayerName name, bool open, int size)
+    {
         if (_rooms.Count >= _options.MaxRooms) { Refuse(c, RoomRefusal.TooManyRooms); return; }
         RoomCode code;
         do code = RoomCode.Random(); while (_rooms.ContainsKey(code));
-        var room = new Room(this, code);
+        var room = new Room(this, code, size == 0 ? _options.RoomSize : Math.Min(size, _options.RoomSize)) { Open = open };
         _rooms.Add(code, room);
-        AddToRoom(c, client, room, PlayerName.FromWire(m.NameA, m.NameB));
+        AddToRoom(c, client, room, name);
+    }
+
+    private void OnJoinAny(RpcSender sender, in JoinAnyRoom m)
+    {
+        if (!Find(sender, out var c, out var client)) return;
+        if (client.Room is not null) { Refuse(c, RoomRefusal.AlreadyInRoom); return; }
+        var name = PlayerName.FromWire(m.NameA, m.NameB);
+        if (OpenRooms(c.AccountId).FirstOrDefault() is { } room) AddToRoom(c, client, room, name);
+        else MakeRoom(c, client, name, open: true, size: 0);
+    }
+
+    /// <summary>Those an account can join, the fullest first, so players end up together.</summary>
+    private IEnumerable<Room> OpenRooms(ulong account) => _rooms.Values.Where(r => r.Takes(account)).OrderByDescending(r => r.Members.Count);
+
+    private void OnList(RpcSender sender, in ListRooms _)
+    {
+        if (!Find(sender, out var c, out var client)) return;
+        // The answer is much bigger than the question, so not as often as they like.
+        var now = Environment.TickCount64;
+        if (now - client.ListedAt < 500) return;
+        client.ListedAt = now;
+        var rooms = OpenRooms(c.AccountId).Take(MostListed).ToArray();
+        Net.Send(c, new RoomList { Count = (byte)rooms.Length });
+        foreach (var room in rooms)
+        {
+            var leader = _clients[room.Members[0].ClientId].Name;
+            Net.Send(c, new ListedRoom
+            {
+                Code = room.Code.Value, Phase = room.Phase, Members = (byte)room.Members.Count, Size = (byte)room.Size, LeaderA = leader.A, LeaderB = leader.B,
+            });
+        }
+    }
+
+    /// <summary>The room somebody leads. Refuses them if they don't.</summary>
+    private bool FindLed(RpcSender sender, out Room room)
+    {
+        room = null!;
+        if (!Find(sender, out var c, out var client) || client.Room is null) return false;
+        room = client.Room;
+        if (ReferenceEquals(room.Members[0], c)) return true;
+        Refuse(c, RoomRefusal.NotLeader);
+        return false;
+    }
+
+    private void OnOpen(RpcSender sender, in OpenRoom m)
+    {
+        if (!FindLed(sender, out var room) || room.Open == m.Open) return;
+        room.Open = m.Open;
+        Announce(room);
+    }
+
+    private void OnRemove(RpcSender sender, in RemoveFromRoom m)
+    {
+        if (!FindLed(sender, out var room) || m.ClientId == sender.ClientId) return;
+        var id = m.ClientId;
+        if (room.Members.Find(member => member.ClientId == id) is not { } c) return; // gone already
+        room.Removed.Add(c.AccountId);
+        RemoveFromRoom(c, _clients[id]);
+        Net.Send(c, new RoomLeft());
+        Refuse(c, RoomRefusal.Removed);
     }
 
     private void OnJoin(RpcSender sender, in JoinRoom m)
@@ -241,7 +317,8 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
             Refuse(c, RoomRefusal.NoSuchRoom);
             return;
         }
-        if (room.Members.Count >= _options.RoomSize) { Refuse(c, RoomRefusal.RoomFull); return; }
+        if (room.Removed.Contains(c.AccountId)) { Refuse(c, RoomRefusal.Removed); return; }
+        if (room.Members.Count >= room.Size) { Refuse(c, RoomRefusal.RoomFull); return; }
         AddToRoom(c, client, room, PlayerName.FromWire(m.NameA, m.NameB));
     }
 
@@ -254,8 +331,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
 
     private void OnStart(RpcSender sender, in StartRoom _)
     {
-        if (!Find(sender, out var c, out var client) || client.Room is not { Zone: null } room) return;
-        if (!ReferenceEquals(room.Members[0], c)) { Refuse(c, RoomRefusal.NotLeader); return; }
+        if (!FindLed(sender, out var room) || room.Zone is not null) return;
         var rules = _createRules();
         rules.Attach(room);
         room.Zone = new Zone<TInput>(rules, _maxBufferedInputs, _arrivals.Keeper);
@@ -272,7 +348,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         c.LastProcessedInput = 0;
         room.Members.Add(c);
         if (room.Zone is { } zone) Enter(c, client, zone);
-        Log.Info($"{client.Name} ({c}) joined room {room.Code}, {room.Members.Count} of {_options.RoomSize}");
+        Log.Info($"{client.Name} ({c}) joined room {room.Code}, {room.Members.Count} of {room.Size}");
         Announce(room);
     }
 
@@ -300,9 +376,11 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         room.Broadcast(new RoomState
         {
             Code = room.Code.Value,
-            Phase = room.Zone is null ? RoomPhase.Waiting : RoomPhase.Playing,
+            Phase = room.Phase,
             Leader = room.Members[0].ClientId,
             Members = (byte)room.Members.Count,
+            Size = (byte)room.Size,
+            Open = room.Open,
         });
         foreach (var member in room.Members)
         {

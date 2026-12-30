@@ -110,20 +110,21 @@ public sealed class SandboxGame : IGame
         _lobby.Opened += () =>
         {
             _roomDeadline = double.PositiveInfinity;
-            if (_options.CreateRoom) _lobby.Create(_name);
+            if (_options.CreateRoom || _options.OpenRoom) _lobby.Create(_name, _options.OpenRoom);
+            else if (_options.AnyRoom) _lobby.JoinAny(_name);
             else if (_options.Room is { } code) _lobby.Join(code, _name);
-            else ShowLobby("This server has private rooms: start with --create-room, or --room CODE to join a friend");
+            else ShowLobby("This server has rooms: start with --any-room to play with whoever is there, --create-room for one of your own, or --room CODE to join a friend");
         };
         _lobby.RoomChanged += room =>
         {
             var who = string.Join(", ", room.Players.Select(p => p.ClientId == room.LeaderId ? $"{p.Name} (leader)" : p.Name));
             var next = room.Phase == RoomPhase.Playing ? "playing" : _lobby.IsLeader ? "press Enter to start" : "waiting for the leader to start";
-            ShowLobby($"Room {room.Code}: {room.Players.Count} of {_lobby.RoomSize}, {next}. {who}");
+            ShowLobby($"Room {room.Code}: {room.Players.Count} of {room.Size}{(room.Open ? ", open to all" : "")}, {next}. {who}");
             if (_options.Bot && _lobby.IsLeader && room.Phase == RoomPhase.Waiting && room.Players.Count > 1) _lobby.Start();
         };
         _lobby.Left += () => ShowLobby("Left the room");
         _lobby.Refused += reason => ShowLobby(LobbyClient.Describe(reason));
-        if (_options.CreateRoom || _options.Room is not null) _net.Welcomed += () => _roomDeadline = _now + 3;
+        if (_options.WantsRoom) _net.Welcomed += () => _roomDeadline = _now + 3;
     }
 
     private void ShowLobby(string text)
@@ -228,19 +229,39 @@ public sealed class SandboxGame : IGame
         }
         tools.AddWorld("Client", _client, editable: false);
         var typed = "";
+        var open = false;
         tools.AddPanel("Lobby", () =>
         {
             if (!_lobby.IsOpen) { Hexa.NET.ImGui.ImGui.Text("This server has no rooms"); return; }
             if (_lobby.Room is not { } room)
             {
-                if (Hexa.NET.ImGui.ImGui.Button("Create a room")) _lobby.Create(_name);
+                if (Hexa.NET.ImGui.ImGui.Button("Play with anyone")) _lobby.JoinAny(_name);
+                Hexa.NET.ImGui.ImGui.SameLine();
+                if (Hexa.NET.ImGui.ImGui.Button("Create a room")) _lobby.Create(_name, open);
+                Hexa.NET.ImGui.ImGui.SameLine();
+                Hexa.NET.ImGui.ImGui.Checkbox("open to all", ref open);
                 Hexa.NET.ImGui.ImGui.InputTextWithHint("##code", "room code", ref typed, 16);
                 Hexa.NET.ImGui.ImGui.SameLine();
                 if (Hexa.NET.ImGui.ImGui.Button("Join") && RoomCode.TryParse(typed, out var code)) _lobby.Join(code, _name);
+                if (Hexa.NET.ImGui.ImGui.Button("Show open rooms")) _lobby.AskForRooms();
+                foreach (var r in _lobby.Rooms)
+                {
+                    if (Hexa.NET.ImGui.ImGui.Button($"Join##{r.Code}")) _lobby.Join(r.Code, _name);
+                    Hexa.NET.ImGui.ImGui.SameLine();
+                    Hexa.NET.ImGui.ImGui.TextUnformatted($"{r.Leader}'s room, {r.Phase}, {r.Players} of {r.Size}");
+                }
                 return;
             }
-            Hexa.NET.ImGui.ImGui.Text($"Room {room.Code}, {room.Phase}, {room.Players.Count} of {_lobby.RoomSize}");
-            foreach (var p in room.Players) Hexa.NET.ImGui.ImGui.TextUnformatted(p.ClientId == room.LeaderId ? $"{p.Name} (leader)" : p.Name);
+            Hexa.NET.ImGui.ImGui.Text($"Room {room.Code}, {room.Phase}, {room.Players.Count} of {room.Size}");
+            foreach (var p in room.Players)
+            {
+                Hexa.NET.ImGui.ImGui.TextUnformatted(p.ClientId == room.LeaderId ? $"{p.Name} (leader)" : p.Name);
+                if (!_lobby.IsLeader || p.ClientId == room.LeaderId) continue;
+                Hexa.NET.ImGui.ImGui.SameLine();
+                if (Hexa.NET.ImGui.ImGui.SmallButton($"Remove##{p.ClientId}")) _lobby.Remove(p.ClientId);
+            }
+            var isOpen = room.Open;
+            if (_lobby.IsLeader && Hexa.NET.ImGui.ImGui.Checkbox("Open to all", ref isOpen)) _lobby.SetOpen(isOpen);
             if (_lobby.IsLeader && room.Phase == RoomPhase.Waiting && Hexa.NET.ImGui.ImGui.Button("Start")) _lobby.Start();
             if (Hexa.NET.ImGui.ImGui.Button("Leave")) _lobby.Leave();
         });
@@ -370,7 +391,7 @@ public sealed class SandboxGame : IGame
         if (time.Total > _roomDeadline)
         {
             _roomDeadline = double.PositiveInfinity;
-            Log.Error("This server has no rooms (it was not started with --rooms), so --create-room and --room do nothing here");
+            Log.Error("This server has no rooms (it was not started with --rooms), so --create-room, --open-room, --any-room and --room do nothing here");
         }
         if (time.Total < _nextReport) return;
         _nextReport += 5;
