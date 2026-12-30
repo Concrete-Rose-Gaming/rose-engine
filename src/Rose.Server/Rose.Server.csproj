@@ -7,4 +7,7 @@
     <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
     <ProjectReference Include="../Rose.Net/Rose.Net.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Status/status.html" LogicalName="status.html" />
+  </ItemGroup>
 </Project>

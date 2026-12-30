@@ -25,6 +25,8 @@ public sealed record HeadlessOptions
     public bool Unpaced { get; init; }
     /// <summary>Ticks a slow frame may catch up before the backlog is dropped (and logged).</summary>
     public int MaxCatchUpTicks { get; init; } = 5;
+    /// <summary>Told how many ticks were dropped, when some are.</summary>
+    public Action<int>? OnDropped { get; init; }
 }
 
 public readonly record struct HeadlessStats(long Ticks, long DroppedTicks, double SlowestTickMs, double AverageTickMs);
@@ -63,7 +65,10 @@ public static class HeadlessLoop
                     steps = clock.Advance(now - last);
                     last = now;
                     if (clock.LastDroppedSteps > 0)
+                    {
                         Log.Warn($"Server fell behind: dropped {clock.LastDroppedSteps} tick(s) at tick {clock.Tick} ({clock.DroppedSteps} total)");
+                        options.OnDropped?.Invoke(clock.LastDroppedSteps);
+                    }
                 }
 
                 for (var i = 0; i < steps && (options.MaxTicks == 0 || ticks < options.MaxTicks); i++)

@@ -9,6 +9,9 @@ public static class Log
     public static LogLevel MinLevel { get; set; } = LogLevel.Info;
     public static Action<LogLevel, string>? Sink { get; set; }
 
+    /// <summary>Hears of every message as well, from the thread that wrote it.</summary>
+    public static event Action<LogLevel, string>? Written;
+
     public static void Trace(string message) => Write(LogLevel.Trace, message);
     public static void Info(string message) => Write(LogLevel.Info, message);
     public static void Warn(string message) => Write(LogLevel.Warn, message);
@@ -17,6 +20,7 @@ public static class Log
     public static void Write(LogLevel level, string message)
     {
         if (level < MinLevel) return;
+        Written?.Invoke(level, message);
         lock (Gate)
         {
             if (Sink is { } sink) { sink(level, message); return; }

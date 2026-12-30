@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server status</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --one: #257de0; --two: #f47230; --good: #0aac23; --bad: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747; --one: #338ced; --two: #e76624; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 16px; }
+.muted, th { color: var(--ink-2); font-weight: 400; }
+#state::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--good); }
+#state.bad::before { background: var(--bad); border-radius: 2px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.card { background: var(--surface); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.tile b { display: block; font-size: 24px; font-weight: 600; }
+.legend { display: flex; gap: 14px; color: var(--ink-2); font-size: 12px; min-height: 18px; }
+.legend i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 5px; }
+svg { display: block; width: 100%; height: 150px; touch-action: none; }
+svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 9px; font-size: 12px; white-space: pre; display: none; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: right; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="name">Server</h1><span id="state">Loading</span><span class="muted" id="up"></span></header>
+  <section class="tiles" id="tiles"></section>
+  <section class="charts" id="charts"></section>
+  <section class="card"><h2 id="who-title">Players</h2><div class="scroll"><table id="who"></table></div></section>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, attributes, text) => { const e = document.createElement(tag); Object.assign(e, attributes); if (text !== undefined) e.textContent = text; return e; };
+const svg = (tag, attributes, text) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attributes) e.setAttribute(k, attributes[k]); if (text !== undefined) e.textContent = text; return e; };
+const n = (v, digits = 0) => v.toLocaleString("en", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const kb = v => v >= 1024 ? n(v / 1024, 1) + " MB/s" : n(v, v < 10 ? 1 : 0) + " KB/s";
+const time = t => new Date(t * 1000).toLocaleTimeString();
+const span = s => s < 90 ? n(s) + " s" : s < 5400 ? n(s / 60) + " min" : s < 172800 ? n(s / 3600, 1) + " h" : n(s / 86400, 1) + " days";
+
+const charts = [
+  { title: "Players", series: [["players", "Players", "--one", v => n(v)]], whole: true },
+  { title: "Time of a tick, in ms", series: [["slowestTickMs", "Slowest", "--two", v => n(v, 1)], ["tickMs", "Average", "--one", v => n(v, 1)]], limit: s => ["Most there is", s.tickBudgetMs] },
+  { title: "Traffic, in KB/s", series: [["outKB", "Out", "--one", kb], ["inKB", "In", "--two", kb]] },
+];
+for (const c of charts) {
+  const card = $("charts").appendChild(el("div", { className: "card" }));
+  card.append(el("h2", {}, c.title));
+  const legend = card.appendChild(el("div", { className: "legend" }));
+  if (c.series.length > 1) for (const [, label, color] of c.series) {
+    const item = legend.appendChild(el("span", {}));
+    item.append(Object.assign(el("i", {}), { style: `background: var(${color})` }), label + " ", item.now = el("span", {}));
+  }
+  c.legend = legend;
+  c.svg = card.appendChild(svg("svg", { role: "img", "aria-label": c.title + ", the last ten minutes" }));
+  c.svg.addEventListener("pointermove", e => hover(c, e));
+  c.svg.addEventListener("pointerleave", () => { c.at = null; $("tip").style.display = "none"; draw(c); });
+}
+
+let page = null;
+
+function niceTop(v, whole) {
+  if (v <= 0) return whole ? 4 : 1;
+  const step = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 2, 4, 5, 10]) if (v <= m * step && (!whole || m * step >= 4)) return m * step;
+  return 10 * step;
+}
+
+function draw(c) {
+  if (!page || !page.history.length) return;
+  const W = c.svg.clientWidth, H = 150, left = 44, right = 10, top = 10, bottom = 20, points = page.history;
+  c.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  c.svg.replaceChildren();
+  const end = points[points.length - 1].t, start = end - 600;
+  const limit = c.limit && c.limit(page.now);
+  let most = Math.max(...points.flatMap(p => c.series.map(s => p[s[0]])));
+  if (limit && most > limit[1] * 0.5) most = Math.max(most, limit[1]);
+  const max = niceTop(most, c.whole);
+  c.x = t => left + (t - start) / 600 * (W - left - right);
+  const y = v => H - bottom - v / max * (H - top - bottom);
+  for (const v of [0, max / 2, max]) {
+    c.svg.append(svg("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)" }));
+    c.svg.append(svg("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end" }, n(v, max < 4 ? 1 : 0)));
+  }
+  for (const [m, anchor] of [[10, "start"], [5, "middle"], [0, "end"]])
+    c.svg.append(svg("text", { x: c.x(end - m * 60), y: H - 5, "text-anchor": anchor }, m ? `${m} min ago` : "now"));
+  if (limit && limit[1] <= max) {
+    c.svg.append(svg("line", { x1: left, x2: W - right, y1: y(limit[1]), y2: y(limit[1]), stroke: "var(--ink-2)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }));
+    c.svg.append(svg("text", { x: left + 4, y: y(limit[1]) + (limit[1] > max * 0.85 ? 13 : -5) }, `${limit[0]}: ${n(limit[1])}`));
+  }
+  for (const [key, , color] of c.series) {
+    // A gap where the server was not looking.
+    let d = "", before = -1e9;
+    for (const p of points) { d += `${p.t - before > 5 ? "M" : "L"}${c.x(p.t).toFixed(1)} ${y(p[key]).toFixed(1)}`; before = p.t; }
+    c.svg.append(svg("path", { d, fill: "none", stroke: `var(${color})`, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  }
+  if (c.at) {
+    c.svg.append(svg("line", { x1: c.x(c.at.t), x2: c.x(c.at.t), y1: top, y2: H - bottom, stroke: "var(--axis)" }));
+    for (const [key, , color] of c.series) c.svg.append(svg("circle", { cx: c.x(c.at.t), cy: y(c.at[key]), r: 4, fill: `var(${color})`, stroke: "var(--surface)", "stroke-width": 2 }));
+  }
+}
+
+function hover(c, e) {
+  if (!page || !page.history.length || !c.x) return;
+  const x = e.clientX - c.svg.getBoundingClientRect().left;
+  c.at = page.history.reduce((a, b) => Math.abs(c.x(b.t) - x) < Math.abs(c.x(a.t) - x) ? b : a);
+  const tip = $("tip");
+  tip.textContent = time(c.at.t) + c.series.map(([key, label, , show]) => `\n${label}: ${show(c.at[key])}`).join("");
+  tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
+  tip.style.top = e.clientY + 14 + "px";
+  draw(c);
+}
+
+function show() {
+  const s = page.now;
+  document.title = `${s.players} on ${s.server}`;
+  $("name").textContent = s.server;
+  $("state").textContent = page.trouble ? "Look here: " + page.trouble : "All is well";
+  $("state").className = page.trouble ? "bad" : "";
+  $("up").textContent = "Up for " + span(s.upSeconds);
+  const tiles = [["Players", `${s.players} of ${s.maxPlayers}`], ...(s.rooms !== null ? [["Rooms", `${s.rooms} (${s.roomsPlaying} playing)`]] : []),
+    ["Things in the world", n(s.things)], ["Tick", `${n(s.tickMs, 1)} ms`], ["Memory", n(s.memoryMB) + " MB"], ["Processor", n(s.cpuPercent) + " %"],
+    ["Saves waiting", n(s.savesWaiting)], ["Errors", n(s.errors)]];
+  $("tiles").replaceChildren(...tiles.map(([label, value]) => {
+    const t = el("div", { className: "card tile" });
+    t.append(el("span", { className: "muted" }, label), el("b", {}, value));
+    if (label === "Errors" && s.lastError) t.title = s.lastError;
+    return t;
+  }));
+  for (const c of charts) {
+    c.series.forEach(([key, , , show], i) => { if (c.series.length > 1) c.legend.children[i].now.textContent = show(s[key]); });
+    draw(c);
+  }
+  $("who-title").textContent = s.who.length ? "Players" : "Nobody is on";
+  const rooms = s.rooms !== null;
+  const head = ["Player", ...(rooms ? ["Room"] : []), "Here for", "Round trip", "To them", "From them", "Dropped messages"];
+  const rows = s.who.map(p => [p.name ?? `Account ${p.account}`, ...(rooms ? [p.room ?? ""] : []), span(p.minutes * 60), n(p.roundTripMs) + " ms", kb(p.outKB), kb(p.inKB), n(p.throttled)]);
+  $("who").replaceChildren(...(rows.length ? [["th", head], ...rows.map(r => ["td", r])] : []).map(([tag, cells]) => {
+    const tr = el("tr", {});
+    tr.append(...cells.map(c => el(tag, {}, c)));
+    return tr;
+  }));
+}
+
+async function look() {
+  try {
+    const answer = await fetch("status.json");
+    page = await answer.json();
+    show();
+  } catch {
+    $("state").textContent = "The server doesn't answer";
+    $("state").className = "bad";
+  }
+}
+look();
+setInterval(look, 2000);
+addEventListener("resize", () => charts.forEach(draw));
+</script>
+</body>
+</html>

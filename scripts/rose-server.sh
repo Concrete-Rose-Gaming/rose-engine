@@ -64,7 +64,7 @@ Wants=network-online.target
 User=rose
 WorkingDirectory=$home
 EnvironmentFile=-$home/options
-ExecStart=$bin run --key $key --port $port \$ROSE_OPTIONS
+ExecStart=$bin run --key $key --port $port --status 7780 \$ROSE_OPTIONS
 Restart=always
 RestartSec=2
 NoNewPrivileges=yes
@@ -117,6 +117,7 @@ UNIT
   status)
     systemctl is-active rose-zone || true
     as_root journalctl -u rose-zone -n 5 --no-pager
+    echo "more, from your computer: ssh -L 7780:localhost:7780 $(id -un)@$(hostname), then open http://localhost:7780"
     ;;
 
   logs)
