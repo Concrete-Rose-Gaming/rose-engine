@@ -3,6 +3,9 @@
 - name: Make games
   href: guide/
   homepage: ../docs/index.md
+- name: Scripting
+  href: scripting/
+  homepage: scripting/index.md
 - name: Recipes
   href: recipes/
   homepage: recipes/index.md

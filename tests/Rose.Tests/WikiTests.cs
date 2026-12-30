@@ -462,4 +462,188 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
         Run(Play(), 0.1f);
         Assert.Null(_scene.Find("Coin"));
     }
+
+    // ---- samples: Scripting by example, and the examples of the reference ----
+
+    private static IEnumerable<string> SampleFiles => [.. Directory.EnumerateFiles(Path.Combine(Wiki(), "scripting"), "*.md"), Path.Combine(Wiki(), "api", "examples.md")];
+
+    /// <summary>A page may show a script more than once as it grows, so each round has another version of those.</summary>
+    private static ScriptHost Samples(IEnumerable<string> files, int round = int.MaxValue)
+    {
+        var folder = Directory.CreateTempSubdirectory("rose-samples-").FullName;
+        try
+        {
+            foreach (var script in files.SelectMany(Code).GroupBy(NameOf).Select(g => g.ElementAt(Math.Min(round, g.Count() - 1))))
+            {
+                Assert.True(NameOf(script).Length > 0, "not a whole script:\n" + script);
+                File.WriteAllText(Path.Combine(folder, NameOf(script) + ".cs"), script);
+            }
+            var (assembly, problems) = ScriptCompiler.Compile([folder]);
+            Assert.True(problems.Count == 0, string.Join("\n", problems));
+            var host = new ScriptHost();
+            host.Load(assembly, null);
+            return host;
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>Every sample, on an object that has one of everything: it is touched, pressed and typed into, and nothing may go wrong.</summary>
+    [Fact]
+    public void EverySampleRuns()
+    {
+        foreach (var name in SampleFiles.SelectMany(Code).SelectMany(c => Regex.Matches(c, @"Spawn\(""(\w+)""|Prefab = ""(\w+)""|Bullet = ""(\w+)""|\(""(Gold|Potion|Sword)"",").SelectMany(m => m.Groups.Values.Skip(1))).Where(g => g.Success).Select(g => g.Value).Distinct())
+            Prefab(name, new Body { Weight = 0 }, new BallCollider { Radius = 5 });
+        foreach (var name in SampleFiles.SelectMany(Code).SelectMany(c => Regex.Matches(c, @"Button\(""(\w+)""\)")).Select(m => m.Groups[1].Value).Distinct()) _input.Button(name).Bind(Key.F);
+
+        Prefab("Guest", new Sprite());
+
+        var most = SampleFiles.SelectMany(f => Code(f).GroupBy(NameOf)).Max(g => g.Count());
+        var played = new HashSet<string>();
+        for (var round = 0; round < most; round++)
+        {
+            var scripts = Samples(SampleFiles, round);
+            try
+            {
+                foreach (var type in scripts.Assembly!.GetTypes().Where(t => t.IsSubclassOf(typeof(Behaviour)) && !t.IsAbstract))
+                {
+                    var wrong = new List<string>();
+                    var scene = new Scene(_host) { Name = "level" };
+                    var it = scene.Add("It");
+                    foreach (var part in new Behaviour[]
+                    {
+                        new Sprite(), new Shape3D(), new Model3D(), new Label(), new Particles(), new Animations(), new GameCamera(), new CameraEffects(), new PictureShader(),
+                        new CameraPicture(), new Daylight(), new Spin(), new BoxCollider { Solid = false }, new BallCollider { Solid = false }, new CapsuleCollider { Solid = false },
+                        new SoundSource(), new ScreenText(), new Panel(), new Button(), new Slider(), new TextBox(),
+                    }) it.Add(part);
+                    if (!type.Name.StartsWith("Walk", StringComparison.Ordinal) && type.Name != "FallsDown") it.Add(new Body { Weight = 0 });
+                    var script = it.Add((Behaviour)Activator.CreateInstance(type)!);
+                    var player = scene.Add("Player");
+                    player.Position = new(500, 0, 0);
+                    player.Add(new PlayerControl { Style = ControlStyle.TopDown });
+                    player.Add(new BoxCollider { Size = new(40, 40, 1) });
+                    foreach (var name in (string[])["Crate", "Hat", "Sign", "Lamp"]) { scene.Add(name).Position = new(2000, 0, 0); }
+                    foreach (var name in (string[])["Sure?", "Game over"]) scene.Add(name).Add(new Menu { Pauses = false });
+                    var start = scene.Add("Start"); // a scene has players only if it has one of these
+                    start.Position = new(3000, 0, 0);
+                    start.Add(new PlayerStart { Prefab = "Guest" });
+
+                    var play = new ScenePlayer(scene, name => new Scene(_host) { Name = name }, wrong.Add);
+                    Run(play, 0.1f);
+                    _input.SetKey(Key.F, true);
+                    Run(play, 0.1f);
+                    _input.SetKey(Key.F, false);
+                    player.Position = it.Destroyed ? default : it.Position + new Vector3(1, 1, 0);
+                    Run(play, 0.2f);
+                    player.Position = new(5000, 0, 0);
+                    Run(play, 0.2f);
+                    if (!it.Destroyed && play.Scene == scene)
+                    {
+                        script.OnPress();
+                        script.OnSlide(0.7f);
+                        script.OnEnter("rose");
+                        script.OnJoin(scene.Me!);
+                        Run(play, 0.5f);
+                    }
+                    play.Stop();
+                    Assert.True(wrong.Count == 0, $"{type.Name}: {string.Join("\n", wrong)}");
+                    played.Add(type.Name);
+                }
+            }
+            finally { scripts.Unload(); }
+        }
+        Assert.Equal(SampleFiles.SelectMany(Code).Select(NameOf).Distinct().Order(), played.Order());
+    }
+
+    /// <summary>The samples do what is said beside them.</summary>
+    [Fact]
+    public void SamplesDoWhatTheySay()
+    {
+        var scripts = Samples(SampleFiles);
+        dynamic New(string name) => Activator.CreateInstance(scripts.Assembly!.GetType(name, throwOnError: true)!)!;
+        SceneObject At(string name, float x, float y, string sample, params object[] others) => Put(name, new(x, y, 0), [.. others, (object)New(sample)]);
+        try
+        {
+            _input.Button("Use").Bind(Key.F);
+            _input.Button("Right").Bind(Key.D);
+            var player = Put("Player", new(-900, 0, 0), Box(), new PlayerControl { Style = ControlStyle.TopDown, Speed = 0 });
+            var counter = new ScreenText();
+            At("Counter", 0, 0, "GoldCounter", counter);
+            var picture = new Sprite();
+            var coin = At("Gold coin", 0, 0, "GoldCoin", Box(solid: false), picture);
+            Put("Left wall", new(-100, 1000, 0), Box(20, 100));
+            Put("Right wall", new(100, 1000, 0), Box(20, 100));
+            var bumps = At("Bumps", 0, 1000, "Bumps", Box(20, 20));
+            var byHand = At("By hand", 0, 2000, "WalksByHand", Box());
+            var goes = At("Goes", 0, 0, "GoesTo");
+            var patrols = At("Patrols", 0, 0, "Patrols");
+            var flies = At("Flies", 0, 0, "FliesAhead");
+            flies.Rotation.Z = 90;
+            var looks = At("Looks", -900, -100, "LooksAt");
+            Put("Floor", new(0, 2980, 0), Box(400, 40));
+            var falls = At("Falls", 100, 3200, "FallsDown", Box());
+            var walks = At("Stays", 0, 3021, "StaysOnTop", Box());
+            var sign = Put("Sign", default);
+            At("Blinker", 0, 0, "Blinks");
+            dynamic ticks = New("Ticks"), traffic = New("Traffic"), feeler = New("Feeler");
+            Put("Clocks", default, (object)ticks, (object)traffic);
+            Put("Feeler", new(-60, 1000, 0), (object)feeler);
+            var crate = Put("Crate", new(50, 5000, 0));
+            var carrier = At("Carrier", 0, 5000, "Carries");
+            var blown = new Body { Weight = 0 };
+            Put("Leaf", new(0, 7000, 0), new BallCollider(), blown);
+            At("Wind", 0, 7000, "Wind", new BoxCollider { Size = new(500, 500, 1), Solid = false });
+
+            var play = Play();
+            _input.SetKey(Key.D, true);
+            Run(play, 0.25f);
+            Assert.True(sign.Active);
+            Assert.Equal("green", (string)traffic.Shows);
+            Run(play, 0.5f);
+            Assert.False(sign.Active);
+            Run(play, 0.27f);
+            _input.SetKey(Key.D, false);
+            Assert.InRange(byHand.Position.X, 195, 210);
+            Assert.InRange(goes.Position.X, 145, 158);
+            Assert.InRange(patrols.Position.X, 98, 104);
+            Assert.Equal((0, true), (MathF.Round(flies.Position.X), flies.Position.Y is > 195 and < 210));
+            Assert.Equal(90, looks.Rotation.Z, 1);
+            Assert.InRange(falls.Position.Y, 3019, 3022);
+            Assert.Equal(2, (int)ticks.Count);
+            Assert.InRange(coin.Rotation.Z, 88, 94);
+            Assert.InRange(blown.Velocity.X, 500, 620);
+            Assert.Contains((string)feeler.Sees, (string[])["Bumps", "Right wall"]);
+
+            // The crate goes along, and stays where it is put down.
+            _input.SetKey(Key.F, true);
+            Run(play, 0.05f);
+            _input.SetKey(Key.F, false);
+            carrier.Position.X += 300;
+            Assert.Equal(350, crate.WorldPosition.X);
+            Run(play, 0.05f);
+            _input.SetKey(Key.F, true);
+            Run(play, 0.05f);
+            _input.SetKey(Key.F, false);
+            carrier.Position.X += 300;
+            Assert.Equal(350, crate.WorldPosition.X);
+
+            // The coin counts, is gone, and comes back.
+            player.Position = coin.Position;
+            Run(play, 0.1f);
+            Assert.Equal(("Gold: 1", 0f), (counter.Text, picture.Color.W));
+            player.Position = new(-900, 0, 0);
+            Run(play, 5);
+            Assert.Equal(1, picture.Color.W);
+            player.Position = coin.Position;
+            Run(play, 0.1f);
+            Assert.Equal("Gold: 2", counter.Text);
+
+            Assert.Equal(new(300, 0, 0), goes.Position);
+            Assert.Equal("red", (string)traffic.Shows);
+            Assert.InRange(bumps.Position.X, -81, 81);
+            Run(play, 20);
+            Assert.InRange(walks.Position.Y, 3015, 3025); // it never fell off
+            Assert.InRange(bumps.Position.X, -81, 81);
+        }
+        finally { scripts.Unload(); }
+    }
 }
