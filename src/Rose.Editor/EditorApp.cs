@@ -512,7 +512,6 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         if (_playing is null) return;
         _playing.Stop();
         _playing = null;
-        _context.Input.StopTyping();
         _host.Connection = null;
         _trial?.Dispose();
         _trial = null;

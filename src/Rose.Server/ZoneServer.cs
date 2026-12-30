@@ -25,9 +25,12 @@ public interface IZoneRules<TInput> : ISimulation where TInput : unmanaged, IRpc
 /// </summary>
 public interface ILimitsSight
 {
-    SightOptions Sight { get; }
+    /// <summary>Null to send everybody everything after all.</summary>
+    SightOptions? Sight { get; }
     /// <summary>Where something is, or false for what everybody should know of wherever they are, such as the score. Give floors that can't see each other a place far apart. Asked from several threads at once, so only look things up.</summary>
     bool TryGetPlace(Entity entity, out System.Numerics.Vector3 place);
+    /// <summary>Where a player looks from is the place of this entity: by itself their own.</summary>
+    Entity EyesOf(Entity player) => player;
 }
 
 /// <summary>Anything the server command line can run.</summary>

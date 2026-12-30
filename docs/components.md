@@ -313,3 +313,6 @@ them as `Player`. A scene without a Player Start is played with whatever you put
 ### Online
 
 For what everybody sees the same: players, monsters, doors, what lies around to be taken. In a game for one player it changes nothing.
+[Games online](online.md) says how to use it.
+
+- **Everywhere**: All players know of it, wherever they are. For what has no place, such as the score or the weather, in a game whose settings say how far players see.

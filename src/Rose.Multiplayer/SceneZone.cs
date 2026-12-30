@@ -17,7 +17,7 @@ internal sealed partial class PlayerSave : Data.DataAsset
 }
 
 /// <summary>A scene that runs on a server: its scripts decide what happens, and after every tick its Online objects are copied to entities, which the players get.</summary>
-internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRules<SceneInput>, IRemembersPlayers<PlayerSave>, ISceneWire
+internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRules<SceneInput>, IRemembersPlayers<PlayerSave>, ILimitsSight, ISceneWire
 {
     private readonly Dictionary<SceneObject, Thing> _things = new();
     private readonly Dictionary<uint, (Rose.Scenes.Player Player, Entity Entity)> _players = new();
@@ -26,6 +26,8 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
     private readonly HashSet<SceneObject> _told = new();
     /// <summary>What the players' computers have too: they are told by number what hangs on what.</summary>
     private readonly HashSet<SceneObject> _known = new();
+    /// <summary>Where things are that not everybody needs to know of.</summary>
+    private readonly Dictionary<Entity, Vector3> _places = new();
     private IZoneNet _net = null!;
     private ScenePlayer _play = null!;
     private Scene? _scene;
@@ -34,6 +36,15 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
 
     public World World { get; } = new();
     internal Scene Scene => _play.Scene;
+
+    public SightOptions? Sight => game.Sight;
+    public bool TryGetPlace(Entity entity, out Vector3 place) => _places.TryGetValue(entity, out place);
+    public Entity EyesOf(Entity player)
+    {
+        foreach (var (who, e) in _players.Values)
+            if (e == player) return who.Object is { } o && _things.TryGetValue(o, out var thing) ? thing.Entity : default;
+        return default;
+    }
 
     public void Attach(IZoneNet net)
     {
@@ -145,6 +156,7 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
     /// <summary>Copy the scene to the entities.</summary>
     private void Tell()
     {
+        _places.Clear();
         foreach (var o in Scene.Objects)
             if (!_things.ContainsKey(o) && !o.Destroyed && o.Get<Online>() is not null && _told.Add(o))
                 Log.Warn($"'{o.Name}' is Online but was put together by a script, so players do not see it: make it a prefab and spawn that");
@@ -159,6 +171,7 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
                 continue;
             }
             World.Set(thing.Entity, PlaceOf(o));
+            if (Sight is not null && !o.Get<Online>()!.Everywhere && o.Get<ScreenItem>() is null) _places[thing.Entity] = Scene.Is3D ? o.WorldPosition : o.WorldPosition with { Z = 0 };
             thing.Shared = Put<Pieces.All>(thing, thing.WriteShared(), thing.Shared);
             if (o.Player is { } owner && thing.RunsAhead)
             {
@@ -207,7 +220,11 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
     {
         if (Thing.HolderOf(from) is not { } o || !_things.TryGetValue(o, out var thing) || Array.IndexOf(thing.Parts, from) is not (>= 0 and var part))
             throw new InvalidOperationException($"{from.DataTypeName} can only tell everyone something from an object that is Online");
-        _net.Broadcast(new Told { Letter = new Letter(o.Id, part, message) });
+        var told = new Told { Letter = new Letter(o.Id, part, message) };
+        var id = World.GetNetId(thing.Entity);
+        // Who just came knows of nothing yet, but soon will.
+        foreach (var c in _net.Connections)
+            if (Sight is null || !_places.ContainsKey(thing.Entity) || c.Replicator.Sees(id)) _net.Send(c, told);
     }
 
     private void OnAsked(uint client, in Letter letter)

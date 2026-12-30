@@ -43,6 +43,7 @@ internal sealed class Menus(Scene scene)
     private void StopTyping()
     {
         Typing = null;
+        if (Open is null) _lit = null;
         scene.Host.Input.StopTyping();
     }
 
@@ -74,6 +75,7 @@ internal sealed class Menus(Scene scene)
 
     private void Show(Menu menu)
     {
+        if (scene.Role == SceneRole.Server) return; // it has no screen, and must not stand still for one
         // One that is open further down is gone back to.
         var at = _open.IndexOf(menu);
         if (at >= 0) _open.RemoveRange(at + 1, _open.Count - at - 1);

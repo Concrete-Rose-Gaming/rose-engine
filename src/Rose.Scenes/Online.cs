@@ -63,6 +63,9 @@ public sealed class Player
 /// </summary>
 public sealed partial class Online : Behaviour
 {
+    [DataTip("All players know of it, wherever they are. For what has no place, such as the score or the weather, in a game whose settings say how far players see.")]
+    public bool Everywhere;
+
     public override RunsOn RunsOn => RunsOn.Server;
 }
 

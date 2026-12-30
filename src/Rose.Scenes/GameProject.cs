@@ -19,6 +19,8 @@ public sealed class GameProject
     public string Server { get; set; } = "";
     /// <summary>For a game online: the scene that its server begins in. Empty for the same as the game's.</summary>
     public string OnlineScene { get; set; } = "";
+    /// <summary>For a game online: how far from their character players get to know of things. 0 for everywhere.</summary>
+    public float Sight { get; set; }
     /// <summary>What the player can do, and with which keys. Those every game has come first.</summary>
     public List<Control> Controls { get; } = Control.BuiltIn.ToList();
 
@@ -36,6 +38,7 @@ public sealed class GameProject
                     case "startScene": p.StartScene = e.Value.GetString() ?? p.StartScene; break;
                     case "server": p.Server = e.Value.GetString() ?? ""; break;
                     case "onlineScene": p.OnlineScene = e.Value.GetString() ?? ""; break;
+                    case "sight": p.Sight = Math.Clamp(e.Value.GetSingle(), 0, 1e6f); break;
                     case "width": p.Width = Math.Clamp(e.Value.GetInt32(), 160, 7680); break;
                     case "controls":
                         foreach (var c in ReadControls(e.Value))
@@ -66,6 +69,7 @@ public sealed class GameProject
             w.WriteString("startScene", StartScene);
             if (Server.Length > 0) w.WriteString("server", Server);
             if (OnlineScene.Length > 0) w.WriteString("onlineScene", OnlineScene);
+            if (Sight > 0) w.WriteNumber("sight", Sight);
             w.WriteNumber("width", Width);
             w.WriteNumber("height", Height);
             if (Controls.Where(IsOwn).ToList() is { Count: > 0 } own) WriteControls(w, own);

@@ -1600,6 +1600,10 @@ internal sealed unsafe partial class EditorApp
             ImGui.EndCombo();
         }
         ImGui.SetItemTooltip("Where players come to when they go online: it needs a Player Start. The first scene can be a title then, with a button.");
+        var sight = info.Sight;
+        if (ImGui.DragFloat("Players see", ref sight, 1, 0, 1e6f, sight > 0 ? "%.0f far" : "everything")) info.Sight = MathF.Max(0, sight);
+        ImGui.SetItemTooltip("How far from their character players get to know of things. For big scenes: make it reach a little past the edges of the screen.");
+        changed |= ImGui.IsItemDeactivatedAfterEdit();
         var server = info.Server;
         if (ImGui.InputTextWithHint("Server", "name:7777#code", ref server, 128)) info.Server = server.Trim();
         ImGui.SetItemTooltip("The address that the server says when it starts. File > Export server makes one.\nWhile you play in the editor, a server on this computer is used instead.");

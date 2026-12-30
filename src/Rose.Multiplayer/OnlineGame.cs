@@ -35,6 +35,7 @@ public sealed class OnlineGame
     public ulong ProtocolId { get; }
     public string Name => _project.Name;
     internal IReadOnlyList<Control> Controls => _project.Controls;
+    internal SightOptions? Sight => _project.Sight > 0 ? new SightOptions { Near = _project.Sight * 0.6f, Far = _project.Sight } : null;
     /// <summary>What a server begins in.</summary>
     internal string FirstScene { get; init; }
     /// <summary>Where a player comes to who leaves the server.</summary>

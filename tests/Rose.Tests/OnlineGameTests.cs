@@ -51,12 +51,12 @@ public sealed class OnlineGameTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("rose-onlinegame-").FullName;
     private readonly byte[] _key = ConnectTokenAuthority.NewSecretKey();
-    private readonly SceneZone _zone;
+    private SceneZone _zone;
     private readonly PlayerFolder _kept;
     private readonly DataStore _data;
     private readonly GameProject _project = new() { Name = "Inn", StartScene = "inn" };
     private readonly OnlineGame _game;
-    private readonly ZoneServer<SceneInput> _server;
+    private ZoneServer<SceneInput> _server;
     private readonly List<Someone> _all = new();
     private ulong _account;
     private uint _tick;
@@ -110,6 +110,7 @@ public sealed class OnlineGameTests : IDisposable
         Save(inn);
         var cellar = new Scene(host) { Name = "cellar" };
         Starts(cellar, -500);
+        cellar.Add("welcome").Add(new Menu { OpenAtStart = true }); // the server has no use for it, and goes on
         Save(cellar);
 
         // An island in 3D, with a lift that the server moves, and players who jump.
@@ -284,6 +285,31 @@ public sealed class OnlineGameTests : IDisposable
     }
 
     [Fact]
+    public void PlayersKnowOnlyOfWhatIsNear()
+    {
+        _server.Dispose();
+        _project.Sight = 150;
+        _server = _game.NewServer(new NetServerOptions { Port = 0, BindAddress = "127.0.0.1", ProtocolId = _game.ProtocolId, TokenKey = _key }, _zone = new SceneZone(_game, _data));
+        _server.Start();
+        var (anna, ben) = (In(), In());
+        var (keeper, rat) = (ServerScene.Find("keeper")!, ServerScene.Spawn("Rat", new Vector2(600, 0)));
+        ServerScene.Players[1].Object!.Position = new(500, 0, 0);
+        Assert.True(Until(() => ben.Scene.Find("Rat") is not null && ben.Scene.Find("keeper") is null && anna.Scene.Players[1].Object is null));
+        Assert.Null(anna.Scene.Find("Rat"));
+        Assert.NotNull(anna.Scene.Find("keeper"));
+        Assert.Equal(2, anna.Scene.Players.Count); // who plays is no secret
+
+        keeper.Get<Innkeeper>()!.TellEveryone("psst");
+        keeper.Get<Innkeeper>()!.Gold = 7;
+        Assert.True(Until(() => anna.Scene.Find("keeper")!.Get<Innkeeper>()! is { Gold: 7, Heard: ["psst"] }));
+        rat.Position = new(100, 0, 0);
+        keeper.Position = new(500, 80, 0);
+        Assert.True(Until(() => anna.Scene.Find("Rat") is not null && anna.Scene.Find("keeper") is null && ben.Scene.Find("Rat") is null && ben.Scene.Find("keeper") is not null));
+        Assert.Equal(7, ben.Scene.Find("keeper")!.Get<Innkeeper>()!.Gold);
+        Assert.Empty(ben.Scene.Find("keeper")!.Get<Innkeeper>()!.Heard);
+    }
+
+    [Fact]
     public void OnlyTheServerBringsInWhatIsOnline()
     {
         var anna = In();
@@ -298,6 +324,9 @@ public sealed class OnlineGameTests : IDisposable
         var (anna, ben) = (In(), In());
         anna.Scene.Find("keeper")!.Get<Innkeeper>()!.TellServer("leave");
         Assert.True(Until(() => _all.All(s => s.Scene.Name == "cellar" && s.Me is not null && s.Scene.Players.Count == 2)));
+        Assert.True(anna.Scene.StandsStill);
+        Assert.False(ServerScene.StandsStill);
+        foreach (var s in _all) s.Scene.CloseMenu();
         Tick(10);
         Assert.Equal(-500, anna.Me!.Position.X);
         ben.Input.SetKey(Key.D, true);

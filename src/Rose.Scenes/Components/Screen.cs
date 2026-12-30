@@ -384,8 +384,16 @@ public sealed partial class TextBox : ScreenItem
     internal override void DrawAt(in ScreenPainter p)
     {
         var edge = 2 * p.Scale;
-        if (IsTyping || p.Lit) p.Box(p.Middle, p.Size + new Vector2(2 * edge), LitColor);
         p.Box(p.Middle, p.Size, Color);
+        if (IsTyping || p.Lit)
+        {
+            var (across, up) = (new Vector2((p.Size.X + edge) * 0.5f, 0), new Vector2(0, (p.Size.Y + edge) * 0.5f));
+            foreach (var side in (ReadOnlySpan<int>)[-1, 1])
+            {
+                p.Box(p.Middle + across * side, new Vector2(edge, p.Size.Y + 2 * edge), LitColor);
+                p.Box(p.Middle + up * side, new Vector2(p.Size.X, edge), LitColor);
+            }
+        }
         var style = new TextStyle(TextSize) { Font = Font, Color = TextColor };
         var left = p.Middle - new Vector2(p.Size.X * 0.5f - 10 * p.Scale, 0);
         var width = p.Size.X / p.Scale - 20;

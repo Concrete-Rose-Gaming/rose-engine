@@ -168,6 +168,7 @@ public sealed class ScenePlayer
         var audio = Scene.Host.Audio;
         audio.StopAll();
         Scene.Host.Input.StopCatching();
+        Scene.Host.Input.StopTyping();
         Scene.Host.Input.HoldsMouse = false;
         Scene.Host.Controls.Reset();
         audio.MasterVolume = _volumes[0];

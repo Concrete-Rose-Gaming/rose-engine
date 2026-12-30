@@ -7,6 +7,8 @@ send it, or put it on a site such as itch.io.
 - **Project > Settings** has its name, the size of its window, and the scene that it begins with.
 - The scenes, scripts and content are packed for the game. The files of your project are not in it.
 
+A game that is played online also needs a [server](online.md): **File > Export server**.
+
 ## Keeping your work safe
 
 A project is an ordinary folder: `project.rose`, `Content`, `Scenes`, `Prefabs` and `Scripts`. Copy it to keep it, or put it in Git, for which it is

@@ -35,6 +35,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 - [Particles](particles.md)
 - [Animation](animation.md)
 - [Saved games](saving.md)
+- [Games online](online.md)
 - [Finding out what is wrong](debugging.md)
 - [Giving your game to people](exporting.md)
 
