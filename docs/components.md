@@ -68,6 +68,32 @@ Shows what a camera of the scene sees, as a television or a map on a table does.
 - **Camera**: The name of the object with the Game Camera. It shows nothing while that is switched off.
 - **Layer**: 2D: higher layers are drawn over lower ones.
 
+### Particles
+
+Many small pictures that come out of the object, drift and go: fire, smoke, sparks, snow. They leave along its up direction, so turn the object to aim them. See [Particles](particles.md).
+
+- **Picture**: A PNG file in Content. Leave empty for a soft dot.
+- **On**: Off lets no more out. Those that are out already go on.
+- **Rate**: How many come out in a second.
+- **Burst**: How many come out at once when it starts: for a bang, with a Rate of 0.
+- **StartFull**: When it starts, it is as if it had been on for a while: for snow and fog, which are there already.
+- **Life**: How long each one lasts, in seconds.
+- **Variety**: How much they differ from each other in how long they last, how fast and how big they are.
+- **Area**: They come out anywhere in a box of this size. 0, 0, 0 is one point.
+- **Speed**: How fast they come out, in units per second. Around 150 suits a 2D scene, around 2 a 3D one.
+- **Spread**: How far from straight up they may go, in degrees. 0 is a jet, 180 is every way.
+- **Gravity**: How fast they fall, in units per second per second. Below 0 they rise.
+- **Drag**: How soon the air stops them. 0 is not at all.
+- **Turning**: Degrees per second. Each one turns this way or the other.
+- **Size**: How big they are when they come out.
+- **EndSize**: How big they are when they go.
+- **Color**: Their colour when they come out. The last number is how solid they are.
+- **EndColor**: Their colour when they go.
+- **Shine**: They add their light to what is behind them, as fire, sparks and magic do. Smoke and snow cover it.
+- **StayBehind**: They stay where they came out when the object moves on, as smoke does. Off, they move and turn with it.
+- **RemoveWhenDone**: Takes the object out of the scene when the last one is gone and no more come. For a bang that a script spawns.
+- **Layer**: 2D: higher layers are drawn over lower ones.
+
 ### Camera Effects
 
 Changes the whole picture of the camera on the same object: glow, colours, darker corners. Texts, buttons and menus on the screen stay as they are.

@@ -489,6 +489,12 @@ internal sealed unsafe partial class EditorApp
         }
         if (ImGui.MenuItem("Text")) Add("Text", at + (_scene.Is3D ? new Vector3(0, 1, 0) : default), new Label { Size = _scene.Is3D ? 0.5f : 32 });
         if (ImGui.BeginMenu("On the screen")) { AddScreenMenu(); ImGui.EndMenu(); }
+        if (ImGui.BeginMenu("Particles"))
+        {
+            foreach (var (name, particles, above) in ParticleKinds.All(_scene.Is3D))
+                if (ImGui.MenuItem(name)) Add(name, at + above, particles);
+            ImGui.EndMenu();
+        }
         if (ImGui.MenuItem("Sound")) Add("Sound", at, new SoundSource());
         if (ImGui.MenuItem("Empty object")) Add("Object", at);
     }

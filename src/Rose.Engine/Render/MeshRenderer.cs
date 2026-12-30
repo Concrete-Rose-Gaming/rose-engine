@@ -37,6 +37,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
     private const int MostPictures = 6;
     private readonly InstanceBuffer _instances;
     private readonly nint[] _storageBinding = new nint[1];
+    private readonly List<SeeThroughThing> _seeThrough = new();
     private readonly nint _shadowSampler;
     private nint _shadowPipeline;
     private nint _shadowMap, _noShadow;
@@ -57,7 +58,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
         public uint Pad0, Pad1, Pad2;
     }
 
-    public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets, FlagRenderer flags, ModelRenderer models)
+    public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets, FlagRenderer flags, ModelRenderer models, BillboardRenderer billboards)
     {
         _device = device;
         _instances = new InstanceBuffer(device, "meshes");
@@ -86,6 +87,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
                 Pipeline(target);
                 flags.Prepare(target, _depthFormat, _samples);
                 models.Prepare(target, _depthFormat, _samples);
+                billboards.Prepare(target, _depthFormat, _samples);
             }
             _shadowPipeline = CreateShadowPipeline();
             models.PrepareShadow(_shadowFragment, _shadowFormat);
@@ -263,9 +265,9 @@ internal sealed unsafe class MeshRenderer : IDisposable
         return (view * proj, texel);
     }
 
-    /// <summary>Clear <paramref name="target"/> and draw the meshes, models and flags into it. Returns the number of draw calls.</summary>
+    /// <summary>Clear <paramref name="target"/> and draw the meshes, models, flags and billboards into it. Returns the number of draw calls.</summary>
     public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, SDL.Rect view, MeshBatch meshes, ModelBatch models, ModelRenderer modelRenderer,
-        FlagRenderer flags, Camera camera, SceneLighting lighting, Vector4 clear, bool picture)
+        FlagRenderer flags, BillboardBatch billboards, BillboardRenderer billboardRenderer, Camera camera, SceneLighting lighting, Vector4 clear, bool picture)
     {
         var targets = picture ? ForPicture(width, height) : _window;
         if (targets.Size != (width, height))
@@ -344,7 +346,20 @@ internal sealed unsafe class MeshRenderer : IDisposable
         drawn += modelRenderer.Draw(cmd, pass, format, uniforms.ViewProj, models, shadowBinding);
         drawn += flags.Draw(cmd, pass, format, uniforms.ViewProj);
         // The flags have shaders of their own, but what was pushed for the lighting stays with the command buffer.
-        drawn += modelRenderer.DrawSeeThrough(cmd, pass, format, uniforms.ViewProj, models, camera, shadowBinding);
+        _seeThrough.Clear();
+        ModelRenderer.Collect(_seeThrough, models, camera);
+        for (var i = 0; i < billboards.Groups.Count; i++) _seeThrough.Add(new(Vector3.Dot(billboards.Groups[i].Middle - camera.Position, camera.Forward), -1, 0, i));
+        _seeThrough.Sort(static (x, y) => x.Depth != y.Depth ? y.Depth.CompareTo(x.Depth) : (x.Batch, x.Part, x.Instance).CompareTo((y.Batch, y.Part, y.Instance)));
+        modelRenderer.Forget();
+        foreach (var thing in _seeThrough)
+        {
+            if (thing.Batch >= 0) drawn += modelRenderer.Draw(cmd, pass, format, uniforms.ViewProj, models, thing, shadowBinding);
+            else
+            {
+                if (billboardRenderer.Draw(cmd, pass, format, uniforms.ViewProj, billboards.Groups[thing.Instance], camera)) drawn++;
+                modelRenderer.Forget();
+            }
+        }
         SDL.EndGPURenderPass(pass);
         return drawn;
     }
