@@ -299,9 +299,14 @@ public sealed class EditorTests : IDisposable
         Assert.True(File.Exists(Path.Combine(server, "Game", "Scripts.dll")));
         Assert.False(Directory.Exists(Path.Combine(server, "Game", "Engine")));
         Assert.False(File.Exists(Path.Combine(server, "SDL3.dll")));
+        Assert.DoesNotContain("chmod", File.ReadAllText(Path.Combine(server, "Read me.txt")));
         Directory.CreateDirectory(Path.Combine(server, "Players"));
         project.ExportServer(output, player);
         Assert.True(Directory.Exists(Path.Combine(server, "Players")));
+        var linux = Directory.CreateDirectory(Path.Combine(_folder, "linux")).FullName;
+        File.WriteAllText(Path.Combine(linux, "RosePlayer"), "program");
+        Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server"), project.ExportServer(output, linux));
+        Assert.Contains("chmod +x Server", File.ReadAllText(Path.Combine(server, "Read me.txt")));
 
         project.Info.Name = "Documents";
         Directory.CreateDirectory(Path.Combine(output, "Documents"));

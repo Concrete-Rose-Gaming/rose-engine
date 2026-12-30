@@ -255,8 +255,11 @@ public sealed partial class Button : ScreenItem
         var faint = Usable ? Vector4.One : new Vector4(1, 1, 1, 0.35f);
         // The clock on the wall: the game's own stands still while a menu is open.
         var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Connecting is { } says ? says : Scene.Fill(Text);
-        p.Box(p.Middle, p.Size, (p.Lit ? LitColor : Color) * faint, Picture);
-        p.Text(text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center });
+        var style = new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center };
+        // Why it could not connect is longer than what the button is made for.
+        var wide = text == Connecting ? Scene.Host.Renderer!.Text.Measure(text, style with { Size = TextSize * p.Scale }).X + TextSize * p.Scale : 0;
+        p.Box(p.Middle, p.Size with { X = Math.Max(p.Size.X, wide) }, (p.Lit ? LitColor : Color) * faint, Picture);
+        p.Text(text, p.Middle, new Vector2(0.5f), style);
     }
 }
 

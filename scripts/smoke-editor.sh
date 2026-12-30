@@ -58,6 +58,9 @@ server="$work/exports/Smoke Online Server/Server$exe"
 "$server" keygen --out "$work/server.key"
 "$server" run --key "$work/server.key" --port 0 --ticks 30 2>&1 | tee "$work/log.txt"
 grep -q "Stopped after 30 ticks" "$work/log.txt" || { echo "the exported server did not run" >&2; exit 1; }
-echo "PASS editor: two players on a server, and an exported one"
+# A server for a Raspberry Pi: the program has to be one for its processor (183 in the file's header).
+show "$editor" "$work/projects/Smoke Online" --export-server "$work/pi" --server-for linux-arm64 --frames 3 ${ROSE_FLAGS:-}
+[[ "$(od -An -tu1 -j18 -N1 "$work/pi/Smoke Online Server/Server" | tr -d ' ')" == 183 ]] || { echo "the server for a Raspberry Pi is not one" >&2; exit 1; }
+echo "PASS editor: two players on a server, an exported one, and one for a Raspberry Pi"
 "$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png"
 rm -rf "$work"

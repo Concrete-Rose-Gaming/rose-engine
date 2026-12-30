@@ -138,7 +138,8 @@ then a game of its own on the server, which begins when somebody comes in and en
 
 ## Your own server
 
-1. **File > Export server** makes a folder with the server in it. Copy it to a computer that stays on, and start **Server** there.
+1. **File > Export server** makes a folder with the server in it: for a computer like yours, for Linux, or for a Raspberry Pi with a 64-bit system. Copy
+   it to a computer that stays on, and start **Server** there. The **Read me** beside it says how.
 2. It says its address, which ends with `:7777#` and a code. Put that into **Project > Settings > Server**, with the name or number that the computer has
    on the internet in front of it, such as `play.example.com:7777#...`. For players in your own house, its number in the house will do.
 3. Open port 7777 in its firewall, and in the router if it is at home, for both TCP and UDP.
@@ -147,8 +148,7 @@ then a game of its own on the server, which begins when somebody comes in and en
 Export the server again after you change the game, into the same folder: players keep what they have. The game and the server have to be made from the same
 scenes and scripts, or players are told that they have another version.
 
-The server runs on the kind of system that the editor runs on. To make one for Linux on Windows, export it with the editor for Linux, or take
-`RosePlayer` from `Built/Editor/Player` of the Linux download, call it `Server`, and put it beside the `Game` folder of the server that you exported.
+A server can move to another computer, of another kind too: copy `server.key` and `Players` into the new server's folder, and everybody can come back.
 
 `Server help` lists what else it can do: ban somebody, give them a new password, put back a backup. It makes one every day, in `Backups`.
 

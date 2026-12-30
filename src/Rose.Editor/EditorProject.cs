@@ -215,11 +215,16 @@ internal sealed partial class EditorProject
     public string Export(string outputFolder, string playerFolder, string engineContent) => Export(outputFolder, playerFolder, engineContent, SafeName(Info.Name));
 
     /// <summary>Make a folder that is the game's server. Exported over an earlier one, it keeps the server's key, players and backups.</summary>
+    /// <param name="playerFolder">Has the player program for the system that the server is to run on.</param>
     public string ExportServer(string outputFolder, string playerFolder)
     {
         var program = Export(outputFolder, playerFolder, null, SafeName(Info.Name) + " Server");
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(program)!, "Read me.txt"), $"""
-            This is the server of {Info.Name}. Start {Path.GetFileName(program)} and leave it running.
+            This is the server of {Info.Name}. Start {Path.GetFileName(program)} and leave it running.{(Path.GetExtension(program).Length > 0 ? "" : """
+
+            It has no window: open a terminal in this folder and type ./Server
+            If it says "Permission denied", type chmod +x Server first.
+            """)}
 
             The first time, it says its address, with a # and a code in it. Put that into Project > Settings of the game in Rose Editor, with
             the name or number of this computer on the internet in place of <this server>, and export the game again.

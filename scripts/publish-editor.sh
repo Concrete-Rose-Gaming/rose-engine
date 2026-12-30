@@ -11,12 +11,18 @@ rid="${1:-linux-x64}"
 out="${2:-artifacts/editor-$rid}"
 [[ -f src/Rose.Editor/Built/manifest.bin ]] || { echo "src/Rose.Editor/Built is missing: run scripts/build-editor-content.sh first" >&2; exit 1; }
 rm -rf "$out"
-publish() { # project, output
+publish() { # project, output, system
   # One at a time per project folder: the two share the engine's projects.
-  dotnet publish "$1" -c Release -r "$rid" -p:MixerRid="$rid" --self-contained -p:PublishSingleFile=true -p:RoseTools=false -o "$2" -nologo -v q
+  dotnet publish "$1" -c Release -r "$3" -p:MixerRid="$3" --self-contained -p:PublishSingleFile=true -p:RoseTools=false -o "$2" -nologo -v q
 }
-publish src/Rose.Editor "$out"
-publish src/Rose.Player "$out/Built/Editor/Player"
+publish src/Rose.Editor "$out" "$rid"
+publish src/Rose.Player "$out/Built/Editor/Player" "$rid"
+# The same program for the systems that servers run on. A server draws nothing, so it is all it needs.
+for server in linux-x64 linux-arm64; do
+  [[ "$server" == "$rid" ]] && continue
+  publish src/Rose.Player "$out/Built/Editor/Servers/$server" "$server"
+  find "$out/Built/Editor/Servers/$server" -type f ! -name RosePlayer -delete
+done
 rm -f "$out"/forge.*
 # The NuGet package's symbolic links arrive as copies; programs load the plain name.
 find "$out" -name 'libSDL3.so.*' -delete

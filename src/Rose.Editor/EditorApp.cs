@@ -81,7 +81,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         else Attempt(() => OpenProject(EditorProject.Open(folder)));
         if (_project is null || (Unattended && _lastBuild is not { Succeeded: true })) ExitCode = 1;
         if (_project is not null && start.Export is { } output && !Attempt(() => Log.Info("Exported " + _project.Export(output, PlayerFolder, AppFolder)))) ExitCode = 1;
-        if (_project is not null && start.ExportServer is { } serverOutput && !Attempt(() => Log.Info("Exported " + _project.ExportServer(serverOutput, PlayerFolder)))) ExitCode = 1;
+        if (_project is not null && start.ExportServer is { } serverOutput && !Attempt(() => Log.Info("Exported " + _project.ExportServer(serverOutput, start.ServerFor is { } system ? Path.Combine(ServersFolder, system) : PlayerFolder)))) ExitCode = 1;
         if (start.Play) Play();
     }
 
@@ -233,6 +233,8 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     }
 
     private static string PlayerFolder => Path.Combine(AppFolder, "Player");
+    /// <summary>The player program for other systems, which a server may run on.</summary>
+    private static string ServersFolder => Path.Combine(AppFolder, "Servers");
 
     private void OpenProject(EditorProject project)
     {
@@ -520,7 +522,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     }
 
     private void Export(string folder) => Export(p => p.Export(folder, PlayerFolder, AppFolder));
-    private void ExportServer(string folder) => Export(p => p.ExportServer(folder, PlayerFolder));
+    private void ExportServer(string folder, string playerFolder) => Export(p => p.ExportServer(folder, playerFolder));
 
     private void Export(Func<EditorProject, string> export)
     {

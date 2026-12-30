@@ -28,13 +28,13 @@ catch (Exception ex)
     return 1;
 }
 
-internal sealed record StartOptions(string? Project, string? Template, bool Play, string? Export, string? ExportServer, int Players)
+internal sealed record StartOptions(string? Project, string? Template, bool Play, string? Export, string? ExportServer, string? ServerFor, int Players)
 {
     private static readonly string[] EngineFlagsWithValue = ["--content", "--frames", "--seconds", "--capture", "--fixed-delta", "--tick-rate", "--size"];
 
     public static StartOptions Parse(string[] args)
     {
-        var o = new StartOptions(null, null, false, null, null, 1);
+        var o = new StartOptions(null, null, false, null, null, null, 1);
         for (var i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
@@ -43,6 +43,7 @@ internal sealed record StartOptions(string? Project, string? Template, bool Play
             else if (args[i] == "--players") o = o with { Players = Math.Clamp(int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture), 1, Trial.MostPlayers) };
             else if (args[i] == "--export") o = o with { Export = Next() };
             else if (args[i] == "--export-server") o = o with { ExportServer = Next() };
+            else if (args[i] == "--server-for") o = o with { ServerFor = Next() };
             else if (EngineFlagsWithValue.Contains(args[i])) i++;
             else if (!args[i].StartsWith('-')) o = o with { Project = args[i] };
         }

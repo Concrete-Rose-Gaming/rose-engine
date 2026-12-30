@@ -389,7 +389,17 @@ internal sealed unsafe partial class EditorApp
             ImGui.Separator();
             if (ImGui.MenuItem("Export game...", "", false, editing && _exporting is null)) ChooseFolder(Export);
             ImGui.SetItemTooltip("Make a folder with the finished game in it, to give to people");
-            if (ImGui.MenuItem("Export server...", "", false, editing && _exporting is null)) ChooseFolder(ExportServer);
+            if (ImGui.BeginMenu("Export server", editing && _exporting is null))
+            {
+                void For(string system, string player)
+                {
+                    if (ImGui.MenuItem(system + "...", "", false, Directory.Exists(player))) ChooseFolder(folder => ExportServer(folder, player));
+                }
+                For("For this computer", PlayerFolder);
+                if (!OperatingSystem.IsLinux()) For("For Linux", Path.Combine(ServersFolder, "linux-x64"));
+                For("For a Raspberry Pi", Path.Combine(ServersFolder, "linux-arm64"));
+                ImGui.EndMenu();
+            }
             ImGui.SetItemTooltip("For a game online: make a folder with the program that all players connect to");
             ImGui.Separator();
             if (ImGui.MenuItem("Quit")) AskToSave(_context.Quit);
