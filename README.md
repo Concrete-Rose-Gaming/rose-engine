@@ -389,6 +389,11 @@ player still needs their own connect token: the code finds a room, it does not l
 - **Snapshots on the wire.** Each tick the server encodes every client's delta and cuts it into unreliable
   packets of at most the path MTU (up to 255 per snapshot); the client reassembles, applies and acks. A lost
   piece costs one snapshot, and the next is still a delta against the last acknowledged one.
+- **Only what is near.** Rules that implement `ILimitsSight` say how far a player sees and where each thing is; the server then
+  sends a player what is near their own entity and nothing else, so a full zone fits a home connection and a cheat has nothing
+  to reveal. Between `Near` (a little past the screen) and `Far`, things are brought up to date once in a few ticks. At most
+  `Most` things go to one player, the nearest first. What is in no place, such as the score, goes to everyone.
+  `connection.Replicator.Sees(id)` tells who should hear of something that happened to an entity.
 - **RPCs.** Mark a `partial struct` `[ServerRpc]` (client to server) or `[ClientRpc]` (server to client),
   optionally `Delivery = RpcDelivery.Unreliable`; the generator writes its serializer (same field types and
   `[Quantize]` as components) and an `RpcMessages.Register(schema)` per assembly. Handle with

@@ -19,12 +19,24 @@ public interface IZoneRules<TInput> : ISimulation where TInput : unmanaged, IRpc
     void ApplyInput(NetConnection connection, Entity player, in TInput input, in Time time);
 }
 
+/// <summary>
+/// For the rules of a zone too big, or too secret, to send whole: each player gets only what is near their own entity.
+/// Things leave a client's world when they go out of sight, just as when they are destroyed.
+/// </summary>
+public interface ILimitsSight
+{
+    SightOptions Sight { get; }
+    /// <summary>Where something is, or false for what everybody should know of wherever they are, such as the score. Give floors that can't see each other a place far apart. Asked from several threads at once, so only look things up.</summary>
+    bool TryGetPlace(Entity entity, out System.Numerics.Vector3 place);
+}
+
 /// <summary>Anything the server command line can run.</summary>
 public interface IZoneHost : IDisposable
 {
     NetServer Net { get; }
     /// <summary>Who and what is on the server right now, for its log.</summary>
     string Status { get; }
+    TickTimes TickTimes { get; }
     /// <summary>Keep what players have there (see <see cref="IRemembersPlayers{TSave}"/>). Before the server starts; not disposed with it.</summary>
     void RememberPlayers(IPlayerStore store);
     /// <summary>An account was deleted: drop the player if they are here, and what was saved for them. From any thread.</summary>
@@ -43,6 +55,7 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     private readonly IZoneRules<TInput> _rules;
     private readonly Arrivals _arrivals;
     private Zone<TInput> _zone;
+    private readonly List<NetServer.View> _views = new();
     private bool _started;
 
     public ZoneServer(IZoneRules<TInput> rules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, int maxBufferedInputs = 4)
@@ -71,6 +84,7 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     public int PlayerCount => _zone.PlayerCount;
     public string Status => $"{Net.Connections.Count} player(s), {World.NetEntityCount} entities";
     public long Ticks { get; private set; }
+    public TickTimes TickTimes { get; } = new();
 
     public void RememberPlayers(IPlayerStore store)
     {
@@ -98,11 +112,16 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     public void Tick(in Time time)
     {
         if (!_started) throw new InvalidOperationException("Start the zone first");
+        TickTimes.Begin();
         Net.Poll();
         _arrivals.Poll();
         _zone.Tick(Net.Connections, time);
-        Net.SendSnapshots(World, (uint)time.Tick);
+        _zone.Interest?.Update(World);
+        _views.Clear();
+        foreach (var c in Net.Connections) _views.Add(_zone.ViewOf(c));
+        Net.SendSnapshots(_views, (uint)time.Tick);
         Ticks++;
+        TickTimes.End();
     }
 
     public void Shutdown()

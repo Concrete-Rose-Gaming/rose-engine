@@ -25,6 +25,8 @@ internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInpu
 
     public IZoneRules<TInput> Rules => rules;
     public World World => rules.World;
+    /// <summary>Null if everybody is sent everything.</summary>
+    public InterestGrid? Interest { get; } = rules is ILimitsSight limits ? new InterestGrid(limits.Sight, limits.TryGetPlace) : null;
     public int PlayerCount => _players.Count;
 
     public bool TryGetPlayer(NetConnection connection, out Entity player)
@@ -94,6 +96,8 @@ internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInpu
         p.Inputs.Receive(ref input);
         return true;
     }
+
+    public NetServer.View ViewOf(NetConnection c) => new(c, World, Interest, _players.GetValueOrDefault(c.ClientId)?.Entity ?? default);
 
     /// <summary>Apply at most one input per player, then run the rules.</summary>
     public void Tick(IReadOnlyList<NetConnection> connections, in Time time)

@@ -7,16 +7,17 @@ public struct LocallyOwned;
 
 /// <summary>
 /// Captures what one viewer may see of a world. Owner-only components go to the owning client only;
-/// server-only components never leave. Interest management (M5) narrows the entity set here.
+/// server-only components never leave. An <see cref="InterestGrid"/> narrows it to the entities near the viewer.
 /// </summary>
 public static class SnapshotCapture
 {
     /// <summary>Capture every entity with a NetId. <paramref name="viewer"/> 0 sees no owner-only data.</summary>
-    public static Snapshot Capture(ReplicationSchema schema, World world, uint tick, uint viewer)
+    public static Snapshot Capture(ReplicationSchema schema, World world, uint tick, uint viewer) => Capture(schema, world, tick, viewer, null);
+
+    internal static Snapshot Capture(ReplicationSchema schema, World world, uint tick, uint viewer, Snapshot? reuse)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(world);
-        var types = schema.Ordered;
         var ids = world.NetIdValues;
         var entities = world.NetEntities;
         var count = ids.Length;
@@ -24,21 +25,41 @@ public static class SnapshotCapture
         for (var i = 0; i < count; i++) order[i] = (ids[i].Value, entities[i]);
         Array.Sort(order, static (a, b) => a.Id.CompareTo(b.Id));
 
-        var snapshot = new Snapshot(schema, tick, count);
-        foreach (var (id, entity) in order)
+        var snapshot = Take(reuse, schema, tick, count);
+        foreach (var (id, entity) in order) AddRow(snapshot, world, new NetId(id), entity, viewer);
+        return snapshot;
+    }
+
+    internal static Snapshot Capture(ReplicationSchema schema, World world, uint tick, uint viewer, List<InterestGrid.Seen> seen, Snapshot? before, Snapshot? reuse)
+    {
+        var snapshot = Take(reuse, schema, tick, seen.Count);
+        foreach (var thing in seen)
         {
-            var owned = viewer != 0 && world.TryGet(entity, out NetOwner owner) && owner.ClientId == viewer;
-            var row = snapshot.AddRow(new NetId(id), owned);
-            ulong mask = 0;
-            foreach (var type in types)
-            {
-                if (type.Scope == ReplicationScope.ServerOnly) continue;
-                if (type.Scope == ReplicationScope.OwnerOnly && !owned) continue;
-                if (type.Capture(world, entity, snapshot.Columns[type.Index], row)) mask |= type.Bit;
-            }
-            snapshot.SetMask(row, mask);
+            if (thing.AsBefore) snapshot.CopyRowFrom(before!, before!.IndexOf(new NetId(thing.Id)));
+            else AddRow(snapshot, world, new NetId(thing.Id), thing.Entity, viewer);
         }
         return snapshot;
+    }
+
+    private static Snapshot Take(Snapshot? reuse, ReplicationSchema schema, uint tick, int rows)
+    {
+        if (reuse is null) return new Snapshot(schema, tick, rows);
+        reuse.Reuse(tick);
+        return reuse;
+    }
+
+    private static void AddRow(Snapshot snapshot, World world, NetId id, Entity entity, uint viewer)
+    {
+        var owned = viewer != 0 && world.TryGet(entity, out NetOwner owner) && owner.ClientId == viewer;
+        var row = snapshot.AddRow(id, owned);
+        ulong mask = 0;
+        foreach (var type in snapshot.Schema.Ordered)
+        {
+            if (type.Scope == ReplicationScope.ServerOnly) continue;
+            if (type.Scope == ReplicationScope.OwnerOnly && !owned) continue;
+            if (type.Capture(world, entity, snapshot.Columns[type.Index], row)) mask |= type.Bit;
+        }
+        snapshot.SetMask(row, mask);
     }
 }
 
@@ -52,7 +73,9 @@ public sealed class ServerReplicator
 {
     private readonly ReplicationSchema _schema;
     private readonly Snapshot?[] _history;
+    private readonly InterestGrid.Scratch _interest = new();
     private uint _lastTick;
+    private System.Numerics.Vector3? _eye;
 
     public ServerReplicator(ReplicationSchema schema, uint clientId, int historySize = 64)
     {
@@ -70,16 +93,32 @@ public sealed class ServerReplicator
     public bool LastWasFull { get; private set; }
     public long TotalBytes { get; private set; }
 
+    /// <summary>Whether this client was sent an entity in the last snapshot. Tells who needs to hear of something that happened to it.</summary>
+    public bool Sees(NetId id) => Find(_lastTick) is { } last && last.IndexOf(id) >= 0;
+
     /// <summary>Capture and encode the world for this client. Ticks must increase.</summary>
-    public void WriteSnapshot(World world, uint tick, BitWriter writer)
+    /// <param name="interest">Only what is near <paramref name="player"/>, or near where they were last if they are nowhere now. Null for everything.</param>
+    public void WriteSnapshot(World world, uint tick, BitWriter writer, InterestGrid? interest = null, Entity player = default)
     {
         if (tick <= _lastTick) throw new ArgumentOutOfRangeException(nameof(tick), $"Tick {tick} is not after {_lastTick}");
-        _lastTick = tick;
-        var current = SnapshotCapture.Capture(_schema, world, tick, ClientId);
         var baseline = Find(AckedTick);
+        var before = Find(_lastTick);
+        // The one that drops out of the history now gives its memory to the new one, unless it is still being read from.
+        var slot = tick % (uint)_history.Length;
+        var reuse = _history[slot];
+        if (ReferenceEquals(reuse, baseline) || ReferenceEquals(reuse, before)) reuse = null;
+        Snapshot current;
+        if (interest is null) current = SnapshotCapture.Capture(_schema, world, tick, ClientId, reuse);
+        else
+        {
+            if (interest.TryGetPlace(world, player, out var eye)) _eye = eye;
+            interest.Choose(world, ClientId, _eye, before, tick, _interest);
+            current = SnapshotCapture.Capture(_schema, world, tick, ClientId, _interest.Result, before, reuse);
+        }
+        _lastTick = tick;
         writer.Reset();
         SnapshotCodec.Encode(current, baseline, writer);
-        _history[tick % (uint)_history.Length] = current;
+        _history[slot] = current;
         LastPayloadBytes = writer.ByteLength;
         LastWasFull = baseline is null;
         TotalBytes += LastPayloadBytes;

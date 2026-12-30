@@ -6,7 +6,7 @@ namespace Rose.Net;
 /// Snapshots travel unreliable, and a crowded one is bigger than one UDP packet. Each is cut into
 /// at most <see cref="MaxFragments"/> pieces: <c>[kind][varuint tick][varuint lastInput][u8 index][u8 count][bytes]</c>.
 /// Losing any piece loses that snapshot, which is fine: the next one is still encoded against the
-/// last acknowledged state. (Interest management in M5 is what keeps snapshots small.)
+/// last acknowledged state. (An <see cref="InterestGrid"/> is what keeps snapshots small.)
 /// </summary>
 public static class SnapshotFragments
 {
