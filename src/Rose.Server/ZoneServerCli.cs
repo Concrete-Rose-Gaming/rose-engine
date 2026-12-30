@@ -19,8 +19,11 @@ namespace Rose.Server;
 ///                                                           (ADDRESS:PORT for others too: it has no password)
 ///            [--accounts DIR [--new-accounts no]]           players make accounts and sign in, on TCP with the same port number;
 ///                                                           what they have is kept there too
+///            [--backups DIR]                                make a backup of all that there once a day, and keep the last 14
 /// server accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
 ///                                                           without one of those, list them. Works while the server runs
+/// server backup --accounts DIR --backups DIR                copy accounts and what players have to a zip file. Works while the server runs
+/// server restore --accounts DIR --from FILE                 put one back, where there are no accounts
 /// server bots --key server.key [--connect HOST:7777] [--count 50] [--seconds 30] [--net-loss 0..1] [--net-delay ms]
 ///                                                           fill a running server with players that aren't there, and say how it held up
 /// </code>
@@ -39,8 +42,10 @@ public static class ZoneServerCli
             usage:
               {name} keygen [--out server.key]
               {name} token --key server.key [--account N] [--hours H]
-              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")} [--accounts DIR [--new-accounts yes|no]] [--status PORT|ADDRESS:PORT]
-              {name} accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]{(runBots is null ? "" : $"\n  {name} bots --key server.key [--connect HOST:7777] [--count 50] [--seconds 30] [--net-loss 0..1] [--net-delay ms]")}
+              {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")} [--accounts DIR [--new-accounts yes|no] [--backups DIR]] [--status PORT|ADDRESS:PORT]
+              {name} accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
+              {name} backup --accounts DIR --backups DIR
+              {name} restore --accounts DIR --from FILE{(runBots is null ? "" : $"\n  {name} bots --key server.key [--connect HOST:7777] [--count 50] [--seconds 30] [--net-loss 0..1] [--net-delay ms]")}
             """;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -60,9 +65,11 @@ public static class ZoneServerCli
             {
                 "keygen" => ["out"],
                 "token" => ["key", "account", "hours"],
-                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "status", "rooms", "room-size"],
-                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "status"],
+                "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "backups", "status", "rooms", "room-size"],
+                "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "backups", "status"],
                 "bots" when runBots is not null => ["key", "connect", "count", "seconds", "net-loss", "net-delay"],
+                "backup" => ["accounts", "backups"],
+                "restore" => ["accounts", "from"],
                 "accounts" => ["accounts", "ban", "reason", "unban", "new-password", "delete"],
                 _ => null,
             };
@@ -74,6 +81,8 @@ public static class ZoneServerCli
                 "keygen" => Keygen(flags),
                 "token" => Token(flags, protocolId),
                 "accounts" => Accounts(flags),
+                "backup" => Backup(flags),
+                "restore" => Restore(flags),
                 "bots" => RunBots(flags, protocolId, tickRate, runBots!),
                 _ => RunZone(flags, name, protocolId, tickRate, createZone, createLobby),
             };
@@ -127,6 +136,21 @@ public static class ZoneServerCli
         return 0;
     }
 
+    private static int Backup(Dictionary<string, string> flags)
+    {
+        if (!flags.TryGetValue("accounts", out var accounts) || !flags.TryGetValue("backups", out var into)) return Fail("--accounts and --backups are required: the folder to copy, and the one to put the copy in");
+        Console.WriteLine(new Backups(accounts, into).Make());
+        return 0;
+    }
+
+    private static int Restore(Dictionary<string, string> flags)
+    {
+        if (!flags.TryGetValue("accounts", out var accounts) || !flags.TryGetValue("from", out var file)) return Fail("--accounts and --from are required: where the accounts go, and the backup");
+        Backups.Restore(file, accounts);
+        Console.WriteLine($"{Directory.GetFiles(accounts, "player-*.json").Length} account(s) are back in {accounts}");
+        return 0;
+    }
+
     private static int Accounts(Dictionary<string, string> flags)
     {
         if (!flags.TryGetValue("accounts", out var folder)) return Fail("--accounts is required: the folder that run --accounts uses");
@@ -168,7 +192,7 @@ public static class ZoneServerCli
         bool Delete()
         {
             if (accounts.Find(name) is not { } account || !accounts.Remove(name)) return false;
-            using var players = new PlayerFolder(SavesOf(folder));
+            using var players = new PlayerFolder(PlayerFolder.Of(folder));
             players.Delete(account.Id);
             return true;
         }
@@ -214,7 +238,6 @@ public static class ZoneServerCli
         return (loss, delay);
     }
 
-    private static string SavesOf(string accounts) => Path.Combine(accounts, "saves");
 
     private static int RunZone(Dictionary<string, string> flags, string name, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
         Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby)
@@ -253,6 +276,7 @@ public static class ZoneServerCli
             if (int.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var statusPort) && statusPort is >= 1 and <= 65535) statusAt = new IPEndPoint(IPAddress.Loopback, statusPort);
             else if (!at.Contains(':') || !IPEndPoint.TryParse(at, out statusAt) || statusAt.Port == 0) return Fail($"--status wants a port, or ADDRESS:PORT, got '{at}'");
         }
+        if (flags.ContainsKey("backups") && !flags.ContainsKey("accounts")) return Fail("--backups only makes sense with --accounts");
         if (flags.ContainsKey("accounts") && options.Port == 0) return Fail("--accounts needs a --port of its own, not 0");
 
         using var zone = lobby is null ? createZone(options) : createLobby!(options, lobby);
@@ -278,12 +302,14 @@ public static class ZoneServerCli
         });
         if (login is not null)
         {
-            zone.RememberPlayers(new PlayerFolder(SavesOf(folder!)));
+            zone.RememberPlayers(new PlayerFolder(PlayerFolder.Of(folder!)));
             login.Deleted += zone.Forget;
         }
         try { login?.Start(); }
         catch (InvalidOperationException ex) { return Fail(ex.Message); }
         if (login is not null) Log.Info($"Players sign in on TCP {login.Port}. The address for the game: <this server>:{login.Port}#{login.Code}");
+
+        using var backups = flags.TryGetValue("backups", out var into) ? new Backups(folder!, into).EveryDay() : null;
 
         // Looks at the server every second, for its page and for the line in the log.
         var board = new StatusBoard(zone, name, options.MaxClients, tickRate, login is null ? null : login.NameOf);

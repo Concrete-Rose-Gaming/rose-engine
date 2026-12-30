@@ -234,7 +234,7 @@ Sandbox --connect <server>:7777#0A1B2C3D4E5F6G7H8J9K0M1N2P --sign-in Eddie      
 ```
 
 Signing in uses **TCP** with the same port number as the game's UDP, so let both through (most routers have a "both"
-choice). What each player has is kept in the same folder, so copy it now and then: it is all there is. The code after `#` is how a client knows that it talks to the right server and nobody in between: keep
+choice). What each player has is kept in the same folder: it is all there is, so see Backups below. The code after `#` is how a client knows that it talks to the right server and nobody in between: keep
 `accounts/login.pfx`, or the code changes. `--new-accounts no` stops new ones. An account plays from one place at a time.
 
 These work while the server runs:
@@ -250,6 +250,33 @@ With the service script it is `sudo rose-server accounts on`, and then `rose-ser
 A game of your own puts the address in the client and calls `LoginClient` from its sign-in screen; each answer holds the
 token for `NetClient.Connect`, a sentence for the player if it did not work, and a `Session` to keep on the player's
 machine, which signs in the next time without a password.
+
+### Backups
+
+`run --accounts accounts --backups backups` copies the accounts and what players have to a file a day, and keeps the last 14.
+Each holds everything as it was at one moment. A machine can break, so keep one somewhere else now and then:
+
+```sh
+./sandbox-server backup --accounts accounts --backups backups        # one now, while the server runs; prints its name
+./sandbox-server restore --accounts accounts --from rose-2026-12-30-041314.zip   # into a folder with no accounts in it
+```
+
+With the service script the daily ones are on as soon as accounts are. `rose-server backup` puts one in the folder you are in, and
+`sudo rose-server restore FILE` brings one back, also on a new machine; the accounts that were there are set aside. If a
+new build does not start, `install` puts the one before it back.
+
+### In a container
+
+```sh
+scripts/publish-server.sh linux-x64 && scripts/server-image.sh linux-x64 rose-server     # or linux-arm64 for both
+docker run --rm -v rose:/data rose-server keygen --out server.key                          # once
+docker run -d --name rose --restart unless-stopped -v rose:/data -p 7777:7777/udp -p 7777:7777/tcp rose-server
+docker logs rose                                                                           # has the address for the game
+```
+
+It runs with accounts and daily backups, and keeps all of it in the volume `rose`. Other options go after the image's name, in
+place of those: `run --key server.key --rooms 20`. For the status page in there, add `--status 0.0.0.0:7780`, and
+`-p 127.0.0.1:7780:7780` before the image's name.
 
 ### How is the server doing?
 
