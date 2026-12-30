@@ -134,7 +134,7 @@ public sealed partial class ScreenText : ScreenItem
     public float Wrap;
 
     private TextStyle Style => new(Size) { Font = Font, Color = Color, Align = Align, Wrap = Wrap };
-    private string Filled => Scene.Host.Controls.Fill(Text);
+    private string Filled => Scene.Fill(Text);
 
     // Never quite 0, which would mean the whole screen.
     internal override Vector2 Area => Vector2.Max(Scene.Host.Renderer?.Text.Measure(Filled, Style) ?? default, new Vector2(0.01f));
@@ -185,6 +185,10 @@ public enum ButtonAction
     ResetKeys,
     /// <summary>Go and play on the game's server. While that takes a moment, and when it does not work, the button says so.</summary>
     GoOnline,
+    /// <summary>For a game with rooms: the same, into a new room for friends, who need its code.</summary>
+    MakeRoom,
+    /// <summary>For a game with rooms: the same, into the room whose code is in a <see cref="TextBox"/>.</summary>
+    JoinRoom,
     /// <summary>Leave the server, for the scene that the game begins with. A player who is alone goes to the scene named by its target.</summary>
     GoOffline,
 }
@@ -198,7 +202,7 @@ public sealed partial class Button : ScreenItem
     [DataTip("{Jump} in it shows the key for that control.")]
     public string Text = "Button";
     public ButtonAction Does;
-    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control. To go online it can be an object with a Text Box, for the player's name.")]
+    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.")]
     public string Target = "";
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(260, 56);
@@ -222,25 +226,24 @@ public sealed partial class Button : ScreenItem
     public string ConnectingText = "Connecting...";
 
     [DataIgnore] private long _saved;
-
-    // The name that the player had the last time is there again.
-    public override void Start()
-    {
-        if (NameBox is { Text.Length: 0 } box) box.Text = Scene.LastPlayerName;
-    }
-
-    internal TextBox? NameBox => Does == ButtonAction.GoOnline && Target.Length > 0 ? Scene.Find(Target)?.Get<TextBox>() : null;
+    [DataIgnore] private bool _connects;
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
     internal string Game => Target.Length > 0 ? Target : Scene.OneGame;
     internal override bool Usable => Does switch
     {
         ButtonAction.LoadGame => Scene.HasGame(Game),
-        ButtonAction.GoOnline => Scene.Connection == ConnectionState.Offline,
+        ButtonAction.GoOnline or ButtonAction.MakeRoom or ButtonAction.JoinRoom => Scene.Connection == ConnectionState.Offline,
         _ => true,
     };
 
-    private string? Connecting => Scene.Connection == ConnectionState.Connecting ? ConnectingText : Scene.ConnectionProblem is { Length: > 0 } problem ? problem : null;
+    /// <summary>It is the one that says how it goes.</summary>
+    internal void Connects()
+    {
+        foreach (var b in Scene.All<Button>()) b._connects = b == this;
+    }
+
+    private string? Connecting => !_connects ? null : Scene.Connection == ConnectionState.Connecting ? ConnectingText : Scene.ConnectionProblem is { Length: > 0 } problem ? problem : null;
 
     internal void Save()
     {
@@ -251,7 +254,7 @@ public sealed partial class Button : ScreenItem
     {
         var faint = Usable ? Vector4.One : new Vector4(1, 1, 1, 0.35f);
         // The clock on the wall: the game's own stands still while a menu is open.
-        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Does == ButtonAction.GoOnline && Connecting is { } says ? says : Scene.Host.Controls.Fill(Text);
+        var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Connecting is { } says ? says : Scene.Fill(Text);
         p.Box(p.Middle, p.Size, (p.Lit ? LitColor : Color) * faint, Picture);
         p.Text(text, p.Middle, new Vector2(0.5f), new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center });
     }
@@ -320,6 +323,19 @@ public sealed partial class Slider : ScreenItem
     }
 }
 
+/// <summary>What a <see cref="TextBox"/> is for by itself.</summary>
+public enum TextBoxUse
+{
+    /// <summary>Nothing: scripts read what is in it.</summary>
+    Nothing,
+    /// <summary>What the player is called when a button takes them online. The name they had the last time is there already.</summary>
+    PlayerName,
+    /// <summary>With the name, to come back from another computer. It shows dots.</summary>
+    Password,
+    /// <summary>The code of a friend's room, for a button that joins it.</summary>
+    RoomCode,
+}
+
 /// <summary>
 /// A line of text that the player can type: a name, a chat. They click it, and are done with Enter, which scripts are told in
 /// <see cref="Behaviour.OnEnter"/>, or Escape. Meanwhile the keyboard does nothing else.
@@ -332,8 +348,8 @@ public sealed partial class TextBox : ScreenItem
     public string Hint = "Type here";
     [DataRange(1, 1000)] [DataTip("The most letters that fit.")]
     public int MaxLength = 100;
-    [DataTip("Shows dots instead of letters.")]
-    public bool IsPassword;
+    [DataTip("What the buttons that go online take from it, without a script.")]
+    public TextBoxUse Holds;
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(360, 48);
     public Vector4 Color = new(0.16f, 0.14f, 0.22f, 0.95f);
@@ -345,6 +361,11 @@ public sealed partial class TextBox : ScreenItem
     [DataKind(AssetKind.Font)] public AssetId Font;
 
     [DataIgnore] private int _caret;
+
+    public override void Start()
+    {
+        if (Holds == TextBoxUse.PlayerName && Text.Length == 0) Text = Scene.LastPlayerName;
+    }
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
     internal override bool Usable => true;
@@ -402,7 +423,7 @@ public sealed partial class TextBox : ScreenItem
             p.Text(Hint, left, new Vector2(0, 0.5f), style with { Color = TextColor with { W = TextColor.W * 0.45f } });
             return;
         }
-        var shown = IsPassword ? new string('\u2022', Text.Length) : Text;
+        var shown = Holds == TextBoxUse.Password ? new string('\u2022', Text.Length) : Text;
         var caret = Math.Clamp(_caret, 0, shown.Length);
         // What is too long shows the part around where the player types.
         var from = 0;

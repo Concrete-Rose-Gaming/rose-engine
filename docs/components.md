@@ -227,7 +227,7 @@ Something to press on the screen, with the mouse, or with the arrow keys and Ent
 
 - **Text**: What it says. {Jump} in it shows the key for that control.
 - **Does**: What happens when it is pressed. **Nothing** leaves it to a script.
-- **Target**: The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control. To go online it can be an object with a Text Box, for the player's name.
+- **Target**: The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.
 - **Size**: Width and height on a screen that counts as 720 high.
 - **Color**: Its colour. The last number is how solid it is.
 - **LitColor**: Its colour while it is pointed at, or chosen with the keyboard.
@@ -248,7 +248,7 @@ Escape. Meanwhile the keyboard does nothing else.
 - **Text**: What is in it. Scripts can read and change it.
 - **Hint**: Shown faintly while it is empty: what to type here.
 - **MaxLength**: The most letters that fit.
-- **IsPassword**: Shows dots instead of letters.
+- **Holds**: What the buttons that [go online](online.md) take from it, without a script: the player's name, a password, or the code of a friend's room. A password shows as dots.
 - **Size**: Width and height on a screen that counts as 720 high.
 - **Color**: Its colour. The last number is how solid it is.
 - **LitColor**: The colour of its edge while the player types in it, or points at it.

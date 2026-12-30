@@ -1600,6 +1600,10 @@ internal sealed unsafe partial class EditorApp
             ImGui.EndCombo();
         }
         ImGui.SetItemTooltip("Where players come to when they go online: it needs a Player Start. The first scene can be a title then, with a button.");
+        var room = info.RoomSize;
+        if (ImGui.DragInt("Players in a room", ref room, 0.2f, 0, 100, room > 0 ? "%d" : "no rooms, one world for all")) info.RoomSize = Math.Clamp(room, 0, 100);
+        ImGui.SetItemTooltip("For a game that a few play together: each room is a game of its own. Buttons make a room, or join one by its code.");
+        changed |= ImGui.IsItemDeactivatedAfterEdit();
         var sight = info.Sight;
         if (ImGui.DragFloat("Players see", ref sight, 1, 0, 1e6f, sight > 0 ? "%.0f far" : "everything")) info.Sight = MathF.Max(0, sight);
         ImGui.SetItemTooltip("How far from their character players get to know of things. For big scenes: make it reach a little past the edges of the screen.");

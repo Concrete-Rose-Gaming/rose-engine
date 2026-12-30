@@ -120,24 +120,21 @@ or the weather. What is on the screen, such as a chat, reaches everybody by itse
 A button whose **Does** is **Go Online** connects to the game's server; **Go Offline** leaves it. In **Project > Settings**, **First scene** is what the game
 begins in, such as a title with that button, and **Server's scene** is where players then come to.
 
-A player needs no password: the first time they get an account by themselves, and their computer remembers it. For a name, put a **Text Box** on the
-screen and write its object's name in the button's **Target**. To let them come back from another computer, ask for a password too, and connect from a
-script:
+While that takes a moment, and when it does not work, the button says so.
 
-```csharp
-public partial class SignIn : Behaviour
-{
-    public override void OnPress() => Scene.GoOnline(TextIn("Name box"), TextIn("Password box"));
+A player needs no password: the first time they get an account by themselves, and their computer remembers it. To let them choose a name, put a **Text Box** on
+the screen whose **Holds** is **Player Name**. With a second one that holds a **Password**, they can come back from another computer too.
 
-    // Why it did not work, if it did not.
-    public override void Update(float seconds)
-    {
-        if (Scene.ConnectionProblem.Length > 0) Object.Get<Button>()!.Text = Scene.ConnectionProblem;
-    }
+A script can do the same with `Scene.GoOnline(name, password)`, and read `Scene.Connection` and `Scene.ConnectionProblem`.
 
-    private string TextIn(string name) => Scene.Find(name)!.Get<TextBox>()!.Text;
-}
-```
+## Rooms
+
+By itself a server is one world where everybody meets. For a game that a few play together, set **Project > Settings > Players in a room**. Each room is
+then a game of its own on the server, which begins when somebody comes in and ends when the last one leaves.
+
+- **Go Online** finds a room that has space, with whoever is there.
+- **Make Room** makes a new one for friends. They need its code: write `{Room}` in a **Screen Text**, and it shows there.
+- **Join Room** goes to the room whose code is in the **Text Box** that holds a **Room Code**.
 
 ## Your own server
 

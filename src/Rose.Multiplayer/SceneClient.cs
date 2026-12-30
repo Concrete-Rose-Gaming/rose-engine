@@ -45,10 +45,30 @@ internal sealed class SceneClient : ISceneWire, IDisposable
         (_game, _host, _play) = (game, host, play);
         Net = new NetClient(game.Schema(), OnlineGame.Messages(), new World(), (options ?? new()) with { ProtocolId = game.ProtocolId });
         Net.SnapshotApplied += OnSnapshot;
+        _lobby = new LobbyClient(Net);
+        _lobby.Opened += Enter;
+        // There is no waiting for others: the game begins with the first.
+        _lobby.RoomChanged += room => { if (_lobby.IsLeader && room.Phase == RoomPhase.Waiting) _lobby.Start(); };
+        _lobby.Refused += why => { if (_lobby.Room is null) Refusal = LobbyClient.Describe(why); };
+        _lobby.Left += () => Refusal = "You are not in the room any more";
         Net.Rpcs.On<Told>((RpcSender _, in Told told) => _letters.Add((told.Letter, _time)));
     }
 
     public NetClient Net { get; }
+    private readonly LobbyClient _lobby;
+    /// <summary>What the player is called, and which room they want on a server that has some.</summary>
+    public (string Name, RoomWish Wish, string Code) Wants { get; init; } = ("", RoomWish.Any, "");
+    public string Room => _lobby.Room?.Code.ToString() ?? "";
+    /// <summary>Why there is no room for the player, once that is so.</summary>
+    public string? Refusal { get; private set; }
+
+    private void Enter()
+    {
+        var name = PlayerName.From(Wants.Name);
+        if (Wants.Wish == RoomWish.New) _lobby.Create(name);
+        else if (Wants.Wish == RoomWish.Code && RoomCode.TryParse(Wants.Code, out var code)) _lobby.Join(code, name);
+        else _lobby.JoinAny(name);
+    }
     /// <summary>The server's scene is there.</summary>
     public bool IsIn => _visit != 0;
     /// <summary>How often the server came to something else than was shown ahead of it.</summary>

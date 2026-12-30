@@ -86,10 +86,9 @@ internal sealed class Helper : IDisposable
 
         public int Serve(OnlineGame game, string folder)
         {
-            using var zone = game.CreateServer(new NetServerOptions
-            {
-                Port = 0, BindAddress = "127.0.0.1", MaxClients = 16, ProtocolId = game.ProtocolId, TokenKey = key, TickRate = OnlineGame.TickRate,
-            }, new DataStore(Path.Combine(folder, "Content")));
+            var options = new NetServerOptions { Port = 0, BindAddress = "127.0.0.1", MaxClients = 16, ProtocolId = game.ProtocolId, TokenKey = key, TickRate = OnlineGame.TickRate };
+            var data = new DataStore(Path.Combine(folder, "Content"));
+            using var zone = game.RoomSize > 0 ? game.CreateLobby(options, new Server.LobbyOptions { RoomSize = game.RoomSize }, data) : game.CreateServer(options, data);
             zone.Net.NameOf = account => Names.GetValueOrDefault(account);
             var told = false;
             zone.Run(new Sim.HeadlessOptions { TickRate = OnlineGame.TickRate }, _ =>

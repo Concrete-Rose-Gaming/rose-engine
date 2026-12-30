@@ -109,6 +109,7 @@
           "Spot": "Middle",
           "Hint": "Your name",
           "MaxLength": 16,
+          "Holds": "PlayerName",
           "Size": [260, 48]
         }
       ]
@@ -122,8 +123,7 @@
           "$type": "Rose.Scenes.Button",
           "Spot": "Middle",
           "Text": "Play online",
-          "Does": "GoOnline",
-          "Target": "Name box"
+          "Does": "GoOnline"
         }
       ]
     },

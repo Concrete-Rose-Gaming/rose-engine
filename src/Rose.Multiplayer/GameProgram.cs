@@ -56,8 +56,10 @@ public static class GameProgram
             var key = Beside("server.key");
             if (!File.Exists(key)) ConnectTokenAuthority.WriteKeyFile(key, ConnectTokenAuthority.NewSecretKey());
             args = ["run", "--key", key, "--accounts", Beside("Players"), "--backups", Beside("Backups")];
+            if (game.RoomSize > 0) args = [.. args, "--rooms", $"{OnlineGame.MostRooms}", "--room-size", $"{game.RoomSize}"];
         }
-        return ZoneServerCli.Run(args, "Server", game.ProtocolId, OnlineGame.TickRate, options => game.CreateServer(options, new DataStore(Path.Combine(folder, "Content"))));
+        return ZoneServerCli.Run(args, "Server", game.ProtocolId, OnlineGame.TickRate, options => game.CreateServer(options, new DataStore(Path.Combine(folder, "Content"))),
+            (options, lobby) => game.CreateLobby(options, lobby, new DataStore(Path.Combine(folder, "Content"))));
     }
 
     private static string? Value(string[] args, string name) => Array.IndexOf(args, name) is >= 0 and var i && i + 1 < args.Length ? args[i + 1] : null;

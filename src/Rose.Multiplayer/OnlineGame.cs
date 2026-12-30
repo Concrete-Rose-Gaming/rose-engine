@@ -51,6 +51,14 @@ public sealed class OnlineGame
 
     internal static RpcSchema Messages() => LobbyMessages.Register(new RpcSchema().Register<Asked>().Register<Told>());
 
+    /// <summary>How many rooms a server has, for a game that has any, if nobody says otherwise.</summary>
+    internal const int MostRooms = 100;
+    internal int RoomSize => _project.RoomSize;
+
+    /// <summary>A server with rooms. In each a scene of its own runs.</summary>
+    /// <param name="data">The project's built content.</param>
+    public IZoneHost CreateLobby(NetServerOptions options, LobbyOptions lobby, Data.DataStore data) => new LobbyServer<SceneInput>(() => new SceneZone(this, data), Schema(), Messages(), options, lobby);
+
     /// <summary>A server where everybody plays together.</summary>
     /// <param name="data">The project's built content.</param>
     public IZoneHost CreateServer(NetServerOptions options, Data.DataStore data) => NewServer(options, data);

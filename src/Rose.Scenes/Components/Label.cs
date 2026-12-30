@@ -20,7 +20,7 @@ public sealed partial class Label : Behaviour
     [DataTip("Higher layers are drawn over lower ones.")]
     public int Layer = 10;
 
-    private string Filled => Scene.Host.Controls.Fill(Text);
+    private string Filled => Scene.Fill(Text);
     private TextStyle Style => new(Size) { Font = Font, Color = Color, Align = Align, Wrap = Wrap };
 
     public override (Vector3 Min, Vector3 Max)? Bounds

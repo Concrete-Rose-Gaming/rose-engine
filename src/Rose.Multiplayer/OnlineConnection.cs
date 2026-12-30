@@ -13,6 +13,7 @@ internal sealed class OnlineConnection(OnlineGame game, SceneHost host, Func<str
     private Task<Way>? _asked;
     private SceneClient? _client;
     private bool _leaves;
+    private (string Name, RoomWish Wish, string Code) _wants;
 
     /// <summary>Knows what the player was called the last time.</summary>
     public Func<string>? NameBefore { get; init; }
@@ -25,10 +26,14 @@ internal sealed class OnlineConnection(OnlineGame game, SceneHost host, Func<str
     /// <summary>What it is connected with, while it is.</summary>
     public SceneClient? Client => _client;
 
-    public void Join(string name, string password)
+    public string Room => _client?.Room ?? "";
+
+    public void Join(string name, string password, RoomWish wish = RoomWish.Any, string code = "")
     {
         if (State != ConnectionState.Offline) return;
-        Problem = "";
+        Problem = wish == RoomWish.Code && !RoomCode.TryParse(code, out _) ? LobbyClient.Describe(RoomRefusal.NoSuchRoom) : "";
+        if (Problem.Length > 0) return;
+        _wants = (name, wish, code);
         _asked = ask(name, password);
     }
 
@@ -47,7 +52,8 @@ internal sealed class OnlineConnection(OnlineGame game, SceneHost host, Func<str
         }
         if (_client is null) { play.StepHere(seconds); return; }
         _client.FixedUpdate(seconds);
-        if (_client.Net.State == NetClientState.Disconnected)
+        if (_client.Refusal is { } refusal) End(play, refusal);
+        else if (_client.Net.State == NetClientState.Disconnected)
             End(play, _client.Net.Refusal != NetRefusal.None ? _client.Net.DisconnectReason : _client.IsIn ? "The connection to the server was lost" : "Can't reach the server");
     }
 
@@ -59,7 +65,7 @@ internal sealed class OnlineConnection(OnlineGame game, SceneHost host, Func<str
 
     private void Connect(ScenePlayer play, Way way)
     {
-        _client = new SceneClient(game, host, play);
+        _client = new SceneClient(game, host, play) { Wants = _wants };
         try { _client.Net.Connect(way.Host, Port ?? way.Port, way.Token!); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Net.Sockets.SocketException)
         {

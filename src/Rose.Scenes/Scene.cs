@@ -230,11 +230,27 @@ public sealed class Scene
     /// remembers everybody who played on it.
     /// </param>
     /// <param name="password">With a name: they can come back from another computer with the two. A name that is new gets an account.</param>
-    public void GoOnline(string playerName = "", string password = "")
+    public void GoOnline(string playerName = "", string password = "") => Connect(playerName, password, RoomWish.Any);
+    /// <summary>
+    /// The same for a game whose settings say that it has rooms, each a game of its own for a few: into a new one, for friends. They
+    /// need its code, which is <see cref="Room"/>. <see cref="GoOnline"/> goes to an open room instead, with whoever is there.
+    /// </summary>
+    public void MakeRoom(string playerName = "", string password = "") => Connect(playerName, password, RoomWish.New);
+    /// <summary>Into the room that a friend made.</summary>
+    public void JoinRoom(string code, string playerName = "", string password = "") => Connect(playerName, password, RoomWish.Code, code);
+
+    private void Connect(string playerName, string password, RoomWish wish, string code = "")
     {
-        if (Host.Connection is { } server) server.Join(playerName, password);
+        if (Host.Connection is { } server) server.Join(playerName, password, wish, code);
         else Log.Warn("The game has no server. Project > Settings has a place for its address");
     }
+
+    /// <summary>The code of the room that the player is in, to tell a friend. Empty in a game without rooms. <c>{Room}</c> in a text on the screen shows it.</summary>
+    public string Room => Host.Connection?.Room ?? "";
+
+    /// <summary>A text as the player reads it: with keys in place of the names of controls.</summary>
+    internal string Fill(string text) => Host.Controls.Fill(text.Replace("{Room}", Room, StringComparison.Ordinal));
+
     /// <summary>Leave the server, for the scene that the game begins with. Without one, nothing happens.</summary>
     public void GoOffline() => Host.Connection?.Leave();
     /// <summary>Whether the game is played on a server.</summary>

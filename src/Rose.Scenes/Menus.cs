@@ -270,12 +270,16 @@ internal sealed class Menus(Scene scene)
                     scene.Host.Input.Catch();
                 }
                 break;
-            case ButtonAction.GoOnline: scene.GoOnline(button.NameBox?.Text.Trim() ?? ""); break;
+            case ButtonAction.GoOnline: button.Connects(); scene.GoOnline(In(TextBoxUse.PlayerName), In(TextBoxUse.Password)); break;
+            case ButtonAction.MakeRoom: button.Connects(); scene.MakeRoom(In(TextBoxUse.PlayerName), In(TextBoxUse.Password)); break;
+            case ButtonAction.JoinRoom: button.Connects(); scene.JoinRoom(In(TextBoxUse.RoomCode), In(TextBoxUse.PlayerName), In(TextBoxUse.Password)); break;
             case ButtonAction.GoOffline when scene.Connection != ConnectionState.Offline: scene.GoOffline(); break;
             case ButtonAction.GoOffline: if (button.Target.Length > 0) scene.Load(button.Target); break;
             case ButtonAction.ResetKeys: scene.Host.Controls.Reset(); break;
             case ButtonAction.NewGame: scene.Progress.Clear(); scene.Load(button.Target); break;
         }
+
+        string In(TextBoxUse use) => scene.All<TextBox>().FirstOrDefault(b => b.Holds == use)?.Text.Trim() ?? "";
     }
 
     private static void Slide(Slider slider, float value, Action<Behaviour, Action<Behaviour>> tell)

@@ -496,6 +496,92 @@ public sealed class OnlineGameTests : IDisposable
     }
 
     [Fact]
+    public void EveryRoomIsAGameOfItsOwn()
+    {
+        // With buttons and text boxes, as a title screen has them.
+        var host = new SceneHost(_data, new Input());
+        var title = new Scene(host) { Name = "title" };
+        title.Add("any").Add(new Rose.Scenes.Button { Does = ButtonAction.GoOnline });
+        title.Add("make").Add(new Rose.Scenes.Button { Does = ButtonAction.MakeRoom });
+        title.Add("join").Add(new Rose.Scenes.Button { Does = ButtonAction.JoinRoom });
+        title.Add("code").Add(new TextBox { Holds = TextBoxUse.RoomCode });
+        title.Add("shown").Add(new ScreenText { Text = "Room {Room}" });
+        File.WriteAllText(Path.Combine(_folder, "Scenes", "title.scene"), SceneFile.Write(title));
+        _project.RoomSize = 2;
+        var game = new OnlineGame(_folder, _project, scripts: 1);
+        using var server = (LobbyServer<SceneInput>)game.CreateLobby(new NetServerOptions { Port = 0, BindAddress = "127.0.0.1", ProtocolId = game.ProtocolId, TokenKey = _key }, new LobbyOptions { RoomSize = 2 }, _data);
+        server.Start();
+        using var authority = new ConnectTokenAuthority(_key, game.ProtocolId);
+        var ways = new List<OnlineConnection>();
+        var all = new List<ScenePlayer>();
+
+        var (anna, ben, carl, dora) = (Press("make"), Press("any"), Press("any"), Press("join", "nonsense"));
+        Assert.True(Wait(() => all.Take(3).All(p => p.Scene.Me?.Object is not null) && carl.Scene.Players.Count == 2));
+        Assert.Equal((1, 2, 2), (anna.Scene.Players.Count, ben.Scene.Players.Count, server.RoomCount));
+        Assert.Equal("No room has that code", dora.Scene.ConnectionProblem);
+
+        var code = anna.Scene.Room;
+        Assert.Equal((5, $"Room {code}"), (code.Length, anna.Scene.Fill("Room {Room}")));
+        Assert.Equal(ben.Scene.Room, carl.Scene.Room);
+        Use(dora, "join", code.ToLowerInvariant());
+        Assert.True(Wait(() => dora.Scene.Me?.Object is not null && anna.Scene.Players.Count == 2));
+        // What one room does, the other does not see.
+        anna.Scene.Find("keeper")!.Get<Innkeeper>()!.TellServer("close");
+        Assert.True(Wait(() => dora.Scene.Find("keeper") is null));
+        Assert.NotNull(ben.Scene.Find("keeper"));
+
+        var erin = Press("join", code);
+        Assert.True(Wait(() => erin.Scene.ConnectionProblem.Length > 0));
+        Assert.Equal(("That room is full", "title", ConnectionState.Offline), (erin.Scene.ConnectionProblem, erin.Scene.Name, erin.Scene.Connection));
+        Assert.Equal("", erin.Scene.Room);
+        foreach (var w in ways) w.Dispose();
+
+        ScenePlayer Press(string button, string typed = "")
+        {
+            var own = game.HostWithoutWindow(_data);
+            var way = new OnlineConnection(game, own, OnlineConnection.WithToken("127.0.0.1", server.Net.Port, () => authority.Issue(++_account, TimeSpan.FromMinutes(1))));
+            own.Connection = way;
+            ways.Add(way);
+            var play = new ScenePlayer(game.Open(own, "title"), n => game.Open(own, n), e => throw new Xunit.Sdk.XunitException(e));
+            all.Add(play);
+            play.FixedUpdate(1 / 60f);
+            Use(play, button, typed);
+            return play;
+        }
+
+        // The buttons are all in one place here, so only the wanted one is there when the mouse comes.
+        void Use(ScenePlayer play, string button, string typed)
+        {
+            play.Scene.Find("code")!.Get<TextBox>()!.Text = typed;
+            foreach (var o in play.Scene.Objects.Where(o => o.Get<ScreenItem>() is not null && o.Name != "code")) o.Position.X = o.Name == button ? 0 : 5000;
+            play.Scene.Find("code")!.Position.Y = -200;
+            var input = play.Scene.Host.Input;
+            var at = play.Scene.Find(button)!.Get<ScreenItem>()!.Place().Middle;
+            input.SetPointer(new Vector2(at.X, play.Scene.Host.ViewSize.Y - at.Y));
+            input.SetMouseButton(MouseButton.Left, true);
+            play.Update(1 / 60f);
+            input.SetMouseButton(MouseButton.Left, false);
+            play.Update(1 / 60f);
+        }
+
+        bool Wait(Func<bool> done)
+        {
+            for (var i = 0; i < 600 && !done(); i++)
+            {
+                server.Tick(new Time(1f / 30, 0, 0, _tick / 30.0, _tick, ++_tick));
+                foreach (var p in all)
+                    for (var n = 0; n < 2; n++)
+                    {
+                        p.FixedUpdate(1 / 60f);
+                        p.Update(1 / 60f);
+                    }
+                Thread.Sleep(2);
+            }
+            return done();
+        }
+    }
+
+    [Fact]
     public void AnotherBuildOfTheGameIsRefused()
     {
         var other = Join(game: new OnlineGame(_folder, _project, scripts: 2));
