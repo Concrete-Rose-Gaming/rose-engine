@@ -9,6 +9,7 @@
     <PackageReference Include="LiteNetLib" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Rose.Server" />
     <InternalsVisibleTo Include="Rose.Tests" />
   </ItemGroup>
 </Project>

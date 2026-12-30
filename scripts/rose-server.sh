@@ -8,12 +8,16 @@
 # After that the script is installed as `rose-server`:
 #
 #   rose-server token [hours]    mint a connect token for one player (default 24 h)
+#   sudo rose-server accounts on [--new-accounts no]   let players make accounts and sign in, on TCP with the same port
+#   sudo rose-server accounts off
+#   rose-server accounts [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]   or list them
 #   rose-server status           is it running, plus the last few log lines
 #   rose-server logs             follow the log: joins, leaves, tick stats every 10 s (Ctrl+C stops following)
 #   rose-server restart | stop | start
-#   rose-server uninstall        remove the service, the binary and the key (old tokens stop working)
+#   rose-server uninstall        remove the service, the binary and the key (old tokens stop working). If there are player
+#                                accounts it stops and says so; uninstall --delete-accounts removes them too
 #
-# Everything lives in /opt/rose (binary) and /var/lib/rose (server.key), run by a `rose` system user.
+# Everything lives in /opt/rose (binary) and /var/lib/rose (server.key, accounts, and options for the server), run by a `rose` system user.
 set -euo pipefail
 
 bin=/opt/rose/sandbox-server
@@ -59,7 +63,8 @@ Wants=network-online.target
 [Service]
 User=rose
 WorkingDirectory=$home
-ExecStart=$bin run --key $key --port $port
+EnvironmentFile=-$home/options
+ExecStart=$bin run --key $key --port $port \$ROSE_OPTIONS
 Restart=always
 RestartSec=2
 NoNewPrivileges=yes
@@ -90,6 +95,25 @@ UNIT
     as_root runuser -u rose -- "$bin" token --key "$key" --hours "$hours"
     ;;
 
+  accounts)
+    need_install
+    case "${1:-}" in
+      on)
+        shift
+        as_root tee "$home/options" >/dev/null <<<"ROSE_OPTIONS=\"--accounts $home/accounts $*\""
+        as_root systemctl restart rose-zone
+        sleep 1
+        as_root journalctl -u rose-zone -n 20 --no-pager | grep "Players sign in" | tail -n 1 || { echo "it did not start; see: rose-server logs" >&2; exit 1; }
+        ;;
+      off)
+        as_root rm -f "$home/options"
+        as_root systemctl restart rose-zone
+        echo "accounts are off; those there are stay in $home/accounts"
+        ;;
+      *) as_root runuser -u rose -- "$bin" accounts --accounts "$home/accounts" "$@" ;;
+    esac
+    ;;
+
   status)
     systemctl is-active rose-zone || true
     as_root journalctl -u rose-zone -n 5 --no-pager
@@ -104,6 +128,10 @@ UNIT
     ;;
 
   uninstall)
+    if as_root test -d "$home/accounts" && [[ "${1:-}" != --delete-accounts ]]; then
+      echo "players have accounts in $home/accounts. Copy them away first, then: rose-server uninstall --delete-accounts" >&2
+      exit 1
+    fi
     as_root systemctl disable --now rose-zone 2>/dev/null || true
     as_root rm -f "$unit" "$bin" /usr/local/bin/rose-server
     as_root rm -rf "$home" /opt/rose
@@ -113,7 +141,7 @@ UNIT
     ;;
 
   *)
-    sed -n '2,16p' "$0"
+    sed -n '2,20p' "$0"
     [[ "$cmd" == help || "$cmd" == -h || "$cmd" == --help ]] || exit 2
     ;;
 esac

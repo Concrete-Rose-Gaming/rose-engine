@@ -43,3 +43,6 @@ echo "== a game made, played and exported by the editor, then run"
 ROSE_EDITOR="$editor" ROSE_EXE="$exe" ROSE_FLAGS="$hidden" scripts/smoke-editor.sh "$frames"
 echo "== two players on the dedicated server"
 ROSE_SERVER="$server" ROSE_CLIENT="$sandbox" scripts/two-players.sh "$platform" 8
+
+echo "== the same with accounts"
+ROSE_SERVER="$server" ROSE_CLIENT="$sandbox" scripts/two-players.sh "$platform" 8 accounts

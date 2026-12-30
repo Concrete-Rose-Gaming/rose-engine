@@ -29,6 +29,11 @@ public sealed record NetServerOptions
     /// a client that streams more (say, a huge fragmented message LiteNetLib will only throw away) is kicked.
     /// </summary>
     public int MaxBytesPerSecond { get; init; } = 64 * 1024;
+    /// <summary>
+    /// An account plays from one place at a time: when it joins again, the older session ends first. For servers whose tokens
+    /// name real accounts. Without it only a second use of the same token does that.
+    /// </summary>
+    public bool OneSessionPerAccount { get; init; }
     /// <summary>Make outgoing unreliable traffic lossy and late, for testing.</summary>
     public LinkConditioner? Conditioner { get; init; }
 }
@@ -334,8 +339,14 @@ public sealed class NetServer : IZoneNet, IDisposable
         if (!_usedSalts.TryGetValue(c.TokenId, out var used)) _usedSalts[c.TokenId] = used = (c.TokenExpires, new HashSet<Guid>());
         if (!used.Salts.Add(c.Salt)) { Kick(c, NetRefusal.InvalidToken, "replayed connect request"); return; }
         foreach (var other in _connections.ToArray())
-            if (!ReferenceEquals(other, c) && other.TokenId == c.TokenId)
-                Kick(other, NetRefusal.TokenInUse, "this connect token was used again from somewhere else");
+        {
+            if (ReferenceEquals(other, c)) continue;
+            if (other.TokenId == c.TokenId) Kick(other, NetRefusal.TokenInUse, "this connect token was used again from somewhere else");
+            else if (_options.OneSessionPerAccount && other.AccountId == c.AccountId) Kick(other, NetRefusal.AccountInUse, "this account joined from somewhere else");
+            else continue;
+            // Gone before the new one joins, so the game has saved the player before it loads them again.
+            if (other.IsConnected) Remove(other, "replaced");
+        }
         c.IsConnected = true;
         _joined.Add(c);
         NetProtocol.Begin(_message, MessageKind.Welcome);
@@ -349,14 +360,17 @@ public sealed class NetServer : IZoneNet, IDisposable
 
     private void OnPeerDisconnected(NetPeer peer, DisconnectInfo info)
     {
-        if (ConnectionOf(peer) is not { } c) return;
-        peer.Tag = null;
+        if (ConnectionOf(peer) is { } c) Remove(c, info.Reason.ToString());
+    }
+
+    private void Remove(NetConnection c, string reason)
+    {
+        c.Link.Peer.Tag = null;
         _connections.Remove(c);
         _joined.Remove(c);
         var wasConnected = c.IsConnected;
         c.IsConnected = false;
         c.Link.Dispose();
-        var reason = info.Reason.ToString();
         if (wasConnected) Log.Info($"Disconnected {c}: {reason}");
         if (wasConnected) Disconnected?.Invoke(c, reason);
     }

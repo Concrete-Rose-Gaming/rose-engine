@@ -8,6 +8,9 @@ namespace Sandbox;
 /// (none)                       listen mode on this machine only: host the zone in-process and join it
 /// --listen PORT                listen mode open to others on UDP PORT (others join with --connect)
 /// --connect HOST:PORT          join a dedicated server (sandbox-server run) or a listen host
+/// --connect HOST:PORT#CODE     the same with the server's code, for one that has accounts: with --sign-in or --new-account
+/// --sign-in NAME               sign in there. The password comes from ROSE_PASSWORD, or is asked for in the terminal
+/// --new-account NAME           make an account there first, then sign in with it
 /// --token TOKEN                the connect token to join with (sandbox-server token --key ...)
 /// --key FILE                   the server's secret key: a listen host uses it, a client mints its own token (dev only)
 /// --create-room                open a private room on that server (it must run with --rooms); the code is in the window title
@@ -26,6 +29,10 @@ public sealed record SandboxOptions
     public int ConnectPort { get; init; }
     public int? ListenPort { get; init; }
     public string? Token { get; init; }
+    /// <summary>The server's address with its code, if one was given.</summary>
+    public Rose.Net.ServerAddress? Login { get; init; }
+    public string? Account { get; init; }
+    public bool NewAccount { get; init; }
     public string? KeyFile { get; init; }
     public bool CreateRoom { get; init; }
     public Rose.Net.RoomCode? Room { get; init; }
@@ -52,6 +59,12 @@ public sealed record SandboxOptions
             {
                 case "--connect":
                     var target = Value();
+                    if (target.Contains('#'))
+                    {
+                        if (!Rose.Net.ServerAddress.TryParse(target, out var login)) throw new ArgumentException($"--connect wants HOST:PORT#CODE as the server printed it, got '{target}'");
+                        o = o with { ConnectHost = login.Host, ConnectPort = login.Port, Login = login };
+                        break;
+                    }
                     var colon = target.LastIndexOf(':');
                     if (colon <= 0 || !int.TryParse(target.AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
                         throw new ArgumentException($"--connect wants HOST:PORT, got '{target}'");
@@ -63,6 +76,8 @@ public sealed record SandboxOptions
                         throw new ArgumentException($"--listen wants a port from 1 to 65535, got '{v}'");
                     o = o with { ListenPort = lp };
                     break;
+                case "--sign-in": o = o with { Account = Value() }; break;
+                case "--new-account": o = o with { Account = Value(), NewAccount = true }; break;
                 case "--token": o = o with { Token = Value() }; break;
                 case "--key": o = o with { KeyFile = Value() }; break;
                 case "--create-room": o = o with { CreateRoom = true }; break;
@@ -97,7 +112,8 @@ public sealed record SandboxOptions
             }
         }
         if (o.ConnectHost is not null && o.ListenPort is not null) throw new ArgumentException("Use --connect or --listen, not both");
-        if (o.ConnectHost is not null && o.Token is null && o.KeyFile is null) throw new ArgumentException("--connect needs --token (or --key to mint one)");
+        if (o.Account is not null && o.Login is null) throw new ArgumentException("--sign-in and --new-account need --connect HOST:PORT#CODE, as the server printed it");
+        if (o.ConnectHost is not null && o.Account is null && o.Token is null && o.KeyFile is null) throw new ArgumentException("--connect needs --sign-in, --token or --key");
         if (o.ConnectHost is null && o.Token is not null) throw new ArgumentException("--token only makes sense with --connect");
         if (o.CreateRoom && o.Room is not null) throw new ArgumentException("Use --create-room or --room, not both");
         if (o.ConnectHost is null && (o.CreateRoom || o.Room is not null)) throw new ArgumentException("--create-room and --room need --connect to a server running with --rooms");
