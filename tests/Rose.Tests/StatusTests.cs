@@ -45,11 +45,12 @@ public sealed class StatusTests
         var board = new StatusBoard(host, "test server", 50, PlayerMovement.TickRate, account => "Player of " + account);
         using var page = Open(board);
         using var stop = new CancellationTokenSource();
-        var server = Task.Run(() => host.Run(new HeadlessOptions { TickRate = PlayerMovement.TickRate }, _ => board.Update(), stop.Token));
+        // On threads of their own, as in a real server: the page answers on the shared ones, and with few of those it would wait for these to end.
+        var server = Task.Factory.StartNew(() => host.Run(new HeadlessOptions { TickRate = PlayerMovement.TickRate }, _ => board.Update(), stop.Token), TaskCreationOptions.LongRunning);
         while (host.Net.Port == 0 || !host.Net.IsRunning) Thread.Sleep(5);
         // They play until everything is asked, however slow this machine is.
         using var leave = new CancellationTokenSource();
-        var bots = Task.Run(() => SandboxZone.RunBots(new BotOptions { Port = host.Net.Port, Count = 6, Seconds = 300, JoinPerSecond = 100, ProtocolId = SandboxZone.ProtocolId, TokenKey = _key }, leave.Token));
+        var bots = Task.Factory.StartNew(() => SandboxZone.RunBots(new BotOptions { Port = host.Net.Port, Count = 6, Seconds = 300, JoinPerSecond = 100, ProtocolId = SandboxZone.ProtocolId, TokenKey = _key }, leave.Token), TaskCreationOptions.LongRunning);
         try
         {
             // The first look at somebody has no traffic to compare with yet, so wait for one that has.
