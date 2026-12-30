@@ -481,6 +481,12 @@ internal sealed unsafe partial class EditorApp
             else Add("Player", at, new Sprite { Color = new(0.9f, 0.45f, 0.55f, 1) }, new BoxCollider(), new PlayerControl());
         }
         if (ImGui.MenuItem("Camera")) Add("Camera", at + (_scene.Is3D ? new Vector3(0, 3, -8) : default), new GameCamera());
+        if (ImGui.MenuItem("Camera picture"))
+        {
+            // Of the selected camera, or else of one that is there for pictures.
+            var camera = Selection.Select(o => o.Get<GameCamera>()).FirstOrDefault(c => c is not null) ?? _scene.All<GameCamera>().OrderByDescending(c => c.ShowsOn == CameraShowsOn.Pictures).FirstOrDefault();
+            Add("Camera picture", at + (_scene.Is3D ? new Vector3(0, 0.5f, 0) : default), new CameraPicture { Camera = camera?.Object.Name ?? "" });
+        }
         if (ImGui.MenuItem("Text")) Add("Text", at + (_scene.Is3D ? new Vector3(0, 1, 0) : default), new Label { Size = _scene.Is3D ? 0.5f : 32 });
         if (ImGui.BeginMenu("On the screen")) { AddScreenMenu(); ImGui.EndMenu(); }
         if (ImGui.MenuItem("Sound")) Add("Sound", at, new SoundSource());
@@ -819,6 +825,8 @@ internal sealed unsafe partial class EditorApp
                     {
                         if (b is Sprite sprite && _host.Assets.Manifest.Find(sprite.Picture) is { Kind: AssetKind.Sprite })
                             _dataEditor.Choices = field => field is nameof(Sprite.Animation) or nameof(Sprite.MovingAnimation) ? _host.Assets.LoadSprite(sprite.Picture).Tags.Select(t => t.Name) : null;
+                        if (b is CameraPicture)
+                            _dataEditor.Choices = field => field == nameof(CameraPicture.Camera) ? Shown.Objects.Where(c => c.Get<GameCamera>() is not null).Select(c => c.Name).Distinct() : null;
                         b.VisitData(_dataEditor);
                         _dataEditor.Choices = null;
                     }

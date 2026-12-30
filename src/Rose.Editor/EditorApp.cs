@@ -127,15 +127,26 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         if (_playing is { } playing) Clock(ref _drawing, playing.Draw);
         else if (_scene is not null)
         {
+            _looked = _scene.Is3D && Selection.LastOrDefault() is { } s && s.Get<GameCamera>() is { } camera ? camera : null;
+            // For its proportions the project's window counts, not the panel. Drawn at twice its size on the screen, it is sharp on any.
+            var size = _looked?.ShowsOn == CameraShowsOn.Pictures ? new Vector2(_looked.Pixels.Width, _looked.Pixels.Height)
+                : new Vector2(_project!.Info.Width * (_looked?.Part.Z ?? 1), _project.Info.Height * (_looked?.Part.W ?? 1));
+            size *= 480 / MathF.Max(1, MathF.Max(size.X, size.Y));
+            DrawPosed(() => _host.Views.Make(_scene, parts: false, editing: true, CannotDraw, _looked, ((int)MathF.Max(16, size.X), (int)MathF.Max(16, size.Y))));
             PlaceEditCamera(renderer);
             // A menu shows while it, or something in it, is selected.
             var shown = Selection.LastOrDefault(o => o.Get<Menu>() is not null || o.Get<ScreenItem>() is not null);
             _scene.Menus.Preview = shown?.Get<Menu>() ?? shown?.Get<ScreenItem>()?.Menu;
             _scene.Menus.Hidden = !_showScreen;
-            DrawPosed(() => _scene.Draw(editing: true, (b, ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}")));
+            DrawPosed(() => _scene.Draw(editing: true, CannotDraw));
         }
         else renderer.ClearColor = new Vector4(0.10f, 0.09f, 0.12f, 1);
     }
+
+    /// <summary>The selected camera, whose picture shows in the corner of a 3D scene.</summary>
+    private GameCamera? _looked;
+
+    private static void CannotDraw(Behaviour b, Exception ex) => Log.Error($"{b.DataTypeName} on '{b.Object.Name}' cannot be drawn: {ex.Message}");
 
     public void Shutdown()
     {

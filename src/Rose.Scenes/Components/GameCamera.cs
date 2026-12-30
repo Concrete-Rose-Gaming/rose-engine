@@ -4,7 +4,12 @@ using Rose.Render;
 
 namespace Rose.Scenes;
 
-/// <summary>What the player sees through. A scene uses its first one.</summary>
+public enum CameraShowsOn { Window, Pictures }
+
+/// <summary>
+/// What the player sees through. The first one that fills the window is used, so switch it off to look through the next. One that
+/// fills a part of the window lies over that: a map in a corner, or a half for each of two players.
+/// </summary>
 public sealed partial class GameCamera : Behaviour
 {
     [DataTip("2D: how many units fit from the bottom of the window to the top. Smaller is closer.")]
@@ -15,6 +20,23 @@ public sealed partial class GameCamera : Behaviour
     public string Follow = "";
     [DataRange(0, 1)] [DataTip("0 sticks to what it follows; higher trails behind more softly.")]
     public float Softness = 0.3f;
+
+    [DataTip("Window: the player looks through it. Pictures: it is seen only where a Camera Picture in the scene shows it, as on a television.")]
+    public CameraShowsOn ShowsOn;
+    [DataRange(0, 1)] [DataTip("Window: the part it fills, from 0 to 1: left, bottom, width and height. 0, 0, 1, 1 is all of it.")]
+    public Vector4 Part = new(0, 0, 1, 1);
+    [DataTip("How many pixels a Camera Picture of it has, across and up. More is sharper and takes longer to draw.")]
+    public Vector2 PictureSize = new(640, 360);
+
+    internal bool FillsWindow => Part.X <= 0 && Part.Y <= 0 && Part.X + Part.Z >= 1 && Part.Y + Part.W >= 1;
+    internal (int Width, int Height) Pixels
+    {
+        get
+        {
+            return (Sane(PictureSize.X), Sane(PictureSize.Y));
+            static int Sane(float pixels) => pixels >= 16 ? (int)MathF.Min(pixels, 2048) : 16; // a script may have made it not a number
+        }
+    }
 
     private Vector3? _offset;
 

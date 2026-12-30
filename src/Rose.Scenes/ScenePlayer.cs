@@ -66,8 +66,11 @@ public sealed class ScenePlayer
 
     public void Draw()
     {
+        Scene.Host.Views.Make(Scene, parts: true, editing: false, Fail);
         PlaceCamera();
-        Scene.Draw(editing: false, Fail, Timings);
+        // Where no camera fills the window, only their parts of it show anything.
+        Scene.Draw(editing: false, Fail, Timings, Scene.MainCamera is { FillsWindow: false } ? Shown.Screen : Shown.Everything);
+        Scene.Host.Views.DrawParts(Scene);
     }
 
     /// <summary>Playing is over: silence, no more physics, and loudness and keys as they were before the player changed them.</summary>
@@ -104,7 +107,7 @@ public sealed class ScenePlayer
     /// <summary>Placed sounds are heard from the camera, wherever this update has put it.</summary>
     private void Listen()
     {
-        var camera = Scene.All<GameCamera>().FirstOrDefault()?.Object;
+        var camera = Scene.MainCamera?.Object;
         Scene.Host.Audio.Listener = new Listener(camera?.WorldPosition ?? default, Scene.Is3D && camera is not null ? Vector3.Transform(Vector3.UnitX, camera.WorldOrientation) : Vector3.UnitX, !Scene.Is3D);
         Scene.MoveSounds();
     }
@@ -222,12 +225,12 @@ public sealed class ScenePlayer
                 if (b.Started && !o.Destroyed) Try(b, static b => b.OnLoaded());
     }
 
-    /// <summary>Look through the scene's first camera. A scene without one is seen from its middle.</summary>
+    /// <summary>Look through the scene's camera. A scene without one is seen from its middle.</summary>
     private void PlaceCamera()
     {
         var camera = Scene.Host.Renderer.Camera;
         var size = Scene.Host.Renderer.ViewSize;
-        if (Scene.All<GameCamera>().FirstOrDefault() is { } c) c.Apply(camera, size);
+        if (Scene.MainCamera is { } c) c.Apply(camera, size);
         else GameCamera.Place(camera, size, Scene.Is3D, Scene.Is3D ? new Vector3(0, 3, -8) : default, Scene.Is3D ? SceneObject.FromDegrees(new Vector3(15, 0, 0)) : Quaternion.Identity, 720, 50);
     }
 }

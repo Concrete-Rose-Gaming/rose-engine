@@ -31,8 +31,10 @@ internal sealed unsafe class MeshRenderer : IDisposable
     private readonly SDL.GPUTextureFormat _shadowFormat;
     private readonly SDL.GPUSampleCount _samples;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
-    /// <summary>What the 3D pass draws into before the finished picture: one set for the window and one for smaller pictures, so that neither is made anew each frame.</summary>
-    private readonly Targets _window = new(), _picture = new();
+    /// <summary>What the 3D pass draws into before the finished picture. A few sizes are kept, so that a frame with pictures in it makes none anew.</summary>
+    private readonly Targets _window = new();
+    private readonly List<Targets> _pictures = new();
+    private const int MostPictures = 6;
     private readonly InstanceBuffer _instances;
     private readonly nint[] _storageBinding = new nint[1];
     private readonly nint _shadowSampler;
@@ -197,6 +199,17 @@ internal sealed unsafe class MeshRenderer : IDisposable
         return Sdl.Check(SDL.CreateGPUTexture(_device.Handle, in info), $"SDL_CreateGPUTexture({format} target)");
     }
 
+    /// <summary>The set of this size, or the one used longest ago to be made anew.</summary>
+    private Targets ForPicture(uint width, uint height)
+    {
+        var i = _pictures.FindIndex(p => p.Size == (width, height));
+        if (i < 0 && _pictures.Count == MostPictures) i = 0;
+        var targets = i < 0 ? new Targets() : _pictures[i];
+        if (i >= 0) _pictures.RemoveAt(i);
+        _pictures.Add(targets);
+        return targets;
+    }
+
     private void Release(Targets targets)
     {
         if (targets.Depth != 0) SDL.ReleaseGPUTexture(_device.Handle, targets.Depth);
@@ -254,7 +267,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
     public int Draw(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, SDL.Rect view, MeshBatch meshes, ModelBatch models, ModelRenderer modelRenderer,
         FlagRenderer flags, Camera camera, SceneLighting lighting, Vector4 clear, bool picture)
     {
-        var targets = picture ? _picture : _window;
+        var targets = picture ? ForPicture(width, height) : _window;
         if (targets.Size != (width, height))
         {
             Release(targets);
@@ -392,7 +405,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
     public void Dispose()
     {
         Release(_window);
-        Release(_picture);
+        foreach (var p in _pictures) Release(p);
+        _pictures.Clear();
         foreach (var p in _pipelines.Values) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
         _pipelines.Clear();
         if (_shadowPipeline != 0) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, _shadowPipeline);

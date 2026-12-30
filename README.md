@@ -255,6 +255,8 @@ player still needs their own connect token: the code finds a room, it does not l
   (screen pixels from the bottom-left), then overlays. A frame without meshes skips the 3D pass. Models can be
   see-through (`Surface.Opacity`, a tint with an alpha below 1, or `BLEND` in the glTF file): they are drawn after everything
   solid, the furthest first. Not there yet: see-through meshes and a depth test between sprites and meshes.
+  `renderer.CreateTarget` makes a texture to draw into: `DrawInto(target, () => { ... })` before anything else in a frame draws a
+  picture with a camera and light of its own, and sprites and surfaces show it like any other texture.
 - **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
   reads meshes, vertex colours, full materials (base colour, normal, metal/roughness, occlusion and emissive maps as
   PNG or baseline and progressive JPEG, kept compressed until loaded), alpha cut-outs, double-sided materials, levels
