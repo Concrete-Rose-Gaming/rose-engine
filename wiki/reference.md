@@ -18,6 +18,8 @@ A script can use these without a `using`.
 
 The components are in [`Rose.Scenes`](xref:Rose.Scenes) too. [Every component](../docs/components.md) lists them with their settings, in the words of the Inspector.
 
+Each component and class for scripts has a sample under **Examples** on its page. [Scripting by example](scripting/index.md) goes by what you want to do.
+
 For [tools in the editor](../docs/tools.md): [`EditorTool`](xref:Rose.Editing.EditorTool), [`IEditor`](xref:Rose.Editing.IEditor) and [`ISceneView`](xref:Rose.Editing.ISceneView).
 
 ## For games in C#
