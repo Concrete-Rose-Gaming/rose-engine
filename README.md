@@ -234,7 +234,7 @@ Sandbox --connect <server>:7777#0A1B2C3D4E5F6G7H8J9K0M1N2P --sign-in Eddie      
 ```
 
 Signing in uses **TCP** with the same port number as the game's UDP, so let both through (most routers have a "both"
-choice). The code after `#` is how a client knows that it talks to the right server and nobody in between: keep
+choice). What each player has is kept in the same folder, so copy it now and then: it is all there is. The code after `#` is how a client knows that it talks to the right server and nobody in between: keep
 `accounts/login.pfx`, or the code changes. `--new-accounts no` stops new ones. An account plays from one place at a time.
 
 These work while the server runs:
@@ -407,6 +407,11 @@ player still needs their own connect token: the code finds a room, it does not l
   `server.key`. The server's certificate is its own work and clients pin its key through the code in the address, so a server
   needs no domain name. Passwords are kept as salted PBKDF2 hashes, remembered sign-ins as hashes too; guesses are limited per
   account and per address. `IAccountStore` is where they are kept: `AccountFolder` is a JSON file each.
+- **What players keep.** Rules that implement `IRemembersPlayers<TSave>` say what a player keeps between visits, in a
+  `[DataAsset]` class of the game's own: `LoadPlayer` gets it after the player is spawned and `SavePlayer` fills it in. The server
+  writes it every 30 seconds, when they leave and when it stops, on a thread of its own, and nobody comes in before what they
+  have was read. `IPlayerSaves.SaveNow(a, b)` saves two players as one, for a trade: after a crash both have it or neither.
+  `IPlayerStore` is where it is kept: `PlayerFolder` is a JSON file each.
 - **Rooms.** `LobbyServer<TInput>` runs many private copies of a zone on one port, one per started room, with nothing
   shared between them: a zone's rules get an `IZoneNet` that reaches only their own players, so the same
   `IZoneRules` works in a room and in a `ZoneServer`. Add `LobbyMessages.Register(schema)` to the game's RPC schema on

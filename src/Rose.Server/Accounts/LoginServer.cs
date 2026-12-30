@@ -77,6 +77,8 @@ public sealed class LoginServer : IDisposable
 
     /// <summary>What clients know this server by.</summary>
     public string Code { get; }
+    /// <summary>A player deleted their account, by its number. Raised on one of the login server's own threads.</summary>
+    public event Action<ulong>? Deleted;
     public int Port => _listener is { } l ? ((IPEndPoint)l.LocalEndpoint).Port : 0;
 
     /// <summary>
@@ -310,6 +312,7 @@ public sealed class LoginServer : IDisposable
     {
         _accounts.Remove(account.Name);
         Log.Info($"{account.Name} ({account.Id}) deleted their account");
+        Deleted?.Invoke(account.Id);
         return new LoginReply();
     }
 

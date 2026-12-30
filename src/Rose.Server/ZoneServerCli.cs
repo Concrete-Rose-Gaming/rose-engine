@@ -14,7 +14,8 @@ namespace Rose.Server;
 /// server run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100]
 ///            [--ticks N] [--net-loss 0..1] [--net-delay ms]  run the zone until Ctrl+C or SIGTERM
 ///            [--rooms N [--room-size 8]]                    instead of one shared zone, up to N private rooms with codes
-///            [--accounts DIR [--new-accounts no]]           players make accounts and sign in, on TCP with the same port number
+///            [--accounts DIR [--new-accounts no]]           players make accounts and sign in, on TCP with the same port number;
+///                                                           what they have is kept there too
 /// server accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
 ///                                                           without one of those, list them. Works while the server runs
 /// </code>
@@ -143,7 +144,7 @@ public static class ZoneServerCli
         {
             "ban" => accounts.Change(name, a => a with { Banned = flags.GetValueOrDefault("reason", ""), Sessions = [] }),
             "unban" => accounts.Change(name, a => a with { Banned = null }),
-            "delete" => accounts.Remove(name),
+            "delete" => Delete(),
             _ => SetPassword(),
         };
         if (!found) return Fail($"There is no account called {name}");
@@ -151,10 +152,18 @@ public static class ZoneServerCli
         {
             "ban" => $"{name} is banned. If they are playing now, they can go on until they leave.",
             "unban" => $"{name} can sign in again.",
-            "delete" => $"{name} is gone.",
+            "delete" => $"{name} is gone, with everything saved for them.",
             _ => $"The new password of {name} is {password}. They should change it once they are in.",
         });
         return 0;
+
+        bool Delete()
+        {
+            if (accounts.Find(name) is not { } account || !accounts.Remove(name)) return false;
+            using var players = new PlayerFolder(SavesOf(folder));
+            players.Delete(account.Id);
+            return true;
+        }
 
         bool SetPassword()
         {
@@ -162,6 +171,8 @@ public static class ZoneServerCli
             return accounts.Change(name, a => a with { Password = hash, Sessions = [] });
         }
     }
+
+    private static string SavesOf(string accounts) => Path.Combine(accounts, "saves");
 
     private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
         Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby)
@@ -220,6 +231,11 @@ public static class ZoneServerCli
             TokenKey = options.TokenKey,
             NewAccounts = open != "no",
         });
+        if (login is not null)
+        {
+            zone.RememberPlayers(new PlayerFolder(SavesOf(folder!)));
+            login.Deleted += zone.Forget;
+        }
         try { login?.Start(); }
         catch (InvalidOperationException ex) { return Fail(ex.Message); }
         if (login is not null) Log.Info($"Players sign in on TCP {login.Port}. The address for the game: <this server>:{login.Port}#{login.Code}");

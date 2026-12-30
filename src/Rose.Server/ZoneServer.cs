@@ -25,6 +25,10 @@ public interface IZoneHost : IDisposable
     NetServer Net { get; }
     /// <summary>Who and what is on the server right now, for its log.</summary>
     string Status { get; }
+    /// <summary>Keep what players have there (see <see cref="IRemembersPlayers{TSave}"/>). Before the server starts; not disposed with it.</summary>
+    void RememberPlayers(IPlayerStore store);
+    /// <summary>An account was deleted: drop the player if they are here, and what was saved for them. From any thread.</summary>
+    void Forget(ulong account);
     HeadlessStats Run(HeadlessOptions options, Action<Time>? afterTick = null, CancellationToken cancel = default);
 }
 
@@ -36,16 +40,25 @@ public interface IZoneHost : IDisposable
 /// </summary>
 public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRpcMessage<TInput>
 {
-    private readonly Zone<TInput> _zone;
+    private readonly IZoneRules<TInput> _rules;
+    private readonly Arrivals _arrivals;
+    private Zone<TInput> _zone;
     private bool _started;
 
     public ZoneServer(IZoneRules<TInput> rules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, int maxBufferedInputs = 4)
     {
         ArgumentNullException.ThrowIfNull(rules);
+        _rules = rules;
         _zone = new Zone<TInput>(rules, maxBufferedInputs);
         MaxBufferedInputs = maxBufferedInputs;
         Net = new NetServer(schema, rpcSchema, options);
-        Net.Connected += _zone.Join;
+        _arrivals = new Arrivals(Net, (c, saved) =>
+        {
+            if (!_zone.TryRead(c, saved, out var save)) return false;
+            _zone.Join(c, save);
+            return true;
+        });
+        Net.Connected += _arrivals.Add;
         Net.Disconnected += (c, _) => _zone.Leave(c);
         Net.InputReceived = OnInput;
         rules.Attach(Net);
@@ -59,6 +72,15 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     public string Status => $"{Net.Connections.Count} player(s), {World.NetEntityCount} entities";
     public long Ticks { get; private set; }
 
+    public void RememberPlayers(IPlayerStore store)
+    {
+        if (_started) throw new InvalidOperationException("Before the zone starts");
+        _arrivals.RememberPlayers(store);
+        _zone = new Zone<TInput>(_rules, MaxBufferedInputs, _arrivals.Keeper);
+    }
+
+    public void Forget(ulong account) => _arrivals.Forget(account);
+
     /// <summary>The player entity for a connection, if it has joined.</summary>
     public bool TryGetPlayer(NetConnection connection, out Entity player) => _zone.TryGetPlayer(connection, out player);
 
@@ -68,7 +90,7 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     {
         if (_started) return;
         _started = true;
-        _zone.Rules.Init();
+        _zone.Init();
         Net.Start();
     }
 
@@ -77,6 +99,7 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     {
         if (!_started) throw new InvalidOperationException("Start the zone first");
         Net.Poll();
+        _arrivals.Poll();
         _zone.Tick(Net.Connections, time);
         Net.SendSnapshots(World, (uint)time.Tick);
         Ticks++;
@@ -86,7 +109,9 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     {
         if (!_started) return;
         _started = false;
+        _zone.SaveAll(Net.Connections);
         Net.Stop();
+        _arrivals.Finish();
         _zone.Rules.Shutdown();
     }
 
@@ -97,12 +122,14 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     public void Dispose()
     {
         Shutdown();
+        _arrivals.Finish();
         Net.Dispose();
     }
 
     private void OnInput(NetConnection c, ref Rose.Serialization.BitReader reader)
     {
-        if (!_zone.Receive(c, ref reader)) throw new InvalidDataException("input before joining");
+        // A player who is still being looked up may well press a key already.
+        if (!_zone.Receive(c, ref reader) && !_arrivals.IsWaiting(c)) throw new InvalidDataException("input before joining");
     }
 
     /// <summary>Lets the headless loop drive the zone like any simulation.</summary>

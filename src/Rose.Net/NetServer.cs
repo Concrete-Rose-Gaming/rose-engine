@@ -60,6 +60,8 @@ public sealed class NetConnection
     public uint LastProcessedInput { get; set; }
     /// <summary>Free for the game (the player entity, the input queue).</summary>
     public object? Tag { get; set; }
+    /// <summary>The account was deleted while it was here: nothing more is saved for it.</summary>
+    internal bool Forgotten { get; set; }
     /// <summary>Joined: the client proved it holds the session keys. Until then it gets nothing and can do nothing.</summary>
     public bool IsConnected { get; internal set; }
     public int RoundTripMs => Link.Peer.RoundTripTime;
