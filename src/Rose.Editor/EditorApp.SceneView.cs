@@ -65,6 +65,9 @@ internal sealed partial class EditorApp
 
     // ---- the view ----
 
+    /// <summary>The scene that is in the picture: the one being played, or the one being made.</summary>
+    private Scene Shown => _playing?.Scene ?? _scene!;
+
     private void DrawSceneView()
     {
         var draw = ImGui.GetBackgroundDrawList();
@@ -159,7 +162,7 @@ internal sealed partial class EditorApp
     /// <summary>A line in the world, cut where it goes behind the camera.</summary>
     private void Line3(ImDrawListPtr draw, Vector3 a, Vector3 b, uint color, float thickness = 1)
     {
-        if (_scene!.Is3D)
+        if (Shown.Is3D)
         {
             const float near = 0.15f;
             float da = Vector3.Dot(a - Camera.Position, Camera.Forward) - near, db = Vector3.Dot(b - Camera.Position, Camera.Forward) - near;
@@ -192,19 +195,19 @@ internal sealed partial class EditorApp
     private void BoxLines(ImDrawListPtr draw, Vector3[] c, uint color, float thickness)
     {
         for (var i = 0; i < 8; i++)
-            foreach (var bit in _scene!.Is3D ? stackalloc[] { 1, 2, 4 } : [1, 2])
-                if ((i & bit) == 0 && (_scene.Is3D || i < 4)) Line3(draw, c[i], c[i | bit], color, thickness);
+            foreach (var bit in Shown.Is3D ? stackalloc[] { 1, 2, 4 } : [1, 2])
+                if ((i & bit) == 0 && (Shown.Is3D || i < 4)) Line3(draw, c[i], c[i | bit], color, thickness);
     }
 
     /// <summary>The space a collider takes up.</summary>
     private void Outline(ImDrawListPtr draw, in Collisions.Volume volume, uint color)
     {
         var v = volume;
-        var unit = Collisions.Unit(_scene!);
+        var unit = Collisions.Unit(Shown);
         Vector3 At(Vector3 local)
         {
             var p = (v.Center + Vector3.Transform(local, v.Turn)) / unit;
-            return _scene!.Is3D ? p : p with { Z = 0 };
+            return Shown.Is3D ? p : p with { Z = 0 };
         }
         if (v.Form != Collisions.Form.Capsule)
         {
@@ -213,7 +216,7 @@ internal sealed partial class EditorApp
         }
         // Two rounds and the lines between them. In 3D it is seen from three sides.
         Around(Vector3.UnitX);
-        if (!_scene!.Is3D) return;
+        if (!Shown.Is3D) return;
         Around(Vector3.UnitZ);
         foreach (var y in v.Reach > 0 ? new[] { v.Reach, -v.Reach } : [0])
             for (var i = 0; i < 32; i++) Line3(draw, At(Flat(i, y)), At(Flat(i + 1, y)), color);
@@ -243,7 +246,7 @@ internal sealed partial class EditorApp
         if (selected && corners is not null) BoxLines(draw, corners, accent, 2);
         if (selected)
             foreach (ref readonly var v in Collisions.VolumesOf(o)) Outline(draw, v, ImGui.GetColorU32(new Vector4(0.35f, 0.95f, 0.5f, 0.9f)));
-        if (o.Get<GameCamera>() is { } camera && !_scene!.Is3D)
+        if (o.Get<GameCamera>() is { } camera && !Shown.Is3D)
         {
             // What the game's window will show.
             var info = _project!.Info;
@@ -279,16 +282,16 @@ internal sealed partial class EditorApp
         SceneObject? best = null;
         var bestScore = float.PositiveInfinity;
         var ray = MouseRay(mouse);
-        for (var i = 0; i < _scene!.Tree.Length; i++)
+        for (var i = 0; i < Shown.Tree.Length; i++)
         {
-            var o = _scene.Tree[i].Object;
+            var o = Shown.Tree[i].Object;
             float score;
             if (OnScreen(o) is { } item)
             {
                 // Over the whole world, the last drawn on top.
                 var (from, to) = ScreenBox(item);
                 if (!o.ActiveInScene || !item.Shown || mouse.X < from.X || mouse.Y < from.Y || mouse.X > to.X || mouse.Y > to.Y) continue;
-                score = -1e30f * (1 + _scene.Menus.DrawLayer(item) * 1e-3f + i * 1e-6f);
+                score = -1e30f * (1 + Shown.Menus.DrawLayer(item) * 1e-3f + i * 1e-6f);
                 if (score <= bestScore) (best, bestScore) = (o, score);
                 continue;
             }
@@ -300,7 +303,7 @@ internal sealed partial class EditorApp
             }
             else if (Hit(o, box, ray) is not { } distance) continue;
             // 2D: what is drawn last is on top. 3D: what is nearest.
-            else score = _scene.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? o.Get<Label>()?.Layer ?? 0) * 1e5f + o.WorldPosition.Z - i * 1e-3f;
+            else score = Shown.Is3D ? distance : -(o.Get<Sprite>()?.Layer ?? o.Get<Label>()?.Layer ?? 0) * 1e5f + o.WorldPosition.Z - i * 1e-3f;
             if (score <= bestScore) (best, bestScore) = (o, score);
         }
         // Part of a prefab: what stands in the scene is the whole of it.

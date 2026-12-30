@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rose.Assets;
@@ -52,6 +53,8 @@ public sealed unsafe class Renderer : IDisposable
     public Camera Camera { get; } = new();
     public Vector4 ClearColor { get; set; } = new(0.08f, 0.07f, 0.10f, 1f);
     public int DrawCallsLastFrame { get; private set; }
+    /// <summary>How long the last <see cref="EndFrame"/> took, and how much of that was waiting for the screen and the graphics card, in seconds.</summary>
+    public (double Total, double Waiting) TimeLastFrame { get; private set; }
     /// <summary>The size the last frame's game picture was drawn at, in pixels: the window, or <see cref="View"/>.</summary>
     public (int Width, int Height) Viewport { get; private set; }
 
@@ -161,6 +164,8 @@ public sealed unsafe class Renderer : IDisposable
     /// </summary>
     public bool EndFrame(string? capturePath = null)
     {
+        var began = Stopwatch.GetTimestamp();
+        var waited = TimeSpan.Zero;
         var cmd = Sdl.Check(SDL.AcquireGPUCommandBuffer(_device.Handle), "SDL_AcquireGPUCommandBuffer");
         var submitted = false;
         try
@@ -170,8 +175,10 @@ public sealed unsafe class Renderer : IDisposable
             SpritesLastFrame = Sprites.Count;
             _uploader.Flush(cmd);
 
+            var waits = Stopwatch.GetTimestamp();
             if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
                 throw new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
+            waited = Stopwatch.GetElapsedTime(waits);
 
             DrawCallsLastFrame = 0;
             if (swapchain != 0)
@@ -200,7 +207,11 @@ public sealed unsafe class Renderer : IDisposable
             SDL.CancelGPUCommandBuffer(cmd);
             throw;
         }
-        finally { Clear(); }
+        finally
+        {
+            Clear();
+            TimeLastFrame = (Stopwatch.GetElapsedTime(began).TotalSeconds, waited.TotalSeconds);
+        }
     }
 
     private void Build()
