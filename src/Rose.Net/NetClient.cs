@@ -30,6 +30,8 @@ public sealed class NetClient : IDisposable
     private readonly BitWriter _message = new(1024);
     private readonly byte[] _receive = new byte[SecureLink.MaxMessageBytes + PacketCipher.Overhead];
     private SnapshotAssembler _assembler = new();
+    /// <summary>RPCs the log has been told about: once each is enough.</summary>
+    private readonly HashSet<ushort> _unhandled = new();
     private SecureLink? _link;
     private NetPeer? _peer;
 
@@ -196,7 +198,7 @@ public sealed class NetClient : IDisposable
                     break;
                 case MessageKind.Rpc:
                     var id = RpcHandlers.ReadId(ref reader);
-                    if (!Rpcs.Dispatch(RpcSender.Server, id, ref reader)) Log.Warn($"Server sent RPC {id}, which this client does not handle");
+                    if (!Rpcs.Dispatch(RpcSender.Server, id, ref reader) && _unhandled.Add(id)) Log.Warn($"Server sent RPC {id}, which this client does not handle");
                     break;
                 default:
                     throw new InvalidDataException("unexpected message kind");

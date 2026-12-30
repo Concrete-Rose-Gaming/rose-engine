@@ -18,14 +18,17 @@ namespace Rose.Server;
 ///                                                           what they have is kept there too
 /// server accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
 ///                                                           without one of those, list them. Works while the server runs
+/// server bots --key server.key [--connect HOST:7777] [--count 50] [--seconds 30] [--net-loss 0..1] [--net-delay ms]
+///                                                           fill a running server with players that aren't there, and say how it held up
 /// </code>
 /// </summary>
 public static class ZoneServerCli
 {
     /// <param name="tickRate">The game's simulation rate. Fixed by the game, not a flag: its movement code assumes it.</param>
     /// <param name="createLobby">Makes the host for <c>--rooms</c>. Leave it out if the game has no rooms.</param>
+    /// <param name="runBots">Runs <see cref="Bots"/> that play this game, for the <c>bots</c> command.</param>
     public static int Run(string[] args, string name, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
-        Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby = null)
+        Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby = null, Func<BotOptions, CancellationToken, BotReport>? runBots = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(createZone);
@@ -34,7 +37,7 @@ public static class ZoneServerCli
               {name} keygen [--out server.key]
               {name} token --key server.key [--account N] [--hours H]
               {name} run --key server.key [--port 7777] [--bind 0.0.0.0] [--max-clients 100] [--ticks N] [--net-loss 0..1] [--net-delay ms]{(createLobby is null ? "" : " [--rooms N [--room-size 8]]")} [--accounts DIR [--new-accounts yes|no]]
-              {name} accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]
+              {name} accounts --accounts DIR [--ban NAME [--reason TEXT] | --unban NAME | --new-password NAME | --delete NAME]{(runBots is null ? "" : $"\n  {name} bots --key server.key [--connect HOST:7777] [--count 50] [--seconds 30] [--net-loss 0..1] [--net-delay ms]")}
             """;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -56,6 +59,7 @@ public static class ZoneServerCli
                 "token" => ["key", "account", "hours"],
                 "run" when createLobby is not null => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts", "rooms", "room-size"],
                 "run" => ["key", "port", "bind", "max-clients", "ticks", "net-loss", "net-delay", "accounts", "new-accounts"],
+                "bots" when runBots is not null => ["key", "connect", "count", "seconds", "net-loss", "net-delay"],
                 "accounts" => ["accounts", "ban", "reason", "unban", "new-password", "delete"],
                 _ => null,
             };
@@ -67,6 +71,7 @@ public static class ZoneServerCli
                 "keygen" => Keygen(flags),
                 "token" => Token(flags, protocolId),
                 "accounts" => Accounts(flags),
+                "bots" => RunBots(flags, protocolId, tickRate, runBots!),
                 _ => RunZone(flags, protocolId, tickRate, createZone, createLobby),
             };
         }
@@ -172,15 +177,46 @@ public static class ZoneServerCli
         }
     }
 
+    private static int RunBots(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<BotOptions, CancellationToken, BotReport> run)
+    {
+        var server = flags.GetValueOrDefault("connect", "127.0.0.1:7777");
+        var colon = server.LastIndexOf(':');
+        if (colon <= 0 || !int.TryParse(server.AsSpan(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
+            return Fail($"--connect wants HOST:PORT, got '{server}'");
+        var (loss, delay) = Link(flags);
+        var options = new BotOptions
+        {
+            Host = server[..colon], Port = port, ProtocolId = protocolId, TokenKey = Key(flags), TickRate = tickRate,
+            Count = Get(flags, "count", 50), Seconds = Get(flags, "seconds", 30.0), Loss = loss, DelayMs = delay,
+        };
+        if (options.Count is < 1 or > 4000) return Fail("--count must be 1 to 4000");
+        if (!(options.Seconds is > 0 and <= 86400)) return Fail("--seconds must be more than 0, and at most a day");
+        using var cancel = new CancellationTokenSource();
+        using var onInterrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, c => { c.Cancel = true; cancel.Cancel(); });
+        Console.WriteLine($"{options.Count} bots on {server} for {options.Seconds:0.#} seconds, after they are all in");
+        // A line for every bot that comes and goes, or doesn't care for a message, helps nobody.
+        Log.MinLevel = LogLevel.Error;
+        var report = run(options, cancel.Token);
+        Console.WriteLine(report);
+        Console.WriteLine(report.Good ? "GOOD: the server kept up" : "NOT GOOD: the server did not keep up, or turned some away");
+        return report.Good ? 0 : 1;
+    }
+
+    private static (double Loss, int Delay) Link(Dictionary<string, string> flags)
+    {
+        var loss = Get(flags, "net-loss", 0.0);
+        var delay = Get(flags, "net-delay", 0);
+        if (!(loss is >= 0 and <= 1)) throw new ArgumentException("--net-loss must be a fraction from 0 to 1");
+        if (delay is < 0 or > 10_000) throw new ArgumentException("--net-delay must be 0 to 10000 ms");
+        return (loss, delay);
+    }
+
     private static string SavesOf(string accounts) => Path.Combine(accounts, "saves");
 
     private static int RunZone(Dictionary<string, string> flags, ulong protocolId, double tickRate, Func<NetServerOptions, IZoneHost> createZone,
         Func<NetServerOptions, LobbyOptions, IZoneHost>? createLobby)
     {
-        var loss = Get(flags, "net-loss", 0.0);
-        var delay = Get(flags, "net-delay", 0);
-        if (!(loss is >= 0 and <= 1)) return Fail("--net-loss must be a fraction from 0 to 1");
-        if (delay is < 0 or > 10_000) return Fail("--net-delay must be 0 to 10000 ms");
+        var (loss, delay) = Link(flags);
         var options = new NetServerOptions
         {
             Port = Get(flags, "port", 7777),

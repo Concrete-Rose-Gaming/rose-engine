@@ -35,6 +35,15 @@ public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRul
     public static LobbyServer<PlayerInput> CreateLobby(NetServerOptions options, LobbyOptions lobby, int orbiters = 48) =>
         new(() => new SandboxZone(orbiters), SandboxSimulation.CreateSchema(), CreateRpcSchema(), options, lobby);
 
+    /// <summary>Bots that walk in circles and wave now and then.</summary>
+    public static BotReport RunBots(BotOptions options, CancellationToken cancel) =>
+        Bots.Run<PlayerInput>(options, SandboxSimulation.CreateSchema, CreateRpcSchema, (net, bot, tick) =>
+        {
+            if ((tick + bot) % 40 == 0) net.Send(new Wave());
+            var phase = tick * 0.08f + bot;
+            return PlayerInput.From(new Vector2(MathF.Cos(phase), MathF.Sin(phase)));
+        }, cancel);
+
     public void Attach(IZoneNet server)
     {
         _server = server;

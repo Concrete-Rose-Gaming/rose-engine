@@ -251,6 +251,20 @@ A game of your own puts the address in the client and calls `LoginClient` from i
 token for `NetClient.Connect`, a sentence for the player if it did not work, and a `Session` to keep on the player's
 machine, which signs in the next time without a password.
 
+### How many players does it hold?
+
+Fill a running server with bots, players that are not there, and see:
+
+```sh
+./sandbox-server bots --key server.key --connect <server>:7777 --count 100 --seconds 30
+```
+
+It says whether all of them got in and stayed, whether the server kept its rate for each, the traffic per player and the
+round trip, and ends with GOOD or NOT GOOD (and a matching exit code). Run it on another machine than the server, or both slow
+each other down; the server's own log says how long its ticks take, of the 50 ms there are. `--net-loss` and `--net-delay` make
+the bots' connections bad ones. On a server with `--rooms` they fill room after room. In a game of your own, `Bots.Run` takes what
+your bots do each tick.
+
 ### Private rooms with codes
 
 Run the server with `--rooms` and, instead of one shared zone, each group of friends gets a room of its own:
