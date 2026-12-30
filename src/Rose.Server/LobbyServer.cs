@@ -45,6 +45,8 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     {
         public Room? Room;
         public PlayerName Name;
+        /// <summary>What was saved for them when they came, or when they last left a room.</summary>
+        public string? Saved;
         /// <summary>Has been sent a room's world, so after leaving it must be sent an empty one.</summary>
         public bool HasWorld;
     }
@@ -57,6 +59,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     // By account, so reconnecting does not buy more guesses.
     private readonly Dictionary<ulong, (long Since, int Count)> _wrongCodes = new();
     private readonly World _empty = new();
+    private readonly Arrivals _arrivals;
     private bool _started;
 
     public LobbyServer(Func<IZoneRules<TInput>> createRules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, LobbyOptions? lobby = null, int maxBufferedInputs = 4)
@@ -70,7 +73,8 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         _createRules = createRules;
         _maxBufferedInputs = maxBufferedInputs;
         Net = new NetServer(schema, rpcSchema, options);
-        Net.Connected += OnConnected;
+        _arrivals = new Arrivals(Net, OnArrived);
+        Net.Connected += _arrivals.Add;
         Net.Disconnected += OnDisconnected;
         Net.InputReceived = OnInput;
         Net.ZoneRpcs = c => _clients.TryGetValue(c.ClientId, out var client) && client.Room is { Zone: not null } room ? room.Rpcs : null;
@@ -97,6 +101,14 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     /// <summary>The rules running in a room, or null if there is no such room or it has not started.</summary>
     public IZoneRules<TInput>? RulesOf(RoomCode code) => _rooms.TryGetValue(code, out var room) ? room.Zone?.Rules : null;
 
+    public void RememberPlayers(IPlayerStore store)
+    {
+        if (_started) throw new InvalidOperationException("Before the lobby starts");
+        _arrivals.RememberPlayers(store);
+    }
+
+    public void Forget(ulong account) => _arrivals.Forget(account);
+
     public void Start()
     {
         if (_started) return;
@@ -110,6 +122,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     {
         if (!_started) throw new InvalidOperationException("Start the lobby first");
         Net.Poll();
+        _arrivals.Poll();
         foreach (var room in _rooms.Values) room.Zone?.Tick(room.Members, time);
         foreach (var c in Net.Connections)
         {
@@ -132,7 +145,9 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     {
         if (!_started) return;
         _started = false;
+        foreach (var room in _rooms.Values) room.Zone?.SaveAll(room.Members);
         Net.Stop();
+        _arrivals.Finish();
         foreach (var room in _rooms.Values) room.Zone?.Rules.Shutdown();
         _rooms.Clear();
         _clients.Clear();
@@ -144,15 +159,18 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     public void Dispose()
     {
         Shutdown();
+        _arrivals.Finish();
         Net.Dispose();
     }
 
     // ---- everything below runs inside Net.Poll ----
 
-    private void OnConnected(NetConnection c)
+    /// <summary>Connected, and looked up. Only now does the lobby answer them.</summary>
+    private bool OnArrived(NetConnection c, string? saved)
     {
-        _clients[c.ClientId] = new Client();
+        _clients[c.ClientId] = new Client { Saved = saved };
         Net.Send(c, new LobbyOpened { RoomSize = (byte)_options.RoomSize });
+        return true;
     }
 
     private void OnDisconnected(NetConnection c, string reason)
@@ -221,9 +239,9 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         if (!ReferenceEquals(room.Members[0], c)) { Refuse(c, RoomRefusal.NotLeader); return; }
         var rules = _createRules();
         rules.Attach(room);
-        rules.Init();
-        room.Zone = new Zone<TInput>(rules, _maxBufferedInputs);
-        foreach (var member in room.Members) room.Zone.Join(member);
+        room.Zone = new Zone<TInput>(rules, _maxBufferedInputs, _arrivals.Keeper);
+        room.Zone.Init();
+        foreach (var member in room.Members.ToArray()) Enter(member, _clients[member.ClientId], room.Zone);
         Log.Info($"Room {room.Code} started with {room.Members.Count} player(s)");
         Announce(room);
     }
@@ -234,9 +252,15 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         client.Name = name.IsEmpty ? PlayerName.From($"Player {c.ClientId}") : name;
         c.LastProcessedInput = 0;
         room.Members.Add(c);
-        room.Zone?.Join(c);
+        if (room.Zone is { } zone) Enter(c, client, zone);
         Log.Info($"{client.Name} ({c}) joined room {room.Code}, {room.Members.Count} of {_options.RoomSize}");
         Announce(room);
+    }
+
+    private void Enter(NetConnection c, Client client, Zone<TInput> zone)
+    {
+        if (zone.TryRead(c, client.Saved, out var save)) zone.Join(c, save);
+        else _arrivals.Refuse(c);
     }
 
     private void RemoveFromRoom(NetConnection c, Client client)
@@ -244,7 +268,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         if (client.Room is not { } room) return;
         client.Room = null;
         room.Members.Remove(c);
-        room.Zone?.Leave(c);
+        client.Saved = room.Zone?.Leave(c) ?? client.Saved;
         Log.Info($"{client.Name} ({c}) left room {room.Code}");
         if (room.Members.Count > 0) { Announce(room); return; }
         _rooms.Remove(room.Code);

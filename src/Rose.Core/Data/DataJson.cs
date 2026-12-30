@@ -21,10 +21,11 @@ public static class DataJson
 
     /// <summary>Fill <paramref name="asset"/> from a JSON object. <paramref name="resolve"/> finds referenced assets.</summary>
     /// <param name="anyNumber">Infinity and NaN are allowed too, written as text: for the state of a game, not for data people write.</param>
-    public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf = null, bool anyNumber = false)
+    /// <param name="unknown">Gets the names of properties that are no fields. Without it they are an error, as the typos they would be in a file that a person wrote.</param>
+    public static void Read(DataAsset asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf = null, bool anyNumber = false, List<string>? unknown = null)
     {
         if (root.ValueKind != JsonValueKind.Object) throw new DataException($"{asset}: the file must hold a JSON object");
-        var reader = new Reader(asset.ToString(), root, resolve, idOf, anyNumber);
+        var reader = new Reader(asset.ToString(), root, resolve, idOf, anyNumber, unknown);
         asset.VisitData(reader);
         reader.CheckAllRead(asset.DataTypeName);
     }
@@ -105,7 +106,7 @@ public static class DataJson
     /// Reads fields out of the object in hand. For a list item the "object" is the item itself: <see cref="_item"/>
     /// holds it until the item's one visit takes it.
     /// </summary>
-    private sealed class Reader(string asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf, bool anyNumber) : IDataVisitor
+    private sealed class Reader(string asset, JsonElement root, Func<AssetId, string?, DataAsset?> resolve, Func<string, AssetId?>? idOf, bool anyNumber, List<string>? unknown) : IDataVisitor
     {
         private JsonElement _object = root;
         private JsonElement? _item;
@@ -117,8 +118,11 @@ public static class DataJson
         {
             foreach (var p in _object.EnumerateObject())
                 if (p.Name is not (TypeKey or SourceKey) && !_read.Contains(p.Name))
+                {
+                    if (unknown is not null) { unknown.Add(p.Name); continue; }
                     throw new DataException($"{Where(p.Name)}: {type[(type.LastIndexOf('.') + 1)..]} has no field called '{p.Name}'"
                         + (Closest(p.Name) is { } near ? $" (did you mean '{near}'?)" : ""));
+                }
         }
 
         /// <summary>The field it was most likely meant to be: a word or two out, or a letter or two wrong.</summary>

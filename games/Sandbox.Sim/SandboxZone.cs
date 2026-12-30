@@ -11,7 +11,7 @@ namespace Sandbox.Sim;
 /// connected player, moved by that player's input, a few creatures that find their own way around the map,
 /// and a wave anyone can see.
 /// </summary>
-public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRules<PlayerInput>
+public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRules<PlayerInput>, IRemembersPlayers<SandboxSave>
 {
     /// <summary>Tokens and clients for any other game or wire version are refused.</summary>
     public const ulong ProtocolId = 0x524F5345_53424F58; // "ROSESBOX"
@@ -75,6 +75,23 @@ public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRul
     {
         World.Destroy(player);
         Log.Info($"Player {connection.ClientId} left");
+    }
+
+    public void LoadPlayer(NetConnection connection, Entity player, SandboxSave save)
+    {
+        if (save.Visits++ == 0) return;
+        ref var t = ref World.Get<Transform2D>(player);
+        // The map may have changed since: only a place that is still one to stand on.
+        var place = new Rose.Maps.MapPosition(save.Position, save.Floor);
+        if (SandboxMap.Map.Fits(place, PlayerMovement.BodyRadius)) t.Place = place;
+        Log.Info($"Player {connection.ClientId} is back, visit {save.Visits}");
+    }
+
+    public void SavePlayer(NetConnection connection, Entity player, SandboxSave save)
+    {
+        if (!World.TryGet(player, out Transform2D t)) return;
+        save.Position = t.Place.Position;
+        save.Floor = t.Place.Floor;
     }
 
     public void ApplyInput(NetConnection connection, Entity player, in PlayerInput input, in Time time)

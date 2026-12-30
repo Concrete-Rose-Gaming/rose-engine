@@ -68,6 +68,7 @@ if [[ "$mode" == accounts ]]; then
   # From another process, while the server runs.
   accounts() { "$server" accounts --accounts "$work/accounts" "$@"; }
   accounts --ban alice --reason "testing" && accounts --delete bob && accounts | tee "$work/list"
+  [[ $(ls "$work/accounts/saves" | wc -l) == 1 ]] || { echo "FAIL alice should have something saved, and bob nothing"; ls "$work/accounts/saves"; exit 1; }
   if grep -q "alice.*BANNED testing" "$work/list" && grep -q "^1 account" "$work/list"; then echo "PASS accounts were listed, banned and deleted"; else echo "FAIL accounts"; exit 1; fi
 fi
 kill %1 2>/dev/null || true

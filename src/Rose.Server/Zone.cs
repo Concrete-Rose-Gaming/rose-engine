@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Rose.Data;
 using Rose.Net;
 using Rose.Serialization;
 using Rose.Sim;
@@ -5,12 +8,17 @@ using Rose.Sim;
 namespace Rose.Server;
 
 /// <summary>One running copy of a game's rules and the players in it: what a <see cref="ZoneServer{TInput}"/> has one of and a <see cref="LobbyServer{TInput}"/> has one of per started room.</summary>
-internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInputs) where TInput : unmanaged, IRpcMessage<TInput>
+/// <param name="keeper">Remembers players between visits, if the server has a place for it and the rules have something to remember.</param>
+internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInputs, PlayerKeeper? keeper = null) : IPlayerSaves where TInput : unmanaged, IRpcMessage<TInput>
 {
     private sealed class Player(Entity entity, int maxBuffered)
     {
         public readonly Entity Entity = entity;
         public readonly InputQueue<TInput> Inputs = new(maxBuffered);
+        /// <summary>What the game remembers of them, and that as it was last handed to the keeper.</summary>
+        public DataAsset? Save;
+        public string? Saved;
+        public long SaveAt;
     }
 
     private readonly Dictionary<uint, Player> _players = new();
@@ -29,21 +37,54 @@ internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInpu
     public InputQueue<TInput>? InputsOf(NetConnection connection) =>
         _players.TryGetValue(connection.ClientId, out var p) ? p.Inputs : null;
 
-    public void Join(NetConnection c)
+    private IRemembersPlayers? Remembers => keeper is null ? null : rules as IRemembersPlayers;
+
+    /// <summary>Get the rules ready. Before anyone joins.</summary>
+    public void Init()
+    {
+        Remembers?.AttachSaves(this);
+        rules.Init();
+    }
+
+    /// <summary>Read what was saved for a player. False, with the reason in the log, if this build can't make sense of it.</summary>
+    public bool TryRead(NetConnection c, string? text, out DataAsset? save)
+    {
+        save = Remembers?.NewSave();
+        if (save is null || text is null) return true;
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            var unknown = new List<string>();
+            DataJson.Read(save, doc.RootElement, (_, name) => throw new DataException($"'{name}' is an asset, which a save can't hold: keep its name instead"), anyNumber: true, unknown: unknown);
+            if (unknown.Count > 0) Log.Warn($"What was saved for account {c.AccountId} has {string.Join(", ", unknown)}, which this build doesn't know and won't keep");
+            return true;
+        }
+        catch (Exception ex) when (ex is DataException or JsonException)
+        {
+            Log.Error($"What was saved for account {c.AccountId} can't be read: {ex.Message}");
+            return false;
+        }
+    }
+
+    public void Join(NetConnection c, DataAsset? save = null)
     {
         var entity = rules.SpawnPlayer(c);
         if (!World.IsAlive(entity)) throw new InvalidOperationException("SpawnPlayer returned a dead entity");
         if (!World.GetNetId(entity).IsValid) World.AssignNetId(entity);
         if (!World.Has<NetOwner>(entity)) World.Set(entity, new NetOwner(c.ClientId));
-        _players[c.ClientId] = new Player(entity, maxBufferedInputs);
+        _players[c.ClientId] = new Player(entity, maxBufferedInputs) { Save = save, SaveAt = Environment.TickCount64 + PlayerKeeper.SaveEveryMs };
         c.Tag = entity;
+        if (save is not null) Remembers!.Load(c, entity, save);
     }
 
-    public void Leave(NetConnection c)
+    /// <summary>What was saved for them, if anything is.</summary>
+    public string? Leave(NetConnection c)
     {
-        if (!_players.Remove(c.ClientId, out var p)) return;
+        if (!_players.Remove(c.ClientId, out var p)) return null;
+        Keep(c, p);
         rules.DespawnPlayer(c, p.Entity);
         c.Tag = null;
+        return p.Saved;
     }
 
     /// <summary>False if this client has no player here.</summary>
@@ -65,5 +106,37 @@ internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInpu
             c.LastProcessedInput = p.Inputs.LastProcessed;
         }
         rules.Tick(time);
+        if (Remembers is null) return;
+        var now = Environment.TickCount64;
+        foreach (var c in connections)
+            if (_players.TryGetValue(c.ClientId, out var p) && now >= p.SaveAt) Keep(c, p);
+    }
+
+    /// <summary>Everyone, as one.</summary>
+    public void SaveAll(IReadOnlyList<NetConnection> connections) => SaveNow(connections.ToArray());
+
+    public void SaveNow(params ReadOnlySpan<NetConnection> players)
+    {
+        var changed = new List<(ulong, string)>(players.Length);
+        foreach (var c in players)
+            if (_players.TryGetValue(c.ClientId, out var p) && Write(c, p) is { } text) changed.Add((c.AccountId, text));
+        keeper?.Keep(CollectionsMarshal.AsSpan(changed));
+    }
+
+    private void Keep(NetConnection c, Player p)
+    {
+        if (Write(c, p) is { } text) keeper!.Keep([(c.AccountId, text)]);
+    }
+
+    /// <summary>Null if there is nothing to save, or nothing new.</summary>
+    private string? Write(NetConnection c, Player p)
+    {
+        p.SaveAt = Environment.TickCount64 + PlayerKeeper.SaveEveryMs;
+        if (p.Save is not { } save || c.Forgotten) return null;
+        // A player who is dead or away has no entity to look at: what the game last put in the save stands.
+        if (World.IsAlive(p.Entity)) Remembers!.Save(c, p.Entity, save);
+        var text = DataJson.Write(save, anyNumber: true);
+        if (text == p.Saved) return null;
+        return p.Saved = text;
     }
 }
