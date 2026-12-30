@@ -28,6 +28,7 @@ public sealed class Session : IDisposable
 
     /// <param name="folder">Where to put them. It is made if it is not there.</param>
     /// <param name="program">What it is, for the reports, such as "Rose Editor".</param>
+    /// <summary>Begin the log of this run in a folder, and keep the one of the last run beside it.</summary>
     public Session(string folder, string program)
     {
         (Folder, _program) = (folder, program);
@@ -50,12 +51,14 @@ public sealed class Session : IDisposable
         AppDomain.CurrentDomain.UnhandledException += Unhandled;
     }
 
+    /// <summary>Where the log and reports are.</summary>
     public string Folder { get; }
 
     /// <summary>The time before, the program was gone from one moment to the next: killed, or by a crash that is not one of C#.</summary>
     public bool EndedBadly { get; }
 
     /// <summary>Write a report of what ended the program. Returns its path, or null if that failed too.</summary>
+    /// <param name="why">The exception that ended it.</param>
     public string? Report(Exception why)
     {
         ArgumentNullException.ThrowIfNull(why);

@@ -12,16 +12,33 @@ public sealed class Progress
 {
     private readonly Dictionary<string, object> _values = new(StringComparer.Ordinal);
 
+    /// <summary>The names of everything that is remembered.</summary>
     public IReadOnlyCollection<string> Names => _values.Keys;
+    /// <summary>Whether something is remembered under this name.</summary>
+    /// <param name="name">The name.</param>
     public bool Has(string name) => _values.ContainsKey(name);
+    /// <summary>No longer remember something.</summary>
+    /// <param name="name">The name. One that is not there is no error.</param>
     public void Forget(string name) => _values.Remove(name);
+    /// <summary>Forget everything.</summary>
     public void Clear() => _values.Clear();
 
+    /// <summary>Remember a number.</summary>
+    /// <param name="name">What to call it. What it was before is replaced.</param>
+    /// <param name="value">The number.</param>
     public void Set(string name, double value) => _values[name] = value;
+    /// <summary>Remember a yes or no.</summary>
+    /// <param name="name">What to call it. What it was before is replaced.</param>
+    /// <param name="value">Yes or no.</param>
     public void Set(string name, bool value) => _values[name] = value;
+    /// <summary>Remember a text.</summary>
+    /// <param name="name">What to call it. What it was before is replaced.</param>
+    /// <param name="value">The text.</param>
     public void Set(string name, string value) => _values[name] = value ?? "";
 
     /// <param name="otherwise">What it is while nothing, or something of another kind, was set.</param>
+    /// <summary>A whole number that was remembered.</summary>
+    /// <param name="name">What it is called.</param>
     public int Get(string name, int otherwise) => _values.GetValueOrDefault(name) is double d && Math.Abs(d) <= int.MaxValue ? (int)Math.Round(d) : otherwise;
     /// <inheritdoc cref="Get(string, int)"/>
     public float Get(string name, float otherwise) => _values.GetValueOrDefault(name) is double d ? (float)d : otherwise;

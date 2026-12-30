@@ -9,9 +9,13 @@ public sealed class Texture : IDisposable
 {
     private readonly nint _device;
 
+    /// <summary>The SDL texture, for calls of your own. 0 after it was freed.</summary>
     public nint Handle { get; private set; }
+    /// <summary>The width in pixels.</summary>
     public int Width { get; }
+    /// <summary>The height in pixels.</summary>
     public int Height { get; }
+    /// <summary>What it is called in errors.</summary>
     public string Name { get; }
     /// <summary>Blend between its pixels when it is drawn bigger, smaller or turned. Off for pixel art, on for letters.</summary>
     internal bool Smooth { get; private init; }
@@ -26,9 +30,14 @@ public sealed class Texture : IDisposable
     }
 
     /// <summary>Create the GPU texture and queue its pixels on the uploader.</summary>
+    /// <param name="device">The graphics card.</param>
+    /// <param name="uploader">Takes the pixels to it.</param>
+    /// <param name="file">The picture as Forge built it.</param>
+    /// <param name="name">What to call it in errors.</param>
+    /// <param name="smooth">Blend the pixels when it is drawn bigger, in place of sharp squares.</param>
     public static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name, bool smooth = false) => Create(device, uploader, file, name, forSprites: true, smooth);
 
-    /// <summary>As <see cref="Create(GpuDevice, StagingUploader, TextureFile, string)"/>; textures not drawn as sprites (models) may keep straight alpha.</summary>
+    /// <summary>As <see cref="Create(GpuDevice, StagingUploader, TextureFile, string, bool)"/>; textures not drawn as sprites (models) may keep straight alpha.</summary>
     internal static Texture Create(GpuDevice device, StagingUploader uploader, TextureFile file, string name, bool forSprites, bool smooth = false)
     {
         if (forSprites && file.Format == TexturePixelFormat.Rgba8Straight)
@@ -69,7 +78,11 @@ public sealed class Texture : IDisposable
         return new Texture(device.Handle, Sdl.Check(SDL.CreateGPUTexture(device.Handle, in info), $"SDL_CreateGPUTexture({name})"), width, height, name) { Smooth = smooth };
     }
 
-    /// <summary>A texture to draw pictures into with <see cref="Render.Renderer.DrawInto"/>, and to show like any other.</summary>
+    /// <summary>A texture to draw pictures into with <see cref="Render.Renderer.DrawInto(Texture, Action)"/>, and to show like any other.</summary>
+    /// <param name="device">The graphics card.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="name">What to call it in errors.</param>
     public static Texture CreateTarget(GpuDevice device, int width, int height, string name)
     {
         var info = new SDL.GPUTextureCreateInfo
@@ -85,6 +98,7 @@ public sealed class Texture : IDisposable
 
     internal bool IsTarget { get; private init; }
 
+    /// <summary>Free it on the graphics card.</summary>
     public void Dispose()
     {
         if (Handle == 0) return;

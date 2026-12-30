@@ -42,6 +42,7 @@ public abstract class EditorTool : DataAsset
     public virtual void Window() { }
 
     /// <summary>Lines and words over the scene, every frame while its window is open.</summary>
+    /// <param name="view">What to draw with.</param>
     public virtual void Draw(ISceneView view) { }
 
     /// <summary>A click in the scene while its window is open.</summary>
@@ -52,6 +53,7 @@ public abstract class EditorTool : DataAsset
 
     /// <summary>More for the Inspector, under the fields of a component, with the calls of Dear ImGui. Asked for every component that is shown, whether or not its window is open.</summary>
     /// <returns>True if that changed the component or its object.</returns>
+    /// <param name="component">The component that the Inspector shows.</param>
     public virtual bool Inspect(Behaviour component) => false;
 
     /// <summary>Before the open scene is saved, to put things in order in it.</summary>
@@ -70,18 +72,24 @@ public interface IEditor
     Scene Scene { get; }
     /// <summary>What is selected, in the order of the Objects panel.</summary>
     IReadOnlyList<SceneObject> Selected { get; }
+    /// <summary>Select objects, in place of what is selected.</summary>
+    /// <param name="objects">The objects. Empty selects nothing.</param>
     void Select(IEnumerable<SceneObject> objects);
     /// <summary>
     /// Change the scene in one step for undo. Not needed in <see cref="EditorTool.Run"/>, <see cref="EditorTool.Click"/> and
     /// <see cref="EditorTool.BeforeSave"/>, which are such a step already. From <see cref="EditorTool.Inspect"/> it happens at the end of the frame.
     /// </summary>
+    /// <param name="what">What to call the step in the Edit menu.</param>
+    /// <param name="change">Makes the change.</param>
     void Change(string what, Action change);
     /// <summary>The project's folder, with Content, Scenes, Prefabs and Scripts in it. What a tool writes into Content is built and appears in the panel.</summary>
     string Folder { get; }
     /// <summary>The names of the project's scenes and prefabs.</summary>
     IReadOnlyList<string> Scenes { get; }
+    /// <summary>The names of the prefabs in the project and its plugins.</summary>
     IReadOnlyList<string> Prefabs { get; }
     /// <summary>Read a scene that is not open, to look through it. Changes to it are not kept.</summary>
+    /// <param name="name">The name of the scene.</param>
     Scene ReadScene(string name);
 }
 
@@ -89,9 +97,20 @@ public interface IEditor
 public interface ISceneView
 {
     /// <param name="color">Red, green, blue and how solid, from 0 to 1.</param>
+    /// <summary>A line between two places.</summary>
+    /// <param name="from">Where it begins.</param>
+    /// <param name="to">Where it ends.</param>
+    /// <param name="thickness">How wide it is, in pixels.</param>
     void Line(Vector3 from, Vector3 to, Vector4 color, float thickness = 2);
     /// <summary>The outline of a box that stands straight.</summary>
+    /// <param name="middle">Its middle.</param>
+    /// <param name="size">Its width, height and depth.</param>
+    /// <param name="color">Its colour. The last number is how solid it is.</param>
     void Box(Vector3 middle, Vector3 size, Vector4 color);
+    /// <summary>Words at a place in the scene.</summary>
+    /// <param name="at">The place.</param>
+    /// <param name="text">What they say.</param>
+    /// <param name="color">Their colour. The last number is how solid they are.</param>
     void Text(Vector3 at, string text, Vector4 color);
     /// <summary>Where a click would be now, or null while the mouse is somewhere else.</summary>
     Vector3? Mouse { get; }

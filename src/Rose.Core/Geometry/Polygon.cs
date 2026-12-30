@@ -9,6 +9,7 @@ namespace Rose.Geometry;
 public static class Polygon
 {
     /// <summary>Area of one ring: positive when it winds counter-clockwise (+x right, +y up).</summary>
+    /// <param name="ring">The corners in order.</param>
     public static float SignedArea(ReadOnlySpan<Vector2> ring)
     {
         if (ring.Length < 3) return 0f;
@@ -21,6 +22,7 @@ public static class Polygon
     }
 
     /// <summary>Area-weighted centre of one ring.</summary>
+    /// <param name="ring">The corners in order. At least one.</param>
     public static Vector2 Centroid(ReadOnlySpan<Vector2> ring)
     {
         if (ring.IsEmpty) throw new ArgumentException("A ring needs points", nameof(ring));
@@ -40,6 +42,8 @@ public static class Polygon
     }
 
     /// <summary>Even-odd test over every ring, so points inside a hole are outside the polygon.</summary>
+    /// <param name="rings">The outline, then any holes in it.</param>
+    /// <param name="p">The point.</param>
     public static bool Contains(IReadOnlyList<Vector2[]> rings, Vector2 p)
     {
         var inside = false;
@@ -57,6 +61,7 @@ public static class Polygon
     /// Ear clipping, with holes bridged into the outer ring. Returns counter-clockwise triangles
     /// as points, whichever way the input rings wind. Meant for load time: cost grows with the square of the point count.
     /// </summary>
+    /// <param name="rings">The outline, then any holes in it.</param>
     public static List<Vector2> Triangulate(IReadOnlyList<Vector2[]> rings)
     {
         if (rings.Count == 0) return [];
@@ -98,6 +103,8 @@ public static class Polygon
     }
 
     /// <summary>A copy of <paramref name="ring"/> wound the way asked.</summary>
+    /// <param name="ring">The corners in order. They are not changed.</param>
+    /// <param name="counterClockwise">Which way round the copy goes.</param>
     public static List<Vector2> Oriented(ReadOnlySpan<Vector2> ring, bool counterClockwise)
     {
         var list = new List<Vector2>(ring.Length);

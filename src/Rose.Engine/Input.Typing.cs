@@ -4,6 +4,8 @@ using SDL3;
 namespace Rose;
 
 /// <summary>What was typed: text, or a key that edits.</summary>
+/// <param name="Text">The letters, or empty.</param>
+/// <param name="Key">The key, such as Backspace, or None for text.</param>
 public readonly record struct Typed(string Text, Key Key);
 
 public sealed partial class Input
@@ -22,12 +24,15 @@ public sealed partial class Input
         IsTyping = true;
     }
 
+    /// <summary>Stop taking typed text. Keys are for the game again.</summary>
     public void StopTyping() => IsTyping = false;
 
     /// <summary>What was typed since <see cref="StartTyping"/>, one at a time.</summary>
+    /// <param name="typed">The next piece, when the result is true.</param>
     public bool TakeTyped(out Typed typed) => _typed.TryDequeue(out typed);
 
     /// <summary>Feed typed text (the engine does this; tests can too).</summary>
+    /// <param name="text">What was typed.</param>
     public void Type(string text)
     {
         if (IsTyping) _typed.Enqueue(new Typed(text, Key.None));

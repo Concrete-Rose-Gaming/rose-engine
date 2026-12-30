@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- What code editors say about it. DocumentationTests checks that everything has a description, and leaves out what needs none, such as overrides. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
   <!-- What tools for Rose Editor are written against: a project's own, and those of plugins. The editor has the other side of it. -->
   <ItemGroup>
     <ProjectReference Include="../Rose.Scenes/Rose.Scenes.csproj" />

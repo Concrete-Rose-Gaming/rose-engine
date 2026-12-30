@@ -11,9 +11,13 @@ namespace Rose.Render;
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct SpriteInstance
 {
+    /// <summary>Where its <see cref="Origin"/> is in the world.</summary>
     public Vector3 Position;
+    /// <summary>How far it is turned, in radians.</summary>
     public float Rotation;
+    /// <summary>How big it is, in world units.</summary>
     public Vector2 Size;
+    /// <summary>The point that it is placed and turned by, as a part of its size: (0.5, 0.5) is the middle.</summary>
     public Vector2 Origin;
     /// <summary>UV rectangle: x, y of the top-left corner, then width, height (0..1 texture space).</summary>
     public Vector4 Uv;
@@ -27,6 +31,7 @@ public struct SpriteInstance
 /// </summary>
 public sealed class SpriteBatch
 {
+    /// <summary>The whole of a texture.</summary>
     public static readonly Vector4 FullUv = new(0, 0, 1, 1);
 
     private Entry[] _entries = new Entry[256];
@@ -42,12 +47,20 @@ public sealed class SpriteBatch
         public SpriteInstance Instance;
     }
 
+    /// <summary>Sprites that are drawn in one call.</summary>
+    /// <param name="Texture">The picture that they share.</param>
+    /// <param name="First">The first of them in <see cref="Instances"/>.</param>
+    /// <param name="Count">How many.</param>
     public readonly record struct Batch(Handle<Texture> Texture, int First, int Count);
 
+    /// <summary>How many sprites there are.</summary>
     public int Count => _count;
+    /// <summary>The sprites in groups that are each drawn in one call.</summary>
     public IReadOnlyList<Batch> Batches => _batches;
+    /// <summary>The sprites in the order they are drawn in.</summary>
     public ReadOnlySpan<SpriteInstance> Instances => _sorted.AsSpan(0, _count);
 
+    /// <summary>Forget all sprites, for the next frame.</summary>
     public void Clear()
     {
         _count = 0;
@@ -55,6 +68,14 @@ public sealed class SpriteBatch
     }
 
     /// <summary>Draw a sprite. <paramref name="origin"/> is the pivot in 0..1 of the sprite's size (0.5,0.5 = centre).</summary>
+    /// <param name="texture">The picture.</param>
+    /// <param name="position">Where its origin goes. A higher z is further back.</param>
+    /// <param name="size">How big it is, in world units.</param>
+    /// <param name="uv">Which part of the picture: left, top, width and height, from 0 to 1. Null is all of it.</param>
+    /// <param name="color">Multiplies its colours. Null leaves them as they are.</param>
+    /// <param name="rotation">How far it is turned, in radians.</param>
+    /// <param name="origin">Null is the middle.</param>
+    /// <param name="layer">Higher layers are drawn over lower ones.</param>
     public void Draw(Handle<Texture> texture, Vector3 position, Vector2 size, Vector4? uv = null, Vector4? color = null,
         float rotation = 0f, Vector2? origin = null, int layer = 0)
     {
@@ -78,6 +99,13 @@ public sealed class SpriteBatch
         _count++;
     }
 
+    /// <summary>Draw a whole picture around its middle.</summary>
+    /// <param name="texture">The picture.</param>
+    /// <param name="position">Where its middle goes.</param>
+    /// <param name="size">How big it is, in world units.</param>
+    /// <param name="color">Multiplies its colours. Null leaves them as they are.</param>
+    /// <param name="rotation">How far it is turned, in radians.</param>
+    /// <param name="layer">Higher layers are drawn over lower ones.</param>
     public void Draw(Handle<Texture> texture, Vector2 position, Vector2 size, Vector4? color = null, float rotation = 0f, int layer = 0) =>
         Draw(texture, new Vector3(position, 0f), size, null, color, rotation, null, layer);
 
@@ -85,6 +113,14 @@ public sealed class SpriteBatch
     /// Draw one frame of a sprite sheet with its pivot at <paramref name="position"/>. <paramref name="scale"/>
     /// multiplies the sprite's pixel size; <paramref name="flipX"/> mirrors it around the pivot. Empty frames draw nothing.
     /// </summary>
+    /// <param name="sheet">The sprite.</param>
+    /// <param name="frame">Which frame, from 0.</param>
+    /// <param name="position">Where its pivot goes. A higher z is further back.</param>
+    /// <param name="scale">World units for one pixel of the sprite.</param>
+    /// <param name="color">Multiplies its colours. Null leaves them as they are.</param>
+    /// <param name="rotation">How far it is turned, in radians.</param>
+    /// <param name="layer">Higher layers are drawn over lower ones.</param>
+    /// <param name="flipX">Swap left and right.</param>
     public void Draw(Rose.Assets.SpriteSheet sheet, int frame, Vector3 position, float scale = 1f, Vector4? color = null,
         float rotation = 0f, int layer = 0, bool flipX = false)
     {

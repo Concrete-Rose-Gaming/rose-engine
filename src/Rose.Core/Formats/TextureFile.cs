@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 
 namespace Rose.Formats;
 
+/// <summary>How the pixels of a texture are stored.</summary>
 public enum TexturePixelFormat : uint
 {
     /// <summary>8-bit RGBA, byte order R,G,B,A, premultiplied alpha.</summary>
@@ -17,16 +18,24 @@ public enum TexturePixelFormat : uint
 /// </summary>
 public sealed class TextureFile
 {
+    /// <summary>The first four bytes of a compiled texture file.</summary>
     public const uint Magic = 0x58455452; // "RTEX"
+    /// <summary>The version of the format that this engine reads and writes.</summary>
     public const uint Version = 1;
     /// <summary>Largest width or height accepted anywhere (Forge rejects bigger sources at build time).</summary>
     public const int MaxDimension = 16384;
 
+    /// <summary>How the pixels are stored.</summary>
     public required TexturePixelFormat Format { get; init; }
+    /// <summary>The width in pixels.</summary>
     public required int Width { get; init; }
+    /// <summary>The height in pixels.</summary>
     public required int Height { get; init; }
+    /// <summary>The picture, then smaller copies of it for further away, each half the size.</summary>
     public required byte[][] Mips { get; init; }
 
+    /// <summary>Write the file in its compiled form.</summary>
+    /// <param name="stream">Where to write it. It is left open.</param>
     public void Write(Stream stream)
     {
         using var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
@@ -43,6 +52,8 @@ public sealed class TextureFile
         }
     }
 
+    /// <summary>Read a compiled texture. Throws an InvalidDataException when it is something else, damaged, or of another version.</summary>
+    /// <param name="data">The bytes of the file.</param>
     public static TextureFile Read(ReadOnlySpan<byte> data)
     {
         var r = new SpanReader(data);

@@ -7,16 +7,23 @@ namespace Rose.Scenes;
 /// <summary>Text in the scene: a sign, a name over a head. In 3D it always faces the player and shows in front of everything.</summary>
 public sealed partial class Label : Behaviour
 {
+    /// <summary>{Jump} in it shows the key for that control.</summary>
     [DataTip("{Jump} in it shows the key for that control.")]
     [DataLines] public string Text = "Text";
+    /// <summary>A .ttf or .otf file in Content. Leave empty for the engine's own font.</summary>
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
     [DataKind(AssetKind.Font)] public AssetId Font;
+    /// <summary>How high a line of letters is. Around 32 suits a 2D scene, around 0.5 a 3D one.</summary>
     [DataTip("How high a line of letters is. Around 32 suits a 2D scene, around 0.5 a 3D one.")]
     public float Size = 32;
+    /// <summary>Its colour. The last number is how solid it is.</summary>
     public Vector4 Color = Vector4.One;
+    /// <summary>How several lines stand to each other.</summary>
     public TextAlign Align = TextAlign.Center;
+    /// <summary>Where a line goes on in the next. 0 never breaks a line by itself.</summary>
     [DataTip("Where a line goes on in the next. 0 never breaks a line by itself.")]
     public float Wrap;
+    /// <summary>Higher layers are drawn over lower ones.</summary>
     [DataTip("Higher layers are drawn over lower ones.")]
     public int Layer = 10;
 

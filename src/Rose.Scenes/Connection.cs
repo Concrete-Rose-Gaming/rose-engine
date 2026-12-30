@@ -1,5 +1,6 @@
 namespace Rose.Scenes;
 
+/// <summary>Whether the game is played on a server.</summary>
 public enum ConnectionState
 {
     /// <summary>The game runs here alone.</summary>

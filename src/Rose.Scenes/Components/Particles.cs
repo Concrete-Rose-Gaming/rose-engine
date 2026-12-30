@@ -7,50 +7,71 @@ namespace Rose.Scenes;
 
 /// <summary>
 /// Many small pictures that come out of the object, drift and go: fire, smoke, sparks, snow. They leave along its up direction,
-/// so turn the object to aim them. A script can let some out at once with <see cref="Emit"/>.
+/// so turn the object to aim them. A script can let some out at once with <see cref="Emit(int)"/>.
 /// </summary>
 public sealed partial class Particles : Behaviour
 {
+    /// <summary>A PNG file in Content. Leave empty for a soft dot.</summary>
     [DataTip("A PNG file in Content. Leave empty for a soft dot.")]
     [DataKind(AssetKind.Texture)] public AssetId Picture;
+    /// <summary>Off lets no more out. Those that are out already go on.</summary>
     [DataTip("Off lets no more out. Those that are out already go on.")]
     public bool On = true;
+    /// <summary>How many come out in a second.</summary>
     [DataTip("How many come out in a second.")]
     public float Rate = 20;
+    /// <summary>How many come out at once when it starts: for a bang, with a Rate of 0.</summary>
     [DataTip("How many come out at once when it starts: for a bang, with a Rate of 0.")]
     public int Burst;
+    /// <summary>When it starts, it is as if it had been on for a while: for snow and fog, which are there already.</summary>
     [DataTip("When it starts, it is as if it had been on for a while: for snow and fog, which are there already.")]
     public bool StartFull;
+    /// <summary>How long each one lasts, in seconds.</summary>
     [DataTip("How long each one lasts, in seconds.")]
     public float Life = 1.5f;
+    /// <summary>How much they differ from each other in how long they last, how fast and how big they are.</summary>
     [DataRange(0, 1)] [DataTip("How much they differ from each other in how long they last, how fast and how big they are.")]
     public float Variety = 0.3f;
+    /// <summary>They come out anywhere in a box of this size. 0, 0, 0 is one point.</summary>
     [DataTip("They come out anywhere in a box of this size. 0, 0, 0 is one point.")]
     public Vector3 Area;
+    /// <summary>How fast they come out, in units per second. Around 150 suits a 2D scene, around 2 a 3D one.</summary>
     [DataTip("How fast they come out, in units per second. Around 150 suits a 2D scene, around 2 a 3D one.")]
     public float Speed = 2;
+    /// <summary>How far from straight up they may go, in degrees. 0 is a jet, 180 is every way.</summary>
     [DataRange(0, 180)] [DataTip("How far from straight up they may go, in degrees. 0 is a jet, 180 is every way.")]
     public float Spread = 20;
+    /// <summary>How fast they fall, in units per second per second. Below 0 they rise.</summary>
     [DataTip("How fast they fall, in units per second per second. Below 0 they rise.")]
     public float Gravity;
+    /// <summary>How soon the air stops them. 0 is not at all.</summary>
     [DataRange(0, 10)] [DataTip("How soon the air stops them. 0 is not at all.")]
     public float Drag;
+    /// <summary>Degrees per second. Each one turns this way or the other.</summary>
     [DataTip("Degrees per second. Each one turns this way or the other.")]
     public float Turning;
+    /// <summary>How big they are when they come out.</summary>
     [DataTip("How big they are when they come out.")]
     public float Size = 0.3f;
+    /// <summary>How big they are when they go.</summary>
     [DataTip("How big they are when they go.")]
     public float EndSize = 0.3f;
+    /// <summary>Their colour when they come out. The last number is how solid they are.</summary>
     [DataTip("Their colour when they come out. The last number is how solid they are.")]
     public Vector4 Color = Vector4.One;
+    /// <summary>Their colour when they go.</summary>
     [DataTip("Their colour when they go.")]
     public Vector4 EndColor = new(1, 1, 1, 0);
+    /// <summary>They add their light to what is behind them, as fire, sparks and magic do. Smoke and snow cover it.</summary>
     [DataTip("They add their light to what is behind them, as fire, sparks and magic do. Smoke and snow cover it.")]
     public bool Shine;
+    /// <summary>They stay where they came out when the object moves on, as smoke does. Off, they move and turn with it.</summary>
     [DataTip("They stay where they came out when the object moves on, as smoke does. Off, they move and turn with it.")]
     public bool StayBehind = true;
+    /// <summary>Takes the object out of the scene when the last one is gone and no more come. For a bang that a script spawns.</summary>
     [DataTip("Takes the object out of the scene when the last one is gone and no more come. For a bang that a script spawns.")]
     public bool RemoveWhenDone;
+    /// <summary>2D: higher layers are drawn over lower ones.</summary>
     [DataTip("2D: higher layers are drawn over lower ones.")]
     public int Layer = 5;
 
@@ -76,6 +97,7 @@ public sealed partial class Particles : Behaviour
     internal Vector3 PlaceOf(int i) => StayBehind ? _all[i].Position : Vector3.Transform(_all[i].Position, Object.World);
 
     /// <summary>Let some out now, whether it is <see cref="On"/> or not.</summary>
+    /// <param name="count">How many.</param>
     public void Emit(int count) => Emit(count, 0, 1);
 
     private void Emit(int count, float seconds, float first)

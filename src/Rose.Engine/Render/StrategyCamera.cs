@@ -13,10 +13,13 @@ public sealed class StrategyCamera
     private float _distance = 100f, _distanceTarget = 100f;
     private float _yaw, _yawTarget;
 
+    /// <summary>The closest it can zoom in, in units from the ground it looks at.</summary>
     public float MinDistance { get; set; } = 10f;
+    /// <summary>The furthest it can zoom out, in units from the ground it looks at.</summary>
     public float MaxDistance { get; set; } = 1000f;
     /// <summary>Downward angle in radians when closest and when furthest away.</summary>
     public float NearPitch { get; set; } = 0.65f;
+    /// <summary>How steeply it looks down when it is zoomed out, in radians.</summary>
     public float FarPitch { get; set; } = 1.2f;
     /// <summary>The focus stays inside this ground rectangle (x, z).</summary>
     public (Vector2 Min, Vector2 Max) Bounds { get; set; } = (new(float.MinValue), new(float.MaxValue));
@@ -25,6 +28,7 @@ public sealed class StrategyCamera
 
     /// <summary>The ground point (x, z) at the centre of the view.</summary>
     public Vector2 Focus => _focus;
+    /// <summary>How far it is now from the ground it looks at.</summary>
     public float Distance => _distance;
     /// <summary>Radians clockwise from north (+z), seen from above.</summary>
     public float Yaw => _yaw;
@@ -37,9 +41,13 @@ public sealed class StrategyCamera
             return MaxDistance <= min ? 0f : Math.Clamp(MathF.Log(MathF.Max(_distance, min) / min) / MathF.Log(MaxDistance / min), 0f, 1f);
         }
     }
+    /// <summary>How steeply it looks down now, in radians.</summary>
     public float Pitch => float.Lerp(NearPitch, FarPitch, ZoomLevel);
 
     /// <summary>Go there at once, without easing.</summary>
+    /// <param name="focus">The place on the ground to look at, as x and z.</param>
+    /// <param name="distance">How far from it.</param>
+    /// <param name="yaw">Which way it looks, in radians.</param>
     public void Snap(Vector2 focus, float distance, float yaw)
     {
         MoveTo(focus, distance, yaw);
@@ -47,6 +55,9 @@ public sealed class StrategyCamera
     }
 
     /// <summary>Glide there.</summary>
+    /// <param name="focus">The place on the ground to look at, as x and z.</param>
+    /// <param name="distance">How far from it. Null: as it is.</param>
+    /// <param name="yaw">Which way it looks, in radians. Null: as it is.</param>
     public void MoveTo(Vector2 focus, float? distance = null, float? yaw = null)
     {
         _focusTarget = Vector2.Clamp(focus, Bounds.Min, Bounds.Max);
@@ -60,6 +71,8 @@ public sealed class StrategyCamera
     }
 
     /// <summary>Keyboard panning: x is right, y is up the screen. Faster when zoomed out.</summary>
+    /// <param name="direction">Which way, at most 1 long.</param>
+    /// <param name="seconds">The time since the last frame.</param>
     public void Pan(Vector2 direction, float seconds)
     {
         var local = direction * (_distanceTarget * 0.9f * seconds);
@@ -69,9 +82,12 @@ public sealed class StrategyCamera
     }
 
     /// <summary>Turn around the focus, in radians.</summary>
+    /// <param name="radians">How far.</param>
     public void Rotate(float radians) => _yawTarget += radians;
 
     /// <summary>Zoom by wheel steps (positive is closer), holding the ground point <paramref name="towards"/> roughly in place.</summary>
+    /// <param name="steps">How many steps of the wheel.</param>
+    /// <param name="towards">A place on the ground, as x and z. Null: the middle.</param>
     public void Zoom(float steps, Vector2? towards = null)
     {
         var before = _distanceTarget;
@@ -81,6 +97,10 @@ public sealed class StrategyCamera
     }
 
     /// <summary>Grab the map: the ground under <paramref name="from"/> moves to <paramref name="to"/> (screen pixels).</summary>
+    /// <param name="from">Where the mouse was.</param>
+    /// <param name="to">Where it is now.</param>
+    /// <param name="viewportWidth">The width of the picture in pixels.</param>
+    /// <param name="viewportHeight">The height of the picture in pixels.</param>
     public void Drag(Vector2 from, Vector2 to, float viewportWidth, float viewportHeight)
     {
         var camera = new Camera();
@@ -93,6 +113,10 @@ public sealed class StrategyCamera
     }
 
     /// <summary>The ground point (x, z at height 0) under a screen pixel, if the pixel is below the horizon.</summary>
+    /// <param name="camera">The camera that it is seen through.</param>
+    /// <param name="screen">The pixel.</param>
+    /// <param name="viewportWidth">The width of the picture in pixels.</param>
+    /// <param name="viewportHeight">The height of the picture in pixels.</param>
     public static Vector2? Ground(Camera camera, Vector2 screen, float viewportWidth, float viewportHeight)
     {
         var ray = camera.ScreenToRay(screen, viewportWidth, viewportHeight);
@@ -101,6 +125,8 @@ public sealed class StrategyCamera
         return new Vector2(p.X, p.Z);
     }
 
+    /// <summary>Glide on towards where it is going. Call it once a frame.</summary>
+    /// <param name="seconds">The time since the last frame.</param>
     public void Update(float seconds)
     {
         var t = 1f - MathF.Exp(-Response * Math.Max(0f, seconds));
@@ -110,6 +136,7 @@ public sealed class StrategyCamera
     }
 
     /// <summary>Point a camera from here, in perspective, with clip planes that fit the distance.</summary>
+    /// <param name="camera">The camera to change.</param>
     public void Apply(Camera camera)
     {
         camera.Orthographic = false;

@@ -15,6 +15,11 @@ public static class MapMover
     /// Walk by <paramref name="delta"/>. A body that starts somewhere it cannot stand does not move:
     /// place it with <see cref="TileMap.TryFindNearest"/> first.
     /// </summary>
+    /// <param name="map">The map to walk on.</param>
+    /// <param name="from">Where the body is.</param>
+    /// <param name="delta">How far to go.</param>
+    /// <param name="radius">Half the width of the body.</param>
+    /// <returns>Where it ends up, which can be on another floor.</returns>
     public static MapPosition Move(TileMap map, MapPosition from, Vector2 delta, float radius)
     {
         ArgumentNullException.ThrowIfNull(map);

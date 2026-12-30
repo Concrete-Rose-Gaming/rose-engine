@@ -7,6 +7,21 @@ object with **+ Add component**.
 You can write in the editor, or in a program such as Visual Studio Code: scripts are ordinary files in the project's `Scripts` folder, and the
 editor notices when they change.
 
+## Visual Studio Code and Visual Studio
+
+Both know the engine. Point at anything in a script, such as `Scene.Spawn`, to read what it does, what it needs and what it gives back. They also
+complete names while you type, and underline mistakes.
+
+1. Install one of the two, and the free .NET SDK, version 10, from dotnet.microsoft.com/download. Visual Studio brings it, if it is new enough
+   for .NET 10. Only the code editor needs it: Rose Editor, and the games you make, don't.
+2. In Rose Editor, choose **Project > Open in a code editor**. Visual Studio Code opens if it is there, or else Visual Studio.
+3. The first time, Visual Studio Code offers to install its extension for C#. Accept that, and give it a minute.
+
+Open the whole project folder, or the `.sln` file in it, and not one script by itself: a script alone doesn't know the engine. A project that comes from
+somebody else has to be opened in Rose Editor once before that, which puts the engine's descriptions into it.
+
+Play and export from Rose Editor as always. It compiles the scripts by itself, and the **Console** has the last word on mistakes.
+
 ## What a script looks like
 
 ```csharp

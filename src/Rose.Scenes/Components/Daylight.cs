@@ -12,18 +12,25 @@ public sealed partial class Daylight : Behaviour
 {
     private static readonly SceneLighting Usual = new();
 
+    /// <summary>The colour of the sun, or the moon. Used by scenes with realistic light, as are the four below.</summary>
     [DataColor] [DataTip("The colour of the sun, or the moon. Used by scenes with realistic light, as are the four below.")]
     public Vector3 SunColor = Usual.SunColor;
+    /// <summary>1 is a bright day, 0.3 the light of the moon in a film. 0 is no sun and no shadows.</summary>
     [DataRange(0, 3)] [DataTip("1 is a bright day, 0.3 the light of the moon in a film. 0 is no sun and no shadows.")]
     public float SunStrength = 1;
+    /// <summary>The colour of the light from above, which reaches the shade too.</summary>
     [DataColor] [DataTip("The colour of the light from above, which reaches the shade too.")]
     public Vector3 SkyColor = Usual.SkyColor;
+    /// <summary>The colour of the light that comes back from the ground.</summary>
     [DataColor] [DataTip("The colour of the light that comes back from the ground.")]
     public Vector3 GroundColor = Usual.GroundColor;
+    /// <summary>How strong the light from the sky and the ground is. 1 is a bright day.</summary>
     [DataRange(0, 3)] [DataTip("How strong the light from the sky and the ground is. 1 is a bright day.")]
     public float SkyStrength = 1;
+    /// <summary>How far from the camera fog begins, in units. It has the colour of the scene's background.</summary>
     [DataTip("How far from the camera fog begins, in units. It has the colour of the scene's background.")]
     public float FogFrom = 20;
+    /// <summary>How far from the camera there is only fog. 0 is no fog.</summary>
     [DataTip("How far from the camera there is only fog. 0 is no fog.")]
     public float FogTo;
 

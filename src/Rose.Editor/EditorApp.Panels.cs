@@ -423,6 +423,8 @@ internal sealed unsafe partial class EditorApp
         {
             if (ImGui.MenuItem("Settings...")) _showProject = true;
             if (ImGui.MenuItem("New script...")) Ask("New script");
+            if (ImGui.MenuItem("Open in a code editor")) OpenInCodeEditor();
+            ImGui.SetItemTooltip("Visual Studio Code or Visual Studio: point at something of the engine there to read what it does");
             if (ImGui.MenuItem("Open folder")) SDL.OpenURL(new Uri(_project!.Root).AbsoluteUri);
             if (ImGui.MenuItem("Build", "", false, _building is null)) StartBuild();
             ImGui.SetItemTooltip("Happens by itself when a file in Content or Scripts changes");
@@ -1310,6 +1312,13 @@ internal sealed unsafe partial class EditorApp
         return (from, from + System.Text.Encoding.UTF8.GetByteCount(text.AsSpan(start, stop - start)));
     }
 
+    private void OpenInCodeEditor(string? script = null)
+    {
+        if (_project!.OpenInCodeEditor(script)) return;
+        Log.Warn("Found neither Visual Studio Code nor Visual Studio. Help > Contents > Scripts says how to get one.");
+        if (script is not null) SDL.OpenURL(new Uri(script).AbsoluteUri);
+    }
+
     private void DrawScripts()
     {
         if (_openScripts.Count == 0) return;
@@ -1327,7 +1336,12 @@ internal sealed unsafe partial class EditorApp
                 {
                     if (ImGui.Button("Save") || (s.Unsaved && ImGui.GetIO().KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.S, false))) Attempt(s.Save);
                     ImGui.SameLine();
-                    if (ImGui.Button("Open in another program")) SDL.OpenURL(new Uri(s.Path).AbsoluteUri);
+                    if (ImGui.Button("Open in another program"))
+                    {
+                        if (Path.GetExtension(s.Path) == ".cs") OpenInCodeEditor(s.Path);
+                        else SDL.OpenURL(new Uri(s.Path).AbsoluteUri);
+                    }
+                    ImGui.SetItemTooltip("Scripts open with the whole project, so that Visual Studio Code or Visual Studio knows the engine");
                     if (_problems.Concat(_shaderProblems).Concat(_toolProblems).FirstOrDefault(p => p.File == s.Path) is { } problem)
                     {
                         ImGui.SameLine();

@@ -49,6 +49,7 @@ public partial struct AnimationTrack
 
     /// <summary>What it is at a moment. Before the first key it is as at that, and after the last as at the last.</summary>
     /// <param name="steps">Of something with nothing in between, such as a picture.</param>
+    /// <param name="seconds">The moment in the clip.</param>
     public readonly (Vector4 Value, AssetId Asset) At(float seconds, bool steps = false)
     {
         if (Keys is not { Count: > 0 }) return default;
@@ -67,11 +68,13 @@ public partial struct AnimationTrack
 [DataStruct]
 public partial struct AnimationClip
 {
+    /// <summary>What it is called. Scripts play it by this name.</summary>
     public string Name;
     /// <summary>In seconds.</summary>
     public float Length;
     /// <summary>Starts again when it is over.</summary>
     public bool Loop;
+    /// <summary>What it moves, each with its keys.</summary>
     public List<AnimationTrack> Tracks;
 
     /// <summary>Put an object, and what hangs on it, as the clip has it at a moment.</summary>
@@ -164,10 +167,13 @@ public partial struct AnimationClip
 /// </summary>
 public sealed partial class Animations : Behaviour
 {
+    /// <summary>The clip that plays by itself when the scene starts. Empty: none, until a script plays one.</summary>
     [DataTip("The clip that plays by itself when the scene starts. Empty: none, until a script plays one.")]
     public string StartWith = "";
+    /// <summary>Goes on while a menu makes the game stand still: for animations of the menu itself.</summary>
     [DataTip("Goes on while a menu makes the game stand still: for animations of the menu itself.")]
     public bool WhilePaused;
+    /// <summary>The animations of this object.</summary>
     public List<AnimationClip> Clips = new();
 
     private string? _playing;
@@ -186,6 +192,7 @@ public sealed partial class Animations : Behaviour
     /// left it: a door that has opened stays open.
     /// </summary>
     /// <param name="fade">Seconds to go over into it from how things are now, without a jump.</param>
+    /// <param name="clip">The name of the clip. One that is not there writes a warning, and nothing changes.</param>
     public void Play(string clip, float fade = 0)
     {
         if (Find(clip) < 0)

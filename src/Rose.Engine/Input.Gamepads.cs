@@ -29,9 +29,12 @@ public sealed partial class Input
     /// <summary>The player last pressed something on a gamepad, not a key: texts can say which button to press accordingly.</summary>
     public bool UsesPad { get; private set; }
 
+    /// <summary>Whether something on a gamepad is held down now. With several gamepads any of them counts.</summary>
+    /// <param name="button">The button, trigger or stick direction.</param>
     public bool IsDown(PadButton button) => (uint)button < (uint)_padDown.Length && _padDown[(int)button];
 
     /// <summary>Where a stick is pushed, at most 1 long, +y up. Exactly zero at rest. With several gamepads, the one pushed furthest.</summary>
+    /// <param name="stick">Which stick.</param>
     public Vector2 Stick(PadStick stick)
     {
         var best = Vector2.Zero;
@@ -44,6 +47,7 @@ public sealed partial class Input
     }
 
     /// <summary>How far something on a gamepad is pressed, from 0 to 1. Buttons are always all the way.</summary>
+    /// <param name="button">The button, trigger or stick direction.</param>
     public float Pressed(PadButton button)
     {
         if (button == _spent || button == PadButton.None) return 0;
@@ -75,6 +79,9 @@ public sealed partial class Input
     }
 
     /// <summary>Feed a gamepad's button (the engine does this; tests can too).</summary>
+    /// <param name="button">The button.</param>
+    /// <param name="down">Pressed or let go.</param>
+    /// <param name="pad">Which gamepad.</param>
     public void SetPad(PadButton button, bool down, uint pad = 0)
     {
         if (button is PadButton.None or > PadButton.Right) return;
@@ -90,6 +97,9 @@ public sealed partial class Input
     }
 
     /// <summary>Feed where a stick is, from -1 to 1 each way, +y up (the engine does this; tests can too).</summary>
+    /// <param name="stick">Which stick.</param>
+    /// <param name="raw">Where it is.</param>
+    /// <param name="pad">Which gamepad.</param>
     public void SetStick(PadStick stick, Vector2 raw, uint pad = 0)
     {
         var length = raw.Length();
@@ -101,6 +111,9 @@ public sealed partial class Input
     }
 
     /// <summary>Feed how far a trigger is pulled, from 0 to 1 (the engine does this; tests can too).</summary>
+    /// <param name="trigger">The left or the right trigger.</param>
+    /// <param name="raw">How far.</param>
+    /// <param name="pad">Which gamepad.</param>
     public void SetTrigger(PadButton trigger, float raw, uint pad = 0)
     {
         var v = Math.Clamp((raw - TriggerRest) / (1 - TriggerRest), 0, 1);
@@ -185,7 +198,9 @@ public sealed partial class Input
 
     /// <summary>The next thing pressed is kept for <see cref="TakeCaught"/> and does nothing else: to ask the player for a key.</summary>
     public void Catch() => (_catching, _caught) = (true, null);
+    /// <summary>No longer wait for the player to choose a key.</summary>
     public void StopCatching() => (_catching, _caught) = (false, null);
+    /// <summary>Whether it waits for the player to press what a control shall be, and gives nothing to the game until then.</summary>
     public bool IsCatching => _catching;
 
     /// <summary>What was pressed since <see cref="Catch"/>, once.</summary>
@@ -204,6 +219,7 @@ public sealed partial class Input
     }
 
     /// <summary>What players call it: "Space", "Left mouse", "A". Letters are those of the player's own keyboard, and a gamepad's its own.</summary>
+    /// <param name="b">The key, mouse button or gamepad button.</param>
     public string NameOf(InputBinding b)
     {
         if (b.Mouse != MouseButton.None) return b.Mouse switch { MouseButton.Back => "Mouse back", MouseButton.Forward => "Mouse forward", _ => $"{b.Mouse} mouse" };

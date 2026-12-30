@@ -14,6 +14,9 @@ namespace Rose;
 public static class SpriteAnimation
 {
     /// <summary>The frame index showing <paramref name="seconds"/> after <paramref name="tag"/> started.</summary>
+    /// <param name="frames">All frames of the sprite.</param>
+    /// <param name="tag">Which of them play, which way and how often.</param>
+    /// <param name="seconds">The time since it started.</param>
     public static int FrameAt(IReadOnlyList<SpriteFrame> frames, SpriteTag tag, double seconds) =>
         FrameAt(frames, tag, seconds, out _);
 
@@ -74,6 +77,8 @@ public static class SpriteAnimation
     }
 
     /// <summary>Length of one play of the tag in seconds (one cycle for a looping tag).</summary>
+    /// <param name="frames">All frames of the sprite.</param>
+    /// <param name="tag">The tag to measure.</param>
     public static double Length(IReadOnlyList<SpriteFrame> frames, SpriteTag tag)
     {
         ArgumentNullException.ThrowIfNull(frames);
@@ -95,6 +100,7 @@ public static class SpriteAnimation
     }
 
     /// <summary>A tag covering every frame, played forward and looping: what a sprite without tags plays.</summary>
+    /// <param name="frameCount">How many frames the sprite has.</param>
     public static SpriteTag WholeSprite(int frameCount) => new("", 0, frameCount - 1, AnimationDirection.Forward, 0);
 
     private static int FrameOfStep(SpriteTag tag, int step, int n, bool pingPong, bool startsReversed)
