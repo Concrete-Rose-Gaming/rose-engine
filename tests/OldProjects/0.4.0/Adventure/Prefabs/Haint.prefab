@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 9,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Haint",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Haint",
+  "Speed": 2.4,
+  "Sees": 6,
+  "Strays": 8,
+  "Strength": 1,
+  "Width": 0.6,
+  "Leaves": 1,
+  "GoneSound": {
+    "asset": "Game/Sounds/gone",
+    "guid": "49b1fca945d54976ab0c1a78f8204f9e"
+  }
+}
+
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Body",
+      "parent": 1,
+      "position": [0, 0.42, 0],
+      "rotation": [180, 0, 0],
+      "scale": [0.5, 0.95, 0.42],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Haint",
+    "guid": "b0e1786a63864d81b2ba887a1b81309b"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Chest",
+      "parent": 1,
+      "position": [0, 0.8, 0],
+      "scale": [0.52, 0.42, 0.42],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Haint",
+    "guid": "b0e1786a63864d81b2ba887a1b81309b"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Head",
+      "parent": 1,
+      "position": [0, 1.12, 0],
+      "scale": [0.4, 0.4, 0.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Haint",
+    "guid": "b0e1786a63864d81b2ba887a1b81309b"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Eye",
+      "parent": 1,
+      "position": [-0.08, 1.15, 0.165],
+      "scale": [0.07, 0.11, 0.05],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": null,
+  "Color": [0.05, 0.06, 0.12, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Hand",
+      "parent": 1,
+      "position": [-0.34, 0.78, 0.14],
+      "rotation": [50, -20, 0],
+      "scale": [0.12, 0.34, 0.12],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Haint",
+    "guid": "b0e1786a63864d81b2ba887a1b81309b"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Eye",
+      "parent": 1,
+      "position": [0.08, 1.15, 0.165],
+      "scale": [0.07, 0.11, 0.05],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": null,
+  "Color": [0.05, 0.06, 0.12, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Hand",
+      "parent": 1,
+      "position": [0.34, 0.78, 0.14],
+      "rotation": [50, 20, 0],
+      "scale": [0.12, 0.34, 0.12],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Haint",
+    "guid": "b0e1786a63864d81b2ba887a1b81309b"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Trail",
+      "parent": 1,
+      "position": [0, 0.1, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Particles",
+  "Picture": null,
+  "On": true,
+  "Rate": 14,
+  "Burst": 0,
+  "StartFull": false,
+  "Life": 1.2,
+  "Variety": 0.3,
+  "Area": [0.3, 0.1, 0.3],
+  "Speed": 0.25,
+  "Spread": 60,
+  "Gravity": 0,
+  "Drag": 0,
+  "Turning": 0,
+  "Size": 0.22,
+  "EndSize": 0.04,
+  "Color": [0.7, 0.9, 1, 0.35],
+  "EndColor": [0.5, 0.8, 1, 0],
+  "Shine": true,
+  "StayBehind": true,
+  "RemoveWhenDone": false,
+  "Layer": 5
+}
+
+      ]
+    }
+  ]
+}

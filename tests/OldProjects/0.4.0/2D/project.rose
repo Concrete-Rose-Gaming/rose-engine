@@ -1,0 +1,7 @@
+{
+  "name": "My Game",
+  "engine": "0.4.0",
+  "startScene": "main",
+  "width": 1280,
+  "height": 720
+}

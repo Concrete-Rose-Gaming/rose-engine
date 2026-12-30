@@ -1,0 +1,11 @@
+{
+  "name": "My Game",
+  "engine": "0.4.0",
+  "startScene": "title",
+  "onlineScene": "island",
+  "width": 1280,
+  "height": 720,
+  "controls": {
+    "Chat": ["Enter"]
+  }
+}

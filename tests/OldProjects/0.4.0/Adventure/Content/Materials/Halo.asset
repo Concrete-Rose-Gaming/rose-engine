@@ -1,0 +1,16 @@
+{
+  "$type": "Rose.Scenes.Material",
+  "Color": [
+    1.0,
+    0.78,
+    0.455
+  ],
+  "Opacity": 0.13,
+  "Glow": [
+    1.0,
+    0.69,
+    0.29
+  ],
+  "GlowStrength": 0.5,
+  "Roughness": 1
+}
