@@ -17,7 +17,7 @@ public static class Engine
         if (!SDL.InitSubSystem(SDL.InitFlags.Gamepad)) Log.Warn($"Gamepads do not work: {SDL.GetError()}");
         try
         {
-            using var window = new Window(options.Title, options.Width, options.Height, options.HiddenWindow);
+            using var window = new Window(options.Title, options.Width, options.Height, options.HiddenWindow, options.Beside);
             using var device = new GpuDevice(window, options.GpuDebug);
             using var uploader = new StagingUploader(device);
             using var assets = new AssetStore(device, uploader, options.ContentDirectory);

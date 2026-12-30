@@ -185,7 +185,7 @@ public enum ButtonAction
     ResetKeys,
     /// <summary>Go and play on the game's server. While that takes a moment, and when it does not work, the button says so.</summary>
     GoOnline,
-    /// <summary>Leave the server, for the scene that the game begins with.</summary>
+    /// <summary>Leave the server, for the scene that the game begins with. A player who is alone goes to the scene named by its target.</summary>
     GoOffline,
 }
 

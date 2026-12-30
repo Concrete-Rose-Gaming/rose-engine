@@ -18,6 +18,8 @@ public sealed record EngineOptions
     /// <summary>Fixed simulation ticks per second. The MMO server runs at 20; the client matches it.</summary>
     public double TickRate { get; init; } = 60;
     public bool HiddenWindow { get; init; }
+    /// <summary>Opens the window at this place on the screen, over all others and without taking the keyboard: Rose Editor's way to show other players beside it.</summary>
+    public (int X, int Y)? Beside { get; init; }
     public bool GpuDebug { get; init; }
     /// <summary>Play sounds to nobody: everything behaves the same, but the speakers are left alone.</summary>
     public bool NoSound { get; init; }
@@ -71,6 +73,10 @@ public sealed record EngineOptions
                 case "--fixed-delta": o = o with { FixedFrameDelta = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--tick-rate": o = o with { TickRate = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) }; break;
                 case "--hidden": o = o with { HiddenWindow = true }; break;
+                case "--beside":
+                    var place = Next().Split(',');
+                    o = o with { Beside = (int.Parse(place[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(place[1], System.Globalization.CultureInfo.InvariantCulture)) };
+                    break;
                 case "--gpu-debug": o = o with { GpuDebug = true }; break;
                 case "--no-sound": o = o with { NoSound = true }; break;
                 case "--dev-tools": o = o with { ShowDevTools = true }; break;

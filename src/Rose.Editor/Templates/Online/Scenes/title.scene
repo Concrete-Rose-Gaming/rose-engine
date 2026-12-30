@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "scene": {
+    "3d": true,
+    "background": [0.62, 0.78, 0.9],
+    "realistic": true,
+    "sun": [50, -40]
+  },
+  "lastId": 9,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Camera",
+      "position": [0, 3.2, -7],
+      "rotation": [14, 0, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.GameCamera",
+          "FieldOfView": 50
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Ground",
+      "position": [0, -0.25, 1],
+      "scale": [9, 0.5, 6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.42, 0.66, 0.36, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Block",
+      "position": [2.6, 0.4, 2],
+      "scale": [1.6, 0.8, 1.6],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Shape3D",
+          "Shape": "Box",
+          "Color": [0.78, 0.62, 0.44, 1]
+        },
+        {
+          "$type": "Rose.Scenes.BoxCollider",
+          "Size": [1, 1, 1]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Character",
+      "position": [-2.8, 0, 1],
+      "rotation": [0, 160, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Model3D",
+          "Model": {
+            "asset": "Game/character"
+          },
+          "Animation": "idle"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Character 2",
+      "position": [2.6, 0.8, 2],
+      "rotation": [0, 200, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Model3D",
+          "Model": {
+            "asset": "Game/character"
+          },
+          "Animation": "idle",
+          "Color": [1, 0.72, 0.5, 1]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Title",
+      "position": [0, 230, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "Middle",
+          "Text": "Coin Island",
+          "Size": 84,
+          "Color": [0.12, 0.14, 0.2, 1]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Online button",
+      "position": [0, 90, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Play online",
+          "Does": "GoOnline"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Alone button",
+      "position": [0, 20, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Play alone",
+          "Does": "GoToScene",
+          "Target": "island"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Quit button",
+      "position": [0, -50, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Quit",
+          "Does": "Quit"
+        }
+      ]
+    }
+  ]
+}

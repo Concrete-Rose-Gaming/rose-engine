@@ -5,6 +5,9 @@ namespace Rose.Scenes;
 /// <param name="connect">Makes the way to the game's server, if it has one.</param>
 public sealed class SceneGame(string folder, GameProject project, Func<SceneHost, IDisposable?>? connect = null) : IGame
 {
+    /// <summary>Where the player's saved games and settings are. Null for nowhere.</summary>
+    public string? OwnFolder { get; init; } = Saves.PlayerFolder(project.Name);
+
     private GameContext? _context;
     private SceneHost? _host;
     private ScenePlayer? _player;
@@ -17,7 +20,7 @@ public sealed class SceneGame(string folder, GameProject project, Func<SceneHost
         _host = new SceneHost(context) { Quit = context.Quit };
         _host.Prefabs.Folder = Path.Combine(folder, "Prefabs");
         _host.Controls.Define(project.Controls);
-        if (Saves.PlayerFolder(project.Name) is { } own)
+        if (OwnFolder is { } own)
         {
             _host.Saves.Folder = Path.Combine(own, "Saves");
             _settings = new PlayerSettings(Path.Combine(own, "settings.json"), _host);

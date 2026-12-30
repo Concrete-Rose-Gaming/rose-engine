@@ -81,6 +81,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         else Attempt(() => OpenProject(EditorProject.Open(folder)));
         if (_project is null || (Unattended && _lastBuild is not { Succeeded: true })) ExitCode = 1;
         if (_project is not null && start.Export is { } output && !Attempt(() => Log.Info("Exported " + _project.Export(output, PlayerFolder, AppFolder)))) ExitCode = 1;
+        if (_project is not null && start.ExportServer is { } serverOutput && !Attempt(() => Log.Info("Exported " + _project.ExportServer(serverOutput, PlayerFolder)))) ExitCode = 1;
         if (start.Play) Play();
     }
 
@@ -173,6 +174,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     {
         Log.Sink = null;
         _watcher?.Dispose();
+        _trial?.Dispose();
         _previews.Dispose();
         _host.Dispose();
         _settings.Save();
@@ -457,6 +459,12 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         CommitInspector();
         // Play what the files say now, not what the last build saw.
         foreach (var s in _openScripts.Where(s => s.Unsaved)) if (!Attempt(s.Save)) return;
+        // Other players' windows read files as well.
+        if (_players > 1 && _unsavedData.Count > 0)
+        {
+            if (!SaveAll()) return;
+            Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
+        }
         if (_building is not null || _filesChanged != 0 || _lastBuild is not { Succeeded: true })
         {
             _building?.Wait();
@@ -482,6 +490,9 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             Log.Error(text);
             if (Unattended) ExitCode = 1;
         });
+        _trial = new Trial(_project, _scripts.Assembly, _lastBuild!.Scripts, _host, PlayerFolder, AppFolder, _isPrefab ? null : (name, current));
+        _host.Connection = _trial.Connection;
+        if (_players > 1) _trial.Begin(_players, FirstOnline(), _context.Window.Handle);
         (_paused, _stopping) = (false, false);
         (_frame, _chosenFrame, _measured) = (null, null, 0);
         _frames.Clear();
@@ -489,21 +500,34 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         ImGui.SetWindowFocus((string?)null!);
     }
 
+    /// <summary>How many try the game out. The editor's own is one of them.</summary>
+    private int _players = start.Players;
+    private Trial? _trial;
+
+    /// <summary>Everybody plays the open scene if players can start in it, and otherwise what a server begins with.</summary>
+    private string? FirstOnline() => !_isPrefab && _scene!.Objects.Any(o => o.Get<PlayerStart>() is not null) ? _scene.Name : null;
+
     private void Stop()
     {
         if (_playing is null) return;
         _playing.Stop();
         _playing = null;
+        _host.Connection = null;
+        _trial?.Dispose();
+        _trial = null;
         (_paused, _step) = (false, false);
         _context.Input.ReleaseAll();
     }
 
-    private void Export(string folder)
+    private void Export(string folder) => Export(p => p.Export(folder, PlayerFolder, AppFolder));
+    private void ExportServer(string folder) => Export(p => p.ExportServer(folder, PlayerFolder));
+
+    private void Export(Func<EditorProject, string> export)
     {
         if (_project is not { } project || _exporting is not null || !SaveAll()) return;
         _building?.Wait();
         Log.Info("Exporting...");
-        _exporting = Task.Run(() => project.Export(folder, PlayerFolder, AppFolder));
+        _exporting = Task.Run(() => export(project));
     }
 
     private void Dropped(string file)

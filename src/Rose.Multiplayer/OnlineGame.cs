@@ -16,7 +16,10 @@ public sealed class OnlineGame
 
     private readonly string _folder;
     private readonly GameProject _project;
-    private readonly uint _content;
+    private readonly Lazy<uint> _content;
+
+    /// <summary>What tells one build of a project's scripts from another: the editor names it by what the scripts say.</summary>
+    internal static uint MarkOf(System.Reflection.Assembly? scripts) => scripts?.GetName().Name is { } name ? StableHash.Fnv1a32(name) : 0;
 
     /// <param name="folder">Holds Scenes and Prefabs.</param>
     /// <param name="scripts">What tells one build of the scripts from another. Server and players need the same.</param>
@@ -24,7 +27,7 @@ public sealed class OnlineGame
     {
         (_folder, _project) = (folder, project);
         FirstScene = project.OnlineScene.Length > 0 ? project.OnlineScene : project.StartScene;
-        _content = Hash(folder, project, scripts);
+        _content = new(() => Hash(folder, project, scripts)); // the editor makes one before the folder is up to date
         // Only builds of the same game meet: tokens are for this number.
         ProtocolId = 0x524F5345_00000000UL | StableHash.Fnv1a32(project.Name);
     }
@@ -42,7 +45,7 @@ public sealed class OnlineGame
     {
         var schema = new ReplicationSchema().Register<SceneState>().Register<PlayerState>().Register<ThingState>().Register<PlaceState>();
         Pieces.Register(schema);
-        return schema.RequireContent(_content);
+        return schema.RequireContent(_content.Value);
     }
 
     internal static RpcSchema Messages() => LobbyMessages.Register(new RpcSchema().Register<Asked>().Register<Told>());
@@ -79,7 +82,7 @@ public sealed class OnlineGame
             var from = Path.Combine(folder, part);
             if (!Directory.Exists(from)) continue;
             foreach (var file in Directory.EnumerateFiles(from).Order(StringComparer.Ordinal))
-                hash = StableHash.Fnv1a32(File.ReadAllText(file), StableHash.Fnv1a32(Path.GetFileName(file), hash));
+                hash = StableHash.Fnv1a32(File.ReadAllText(file).ReplaceLineEndings("\n"), StableHash.Fnv1a32(Path.GetFileName(file), hash));
         }
         return hash;
     }
