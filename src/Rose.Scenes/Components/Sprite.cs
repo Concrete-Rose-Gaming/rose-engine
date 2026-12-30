@@ -10,7 +10,7 @@ namespace Rose.Scenes;
 public sealed partial class Sprite : Behaviour
 {
     [DataTip("A PNG or Aseprite file in Content. Leave empty for a plain rectangle.")]
-    public AssetId Picture;
+    [DataKind(AssetKind.Sprite)] public AssetId Picture;
     [DataTip("Width and height when there is no picture.")]
     public Vector2 Size = new(64, 64);
     [DataTip("Multiplies the picture's colours; the last number is how solid it is.")]

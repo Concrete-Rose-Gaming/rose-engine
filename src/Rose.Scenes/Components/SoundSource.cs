@@ -10,7 +10,7 @@ namespace Rose.Scenes;
 public sealed partial class SoundSource : Behaviour
 {
     [DataTip("A WAV, OGG, MP3 or FLAC file in Content.")]
-    public AssetId Sound;
+    [DataKind(AssetKind.Sound)] public AssetId Sound;
     [DataTip("What it counts as. Each has a volume of its own that a script can set with Audio.SetVolume. Music fades over from the music before it.")]
     public SoundBus Bus;
     [DataRange(0, 2)] [DataTip("1 is as loud as it was recorded.")]

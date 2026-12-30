@@ -42,7 +42,7 @@ public partial struct ModelPart
 public sealed partial class Model3D : Behaviour
 {
     [DataTip("A .glb or .gltf file in Content.")]
-    public AssetId Model;
+    [DataKind(AssetKind.Model)] public AssetId Model;
     public Vector4 Color = Vector4.One;
     [DataTip("What it is made of, from Content, in place of all the materials in its file.")]
     public Material? Material;

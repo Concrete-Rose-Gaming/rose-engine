@@ -22,7 +22,7 @@ public sealed partial class PlayerControl : Behaviour
     [DataTip("How fast it falls, in units per second per second. Used by the platformer style and in 3D.")]
     public float Gravity = 1800;
     [DataTip("Played at each jump. Leave empty for none.")]
-    public AssetId JumpSound;
+    [DataKind(AssetKind.Sound)] public AssetId JumpSound;
 
     private float _fall;
     private bool _grounded, _jump, _held;

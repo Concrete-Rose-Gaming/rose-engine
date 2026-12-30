@@ -27,6 +27,7 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
     private const string TipAttribute = "Rose.Data.DataTipAttribute";
     private const string RangeAttribute = "Rose.Data.DataRangeAttribute";
     private const string LinesAttribute = "Rose.Data.DataLinesAttribute";
+    private const string KindAttribute = "Rose.Data.DataKindAttribute";
     private const string ColorAttribute = "Rose.Data.DataColorAttribute";
     private const string SceneObjectClass = "Rose.Scenes.SceneObject";
     private const string V = "global::Rose.Data.";
@@ -380,20 +381,22 @@ public sealed class DataAssetGenerator : IIncrementalGenerator
         string? tip = null;
         float? min = null, max = null;
         bool lines = false, color = false;
+        byte kind = 0;
         foreach (var a in member.GetAttributes())
         {
             var n = a.AttributeClass?.ToDisplayString();
             if (n == TipAttribute && a.ConstructorArguments.Length == 1) tip = a.ConstructorArguments[0].Value as string;
             if (n == LinesAttribute) lines = true;
             if (n == ColorAttribute) color = true;
+            if (n == KindAttribute && a.ConstructorArguments.Length == 1) kind = Convert.ToByte(a.ConstructorArguments[0].Value, CultureInfo.InvariantCulture);
             if (n == RangeAttribute && a.ConstructorArguments.Length == 2)
             {
                 min = Convert.ToSingle(a.ConstructorArguments[0].Value, CultureInfo.InvariantCulture);
                 max = Convert.ToSingle(a.ConstructorArguments[1].Value, CultureInfo.InvariantCulture);
             }
         }
-        if (tip is null && min is null && !lines && !color) return null;
-        return $"new {V}DataHint({(tip is null ? "null" : Literal(tip))}, {Float(min ?? 0)}, {Float(max ?? 0)}, {(min is null ? "false" : "true")}{(lines ? ", true" : color ? ", false" : "")}{(color ? ", true" : "")})";
+        if (tip is null && min is null && !lines && !color && kind == 0) return null;
+        return $"new {V}DataHint({(tip is null ? "null" : Literal(tip))}, {Float(min ?? 0)}, {Float(max ?? 0)}, {(min is null ? "false" : "true")}{(lines ? ", Lines: true" : "")}{(color ? ", Color: true" : "")}{(kind == 0 ? "" : $", Kind: (global::Rose.AssetKind){kind}")})";
     }
 
     private static string EnumMembers(INamedTypeSymbol e)

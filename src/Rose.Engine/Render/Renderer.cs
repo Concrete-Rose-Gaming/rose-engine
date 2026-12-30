@@ -62,7 +62,8 @@ public sealed unsafe class Renderer : IDisposable
     public (int X, int Y, int Width, int Height)? View { get; set; }
 
     /// <summary>The size the next frame's game picture will be drawn at, in pixels.</summary>
-    public (int Width, int Height) ViewSize => View is { } v ? (v.Width, v.Height) : _window.SizeInPixels;
+    public (int Width, int Height) ViewSize => _into ?? (View is { } v ? (v.Width, v.Height) : _window.SizeInPixels);
+    private (int Width, int Height)? _into;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FrameUniforms
@@ -164,19 +165,9 @@ public sealed unsafe class Renderer : IDisposable
         var submitted = false;
         try
         {
-            Sprites.Build();
-            SpritesLastFrame = Sprites.Count;
-            if (Sprites.Count > 0)
-            {
-                _spriteInstances.Upload(_uploader, MemoryMarshal.AsBytes(Sprites.Instances));
-            }
-            Ui.Build();
-            if (Ui.Count > 0) _uiInstances.Upload(_uploader, MemoryMarshal.AsBytes(Ui.Instances));
-            Meshes.Build();
-            _meshRenderer!.Upload(_uploader, Meshes);
-            Models.Build();
-            _modelRenderer!.Upload(_uploader, Models);
+            Build();
             foreach (var overlay in Overlays) overlay.Upload(_uploader);
+            SpritesLastFrame = Sprites.Count;
             _uploader.Flush(cmd);
 
             if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
@@ -209,25 +200,72 @@ public sealed unsafe class Renderer : IDisposable
             SDL.CancelGPUCommandBuffer(cmd);
             throw;
         }
+        finally { Clear(); }
+    }
+
+    private void Build()
+    {
+        Sprites.Build();
+        if (Sprites.Count > 0) _spriteInstances.Upload(_uploader, MemoryMarshal.AsBytes(Sprites.Instances));
+        Ui.Build();
+        if (Ui.Count > 0) _uiInstances.Upload(_uploader, MemoryMarshal.AsBytes(Ui.Instances));
+        Meshes.Build();
+        _meshRenderer!.Upload(_uploader, Meshes);
+        Models.Build();
+        _modelRenderer!.Upload(_uploader, Models);
+    }
+
+    private void Clear()
+    {
+        Sprites.Clear();
+        Ui.Clear();
+        Text.Trim();
+        Meshes.Clear();
+        Models.Clear();
+        Flags.Clear();
+    }
+
+    /// <summary>
+    /// Draw a picture into a texture from <see cref="Texture.CreateTarget"/>, right away. <paramref name="draw"/> sets the camera
+    /// and the clear colour and submits what to draw, as for a frame; the camera, colour and light of the frame are put back
+    /// after it. Do this before anything is submitted for the frame itself.
+    /// </summary>
+    public void DrawInto(Texture target, Action draw)
+    {
+        if (!target.IsTarget) throw new ArgumentException($"'{target.Name}' was not made to be drawn into", nameof(target));
+        if (Sprites.Count + Ui.Count + Meshes.Count + Models.Count + Flags.Count > 0) throw new InvalidOperationException("draw into textures before anything else in a frame");
+        var (camera, clear, light, view, viewport, into) = (Camera.Copy(), ClearColor, Lighting.Copy(), View, Viewport, _into);
+        nint cmd = 0;
+        try
+        {
+            (View, _into) = (null, (target.Width, target.Height));
+            draw();
+            cmd = Sdl.Check(SDL.AcquireGPUCommandBuffer(_device.Handle), "SDL_AcquireGPUCommandBuffer");
+            Build();
+            _uploader.Flush(cmd);
+            DrawPass(cmd, target.Handle, CaptureFormat, (uint)target.Width, (uint)target.Height, picture: true);
+            var done = cmd;
+            cmd = 0;
+            Sdl.Check(SDL.SubmitGPUCommandBuffer(done), "SDL_SubmitGPUCommandBuffer");
+        }
         finally
         {
-            Sprites.Clear();
-            Ui.Clear();
-            Text.Trim();
-            Meshes.Clear();
-            Models.Clear();
-            Flags.Clear();
+            if (cmd != 0) SDL.CancelGPUCommandBuffer(cmd);
+            Clear();
+            Camera.Set(camera);
+            Lighting.Set(light);
+            (ClearColor, View, Viewport, _into) = (clear, view, viewport, into);
         }
     }
 
     private static (uint, uint) ToUInt((int W, int H) s) => ((uint)s.W, (uint)s.H);
 
-    private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height)
+    private void DrawPass(nint cmd, nint target, SDL.GPUTextureFormat format, uint width, uint height, bool picture = false)
     {
         var view = ClampView(width, height);
         Viewport = (view.W, view.H);
         var has3D = Meshes.Count > 0 || Models.Count > 0 || Flags.Count > 0;
-        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor);
+        if (has3D) DrawCallsLastFrame += _meshRenderer!.Draw(cmd, target, format, width, height, view, Meshes, Models, _modelRenderer!, Flags, Camera, Lighting, ClearColor, picture);
         var colorTarget = new SDL.GPUColorTargetInfo
         {
             Texture = target,
@@ -240,7 +278,7 @@ public sealed unsafe class Renderer : IDisposable
         DrawSprites(cmd, pass, format, Sprites, _spriteInstances, Camera.ViewProjection(view.W, view.H));
         DrawSprites(cmd, pass, format, Ui, _uiInstances, Rose.Projection.OrthoOffCenter(0, view.W, 0, view.H, -1000f, 1000f));
         SetView(pass, new SDL.Rect { W = (int)width, H = (int)height });
-        foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
+        if (!picture) foreach (var overlay in Overlays) overlay.Draw(cmd, pass, format, width, height);
         SDL.EndGPURenderPass(pass);
     }
 

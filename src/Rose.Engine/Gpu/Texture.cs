@@ -69,6 +69,22 @@ public sealed class Texture : IDisposable
         return new Texture(device.Handle, Sdl.Check(SDL.CreateGPUTexture(device.Handle, in info), $"SDL_CreateGPUTexture({name})"), width, height, name) { Smooth = smooth };
     }
 
+    /// <summary>A texture to draw pictures into with <see cref="Render.Renderer.DrawInto"/>, and to show like any other.</summary>
+    public static Texture CreateTarget(GpuDevice device, int width, int height, string name)
+    {
+        var info = new SDL.GPUTextureCreateInfo
+        {
+            Type = SDL.GPUTextureType.TextureType2D,
+            Format = SDL.GPUTextureFormat.R8G8B8A8Unorm,
+            Usage = SDL.GPUTextureUsageFlags.Sampler | SDL.GPUTextureUsageFlags.ColorTarget,
+            Width = (uint)width, Height = (uint)height, LayerCountOrDepth = 1, NumLevels = 1,
+            SampleCount = SDL.GPUSampleCount.SampleCount1,
+        };
+        return new Texture(device.Handle, Sdl.Check(SDL.CreateGPUTexture(device.Handle, in info), $"SDL_CreateGPUTexture({name})"), width, height, name) { Smooth = true, IsTarget = true };
+    }
+
+    internal bool IsTarget { get; private init; }
+
     public void Dispose()
     {
         if (Handle == 0) return;

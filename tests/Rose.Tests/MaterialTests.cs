@@ -158,3 +158,72 @@ public sealed class MaterialTests : IDisposable
         foreach (var bad in new[] { "../x", "a/b", "a.b", "" }) Assert.Throws<InvalidDataException>(() => project.CreateMaterial(bad));
     }
 }
+
+/// <summary>What the editor's inspector and previews go by.</summary>
+public sealed class PreviewTests
+{
+    private sealed class Hints : IDataVisitor
+    {
+        public readonly Dictionary<string, DataHint?> All = new();
+        private DataHint? _hint;
+        private void Note(string label) => (All[label], _hint) = (_hint, null);
+        public void Hint(in DataHint hint) => _hint = hint;
+        public void Field(string label, ref bool value) => Note(label);
+        public void Field(string label, ref int value) => Note(label);
+        public void Field(string label, ref long value) => Note(label);
+        public void Field(string label, ref float value) => Note(label);
+        public void Field(string label, ref double value) => Note(label);
+        public void Field(string label, ref string value) => Note(label);
+        public void Field(string label, ref Vector2 value) => Note(label);
+        public void Field(string label, ref Vector3 value) => Note(label);
+        public void Field(string label, ref Vector4 value) => Note(label);
+        public void Field(string label, ref AssetId value) => Note(label);
+        public void Enum(string label, ref long value, DataEnum info) => Note(label);
+        public void Reference<T>(string label, ref T? value) where T : DataAsset => Note(label);
+        public void Struct<T>(string label, ref T value) where T : struct, IDataStruct<T> => Note(label);
+        public void List<T>(string label, ref List<T> list, ItemVisitor<T> item) => Note(label);
+    }
+
+    private static Dictionary<string, DataHint?> Of(DataAsset asset)
+    {
+        var hints = new Hints();
+        asset.VisitData(hints);
+        return hints.All;
+    }
+
+    [Fact]
+    public void FieldsSayWhatTheyAreFor()
+    {
+        var material = Of(new Material());
+        Assert.True(material["Color"] is { Color: true, Tip: not null, Lines: false, Kind: AssetKind.Unknown });
+        Assert.True(material["Picture"] is { Color: false, Kind: AssetKind.Texture });
+        Assert.True(material["Roughness"] is { HasRange: true, Min: 0, Max: 1, Kind: AssetKind.Unknown });
+        Assert.Equal(AssetKind.Model, Of(new Model3D())["Model"]!.Value.Kind);
+        Assert.Equal(AssetKind.Sound, Of(new SoundSource())["Sound"]!.Value.Kind);
+        Assert.True(Of(new Label())["Text"] is { Lines: true, Color: false });
+        Assert.Null(Of(new Shape3D())["Color"]);
+    }
+
+    /// <summary>A picture drawn aside gives the frame its camera and light back, also what is added to them later.</summary>
+    [Fact]
+    public void TheCameraAndLightComeBackWhole()
+    {
+        Check(new Render.Camera(), c => c.Copy(), (c, from) => c.Set(from));
+        Check(new Render.SceneLighting(), l => l.Copy(), (l, from) => l.Set(from));
+
+        static void Check<T>(T thing, Func<T, T> copy, Action<T, T> set)
+        {
+            var kept = copy(thing);
+            var properties = typeof(T).GetProperties().Where(p => p.CanWrite).ToList();
+            Assert.NotEmpty(properties);
+            foreach (var p in properties)
+                p.SetValue(thing, p.GetValue(thing) switch
+                {
+                    float f => f + 1, int i => i + 1, bool b => !b, Vector3 v => v + Vector3.One, Quaternion => new Quaternion(0, 1, 0, 0),
+                    Render.LightingStyle => Render.LightingStyle.Realistic, var other => throw new Xunit.Sdk.XunitException($"{p.Name}: {other}"),
+                });
+            set(thing, kept);
+            foreach (var p in properties) Assert.Equal(p.GetValue(kept), p.GetValue(thing));
+        }
+    }
+}

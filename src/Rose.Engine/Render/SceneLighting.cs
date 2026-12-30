@@ -46,4 +46,11 @@ public sealed class SceneLighting
     public float ShadowDistance { get; set; } = 60f;
     /// <summary>Texels along each side of the shadow map. Read when the renderer starts.</summary>
     public int ShadowMapSize { get; set; } = 2048;
+
+    internal SceneLighting Copy() => (SceneLighting)MemberwiseClone();
+    internal void Set(SceneLighting from)
+    {
+        (Style, ToLight, HazeColor, HazeStart, HazeEnd, ShadowTint, MiddleTint) = (from.Style, from.ToLight, from.HazeColor, from.HazeStart, from.HazeEnd, from.ShadowTint, from.MiddleTint);
+        (SunColor, SunIntensity, SkyColor, GroundColor, AmbientIntensity, Exposure, ShadowDistance, ShadowMapSize) = (from.SunColor, from.SunIntensity, from.SkyColor, from.GroundColor, from.AmbientIntensity, from.Exposure, from.ShadowDistance, from.ShadowMapSize);
+    }
 }

@@ -17,6 +17,9 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
     /// <summary>The name of a list that is not shown, because it is drawn in a better way.</summary>
     public string? LeaveOut { get; set; }
 
+    /// <summary>For a text that must be one of some names, such as a model's animations: the names, by the field's own name. Null for free text.</summary>
+    public Func<string, IEnumerable<string>?>? Choices { get; set; }
+
     private DataHint? _hint;
     private string _search = "";
 
@@ -80,6 +83,18 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
     public void Field(string label, ref string value)
     {
         value ??= "";
+        if (Choices?.Invoke(label) is { } names)
+        {
+            // A name that is not there stays to be seen, for it says what is wrong.
+            if (ImGui.BeginCombo(label, value.Length == 0 ? "(none)" : value))
+            {
+                foreach (var name in names.Prepend(""))
+                    if (ImGui.Selectable(name.Length == 0 ? "(none)" : name, name == value) && name != value) (value, Changed) = (name, true);
+                ImGui.EndCombo();
+            }
+            After();
+            return;
+        }
         var room = (nuint)Math.Max(1024, System.Text.Encoding.UTF8.GetByteCount(value) + 1024);
         if (_hint is { Lines: true }) Mark(ImGui.InputTextMultiline(label, ref value, room, new Vector2(0, ImGui.GetTextLineHeight() * 3.6f)));
         else Mark(ImGui.InputText(label, ref value, room));
@@ -115,7 +130,7 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
             if (ImGui.Selectable("(none)", value == default) && value != default) (value, Changed) = (default, true);
             foreach (var (id, name, kind) in store.AllAssets)
             {
-                if (!Matches(name)) continue;
+                if (!Matches(name) || (_hint is { Kind: not AssetKind.Unknown and var wanted } && !Suits(wanted, kind) && id != value)) continue;
                 if (ImGui.Selectable($"{name}  [{kind}]", id == value) && id != value) (value, Changed) = (id, true);
             }
             ImGui.EndCombo();
@@ -185,6 +200,9 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
         ImGui.TextUnformatted(label);
         _hint = null;
     }
+
+    /// <summary>A sprite can stand wherever a plain picture can, so a field for one offers both.</summary>
+    private static bool Suits(AssetKind wanted, AssetKind kind) => kind == wanted || (wanted == AssetKind.Sprite && kind == AssetKind.Texture);
 
     private bool Fits<T>(AssetId id)
     {

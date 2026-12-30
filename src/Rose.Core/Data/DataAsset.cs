@@ -50,6 +50,13 @@ public sealed class DataLinesAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class DataColorAttribute : Attribute;
 
+/// <summary>What kind of asset an <see cref="AssetId"/> is for, so that the inspector offers only those. <see cref="AssetKind.Sprite"/> stands for plain pictures too.</summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
+public sealed class DataKindAttribute(AssetKind kind) : Attribute
+{
+    public AssetKind Kind { get; } = kind;
+}
+
 /// <summary>The range the inspector offers for a number: a slider between the two.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property)]
 public sealed class DataRangeAttribute(float min, float max) : Attribute
@@ -95,8 +102,8 @@ public interface IDataStruct<T> where T : struct, IDataStruct<T>
 /// <summary>How a list hands one of its items to a visitor.</summary>
 public delegate void ItemVisitor<T>(IDataVisitor visitor, string label, ref T item);
 
-/// <summary>Extra information about the next field, from <see cref="DataTipAttribute"/>, <see cref="DataRangeAttribute"/>, <see cref="DataLinesAttribute"/> and <see cref="DataColorAttribute"/>.</summary>
-public readonly record struct DataHint(string? Tip, float Min, float Max, bool HasRange, bool Lines = false, bool Color = false);
+/// <summary>Extra information about the next field, from <see cref="DataTipAttribute"/>, <see cref="DataRangeAttribute"/>, <see cref="DataLinesAttribute"/>, <see cref="DataColorAttribute"/> and <see cref="DataKindAttribute"/>.</summary>
+public readonly record struct DataHint(string? Tip, float Min, float Max, bool HasRange, bool Lines = false, bool Color = false, AssetKind Kind = AssetKind.Unknown);
 
 /// <summary>The names and values of an enum, written by the generator so nothing reflects at runtime.</summary>
 public sealed class DataEnum(string[] names, long[] values, bool flags = false)

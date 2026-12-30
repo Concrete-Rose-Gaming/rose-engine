@@ -124,7 +124,7 @@ public sealed partial class ScreenText : ScreenItem
     [DataTip("{Jump} in it shows the key for that control.")]
     [DataLines] public string Text = "Text";
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
-    public AssetId Font;
+    [DataKind(AssetKind.Font)] public AssetId Font;
     [DataTip("How high a line of letters is, on a screen that counts as 720 high.")]
     public float Size = 32;
     public Vector4 Color = Vector4.One;
@@ -149,7 +149,7 @@ public sealed partial class Panel : ScreenItem
     [DataTip("The last number is how solid it is. A picture's colours are multiplied by it.")]
     public Vector4 Color = new(0.10f, 0.09f, 0.14f, 0.85f);
     [DataTip("A PNG file in Content, stretched to the size. Leave empty for a plain box.")]
-    public AssetId Picture;
+    [DataKind(AssetKind.Sprite)] public AssetId Picture;
 
     internal override Vector2 Area => Vector2.Max(Size, default);
     internal override void DrawAt(in ScreenPainter p) => p.Box(p.Middle, p.Size, Color, Picture);
@@ -202,13 +202,13 @@ public sealed partial class Button : ScreenItem
     [DataTip("Its colour while it is pointed at, or chosen with the keyboard.")]
     public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
     [DataTip("A PNG file in Content, stretched to the size. Leave empty for a plain box.")]
-    public AssetId Picture;
+    [DataKind(AssetKind.Sprite)] public AssetId Picture;
     public Vector4 TextColor = Vector4.One;
     public float TextSize = 28;
     [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
-    public AssetId Font;
+    [DataKind(AssetKind.Font)] public AssetId Font;
     [DataTip("Played when it is pressed. Leave empty for none.")]
-    public AssetId Sound;
+    [DataKind(AssetKind.Sound)] public AssetId Sound;
     [DataTip("What it says for a moment once it has saved the game.")]
     public string SavedText = "Saved";
     [DataTip("What it says while it waits for the player to press a new key.")]

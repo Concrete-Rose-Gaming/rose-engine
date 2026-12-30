@@ -376,7 +376,7 @@ internal sealed partial class EditorApp
     {
         CommitInspector();
         _selected.Clear();
-        _selectedData = null;
+        (_selectedData, _selectedAsset) = (null, null);
         if (o is not null) _selected.Add(o.Id);
     }
 
