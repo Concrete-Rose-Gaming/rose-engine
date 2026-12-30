@@ -60,6 +60,21 @@ public sealed class SaveTests : IDisposable
         Assert.Equal(bare.Tell(), play.Scene.Find("other")!.Get<Rememberer>()!.Tell());
     }
 
+    /// <summary>It is asked of the scene each time, so it is no setting: it is not written, and nothing asks before there is a scene.</summary>
+    [Fact]
+    public void WhatAScriptWorksOutIsNotASetting()
+    {
+        var scene = NewScene();
+        scene.Add("me").Add(new Wounded { Armor = 3 });
+        var text = SceneFile.Write(scene);
+        Assert.Contains("Armor", text);
+        Assert.DoesNotContain("Health", text);
+        var back = SceneFile.Read(text, _host, "level", w => Assert.Fail(w)).Find("me")!.Get<Wounded>()!;
+        Assert.Equal((3, 100), (back.Armor, back.Health));
+        back.Health = 40;
+        Assert.Equal(40, back.Scene.Progress.Get("health", 0));
+    }
+
     [Fact]
     public void TheGameGoesOnExactlyAsItWouldHave()
     {
@@ -424,4 +439,14 @@ public partial class Rememberer : Behaviour
     public string Tell() => string.Join(" | ", Speed, Friend?.Id, Score, Hits, Said, _count, _best, _small, _word, _nothing ?? "null", _target, _maybe, _mood, _spin?.Object.Id,
         string.Join(",", _numbers), _words is null ? "null" : string.Join(",", _words), string.Join(",", _friends.Select(f => f.Id)), string.Join(",", _seen),
         string.Join(",", _bag), string.Join(",", _places), string.Join("/", _deep.Select(d => string.Join(",", d))), _cannotBeSaved is null ? "" : "");
+}
+
+public partial class Wounded : Behaviour
+{
+    public int Armor { get; set; }
+    public int Health
+    {
+        get => Scene.Progress.Get("health", 100);
+        set => Scene.Progress.Set("health", value);
+    }
 }
