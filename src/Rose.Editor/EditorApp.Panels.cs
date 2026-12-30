@@ -1542,6 +1542,7 @@ internal sealed unsafe partial class EditorApp
             }
             ImGui.EndPopup();
         }
+        DrawFound(width);
         if (Modal("Save changes?", width))
         {
             ImGui.TextWrapped("There are changes that are not saved.");
@@ -1593,6 +1594,10 @@ internal sealed unsafe partial class EditorApp
             var size = stackalloc int[2] { info.Width, info.Height };
             if (ImGui.InputInt2("Window size", size)) (info.Width, info.Height) = (Math.Clamp(size[0], 160, 7680), Math.Clamp(size[1], 90, 4320));
             changed |= ImGui.IsItemDeactivatedAfterEdit();
+            var support = info.Support;
+            if (ImGui.InputTextWithHint("Problems go to", "you@example.com", ref support, 200)) info.Support = support.Trim();
+            changed |= ImGui.IsItemDeactivatedAfterEdit();
+            ImGui.SetItemTooltip("Where players can send the report if the game crashes: a mail address or a web page. The game shows it, and sends nothing by itself.");
             changed |= DrawOnline(info);
             changed |= DrawControls(info);
             if (changed) Attempt(() => info.Save(_project.FilePath));

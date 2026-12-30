@@ -17,6 +17,8 @@ public sealed class GameProject
     public string StartScene { get; set; } = "main";
     public int Width { get; set; } = 1280;
     public int Height { get; set; } = 720;
+    /// <summary>Where players can send the report of a crash, which the game shows them. Empty for nowhere.</summary>
+    public string Support { get; set; } = "";
     /// <summary>For a game online: the server's address, as <c>host:port#code</c>. Empty for a game that has none.</summary>
     public string Server { get; set; } = "";
     /// <summary>For a game online: the scene that its server begins in. Empty for the same as the game's.</summary>
@@ -41,6 +43,7 @@ public sealed class GameProject
                     case "name": p.Name = e.Value.GetString() ?? p.Name; break;
                     case "engine": p.Engine = e.Value.GetString() ?? ""; break;
                     case "startScene": p.StartScene = e.Value.GetString() ?? p.StartScene; break;
+                    case "support": p.Support = e.Value.GetString() ?? ""; break;
                     case "server": p.Server = e.Value.GetString() ?? ""; break;
                     case "onlineScene": p.OnlineScene = e.Value.GetString() ?? ""; break;
                     case "roomSize": p.RoomSize = Math.Clamp(e.Value.GetInt32(), 0, 100); break;
@@ -74,6 +77,7 @@ public sealed class GameProject
             w.WriteString("name", Name);
             if (Engine.Length > 0) w.WriteString("engine", Engine);
             w.WriteString("startScene", StartScene);
+            if (Support.Length > 0) w.WriteString("support", Support);
             if (Server.Length > 0) w.WriteString("server", Server);
             if (OnlineScene.Length > 0) w.WriteString("onlineScene", OnlineScene);
             if (RoomSize > 0) w.WriteNumber("roomSize", RoomSize);
