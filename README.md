@@ -17,7 +17,7 @@ own samples and tests.
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders, and Noto Sans, the default font) |
 | `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser, network traffic. Dev builds only |
 | `src/Rose.Scenes` | What the editor makes: scenes of objects with components, scripts, simple collisions, the scene and project files, and playing them |
-| `src/Rose.Editor` | **Rose Editor** (`RoseEditor`): the application games are made in, with 2D, 3D and empty starter projects |
+| `src/Rose.Editor` | **Rose Editor** (`RoseEditor`): the application games are made in, with 2D, 3D, online and empty starter projects and a small adventure to take apart |
 | `src/Rose.Player` | The program an exported game runs in |
 | `src/Rose.Host` | Dev host (`rose`): JIT, loads the game `.dll` into a collectible `AssemblyLoadContext` |
 | `tools/Rose.Generators` | Roslyn source generator: serializers for `[Replicated]` components, field visitors for the inspector, readers and writers for `[DataAsset]` classes |
@@ -39,7 +39,7 @@ The simulation never references SDL, so the headless server runs exactly the cod
 An application to make small 2D and 3D games in, without installing .NET. Download it (see [below](#windows-mac-and-linux-executables)) and open
 `RoseEditor`, or from this repository run `scripts/run-editor.sh`.
 
-1. **New project**, and choose a starter: a 2D platformer, a 3D course, or empty. Press **Play** (F5).
+1. **New project**, and choose a starter: a 2D platformer, a 3D course, an island to play online, a whole small adventure, or empty. Press **Play** (F5).
 2. Drag things in the scene; W, E and R switch between moving, turning and scaling. Drag pictures, models and sounds in from **Content**, or add
    shapes, walls, a player, text, a sound and a camera with **+ Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
 3. The **Inspector** shows the selected object's components. Everything can be undone (Ctrl+Z). Stopping play puts the scene back as it was.

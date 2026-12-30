@@ -37,6 +37,10 @@ open(path, 'w', encoding='utf-8').write(text.replace('"Escape": true', '"Escape"
 OPEN
   show "$work/exports/$game/$game$exe" $flags --capture "$frames/menu-$kind.png"
 done
+# The bigger example, as far as its title screen. AdventureTests plays the rest.
+show "$editor" "$work/projects/Smoke Adventure" --new Adventure --export "$work/exports" $flags
+show "$work/exports/Smoke Adventure/Smoke Adventure$exe" $flags --capture "$frames/game-Adventure.png" 2>&1 | tee "$work/log.txt"
+! grep -q "\[warn \]\|\[error\]" "$work/log.txt" || { echo "the example adventure has something to complain about" >&2; exit 1; }
 if [[ "$(uname)" != Darwin ]]; then
   # A shader of the project's own is compiled by the editor, which needs its compilers beside it. There are none for the Mac.
   shaders="$work/projects/Smoke 2D/Content/Shaders"
@@ -73,5 +77,5 @@ grep -q "Stopped after 30 ticks" "$work/log.txt" || { echo "the exported server 
 show "$editor" "$work/projects/Smoke Online" --export-server "$work/pi" --server-for linux-arm64 --frames 3 ${ROSE_FLAGS:-}
 [[ "$(od -An -tu1 -j18 -N1 "$work/pi/Smoke Online Server/Server" | tr -d ' ')" == 183 ]] || { echo "the server for a Raspberry Pi is not one" >&2; exit 1; }
 echo "PASS editor: two players on a server, an exported one, and one for a Raspberry Pi"
-"$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png"
+"$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png" adventure "$frames/game-Adventure.png"
 rm -rf "$work"

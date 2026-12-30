@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 2,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Lantern light",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Particles",
+  "Picture": null,
+  "On": true,
+  "Rate": 0,
+  "Burst": 36,
+  "StartFull": false,
+  "Life": 0.7,
+  "Variety": 0.3,
+  "Area": [0, 0, 0],
+  "Speed": 2.2,
+  "Spread": 180,
+  "Gravity": 0,
+  "Drag": 3,
+  "Turning": 0,
+  "Size": 0.16,
+  "EndSize": 0.03,
+  "Color": [1, 0.82, 0.45, 0.9],
+  "EndColor": [1, 0.4, 0.1, 0],
+  "Shine": true,
+  "StayBehind": true,
+  "RemoveWhenDone": true,
+  "Layer": 5
+}
+,{
+  "$type": "Rose.Scenes.Animations",
+  "StartWith": "open",
+  "WhilePaused": false,
+  "Clips": [
+    {
+      "Name": "open",
+      "Length": 0.5,
+      "Loop": false,
+      "Tracks": [
+        {
+          "Object": "Light",
+          "What": "Scale",
+          "Keys": [
+            {
+              "At": 0,
+              "Value": [0.15, 0.15, 0.15, 0],
+              "Asset": null,
+              "Ease": "SlowDown"
+            },
+            {
+              "At": 0.4,
+              "Value": [1, 1, 1, 0],
+              "Asset": null,
+              "Ease": "SlowDown"
+            }
+          ]
+        },
+        {
+          "Object": "Light",
+          "What": "Shape3D.Color",
+          "Keys": [
+            {
+              "At": 0,
+              "Value": [1, 0.8, 0.42, 0.5],
+              "Asset": null,
+              "Ease": "SlowDown"
+            },
+            {
+              "At": 0.5,
+              "Value": [1, 0.6, 0.25, 0],
+              "Asset": null,
+              "Ease": "SlowDown"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Light",
+      "parent": 1,
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": null,
+  "Color": [1, 0.8, 0.42, 0.5],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 5,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Street lamp",
+      "position": [0, 0, 0],
+      "components": []
+    },
+    {
+      "id": 2,
+      "name": "Post",
+      "parent": 1,
+      "position": [0, 1, 0],
+      "scale": [0.09, 2, 0.09],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cylinder",
+  "Material": {
+    "asset": "Game/Materials/Iron",
+    "guid": "04321ae7101248d6884fe445110dd4e8"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+,{
+  "$type": "Rose.Scenes.BoxCollider",
+  "Offset": [0, 0, 0],
+  "Solid": true,
+  "Size": [1, 1, 1]
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Light",
+      "parent": 1,
+      "position": [0, 2.12, 0],
+      "scale": [0.24, 0.3, 0.24],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Lamp light",
+    "guid": "e0b9b6eb8cec4fc695481efbb0ed0016"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Lid",
+      "parent": 1,
+      "position": [0, 2.34, 0],
+      "scale": [0.4, 0.16, 0.4],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Iron",
+    "guid": "04321ae7101248d6884fe445110dd4e8"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Halo",
+      "parent": 1,
+      "position": [0, 2.12, 0],
+      "scale": [1.2, 1.2, 1.2],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Halo",
+    "guid": "e7250f740643433988e52e40d38d7ea0"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    }
+  ]
+}

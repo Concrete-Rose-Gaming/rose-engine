@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pixel checks on frames captured by the smoke tests: check-frame.py (sandbox|tools|models|editor2d|game2d|game3d) FRAME.png ...
+"""Pixel checks on frames captured by the smoke tests: check-frame.py (sandbox|tools|models|editor2d|game2d|game3d|menu|adventure) FRAME.png ...
 "tools" (the Sandbox with F1 open) is compared with the plain frame, so pass "sandbox" before it."""
 import sys
 from png import read_png
@@ -74,6 +74,16 @@ def game3d(px, frames):
     }
 
 
+def adventure(px, frames):
+    def count(test, xs=range(0, 1280, 4), ys=range(0, 720, 4)): return sum(1 for x in xs for y in ys if test(px(x, y)))
+    return {
+        'adventure: the title (pale gold letters)': count(lambda c: near(c, (255, 217, 160), 12), range(280, 1000, 2), range(130, 215, 2)) > 1200,
+        'adventure: the first button is lit': near(px(500, 340), (200, 85, 61), 10),
+        'adventure: a night sky': px(640, 20)[2] > px(640, 20)[0] + 15 and max(px(640, 20)) < 110,
+        'adventure: light in the windows and lamps': count(lambda c: c[0] > 180 and c[1] > 130 and c[2] < 130, ys=range(260, 560, 4)) > 40,
+    }
+
+
 def menu(px, frames):
     # The mouse, wherever it is, may have lit one of the buttons.
     def button(y): return near(px(520, y), (74, 64, 102), 8) or near(px(520, y), (204, 77, 107), 8)
@@ -93,7 +103,7 @@ for kind, path in zip(sys.argv[1::2], sys.argv[2::2], strict=True):
     w, h, px = read_png(path)
     assert (w, h) == (1280, 720), f'{path}: unexpected size {w}x{h}'
     frames[kind] = px
-    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models, 'editor2d': editor2d, 'game2d': game2d, 'game3d': game3d, 'menu': menu}[kind](px, frames).items():
+    for name, ok in {'sandbox': sandbox, 'tools': tools, 'models': models, 'editor2d': editor2d, 'game2d': game2d, 'game3d': game3d, 'menu': menu, 'adventure': adventure}[kind](px, frames).items():
         print(('PASS ' if ok else 'FAIL ') + name)
         passed &= ok
 sys.exit(0 if passed else 1)

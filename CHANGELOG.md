@@ -14,6 +14,7 @@ The first version with a number of its own. What went into it since the first Ro
   open rooms, daily backups, a status page, and bots to try how many players a server holds.
 - **Tools and plugins:** scripts that work in the editor, with windows, checks before an export, and lines over the scene; and folders of components,
   tools, content and prefabs to use in several projects.
+- **The Last Lantern,** a small 3D adventure to play and take apart, in the New project window.
 - **Projects** say which version they were last opened with. Older ones still open, and a copy of how they were is kept first.
 - **Renaming:** `[DataWas("Old")]` on a field or a script keeps what scenes and saved games have under the old name.
 - **Faster:** things that walk among many walls, scenes with thousands of scripts, and saving big scenes.

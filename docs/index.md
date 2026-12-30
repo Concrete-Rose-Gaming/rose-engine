@@ -19,6 +19,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 
 - [Your first 2D game](first-2d-game.md): platforms, coins, a score, a pause menu, and a game to give to a friend.
 - [Your first 3D game](first-3d-game.md): a small island with ramps, crates and a door that opens.
+- [A whole game to take apart](adventure.md): a small 3D adventure that comes with the editor.
 
 ## Guides
 

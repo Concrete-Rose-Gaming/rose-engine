@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "scene": {
+  "3d": true,
+  "background": [0.165, 0.2, 0.314],
+  "realistic": true,
+  "sun": [38, -35]
+},
+  "lastId": 13,
+  "objects": [
+    {
+      "id": 1,
+      "name": "Old haint",
+      "position": [0, 0, 0],
+      "components": [{
+  "$type": "OldHaint",
+  "Speed": 1.7,
+  "Sees": 8,
+  "Strays": 7.5,
+  "Strength": 6,
+  "Width": 1.1,
+  "Leaves": 10,
+  "GoneSound": {
+    "asset": "Game/Sounds/gone",
+    "guid": "49b1fca945d54976ab0c1a78f8204f9e"
+  },
+  "Holds": "Ember of the old haint"
+}
+
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Body",
+      "parent": 1,
+      "position": [0, 0.882, 0],
+      "rotation": [180, 0, 0],
+      "scale": [1.05, 1.995, 0.882],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Old haint",
+    "guid": "621aac6377ed4e6d9dde5480235b8b3d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Chest",
+      "parent": 1,
+      "position": [0, 1.68, 0],
+      "scale": [1.092, 0.882, 0.882],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Old haint",
+    "guid": "621aac6377ed4e6d9dde5480235b8b3d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Head",
+      "parent": 1,
+      "position": [0, 2.352, 0],
+      "scale": [0.84, 0.84, 0.84],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Old haint",
+    "guid": "621aac6377ed4e6d9dde5480235b8b3d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Eye",
+      "parent": 1,
+      "position": [-0.168, 2.415, 0.347],
+      "scale": [0.147, 0.231, 0.105],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": null,
+  "Color": [0.05, 0.06, 0.12, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Hand",
+      "parent": 1,
+      "position": [-0.714, 1.638, 0.294],
+      "rotation": [50, -20, 0],
+      "scale": [0.252, 0.714, 0.252],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Old haint",
+    "guid": "621aac6377ed4e6d9dde5480235b8b3d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Eye",
+      "parent": 1,
+      "position": [0.168, 2.415, 0.347],
+      "scale": [0.147, 0.231, 0.105],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": null,
+  "Color": [0.05, 0.06, 0.12, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Hand",
+      "parent": 1,
+      "position": [0.714, 1.638, 0.294],
+      "rotation": [50, 20, 0],
+      "scale": [0.252, 0.714, 0.252],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Old haint",
+    "guid": "621aac6377ed4e6d9dde5480235b8b3d"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Trail",
+      "parent": 1,
+      "position": [0, 0.21, 0],
+      "components": [{
+  "$type": "Rose.Scenes.Particles",
+  "Picture": null,
+  "On": true,
+  "Rate": 14,
+  "Burst": 0,
+  "StartFull": false,
+  "Life": 1.2,
+  "Variety": 0.3,
+  "Area": [0.63, 0.1, 0.63],
+  "Speed": 0.25,
+  "Spread": 60,
+  "Gravity": 0,
+  "Drag": 0,
+  "Turning": 0,
+  "Size": 0.462,
+  "EndSize": 0.04,
+  "Color": [0.75, 0.6, 1, 0.4],
+  "EndColor": [0.5, 0.8, 1, 0],
+  "Shine": true,
+  "StayBehind": true,
+  "RemoveWhenDone": false,
+  "Layer": 5
+}
+
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Ember inside",
+      "parent": 1,
+      "position": [0, 1.722, 0.05],
+      "scale": [0.42, 0.42, 0.42],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Ball",
+  "Material": {
+    "asset": "Game/Materials/Ember",
+    "guid": "80601332f2d14522ab5b5b1a38752585"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Branch",
+      "parent": 1,
+      "position": [-0.252, 2.898, 0],
+      "rotation": [0, 0, 28],
+      "scale": [0.105, 0.714, 0.105],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Branch",
+      "parent": 1,
+      "position": [0, 2.898, 0],
+      "scale": [0.105, 0.714, 0.105],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Branch",
+      "parent": 1,
+      "position": [0.252, 2.898, 0],
+      "rotation": [0, 0, -28],
+      "scale": [0.105, 0.714, 0.105],
+      "components": [{
+  "$type": "Rose.Scenes.Shape3D",
+  "Shape": "Cone",
+  "Material": {
+    "asset": "Game/Materials/Bark",
+    "guid": "8567f3fb7b5e4d2c9e6b85e62c7964fa"
+  },
+  "Color": [0.75, 0.75, 0.78, 1],
+  "Roughness": 0.8,
+  "Metallic": 0
+}
+
+      ]
+    }
+  ]
+}

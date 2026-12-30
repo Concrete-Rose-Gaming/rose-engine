@@ -79,4 +79,4 @@ There is more about them in [Materials](materials.md).
 
 - Drop a `.glb` model on the window, and add it with **Add > 3D model** or drag it from Content. [Animation](animation.md) says how it walks.
 - Coins, a score and a pause menu work here as they do in [the 2D game](first-2d-game.md).
-- Open the **3D starter** as another project, and look at how it is made.
+- Open the **3D starter** as another project, and look at how it is made. [The Last Lantern](adventure.md) is a bigger one.
