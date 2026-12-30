@@ -54,7 +54,8 @@ public sealed class OnlineGame
     /// <param name="data">The project's built content.</param>
     public IZoneHost CreateServer(NetServerOptions options, Data.DataStore data) => NewServer(options, data);
 
-    internal ZoneServer<SceneInput> NewServer(NetServerOptions options, Data.DataStore data) => new(new SceneZone(this, data), Schema(), Messages(), options);
+    internal ZoneServer<SceneInput> NewServer(NetServerOptions options, Data.DataStore data) => NewServer(options, new SceneZone(this, data));
+    internal ZoneServer<SceneInput> NewServer(NetServerOptions options, SceneZone zone) => new(zone, Schema(), Messages(), options);
 
     internal Scene Open(SceneHost host, string name) => SceneFile.Load(GameProject.ScenePath(Path.Combine(_folder, "Scenes"), name), host);
 

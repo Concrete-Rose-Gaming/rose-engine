@@ -8,11 +8,21 @@ using Rose.Sim;
 
 namespace Rose.Multiplayer;
 
+/// <summary>What the server keeps for a player between visits.</summary>
+[Data.DataAsset]
+internal sealed partial class PlayerSave : Data.DataAsset
+{
+    /// <summary>Their <see cref="Rose.Scenes.Player.Progress"/>, as it is in a saved game.</summary>
+    public string Progress = "";
+}
+
 /// <summary>A scene that runs on a server: its scripts decide what happens, and after every tick its Online objects are copied to entities, which the players get.</summary>
-internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRules<SceneInput>, ISceneWire
+internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRules<SceneInput>, IRemembersPlayers<PlayerSave>, ISceneWire
 {
     private readonly Dictionary<SceneObject, Thing> _things = new();
     private readonly Dictionary<uint, (Rose.Scenes.Player Player, Entity Entity)> _players = new();
+    /// <summary>Came since the last tick. What they have is there only after they are.</summary>
+    private readonly List<Rose.Scenes.Player> _coming = new();
     private readonly HashSet<SceneObject> _told = new();
     /// <summary>What the players' computers have too: they are told by number what hangs on what.</summary>
     private readonly HashSet<SceneObject> _known = new();
@@ -51,13 +61,27 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
         World.AssignNetId(e);
         _players[connection.ClientId] = (player, e);
         World.Set(e, new PlayerState { Number = connection.ClientId });
-        _play.Join(player);
+        _coming.Add(player);
         return e;
+    }
+
+    public void LoadPlayer(NetConnection connection, Entity player, PlayerSave save)
+    {
+        if (save.Progress.Length == 0) return;
+        using var doc = System.Text.Json.JsonDocument.Parse(save.Progress);
+        _players[connection.ClientId].Player.Progress.Replace(Progress.Read(doc.RootElement));
+    }
+
+    public void SavePlayer(NetConnection connection, Entity player, PlayerSave save)
+    {
+        using var text = new MemoryStream();
+        using (var w = new System.Text.Json.Utf8JsonWriter(text)) _players[connection.ClientId].Player.Progress.Write(w);
+        save.Progress = Encoding.UTF8.GetString(text.ToArray());
     }
 
     public void DespawnPlayer(NetConnection connection, Entity player)
     {
-        if (_players.Remove(connection.ClientId, out var who)) _play.Quit(who.Player);
+        if (_players.Remove(connection.ClientId, out var who) && !_coming.Remove(who.Player)) _play.Quit(who.Player);
         World.Destroy(player);
     }
 
@@ -70,6 +94,8 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
 
     public void Tick(in Time time)
     {
+        foreach (var player in _coming) _play.Join(player);
+        _coming.Clear();
         _play.Update(OnlineGame.StepSeconds * OnlineGame.StepsPerTick);
         for (var i = 0; i < OnlineGame.StepsPerTick; i++) _play.FixedUpdate(OnlineGame.StepSeconds);
         foreach (var (player, _) in _players.Values) player.HasInput = false;

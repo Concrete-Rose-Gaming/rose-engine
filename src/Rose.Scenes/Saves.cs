@@ -163,7 +163,7 @@ internal static class SaveFile
             {
                 SceneFile.ReadState(e, o, Log.Warn);
                 if (!e.TryGetProperty("mine", out var played)) continue;
-                if (scene.Me is not { } me) scene.PlayerList.Add(me = new Player(1, "Player", host.Input) { IsMe = true });
+                if (scene.Me is not { } me) scene.PlayerList.Add(me = new Player(1, "Player", host.Input) { IsMe = true, Progress = host.Progress });
                 o.Player = me;
                 if (played.GetBoolean()) me.Object = o;
             }

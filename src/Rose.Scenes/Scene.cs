@@ -543,7 +543,12 @@ public sealed class Scene
     /// same name is replaced.
     /// </summary>
     /// <returns>Whether it worked. If not, the log says why: a full disk, for one.</returns>
-    public bool SaveGame(string name = OneGame) => Host.Saves.Write(name, () => SaveFile.Write(this));
+    public bool SaveGame(string name = OneGame)
+    {
+        if (Role == SceneRole.Alone) return Host.Saves.Write(name, () => SaveFile.Write(this));
+        Log.Warn("Only a game for one can be saved as it is. On a server, what a player keeps goes into Player.Progress");
+        return false;
+    }
 
     /// <summary>Go on from a saved game after this update. Scripts are told with <see cref="Behaviour.OnLoaded"/> instead of <see cref="Behaviour.Start"/>.</summary>
     public void LoadGame(string name = OneGame) => NextGame = name;

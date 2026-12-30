@@ -34,6 +34,13 @@ public sealed class Player
     /// <summary>It is the one at this computer. On a server, nobody is.</summary>
     public bool IsMe { get; internal init; }
 
+    /// <summary>
+    /// What this player keeps: their gold, their level. On a server with accounts it is there again when they come back, on another
+    /// day too, and it is known only there: share with <see cref="SharedAttribute"/> what players should see of it.
+    /// In a game for one it is <see cref="Scene.Progress"/>, and part of each saved game.
+    /// </summary>
+    public Progress Progress { get; internal init; } = new();
+
     /// <summary>What they press.</summary>
     internal Input Input { get; }
     /// <summary>On a server: this tick has something of theirs to go by. Without it their objects wait, so that they move as they did for them.</summary>

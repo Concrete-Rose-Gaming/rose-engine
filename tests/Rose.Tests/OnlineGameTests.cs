@@ -51,6 +51,8 @@ public sealed class OnlineGameTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("rose-onlinegame-").FullName;
     private readonly byte[] _key = ConnectTokenAuthority.NewSecretKey();
+    private readonly SceneZone _zone;
+    private readonly PlayerFolder _kept;
     private readonly DataStore _data;
     private readonly GameProject _project = new() { Name = "Inn", StartScene = "inn" };
     private readonly OnlineGame _game;
@@ -139,7 +141,8 @@ public sealed class OnlineGameTests : IDisposable
         (_project.StartScene, _project.OnlineScene) = ("title", "inn");
 
         _game = new OnlineGame(_folder, _project, scripts: 1);
-        _server = _game.NewServer(new NetServerOptions { Port = 0, BindAddress = "127.0.0.1", ProtocolId = _game.ProtocolId, TokenKey = _key }, _data);
+        _server = _game.NewServer(new NetServerOptions { Port = 0, BindAddress = "127.0.0.1", ProtocolId = _game.ProtocolId, TokenKey = _key }, _zone = new SceneZone(_game, _data));
+        _server.RememberPlayers(_kept = new PlayerFolder(Path.Combine(_folder, "kept")));
         _server.Start();
 
         // Two who come in at the same place would push each other out of it.
@@ -160,6 +163,7 @@ public sealed class OnlineGameTests : IDisposable
     {
         foreach (var s in _all) s.Dispose();
         _server.Dispose();
+        _kept.Dispose();
         Directory.Delete(_folder, recursive: true);
     }
 
@@ -416,6 +420,8 @@ public sealed class OnlineGameTests : IDisposable
         Assert.True(Until(play, () => play.Scene.Me?.Object is not null), way.Problem);
         Assert.Equal(("inn", "Anna", ConnectionState.Online), (play.Scene.Name, play.Scene.Me!.Name, play.Scene.Connection));
 
+        Anna().Progress.Set("gold", 12);
+
         play.Scene.GoOffline();
         Assert.True(Until(play, () => play.Scene.Connection == ConnectionState.Offline));
         Assert.Equal(("title", ""), (play.Scene.Name, play.Scene.ConnectionProblem));
@@ -426,6 +432,7 @@ public sealed class OnlineGameTests : IDisposable
         Assert.True(Until(play, () => play.Scene.Me?.Object is not null), way.Problem);
         Assert.Equal("Anna", play.Scene.Me!.Name);
         Assert.Single(accounts.All());
+        Assert.Equal(12, Anna().Progress.Get("gold", 0));
 
         // Somebody else, with a name and password of their own, then wrongly.
         var (other, otherWay, _) = Begin(address, null);
@@ -440,6 +447,7 @@ public sealed class OnlineGameTests : IDisposable
         Assert.NotEmpty(play.Scene.ConnectionProblem);
         way.Dispose();
 
+        Rose.Scenes.Player Anna() => _zone.Scene.Players.Single(p => p.Name == "Anna");
         void Redirect(OnlineConnection way) => way.Port = _server.Net.Port;
     }
 

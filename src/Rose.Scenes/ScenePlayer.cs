@@ -34,7 +34,7 @@ public sealed class ScenePlayer
     private void BringMe()
     {
         if (Scene.Role != SceneRole.Alone || Scene.Me is not null || !Scene.All<PlayerStart>().Any()) return;
-        var me = new Player(1, "Player", Scene.Host.Input) { IsMe = true };
+        var me = new Player(1, "Player", Scene.Host.Input) { IsMe = true, Progress = Scene.Progress };
         Scene.PlayerList.Add(me);
         Bring(me);
     }
