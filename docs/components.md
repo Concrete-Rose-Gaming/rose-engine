@@ -1,0 +1,207 @@
+# Every component
+
+What the engine brings along, and what can be set in each. Yours come beside them: see [Scripts](scripts.md).
+
+## What is seen
+
+### Sprite
+
+A picture or animated sprite. With no picture chosen it is a plain coloured rectangle.
+
+- **Picture**: A PNG or Aseprite file in Content. Leave empty for a plain rectangle.
+- **Size**: Width and height when there is no picture.
+- **Color**: Multiplies the picture's colours; the last number is how solid it is.
+- **Layer**: Higher layers are drawn over lower ones.
+- **FlipX**: Draws it the other way around, left and right.
+- **Animation**: The animation to play: a tag in the Aseprite file. Empty plays every frame.
+- **MovingAnimation**: The animation while it is moving, if it has one of its own.
+
+### Shape3D
+
+A simple solid shape, one unit big before the object's scale: for blocking out a 3D scene.
+
+- **Shape**: Box, Ball, Cylinder, Cone, Ramp or Ground.
+- **Material**: What it is made of, from Content. It then takes the place of the three below.
+- **Color**: Its colour. The last number is how solid it is.
+- **Roughness**: Used by scenes with realistic light.
+- **Metallic**: Used by scenes with realistic light.
+
+### Model3D
+
+An animated 3D model from a glTF file in Content.
+
+- **Model**: A .glb or .gltf file in Content.
+- **Color**: Its colour. The last number is how solid it is.
+- **Material**: What it is made of, from Content, in place of all the materials in its file.
+- **Parts**: Other materials for some of its parts.
+- **Animation**: The clip to play. Empty stands still.
+- **MovingAnimation**: The clip while it is moving, if it has one of its own.
+
+### Label
+
+Text in the scene: a sign, a name over a head. In 3D it always faces the player and shows in front of everything.
+
+- **Text**: What it says. {Jump} in it shows the key for that control.
+- **Font**: A .ttf or .otf file in Content. Leave empty for the engine's own font.
+- **Size**: How high a line of letters is. Around 32 suits a 2D scene, around 0.5 a 3D one.
+- **Color**: Its colour. The last number is how solid it is.
+- **Align**: How the lines of longer text line up with each other.
+- **Wrap**: Where a line goes on in the next. 0 never breaks a line by itself.
+- **Layer**: Higher layers are drawn over lower ones.
+
+### Game Camera
+
+What the player sees through. A scene uses its first one.
+
+- **ViewHeight**: 2D: how many units fit from the bottom of the window to the top. Smaller is closer.
+- **FieldOfView**: 3D: how wide it sees, in degrees from bottom to top.
+- **Follow**: The name of an object to keep in view. It keeps the distance it starts with in 3D, and centres in 2D.
+- **Softness**: 0 sticks to what it follows; higher trails behind more softly.
+
+## What moves
+
+### Player Control
+
+Lets the player move the object with the keys or a gamepad, by the controls Left, Right, Up, Down and Jump of the project. Stops at solid colliders if it has one of its own, walks up slopes, and pushes what has a **Body**.
+
+- **Style**: **TopDown** walks in every direction. **Platformer** runs left and right, jumps and falls.
+- **Speed**: Units per second. Around 250 suits a 2D scene, around 5 a 3D one.
+- **JumpHeight**: How high a jump goes, in units. Used by the platformer style and in 3D.
+- **Gravity**: How fast it falls, in units per second per second. Used by the platformer style and in 3D.
+- **JumpSound**: Played at each jump. Leave empty for none.
+
+### Spin
+
+Turns all the time.
+
+- **Speed**: Degrees per second around each axis. In 2D only z shows.
+
+### Animations
+
+Moves, turns, grows and colours its object and what hangs on it, over time. The clips are made in the editor's Animation panel; a script starts one with `Object.Get<Animations>()!.Play("open")`. Movement comes on top of the object's own place, so every copy of a coin bobs where it stands, and a script can still walk an object that is animated.
+
+- **StartWith**: The clip that plays by itself when the scene starts. Empty: none, until a script plays one.
+- **WhilePaused**: Goes on while a menu makes the game stand still: for animations of the menu itself.
+- **Clips**: Its clips. The **Animation** panel makes them.
+
+### Body
+
+Lets physics move the object: it falls, tumbles, bounces, and is pushed by others. It needs a solid **Collider**, on itself or on what hangs on it. Leave it off walls and floors, which stay where they are, and off things that **Player Control** or a script moves.
+
+- **Mass**: A player pushes 1 at walking pace, 2 at half of that. A heavy thing shoves a light one aside.
+- **Weight**: How strongly it falls. 1 is normal, 0 floats: use that for things seen from above.
+- **Bounce**: 0 lands dead, 1 bounces back up to where it came from.
+- **Friction**: How well it grips what it slides over. 0 is ice.
+- **Drag**: How quickly it slows down by itself, in air or seen from above. 0 never does, 5 stops in about a second.
+- **Tumbles**: Whether it can tip over and roll.
+- **Velocity**: Units per second. What it starts with, and while playing, how fast it goes.
+
+## Colliders
+
+More about them in [Colliders and physics](collision.md). All have an **Offset**, where the middle is counted from the object's, and **Solid**: it stops moving
+objects. Turn that off for things to touch or walk into, like coins.
+
+### Box Collider
+
+A box: walls, floors, crates, and with the object turned, ramps.
+
+- **Size**: Before the object's scale. In 2D only x and y count.
+
+### Ball Collider
+
+A ball, or in 2D a circle.
+
+- **Radius**: Before the object's scale. A ball stays round: the largest side of the scale counts.
+
+### Capsule Collider
+
+An upright post with round ends. It slips past corners and over small steps, which suits people and animals.
+
+- **Radius**: Before the object's scale.
+- **Height**: From end to end, with the round ends. Before the object's scale.
+
+### Ramp Collider
+
+A box with a sloping top, which can be walked up: it climbs forwards, like the Ramp shape, and in 2D to the right.
+
+- **Size**: Before the object's scale. In 2D only x and y count.
+
+## On the screen
+
+More about them in [Text, buttons and menus](text-and-menus.md). All but the menu have a **Spot**, the part of the screen or of the parent that they keep to,
+and a **Layer**: higher ones are drawn over lower ones.
+
+### Screen Text
+
+Text on the screen: a score, a title, a hint. In a script, `Object.Get<ScreenText>()!.Text = "Coins: 3"`.
+
+- **Text**: What it says. {Jump} in it shows the key for that control.
+- **Font**: A .ttf or .otf file in Content. Leave empty for the engine's own font.
+- **Size**: How high a line of letters is, on a screen that counts as 720 high.
+- **Color**: Its colour. The last number is how solid it is.
+- **Align**: How the lines of longer text line up with each other.
+- **Wrap**: Where a line goes on in the next. 0 never breaks a line by itself.
+
+### Button
+
+Something to press on the screen, with the mouse, or with the arrow keys and Enter in a menu. It can open menus and change scenes by itself; scripts on the same object are told in `OnPress`.
+
+- **Text**: What it says. {Jump} in it shows the key for that control.
+- **Does**: What happens when it is pressed. **Nothing** leaves it to a script.
+- **Target**: The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.
+- **Size**: Width and height on a screen that counts as 720 high.
+- **Color**: Its colour. The last number is how solid it is.
+- **LitColor**: Its colour while it is pointed at, or chosen with the keyboard.
+- **Picture**: A PNG file in Content, stretched to the size. Leave empty for a plain box.
+- **TextColor**: The colour of its text.
+- **TextSize**: How high a line of letters is.
+- **Font**: A .ttf or .otf file in Content. Leave empty for the engine's own font.
+- **Sound**: Played when it is pressed. Leave empty for none.
+- **SavedText**: What it says for a moment once it has saved the game.
+- **WaitingText**: What it says while it waits for the player to press a new key.
+
+### Slider
+
+A bar that is part full. The player can drag it, or it only shows something, like health. Scripts set and read **Value**, and are told in `OnSlide` when the player moves it.
+
+- **Value**: How far it is, from 0 to 1.
+- **PlayerMovesIt**: Turn it off for a bar that only shows something, like health.
+- **Controls**: The loudness it sets by itself.
+- **Size**: Width and height on a screen that counts as 720 high.
+- **Color**: Its colour. The last number is how solid it is.
+- **FullColor**: The colour of the full part.
+- **LitColor**: The full part's colour while it is pointed at, or chosen with the keyboard.
+
+### Panel
+
+A coloured box or a picture on the screen: behind text, or as a background.
+
+- **Size**: Width and height on a screen that counts as 720 high. 0 fills the screen that way, or what it hangs on.
+- **Color**: The last number is how solid it is. A picture's colours are multiplied by it.
+- **Picture**: A PNG file in Content, stretched to the size. Leave empty for a plain box.
+
+### Menu
+
+A menu: the things of the screen that hang on its object show only while it is open. Buttons and `Scene.OpenMenu` open it by the object's name, and Escape can.
+
+- **Escape**: Escape opens it, and closes it again: a pause menu.
+- **OpenAtStart**: It is open when the scene starts: a title screen.
+- **Pauses**: The game stands still while it is open.
+- **Shade**: Drawn over the game, behind the menu. The last number is how solid it is; 0 is none.
+
+## Sound
+
+### Sound Source
+
+Makes a sound: by itself when the game starts, or when a script calls `Play`. On the Music bus it is the game's music, which goes on into the next scene when that scene asks for the same.
+
+- **Sound**: A WAV, OGG, MP3 or FLAC file in Content.
+- **Bus**: What it counts as. Each has a volume of its own that a script can set with Audio.SetVolume. Music fades over from the music before it.
+- **Volume**: 1 is as loud as it was recorded.
+- **Pitch**: 2 is an octave higher and twice as fast.
+- **PitchVariation**: Changes the pitch by up to this much each time, so a repeated sound does not tire. 0.1 is plenty.
+- **Loop**: Starts over when it ends.
+- **PlayOnStart**: Play it when the scene starts. Otherwise a script plays it.
+- **InWorld**: Comes from where the object is: quieter further from the camera, and from its side.
+- **Reach**: In the world: how far away it can still be heard. 0 is 1200 in a 2D scene and 30 in a 3D one.
+

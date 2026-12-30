@@ -117,6 +117,7 @@ internal sealed unsafe partial class EditorApp
     {
         var io = ImGui.GetIO();
         if (_asksKey is not null) return; // any key may be the answer
+        if (ImGui.IsKeyPressed(ImGuiKey.F1, false)) { if (_showHelp) _showHelp = false; else ShowHelp(_helpPage); }
         if (ImGui.IsKeyPressed(ImGuiKey.F5, false)) { if (_playing is null) Play(); else Stop(); }
         if (_playing is not null)
         {
@@ -284,6 +285,7 @@ internal sealed unsafe partial class EditorApp
         {
             _context.Renderer.View = null;
             DrawWelcome();
+            DrawHelp();
             Dialogs();
             return;
         }
@@ -319,6 +321,7 @@ internal sealed unsafe partial class EditorApp
         if (_playing is null) DrawSceneView();
         else { DrawOverGame(); DrawPlayingFrame(); }
         DropAsset();
+        DrawHelp();
         Dialogs();
     }
 
@@ -422,6 +425,16 @@ internal sealed unsafe partial class EditorApp
             ImGui.SetItemTooltip("The spaces that things take up, as green lines over the running game");
             if (ImGui.MenuItem("Look at selection", "F", false, editing && _selected.Count > 0)) FocusSelection();
             if (ImGui.MenuItem("Reset panels")) _resetLayout = true;
+            ImGui.EndMenu();
+        }
+        if (ImGui.BeginMenu("Help"))
+        {
+            if (ImGui.MenuItem("Contents", "F1")) ShowHelp();
+            if (ImGui.MenuItem("Your first 2D game")) ShowHelp("first-2d-game");
+            if (ImGui.MenuItem("Your first 3D game")) ShowHelp("first-3d-game");
+            if (ImGui.MenuItem("Scripts")) ShowHelp("scripts");
+            if (ImGui.MenuItem("Every component")) ShowHelp("components");
+            if (ImGui.MenuItem("Keys of the editor")) ShowHelp("keys");
             ImGui.EndMenu();
         }
         if (_project is not null)
@@ -706,7 +719,7 @@ internal sealed unsafe partial class EditorApp
         {
             var target = Selection.LastOrDefault();
             // Remember how things are before any widget can change them.
-            if (!_inspecting && !_history.IsOpen) _history.Begin(target is null ? [] : [target]);
+            if (!_inspecting && !_history.IsOpen) _history.Begin(target is null ? [] : RecordsInto(target) is { } root ? new[] { target, root }.Distinct() : [target]);
             var mine = _history.IsOpen && _handle is null && !_animating;
             var changed = target is null ? DrawSceneSettings() : DrawObject(target);
             if (mine)
@@ -748,13 +761,18 @@ internal sealed unsafe partial class EditorApp
         if (_selected.Count > 1) ImGui.TextDisabled($"{_selected.Count} selected; this changes {o.Name}");
         var is3D = o.Scene.Is3D;
         var onScreen = o.Get<ScreenItem>() is not null;
-        changed |= ImGui.DragFloat3("Position", ref o.Position, is3D && !onScreen ? 0.05f : 1);
-        if (onScreen) ImGui.SetItemTooltip("Right and up from its spot on the screen, which counts as 720 high");
-        else if (o.Parent is { } parent) ImGui.SetItemTooltip($"From {parent.Name}, which it hangs on");
-        else if (!is3D) ImGui.SetItemTooltip("Right, up, and depth: things with a bigger depth are drawn further back");
-        if (is3D) changed |= ImGui.DragFloat3("Rotation", ref o.Rotation, 0.5f);
-        else changed |= ImGui.DragFloat("Rotation", ref o.Rotation.Z, 0.5f);
-        changed |= ImGui.DragFloat3("Scale", ref o.Scale, 0.01f);
+        var step = is3D && !onScreen ? 0.05f : 1;
+        if (RecordsInto(o) is { } root) changed |= DrawRecordedPlace(o, root, step);
+        else
+        {
+            changed |= ImGui.DragFloat3("Position", ref o.Position, step);
+            if (onScreen) ImGui.SetItemTooltip("Right and up from its spot on the screen, which counts as 720 high");
+            else if (o.Parent is { } parent) ImGui.SetItemTooltip($"From {parent.Name}, which it hangs on");
+            else if (!is3D) ImGui.SetItemTooltip("Right, up, and depth: things with a bigger depth are drawn further back");
+            if (is3D) changed |= ImGui.DragFloat3("Rotation", ref o.Rotation, 0.5f);
+            else changed |= ImGui.DragFloat("Rotation", ref o.Rotation.Z, 0.5f);
+            changed |= ImGui.DragFloat3("Scale", ref o.Scale, 0.01f);
+        }
         ImGui.Spacing();
 
         if (o.Prefab is { } prefab)
@@ -785,6 +803,7 @@ internal sealed unsafe partial class EditorApp
                 if (ImGui.MenuItem("Move up", "", false, i > 0)) reorder = (i, i - 1);
                 if (ImGui.MenuItem("Move down", "", false, i < o.Behaviours.Count - 1)) reorder = (i, i + 1);
                 if (ImGui.MenuItem("Remove")) keep = false;
+                if (b.GetType().Assembly == typeof(Behaviour).Assembly && ImGui.MenuItem("What is this?")) ShowHelp("components", Spaced(ShortName(b.DataTypeName)));
                 ImGui.EndPopup();
             }
             if (!keep) remove = b;
@@ -864,7 +883,7 @@ internal sealed unsafe partial class EditorApp
     private static string ShortName(string typeName) => typeName[(typeName.LastIndexOf('.') + 1)..];
 
     /// <summary>"BoxCollider" as "Box Collider".</summary>
-    private static string Spaced(string name)
+    internal static string Spaced(string name)
     {
         var sb = new System.Text.StringBuilder();
         for (var i = 0; i < name.Length; i++)
@@ -1349,6 +1368,7 @@ internal sealed unsafe partial class EditorApp
             ImGui.Spacing();
             if (ImGui.Button("New project...", new Vector2(-1, 40))) Ask("New project");
             if (ImGui.Button("Open project...", new Vector2(-1, 40))) ChooseFolder(folder => Attempt(() => OpenProject(EditorProject.Open(folder))));
+            if (ImGui.Button("Learn how", new Vector2(-1, 40))) ShowHelp();
             if (_settings.Recent.Count > 0)
             {
                 ImGui.SeparatorText("Recent");

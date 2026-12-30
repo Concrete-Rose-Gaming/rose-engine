@@ -303,9 +303,10 @@ internal sealed unsafe partial class EditorApp
         var (io, line, faint) = (ImGui.GetIO(), ImGui.GetColorU32(new Vector4(0.95f, 0.45f, 0.55f, 1)), ImGui.GetColorU32(ImGuiCol.Border));
 
         // The ruler: press or drag on it to look at a moment.
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + lane);
-        var ruler = ImGui.GetCursorScreenPos();
-        ImGui.InvisibleButton("ruler", new Vector2(wide, em * 1.3f));
+        // It takes a press a little beyond both ends too: those are the moments wanted most.
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + lane - em * 0.7f);
+        var ruler = ImGui.GetCursorScreenPos() + new Vector2(em * 0.7f, 0);
+        ImGui.InvisibleButton("ruler", new Vector2(wide + em * 1.4f, em * 1.3f));
         if (ImGui.IsItemActivated()) (_draggingTime, _previewing, _key) = (true, false, null);
         if (_draggingTime) _moment = Moment(io.MousePos.X, ruler.X);
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _draggingTime = false;
@@ -553,23 +554,47 @@ internal sealed unsafe partial class EditorApp
             }
             var (moved, turned, scaled) = (o.Position - d.Position, o.Rotation - d.Rotation, o.Scale);
             (o.Position, o.Rotation, o.Scale) = (d.Position, d.Rotation, d.Scale);
-            if (moved != default) Record(ref clip, o, "Position", o.Moved + moved);
-            if (turned != default) Record(ref clip, o, "Rotation", o.Turned + turned);
-            if (scaled != d.Scale) Record(ref clip, o, "Scale", o.Grown * new Vector3(Times(scaled.X, d.Scale.X), Times(scaled.Y, d.Scale.Y), Times(scaled.Z, d.Scale.Z)));
+            if (moved != default) Record(root, ref clip, o, "Position", o.Moved + moved);
+            if (turned != default) Record(root, ref clip, o, "Rotation", o.Turned + turned);
+            if (scaled != d.Scale) Record(root, ref clip, o, "Scale", o.Grown * Times(scaled, d.Scale));
         }
+    }
 
-        static float Times(float now, float before) => before == 0 ? 1 : now / before;
-        void Record(ref AnimationClip clip, SceneObject o, string what, Vector3 value)
+    private static Vector3 Times(Vector3 now, Vector3 before)
+    {
+        return new(Part(now.X, before.X), Part(now.Y, before.Y), Part(now.Z, before.Z));
+        static float Part(float now, float before) => before == 0 ? 1 : now / before;
+    }
+
+    private void Record(SceneObject root, ref AnimationClip clip, SceneObject o, string what, Vector3 value)
+    {
+        var name = o == root ? "" : o.Name;
+        clip.Tracks ??= new();
+        var track = clip.Tracks.FindIndex(t => (t.Object ?? "") == name && t.What == what);
+        if (track < 0)
         {
-            var name = o == root ? "" : o.Name;
-            clip.Tracks ??= new();
-            var track = clip.Tracks.FindIndex(t => (t.Object ?? "") == name && t.What == what);
-            if (track < 0)
-            {
-                track = clip.Tracks.Count;
-                clip.Tracks.Add(NewTrack(root, name, what)); // so that it starts from where it stands
-            }
-            _key = (track, SetKey(ref CollectionsMarshal.AsSpan(clip.Tracks)[track], _moment, new Vector4(value, 0)));
+            track = clip.Tracks.Count;
+            clip.Tracks.Add(NewTrack(root, name, what)); // so that it starts from where it stands
         }
+        _key = (track, SetKey(ref CollectionsMarshal.AsSpan(clip.Tracks)[track], _moment, new Vector4(value, 0)));
+    }
+
+    /// <summary>What an object is animated by, if what is changed in the Inspector now becomes a key.</summary>
+    private SceneObject? RecordsInto(SceneObject o) =>
+        _recording && _playing is null && _posed is { Destroyed: false } root && (o == root || o.IsUnder(root)) && AnimationClip.Target(root, o == root ? "" : o.Name) == o
+            && root.Get<Animations>() is { } a && a.Clips.Any(c => c.Name == _clip) ? root : null;
+
+    /// <summary>The Inspector's place, turn and size while recording: as they are at this moment, and what is typed makes a key.</summary>
+    private bool DrawRecordedPlace(SceneObject o, SceneObject root, float step)
+    {
+        var a = root.Get<Animations>()!;
+        ref var clip = ref CollectionsMarshal.AsSpan(a.Clips)[a.Clips.FindIndex(c => c.Name == _clip)];
+        ImGui.TextColored(new Vector4(1, 0.45f, 0.5f, 1), $"Recording at {_moment:0.00} s");
+        var changed = false;
+        var (position, rotation, scale) = (o.Position + o.Moved, o.Rotation + o.Turned, o.Scale * o.Grown);
+        if (ImGui.DragFloat3("Position", ref position, step)) { Record(root, ref clip, o, "Position", position - o.Position); changed = true; }
+        if (o.Scene.Is3D ? ImGui.DragFloat3("Rotation", ref rotation, 0.5f) : ImGui.DragFloat("Rotation", ref rotation.Z, 0.5f)) { Record(root, ref clip, o, "Rotation", rotation - o.Rotation); changed = true; }
+        if (ImGui.DragFloat3("Scale", ref scale, 0.01f)) { Record(root, ref clip, o, "Scale", Times(scale, o.Scale)); changed = true; }
+        return changed;
     }
 }
