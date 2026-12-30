@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rose.Tests" />
+    <InternalsVisibleTo Include="Rose.Benchmarks" />
     <InternalsVisibleTo Include="Rose.Multiplayer" />
     <InternalsVisibleTo Include="RoseEditor" />
   </ItemGroup>

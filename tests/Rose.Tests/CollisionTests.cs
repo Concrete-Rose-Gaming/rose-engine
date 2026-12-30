@@ -450,4 +450,51 @@ public sealed class CollisionTests : IDisposable
         crate.Remove(crate.Get<BoxCollider>()!);
         Run(play, 0.5f); // a body without a shape is left where it is
     }
+
+    [Fact]
+    public void WhatChangesBetweenTwoMovesCounts()
+    {
+        var scene = NewScene();
+        var me = With(scene, "me", new(0, 0, 0), Box(10, 10));
+        bool Stopped()
+        {
+            me.Position = default;
+            return me.Move(new Vector3(100, 0, 0)) != Blocked.None;
+        }
+        Assert.False(Stopped());
+        var wall = With(scene, "wall", new(50, 0, 0), Box(10, 10));
+        Assert.True(Stopped());
+        wall.Position = new(50, 40, 0);
+        Assert.False(Stopped());
+        wall.Get<BoxCollider>()!.Size = new(10, 100, 1);
+        Assert.True(Stopped());
+        wall.Get<BoxCollider>()!.Offset = new(0, 200, 0);
+        Assert.False(Stopped());
+        wall.Add(new BallCollider { Radius = 45 });
+        Assert.True(Stopped());
+        wall.Scale = new(0.5f);
+        Assert.False(Stopped());
+        wall.Scale = new(1);
+        Assert.True(Stopped());
+        wall.Remove(wall.Get<BallCollider>()!);
+        Assert.False(Stopped());
+        var post = scene.Add("post");
+        post.Position = new(50, 0, 0);
+        Assert.False(Stopped());
+        post.Add(Box(10, 10));
+        Assert.True(Stopped());
+        post.Active = false;
+        Assert.False(Stopped());
+        post.Active = true;
+        var parent = scene.Add("parent");
+        post.ParentId = parent.Id;
+        Assert.True(Stopped());
+        parent.Position = new(0, 300, 0);
+        Assert.False(Stopped());
+        parent.Position = default;
+        Assert.True(Stopped());
+        parent.Destroy();
+        Play(scene).Update(0.01f);
+        Assert.False(Stopped());
+    }
 }

@@ -56,6 +56,15 @@ public sealed class EngineImportRegressionTests : IDisposable
         Assert.Contains("[1, 2]", new DataStore(Out).ToJson(a));
     }
 
+    [Theory]
+    [InlineData("[\n  1,\n  -2.5e+3\n]", "[1, -2.5e+3]")]
+    [InlineData("{ \"a [1,2]\": [ [1,2],\n [3] ] }", "{ \"a [1,2]\": [ [1, 2],\n [3] ] }")]
+    [InlineData("[ ]", "[ ]")]
+    [InlineData("[ true, 1 ]", "[ true, 1 ]")]
+    [InlineData("[ \"\\\\\", [4,5] ]", "[ \"\\\\\", [4, 5] ]")]
+    [InlineData("[1,2", "[1,2")]
+    public void ListsOfNumbersAreWrittenOnOneLine(string json, string tidy) => Assert.Equal(tidy, DataJson.Tidy(json));
+
     [Fact]
     public void AFileWithAByteOrderMarkLoads()
     {

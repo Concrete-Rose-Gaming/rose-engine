@@ -134,6 +134,13 @@ public sealed class Scene
 
     private readonly Dictionary<int, SceneObject> _byId = new();
     private (SceneObject Object, int Depth)[]? _tree;
+    private SceneObject[]? _withColliders;
+
+    /// <summary>The objects that have a <see cref="Collider"/>, switched on or not. Made anew when that changes.</summary>
+    internal SceneObject[] WithColliders => _withColliders ??= _objects.Where(o => o.Get<Collider>() is not null).ToArray();
+    internal void CollidersChanged() => _withColliders = null;
+    internal readonly Collisions.Mover Mover = new();
+    internal readonly Collisions.Lists PairLists = new();
 
     internal SceneObject? ById(int id) => _byId.GetValueOrDefault(id);
     internal void TreeChanged() => _tree = null;
@@ -350,6 +357,7 @@ public sealed class Scene
         else _objects.Insert(Math.Clamp(index, 0, _own++), o);
         _byId[o.Id] = o;
         TreeChanged();
+        CollidersChanged();
     }
 
     private int _own, _lastPart;
@@ -367,6 +375,7 @@ public sealed class Scene
         if (_objects.Remove(o) && !o.IsPart) _own--;
         if (ById(o.Id) == o) _byId.Remove(o.Id);
         TreeChanged();
+        CollidersChanged();
     }
 
     /// <summary>Put a copy of <paramref name="template"/>, with its components and all that hangs on it, into the scene, switched on. The copy hangs on nothing.</summary>

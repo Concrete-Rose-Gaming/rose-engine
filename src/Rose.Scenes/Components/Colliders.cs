@@ -13,6 +13,9 @@ public abstract partial class Collider : Behaviour
     public Vector3 Offset;
     [DataTip("Stops moving objects. Turn it off for things to touch or walk into, like coins.")]
     public bool Solid = true;
+
+    /// <summary>All that says how big it is.</summary>
+    internal abstract Vector3 Measures { get; }
 }
 
 /// <summary>A box: walls, floors, crates, and with the object turned, ramps.</summary>
@@ -20,6 +23,7 @@ public sealed partial class BoxCollider : Collider
 {
     [DataTip("Before the object's scale. In 2D only x and y count.")]
     public Vector3 Size = new(64, 64, 1);
+    internal override Vector3 Measures => Size;
 }
 
 /// <summary>A box with a sloping top, which can be walked up: it climbs forwards, like the Ramp shape, and in 2D to the right.</summary>
@@ -27,6 +31,7 @@ public sealed partial class RampCollider : Collider
 {
     [DataTip("Before the object's scale. In 2D only x and y count.")]
     public Vector3 Size = new(64, 64, 1);
+    internal override Vector3 Measures => Size;
 }
 
 /// <summary>A ball, or in 2D a circle.</summary>
@@ -34,6 +39,7 @@ public sealed partial class BallCollider : Collider
 {
     [DataTip("Before the object's scale. A ball stays round: the largest side of the scale counts.")]
     public float Radius = 32;
+    internal override Vector3 Measures => new(Radius);
 }
 
 /// <summary>An upright post with round ends. It slips past corners and over small steps, which suits people and animals.</summary>
@@ -43,4 +49,5 @@ public sealed partial class CapsuleCollider : Collider
     public float Radius = 24;
     [DataTip("From end to end, with the round ends. Before the object's scale.")]
     public float Height = 64;
+    internal override Vector3 Measures => new(Radius, Height, 0);
 }

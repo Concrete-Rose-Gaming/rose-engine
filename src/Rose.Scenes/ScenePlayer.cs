@@ -210,14 +210,22 @@ public sealed class ScenePlayer
     {
         foreach (var (o, _) in Scene.Tree)
         {
-            if (!o.ActiveInScene) continue;
-            foreach (var b in o.Behaviours.ToArray())
+            if (o.Behaviours.Count == 0 || !o.ActiveInScene) continue;
+            // As they are now: what one of them adds or takes off counts from the next time on. One list serves for all, also
+            // when a script makes something that goes through here itself, which then comes after.
+            var from = _each.Count;
+            for (var i = 0; i < o.Behaviours.Count; i++) _each.Add(o.Behaviours[i]);
+            var to = _each.Count;
+            for (var i = from; i < to && !o.Destroyed; i++)
             {
-                if (o.Destroyed) break;
+                var b = _each[i];
                 if (!b.Faulted && Scene.Runs(b)) Try(b, action);
             }
+            _each.RemoveRange(from, _each.Count - from);
         }
     }
+
+    private readonly List<Behaviour> _each = new();
 
     private void Try(Behaviour b, Action<Behaviour> action)
     {

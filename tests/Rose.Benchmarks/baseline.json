@@ -1,0 +1,12 @@
+{
+  "100 paths across a map of 128 by 128": [21.398, 114600],
+  "a frame of 5,000 scripts": [1.68, 321216],
+  "a second of 200 crates in a heap, 2D": [44.666, 14801544],
+  "a second of 200 crates in a heap, 3D": [31.907, 15264672],
+  "a second of 200 walkers among 1,000 walls, 3D": [215.85, 12033848],
+  "a snapshot of 1,000 entities": [0.184, 61432],
+  "making and removing 1,000 objects": [11.482, 1506872],
+  "moving 100,000 entities": [0.291, 0],
+  "reading a scene of 2,000 objects": [20.059, 9038888],
+  "writing a scene of 2,000 objects": [15.669, 25100272]
+}

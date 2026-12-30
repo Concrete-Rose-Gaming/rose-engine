@@ -14,5 +14,6 @@ The first version with a number of its own. What went into it since the first Ro
   open rooms, daily backups, a status page, and bots to try how many players a server holds.
 - **Projects** say which version they were last opened with. Older ones still open, and a copy of how they were is kept first.
 - **Renaming:** `[DataWas("Old")]` on a field or a script keeps what scenes and saved games have under the old name.
+- **Faster:** things that walk among many walls, scenes with thousands of scripts, and saving big scenes.
 - **When something breaks,** a game, a server and the editor leave a report and a log on that computer. Changes that were not saved survive a crash
   of the editor.

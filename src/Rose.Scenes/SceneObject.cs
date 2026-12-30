@@ -199,6 +199,7 @@ public sealed class SceneObject
         if (behaviour.Object is not null) throw new InvalidOperationException($"{behaviour.DataTypeName} is already on {behaviour.Object.Name}");
         behaviour.Object = this;
         _behaviours.Add(behaviour);
+        if (behaviour is Collider) CollidersChanged();
         return behaviour;
     }
 
@@ -206,7 +207,9 @@ public sealed class SceneObject
 
     public void Remove(Behaviour behaviour)
     {
-        if (_behaviours.Remove(behaviour)) behaviour.Object = null!;
+        if (!_behaviours.Remove(behaviour)) return;
+        behaviour.Object = null!;
+        if (behaviour is Collider) CollidersChanged();
     }
 
     /// <summary>Move a component up or down the list, which is the order they run in.</summary>
@@ -215,6 +218,13 @@ public sealed class SceneObject
         var b = _behaviours[from];
         _behaviours.RemoveAt(from);
         _behaviours.Insert(to, b);
+        if (b is Collider) CollidersChanged();
+    }
+
+    private void CollidersChanged()
+    {
+        if (Colliding is not null) Colliding.VolumesStamp = -1;
+        Scene?.CollidersChanged();
     }
 
     /// <summary>Take it, and all that hangs on it, out of the scene at the end of this update.</summary>

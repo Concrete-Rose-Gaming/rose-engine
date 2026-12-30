@@ -51,7 +51,7 @@ internal static class Collisions
             {
                 case BoxCollider or RampCollider:
                     Form = c is BoxCollider ? Form.Box : Form.Ramp;
-                    Half = Vector3.Max(Vector3.Abs(SizeOf(c)) * size * 0.5f, new Vector3(Thinnest));
+                    Half = Vector3.Max(Vector3.Abs(c.Measures) * size * 0.5f, new Vector3(Thinnest));
                     // Flat things are given a depth, more than they could ever sink into each other sideways.
                     if (!is3D) Half.Z = 2 * MathF.Max(Half.X, Half.Y);
                     Vector3 x = Vector3.Transform(Vector3.UnitX, turn), y = Vector3.Transform(Vector3.UnitY, turn), z = Vector3.Transform(Vector3.UnitZ, turn);
@@ -174,6 +174,7 @@ internal static class Collisions
     /// </summary>
     internal static ReadOnlySpan<Volume> VolumesOf(SceneObject o)
     {
+        if (o.Colliding is { } known && StandsStill(o, known)) return known.Volumes;
         var count = 0;
         for (var i = 0; i < o.Behaviours.Count; i++)
             if (o.Behaviours[i] is Collider) count++;
@@ -183,36 +184,37 @@ internal static class Collisions
         var made = o.Colliding!;
         var same = made.VolumesStamp == stamp && made.From.Length == count;
         for (int i = 0, k = 0; same && i < o.Behaviours.Count; i++)
-            if (o.Behaviours[i] is Collider c) same = made.From[k++] == (c, c.Offset, SizeOf(c));
+            if (o.Behaviours[i] is Collider c) same = made.From[k++] == (c, c.Offset, c.Measures);
         if (!same) Make(o, made, stamp);
         return made.Volumes;
+    }
+
+    /// <summary>The quick way to know it for most things, asked for each of them by each that moves: it hangs on nothing, and is as it was.</summary>
+    private static bool StandsStill(SceneObject o, Made made)
+    {
+        if (made.VolumesStamp != made.Stamp || made.Parent != 0 || o.ParentId != 0 || !o.Active || o.Away || o.Destroyed) return false;
+        if (made.Position != o.Position + o.Moved || made.Rotation != o.Rotation + o.Turned || made.Scale != o.Scale * o.Grown) return false;
+        foreach (ref readonly var f in made.From.AsSpan())
+            if (f.Offset != f.Collider.Offset || f.Size != f.Collider.Measures) return false;
+        return true;
     }
 
     private static void Make(SceneObject o, Made made, int stamp)
     {
         var (position, turn, scale) = (o.WorldPosition, o.WorldOrientation, o.WorldScale);
         made.VolumesStamp = stamp;
-        made.From = o.Behaviours.OfType<Collider>().Select(c => (c, c.Offset, SizeOf(c))).ToArray();
+        made.From = o.Behaviours.OfType<Collider>().Select(c => (c, c.Offset, c.Measures)).ToArray();
         // A script divided by zero: such an object is nowhere.
         var nowhere = !float.IsFinite((position + scale).LengthSquared() + turn.LengthSquared()) || made.From.Any(f => !float.IsFinite((f.Offset + f.Size).LengthSquared()));
         made.Volumes = nowhere ? [] : made.From.Select(f => new Volume(f.Collider, position, turn, scale)).ToArray();
     }
-
-    private static Vector3 SizeOf(Collider c) => c switch
-    {
-        BoxCollider box => box.Size,
-        RampCollider ramp => ramp.Size,
-        BallCollider ball => new Vector3(ball.Radius),
-        CapsuleCollider capsule => new Vector3(capsule.Radius, capsule.Height, 0),
-        _ => throw new NotSupportedException(c.DataTypeName),
-    };
 
     // ---- moving ----
 
     public static Blocked Move(SceneObject o, Vector3 delta)
     {
         if (!float.IsFinite(delta.LengthSquared())) return Blocked.None;
-        var mover = new Mover(o, delta);
+        var mover = Mover.For(o, delta);
         if (!mover.Collides) { o.WorldPosition += delta; return Blocked.None; }
         mover.GetOut();
         mover.Slide(mover.Wanted);
@@ -239,7 +241,7 @@ internal static class Collisions
         }
         else along = o.Carried;
 
-        var mover = new Mover(o, step, along.Length() + MathF.Max(0, stepHeight));
+        var mover = Mover.For(o, step, along.Length() + MathF.Max(0, stepHeight));
         if (!mover.Collides) { o.WorldPosition += step; return Blocked.None; }
         if (along != default) o.Ridden += mover.Ride(along);
         mover.GetOut();
@@ -258,23 +260,34 @@ internal static class Collisions
         return MathF.Atan2(ahead.X, ahead.Z) * 180f / MathF.PI;
     }
 
-    private sealed class Mover
+    internal sealed class Mover
     {
-        private readonly SceneObject _object;
-        private readonly Scene _scene;
-        private readonly float _unit, _skin;
+        private SceneObject _object = null!;
+        private Scene _scene = null!;
+        private float _unit, _skin;
         private readonly List<Volume> _me = new(), _walls = new();
         private Vector3 _moved;
         private Blocked _blocked;
 
-        public Vector3 Wanted { get; }
+        public Vector3 Wanted { get; private set; }
         public bool Collides => _me.Count > 0;
 
         /// <summary>What <see cref="Walk"/> ended up standing on.</summary>
         public SceneObject? On { get; private set; }
 
         /// <param name="further">How much further than that it may go, in the scene's units.</param>
-        public Mover(SceneObject o, Vector3 delta, float further = 0)
+        public static Mover For(SceneObject o, Vector3 delta, float further = 0)
+        {
+            // Things move all the time, one after the other, so a scene uses the same one again.
+            var mover = o.Scene.Mover;
+            mover._me.Clear();
+            mover._walls.Clear();
+            (mover.On, mover._moved, mover._blocked) = (null, default, default);
+            mover.Set(o, delta, further);
+            return mover;
+        }
+
+        private void Set(SceneObject o, Vector3 delta, float further)
         {
             (_object, _scene, _unit, _skin) = (o, o.Scene, Unit(o.Scene), Skin(o.Scene));
             if (!_scene.Is3D) delta.Z = 0;
@@ -290,7 +303,7 @@ internal static class Collisions
             // Room for sliding, for following the ground downhill, and for being let out of a wall.
             var room = new Vector3(Wanted.Length() * 2.5f + further * _unit) + (max - min) * 0.5f + new Vector3(_skin);
             (min, max) = (min - room, max + room);
-            foreach (var other in _scene.Objects)
+            foreach (var other in _scene.WithColliders)
             {
                 if (other == o) continue;
                 foreach (ref readonly var w in VolumesOf(other))
@@ -555,7 +568,7 @@ internal static class Collisions
         Vector3 min = Vector3.Min(start, start + way), max = Vector3.Max(start, start + way);
         var nearest = 1f;
         Seen? seen = null;
-        foreach (var o in scene.Objects)
+        foreach (var o in scene.WithColliders)
         {
             foreach (ref readonly var v in VolumesOf(o))
             {
@@ -578,24 +591,37 @@ internal static class Collisions
         into.Clear();
         var skin = 2 * Skin(scene);
         var room = new Vector3(skin);
-        var all = new List<Volume>();
-        foreach (var o in scene.Objects) all.AddRange(VolumesOf(o));
+        var lists = scene.PairLists;
+        lists.Volumes.Clear();
+        foreach (var o in scene.WithColliders) lists.Volumes.AddRange(VolumesOf(o));
+        var all = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(lists.Volumes);
+        if (lists.Order.Length < all.Length) (lists.Edges, lists.Order) = (new float[all.Length * 2], new int[all.Length * 2]);
+        var edges = lists.Edges.AsSpan(0, all.Length);
+        var order = lists.Order.AsSpan(0, all.Length);
+        for (var i = 0; i < all.Length; i++) (edges[i], order[i]) = (all[i].Min.X, i);
         // Sorted by left edge, so each only looks at those that start before it ends.
-        var order = Enumerable.Range(0, all.Count).ToArray();
-        Array.Sort(all.Select(v => v.Min.X).ToArray(), order);
+        edges.Sort(order);
         for (var i = 0; i < order.Length; i++)
         {
-            var a = all[order[i]];
+            ref readonly var a = ref all[order[i]];
             for (var k = i + 1; k < order.Length; k++)
             {
-                var b = all[order[k]];
-                if (b.Min.X > a.Max.X + skin) break;
+                if (edges[k] > a.Max.X + skin) break;
+                ref readonly var b = ref all[order[k]];
                 if (a.Object == b.Object || !Overlap(a.Min, a.Max + room, b.Min - room, b.Max + room)) continue;
                 if (a.Object.IsUnder(b.Object) || b.Object.IsUnder(a.Object)) continue; // parts of one thing
                 if (!Touch(a, b, skin)) continue;
                 into.Add(a.Object.Id < b.Object.Id ? (a.Object, b.Object) : (b.Object, a.Object));
             }
         }
+    }
+
+    /// <summary>What <see cref="Pairs"/> needs each time, kept so that it doesn't have to be made each time.</summary>
+    internal sealed class Lists
+    {
+        public readonly List<Volume> Volumes = new();
+        public float[] Edges = [];
+        public int[] Order = [];
     }
 
     private static bool Touch(in Volume a, in Volume b, float skin)
