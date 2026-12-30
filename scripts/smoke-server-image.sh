@@ -12,6 +12,7 @@ docker exec "$box" /sandbox-server bots --key server.key --count 20 --seconds 8
 docker exec "$box" /sandbox-server backup --accounts accounts --backups backups
 docker stop "$box" >/dev/null
 docker logs "$box" 2>&1 | tail -n 4
-docker logs "$box" 2>&1 | grep -q "Backup made" || { echo "FAIL the server made no backup"; exit 1; }
+# Not with grep -q: it stops at the first match, and "docker logs" then fails because nobody reads the rest.
+docker logs "$box" 2>&1 | grep "Backup made" >/dev/null || { echo "FAIL the server made no backup"; exit 1; }
 [[ "$(docker inspect "$box" --format '{{.State.ExitCode}}')" == 0 ]] || { echo "FAIL the server did not stop well"; exit 1; }
 echo "PASS the server runs in a container"
