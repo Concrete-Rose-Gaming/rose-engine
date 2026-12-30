@@ -1,0 +1,87 @@
+# Scripts
+
+A script is a component of your own, written in C#. **Project > New script** makes one. It is compiled when you save it. If something is wrong,
+the line and the reason show beside the **Save** button and in the **Console**, and the game keeps the last scripts that worked. Then add it to an
+object with **+ Add component**.
+
+You can write in the editor, or in a program such as Visual Studio Code: scripts are ordinary files in the project's `Scripts` folder, and the
+editor notices when they change.
+
+## What a script looks like
+
+```csharp
+public partial class Turret : Behaviour
+{
+    // Public fields show in the Inspector and are saved with the scene.
+    [DataTip("Shots in a second.")]
+    public float Rate = 2;
+    [DataRange(0, 1)] public float Spread = 0.1f;
+    public Vector4 Color = Vector4.One;
+    public AssetId Sound;             // something from Content
+    public string Target = "Player"; // the name of an object in the scene
+
+    // Private ones are the script's own memory.
+    private float _wait;
+    private SceneObject? _target;
+
+    public override void Start() => _target = Scene.Find(Target);
+
+    public override void Update(float seconds)
+    {
+        _wait -= seconds;
+        if (_wait > 0 || _target is null || _target.Destroyed) return;
+        _wait = 1 / Rate;
+        Audio.Play(Sound);
+        Log.Info($"{Object.Name} shoots at {_target.Name}");
+    }
+}
+```
+
+The class has the name of its file, and it always says `partial`.
+
+## When it runs
+
+- `Start()`: once, before anything else.
+- `Update(float seconds)`: once for each picture. `seconds` is the time since the last one: multiply by it, and the game goes equally fast on
+  every computer.
+- `FixedUpdate(float seconds)`: 60 times a second. Move things that collide here.
+- `OnTouch(SceneObject other)` and `OnLeave(SceneObject other)`: when it begins and stops touching something. Both need a collider.
+- `OnPress()` and `OnSlide(float value)`: for the button or slider on the same object.
+- `Draw(Renderer renderer)`: to draw something of its own.
+- `OnLoaded()`: in place of `Start`, when a [saved game](saving.md) is loaded.
+
+## What it can reach
+
+- `Object`: the object it is on. `Object.Position`, `Object.Rotation`, `Object.Active`, `Object.Destroy()`.
+- `Object.Get<Sprite>()`: another component of the object, or null if it has none.
+- `Scene.Find("Player")`: an object by its name. `Scene.All<Coin>()`: every component of a kind.
+- `Scene.Spawn("Bullet", place)`: a new use of a [prefab](objects.md).
+- `Scene.Load("level 2")`: go to another scene.
+- `Input`: [keys, mouse and gamepads](controls.md). `Audio`: [sound and music](sound.md).
+- `Log.Info("...")`: a message in the Console. `Debug`: [lines and numbers over the game](debugging.md).
+
+## Moving something
+
+```csharp
+public partial class Chaser : Behaviour
+{
+    public string Target = "Player";
+    public float Speed = 120;
+
+    public override void FixedUpdate(float seconds)
+    {
+        if (Scene.Find(Target) is not { } target) return;
+        var way = target.WorldPosition - Object.WorldPosition;
+        if (way.Length() < 5) return;
+        Object.Move(Vector3.Normalize(way) * Speed * seconds); // stops at walls, and slides along them
+    }
+}
+```
+
+Setting `Object.Position` puts it there at once, through walls too.
+
+## Good to know
+
+- `Update` runs for every object with the script, so look things up in `Start` and remember them.
+- An error in a script stops that component and shows in the Console. The rest of the game goes on.
+- Scripts can do anything that a program on your computer can. Open only projects from people you trust.

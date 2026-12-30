@@ -27,6 +27,7 @@ own samples and tests.
 | `games/Sandbox.Sim` | Test game simulation: replicated components, RPC messages, movement, the zone rules |
 | `games/Sandbox.Server` | Test game dedicated server (`sandbox-server`): headless, Native AOT |
 | `tests/Rose.Tests` | Unit tests (xUnit) |
+| `docs/` | The help of Rose Editor: two tutorials, guides and a list of every component |
 | `scripts/` | Build, run, smoke test, AOT publish |
 
 Dependencies point one way: `Rose.Core` <- `Rose.Sim` <- `Rose.Net` <- `Rose.Server` <- game simulation <- game client (and the
@@ -58,138 +59,20 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 A project is a folder that suits version control: `project.rose`, `Content/` (PNG, Aseprite, glTF, WAV, OGG, MP3, FLAC, TTF, OTF, LDtk, data assets), `Scenes/*.scene`
 (JSON) and `Scripts/*.cs`. `.rose/` is a cache, with the games saved while testing.
 
-**Content** shows a small picture of each thing in it: models, materials, prefabs and scenes too. Click one and the Inspector shows it big, with its size
-and its animations; drag a model or material there to turn it.
+**The help** says how all of it is done. Press F1 in the editor, or read it here:
 
-**When something is wrong.** Click a message in the **Console** that names a script, and the script opens at that line. While the game is played,
-the Inspector shows what a script remembers, its private fields too. **Pause** (F6) stops the moment: click things in the picture to look into
-them, and **Step** goes on by one frame. **View > Colliders while playing** draws what things bump into. A script can show what it is thinking, which
-only the editor draws, so it can stay in the finished game:
+- [Your first 2D game](docs/first-2d-game.md) and [your first 3D game](docs/first-3d-game.md), step by step
+- [Objects, parents and prefabs](docs/objects.md), [scripts](docs/scripts.md), [colliders and physics](docs/collision.md),
+  [keys, mouse and gamepads](docs/controls.md), [text, buttons and menus](docs/text-and-menus.md), [sound and music](docs/sound.md),
+  [materials](docs/materials.md), [animation](docs/animation.md), [saved games](docs/saving.md),
+  [finding out what is wrong](docs/debugging.md), [giving your game to people](docs/exporting.md)
+- [Every component](docs/components.md) and the [keys of the editor](docs/keys.md)
 
-```csharp
-Debug.Value("speed", speed);                              // a number in the corner
-Debug.Line(Object.WorldPosition, target.WorldPosition);   // also Box, Circle and Text
-Debug.Circle(Object.WorldPosition, Reach, seconds: 2);    // stays for two seconds
-```
+The pages are the files in `docs/`. Tests compile every script in them, follow every link, and check that every component and each of its fields is
+described, so a change to the engine that they do not know about fails the build.
 
-**When it is slow.** The **Speed** panel shows how long each frame of the played game takes, and which kind of component it goes to. Click a bar that
-stands out: the game pauses and the panel shows that one frame.
-
-**Sound.** A **Sound Source** component plays a sound or the scene's music, everywhere or from where its object stands. Double-click a sound in
-Content to hear it. In a script, a public `AssetId` field picks a sound and `Audio` plays it:
-
-```csharp
-Audio.Play(CoinSound, pitch: 1.1f);
-Audio.PlayAt(Explosion, Object.Position, reach: 800);
-Audio.PlayMusic(Theme);                       // fades over from the music before it
-Audio.SetVolume(SoundBus.Music, 0.5f);        // Effects, Music and Interface; Audio.MasterVolume is over all of them
-```
-
-**Text.** A **Label** component is text in the scene, in the engine's own font or in a TTF or OTF from Content. A script writes on the
-screen when it draws; (0, 0) is the bottom-left corner and a unit is a pixel:
-
-```csharp
-public override void Draw(Renderer renderer) =>
-    renderer.Text.Draw(renderer.Ui, $"Score {Score}", new Vector2(20, 20), new TextStyle(32), anchor: Vector2.Zero);
-```
-
-Letters that join or change shape with their neighbours (Arabic, Hindi) and right-to-left text are not laid out properly.
-
-**On the screen.** **Screen Text**, **Panel**, **Button** and **Slider** stay on the screen while the game moves behind them (Add > On the screen).
-Each keeps to a corner, an edge or the middle, and grows with the window. An object with a **Menu** component is a menu: the things that
-hang on it show only while it is open, and the game stands still behind it. Escape can open it, buttons work with the mouse or with
-the arrow keys and Enter, and they can open menus, change scene or quit without a script. Add > On the screen > Pause menu makes a whole one.
-
-```csharp
-Object.Get<ScreenText>()!.Text = $"Coins {Coins}";
-Object.Get<Slider>()!.Value = Health / 100f;  // a health bar: turn off Player Moves It
-public override void OnPress() => Scene.OpenMenu("Shop"); // the Button on this object was pressed
-```
-
-While playing in the editor, Escape goes to a game that has a menu for it; F5 stops.
-
-**Parents.** Drag an object onto another in the Objects list to hang it there: it then moves, turns, grows, switches off and goes away with
-it, and a copy brings it along. Let go below the list to take it off. Its position counts from its parent; `WorldPosition` does not. On the
-screen, a button hung on a panel keeps to a spot of the panel.
-
-```csharp
-Hat.SetParent(Player);                        // stays where it is, and follows from now on
-Object.WorldPosition += Vector3.UnitX;        // Parent, Children, WorldTurn and WorldScale are there too
-```
-
-**Prefabs.** Right-click an object and choose Make a prefab to keep it, with all that hangs on it, in the project's `Prefabs` folder. Drag it
-from Content into any scene as often as you like. Double-click it to change it, and every use of it changes. A use has its own name, place,
-turn and size; Unlink makes it an ordinary object with settings of its own. A prefab can have other prefabs in it.
-
-```csharp
-Scene.Spawn("Bullet", Object.WorldPosition);
-```
-
-**Colliders and physics.** A **Box**, **Ball**, **Capsule** or **Ramp Collider** gives an object a space of its own, in 2D and 3D alike. It turns and
-grows with the object, and a green outline shows it. Solid ones stop what moves; the others only notice being touched, like a coin. Add
-a **Body** and physics moves the object: it falls, tumbles, bounces, and the player can push it. Things seen from above want a Weight of 0
-and some Drag. **Player Control** walks up slopes of at most 50 degrees.
-
-```csharp
-if ((Object.Move(step) & Blocked.X) != 0) TurnAround();  // stops at walls and slides along them; Walk also follows slopes
-public override void OnTouch(SceneObject other) { }      // and OnLeave when they part
-if (Scene.Look(Object.WorldPosition, toPlayer, 500, except: Object)?.Object.Name == "Player") Attack();
-Object.Get<Body>()!.Velocity = new Vector3(0, 900, 0);   // throw it up
-```
-
-A script moves things that collide in `FixedUpdate`. A 3D model does not collide by its own shape yet: put boxes, balls and ramps on it, or on
-objects that hang on it.
-
-**Materials.** In a 3D scene, **New material** in Content makes a file that says what things are made of: a colour, a picture and how big it is in the
-scene, how rough and how metallic it is, a normal map for bumps, and glow. Drag it onto a shape or model in the scene, or choose it in the Inspector.
-Everything made of it changes with it. Bricks stay as big as they are however long the wall is, unless the material stretches one picture over each
-side. A model with several materials of its own lists them under Parts, where each can have another. Shine, bumps and glow show in scenes with Realistic light.
-
-```csharp
-public Material? Hurt;                        // choose it in the Inspector
-Object.Get<Shape3D>()!.Material = Hurt;
-```
-
-**Animation.** Select an object, open the **Animation** panel beside Content and press Animate. Choose a moment on the ruler, press **Record**, and move,
-turn or scale the object, or anything that hangs on it: each change becomes a key at that moment, and the engine fills in the way between them.
-**+ Animate** adds colours, sizes, pictures and other fields of components, your own scripts' too. Double-click a line for another key, drag a key to
-another moment, and right-click it to choose how it goes on to the next. Movement comes on top of the object's own place, so all copies of a coin
-bob where they stand. Clips can start with the scene or be played by a script:
-
-```csharp
-Object.Get<Animations>()!.Play("open");       // Playing says which one is, Stop leaves it where it is
-```
-
-Characters move with the clips of their own glTF or Aseprite file: the Animation field of a Model or Sprite names one.
-
-**Controls.** Project > Settings lists what the player can do, such as Jump, and the keys, mouse buttons and gamepad buttons that do it. Scripts ask by
-name and never know which it was. Gamepads work in both starters and in every menu. A button that Does Change Key lets the player choose another
-key for the control in its Target, as in the starters' Controls menu; the choice is kept for the next time, and so is how loud things are. In any text,
-`{Jump}` becomes the key for it on whatever the player is using.
-
-```csharp
-if (Input.Button("Shoot").TakePress()) Scene.Spawn("Bullet", Object.WorldPosition); // once for each press
-var turn = Input.Button("Right").Value - Input.Button("Left").Value;                 // a stick can be part of the way
-var aim = Input.Stick(PadStick.Right);
-```
-
-**Saved games.** Give a **Button** Save Game or Load Game in its Does field and the game can be saved, as in the starters' pause menus. A save
-is the whole scene as it is at that moment, with everything the scripts remember, private fields too: numbers, text, objects, components, and
-lists of them. When it is loaded, a script gets `OnLoaded` instead of `Start`. `Scene.Progress` remembers things from one scene to the next
-and is part of every save.
-
-```csharp
-Scene.SaveGame("slot 1");                     // LoadGame, HasGame, SavedGames and DeleteGame are there too
-Scene.Progress.Set("gold", Scene.Progress.Get("gold", 0) + 5);
-[DataIgnore] private float _shake;            // private and not worth saving
-public override void OnLoaded() => FindWay(); // what a save cannot hold, such as a list of your own classes, is made again here
-```
-
-A finished game keeps its saves in the player's own folder on that computer. Those made while playing in the editor are in the project's `.rose/Saves`
-(Project > Delete saved games). A script that changed since loads what still fits.
-
-Not in it yet: painting tile maps (LDtk does that), going smoothly from one animation over into another. Scripts run with the same rights as any
-program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer zones are still built as in the Sandbox.
+Scripts run with the same rights as any program, so open only projects you trust. Editor scenes are not the replicated `Rose.Sim` world: multiplayer
+zones are still built as in the Sandbox.
 
 ## Requirements
 
