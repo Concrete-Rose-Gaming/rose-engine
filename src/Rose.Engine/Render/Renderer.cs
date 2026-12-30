@@ -183,8 +183,13 @@ public sealed unsafe class Renderer : IDisposable
             _uploader.Flush(cmd);
 
             var waits = Stopwatch.GetTimestamp();
-            if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
-                throw new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
+            nint swapchain;
+            uint sw, sh;
+            // A browser's page must not wait: when the last frames are not drawn yet, this one is not shown.
+            if (!(OperatingSystem.IsBrowser()
+                ? SDL.AcquireGPUSwapchainTexture(cmd, _window.Handle, out swapchain, out sw, out sh)
+                : SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out swapchain, out sw, out sh)))
+                throw new SdlException("SDL_AcquireGPUSwapchainTexture");
             waited = Stopwatch.GetElapsedTime(waits);
 
             DrawCallsLastFrame = 0;

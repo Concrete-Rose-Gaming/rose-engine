@@ -62,65 +62,96 @@ public static class Engine
         }
     }
 
+    /// <summary>
+    /// Start a game in a web page, where the browser has the loop: it calls what this returns once a frame, until that gives false.
+    /// SDL has been started before, and <paramref name="device"/> is the SDL_GPU device made then. Part of the browser trial (games/WebTrial).
+    /// </summary>
+    public static Func<bool> StartInPage(IGame game, EngineOptions options, nint device)
+    {
+        var window = new Window(options.Title, options.Width, options.Height);
+        var gpu = new GpuDevice(window, options.GpuDebug, device);
+        var uploader = new StagingUploader(gpu);
+        var assets = new AssetStore(gpu, uploader, options.ContentDirectory);
+        var renderer = new Renderer(gpu, window, assets, uploader);
+        var audio = new Audio(assets, options.NoSound);
+        Log.Info($"Rose Engine {EngineVersion.Text} on {gpu.Driver} ({gpu.ShaderFormat}), sound on {audio.Driver}, {assets.Manifest.Entries.Count} assets");
+        var context = new GameContext(assets, renderer, window, audio, options);
+        game.Init(context);
+        return new FrameLoop(game, context, renderer, new FixedClock(1.0 / options.TickRate), options).Step;
+    }
+
     private static void Loop(IGame game, GameContext context, Renderer renderer, FixedClock clock, EngineOptions options)
     {
-        var last = SDL.GetTicksNS();
-        var started = last;
-        var frames = 0;
-        var (running, holds, types) = (true, false, false);
-        while (running)
-        {
-            context.Input.PixelDensity = context.Window.PixelDensity;
-            context.Input.Origin = renderer.View is { } view ? new System.Numerics.Vector2(view.X, view.Y) : default;
-            while (SDL.PollEvent(out var e))
-            {
-                var consumed = false;
-                foreach (var overlay in context.Overlays)
-                    consumed |= overlay.OnEvent(in e);
-                context.Input.Handle(e, consumed);
-                if (consumed && (SDL.EventType)e.Type is not (SDL.EventType.Quit or SDL.EventType.WindowCloseRequested)) continue;
-                switch ((SDL.EventType)e.Type)
-                {
-                    case SDL.EventType.Quit:
-                    case SDL.EventType.WindowCloseRequested:
-                        if (context.ConfirmQuit?.Invoke() ?? true) running = false;
-                        break;
-                    case SDL.EventType.KeyDown when e.Key.Scancode == SDL.Scancode.Escape && context.EscapeQuits:
-                        running = false;
-                        break;
-                }
-            }
-
-            var now = SDL.GetTicksNS();
-            var elapsed = options.FixedFrameDelta ?? (now - last) / 1e9;
-            last = now;
-
-            var steps = clock.Advance(elapsed);
-            for (var i = 0; i < steps; i++)
-                game.FixedUpdate(clock.StepSnapshot(i, steps));
-            var time = clock.Snapshot();
-            game.Update(time);
-            context.Input.EndFrame();
-            if (context.Input.HoldsMouse != holds) SDL.SetWindowRelativeMouseMode(context.Window.Handle, holds = context.Input.HoldsMouse);
-            if (context.Input.IsTyping != types)
-            {
-                // Also what makes the system show its help for writing in Chinese or Japanese.
-                if (types = context.Input.IsTyping) SDL.StartTextInput(context.Window.Handle);
-                else SDL.StopTextInput(context.Window.Handle);
-            }
-            game.Render(time, renderer);
-            foreach (var overlay in context.Overlays) overlay.Frame(time);
-            context.Audio.Update();
-
-            if (context.Quitting) running = false;
-
-            frames++;
-            var lastFrame = !running || (options.MaxFrames > 0 && frames >= options.MaxFrames)
-                || (options.MaxSeconds > 0 && (now - started) / 1e9 >= options.MaxSeconds);
-            var presented = renderer.EndFrame(lastFrame ? options.CapturePath : null);
-            if (lastFrame) running = false;
+        var frames = new FrameLoop(game, context, renderer, clock, options);
+        while (frames.Step())
             // Minimized or hidden: no swapchain image, so nothing paces the loop. Don't spin a core.
-            else if (!presented && options.FixedFrameDelta is null) SDL.Delay(16);
+            if (!frames.Presented && options.FixedFrameDelta is null) SDL.Delay(16);
+    }
+}
+
+/// <summary>What the engine does every frame: events, the simulation's steps, the game's drawing and the sound.</summary>
+internal sealed class FrameLoop(IGame game, GameContext context, Renderer renderer, FixedClock clock, EngineOptions options)
+{
+    private readonly ulong _started = SDL.GetTicksNS();
+    private ulong _last = SDL.GetTicksNS();
+    private int _frames;
+    private bool _holds, _types;
+
+    /// <summary>False when the last frame was not shown, as with a minimized window.</summary>
+    public bool Presented { get; private set; }
+
+    /// <summary>One frame. False when it was the last.</summary>
+    public bool Step()
+    {
+        var running = true;
+        context.Input.PixelDensity = context.Window.PixelDensity;
+        context.Input.Origin = renderer.View is { } view ? new System.Numerics.Vector2(view.X, view.Y) : default;
+        while (SDL.PollEvent(out var e))
+        {
+            var consumed = false;
+            foreach (var overlay in context.Overlays)
+                consumed |= overlay.OnEvent(in e);
+            context.Input.Handle(e, consumed);
+            if (consumed && (SDL.EventType)e.Type is not (SDL.EventType.Quit or SDL.EventType.WindowCloseRequested)) continue;
+            switch ((SDL.EventType)e.Type)
+            {
+                case SDL.EventType.Quit:
+                case SDL.EventType.WindowCloseRequested:
+                    if (context.ConfirmQuit?.Invoke() ?? true) running = false;
+                    break;
+                case SDL.EventType.KeyDown when e.Key.Scancode == SDL.Scancode.Escape && context.EscapeQuits:
+                    running = false;
+                    break;
+            }
         }
+
+        var now = SDL.GetTicksNS();
+        var elapsed = options.FixedFrameDelta ?? (now - _last) / 1e9;
+        _last = now;
+
+        var steps = clock.Advance(elapsed);
+        for (var i = 0; i < steps; i++)
+            game.FixedUpdate(clock.StepSnapshot(i, steps));
+        var time = clock.Snapshot();
+        game.Update(time);
+        context.Input.EndFrame();
+        if (context.Input.HoldsMouse != _holds) SDL.SetWindowRelativeMouseMode(context.Window.Handle, _holds = context.Input.HoldsMouse);
+        if (context.Input.IsTyping != _types)
+        {
+            // Also what makes the system show its help for writing in Chinese or Japanese.
+            if (_types = context.Input.IsTyping) SDL.StartTextInput(context.Window.Handle);
+            else SDL.StopTextInput(context.Window.Handle);
+        }
+        game.Render(time, renderer);
+        foreach (var overlay in context.Overlays) overlay.Frame(time);
+        context.Audio.Update();
+
+        if (context.Quitting) running = false;
+
+        _frames++;
+        var lastFrame = !running || (options.MaxFrames > 0 && _frames >= options.MaxFrames)
+            || (options.MaxSeconds > 0 && (now - _started) / 1e9 >= options.MaxSeconds);
+        Presented = renderer.EndFrame(lastFrame ? options.CapturePath : null);
+        return !lastFrame;
     }
 }

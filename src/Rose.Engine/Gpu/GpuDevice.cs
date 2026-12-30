@@ -12,6 +12,8 @@ public sealed unsafe class GpuDevice : IDisposable
 {
     private const SDL.GPUShaderFormat SupportedFormats =
         SDL.GPUShaderFormat.SPIRV | SDL.GPUShaderFormat.DXIL | SDL.GPUShaderFormat.MSL;
+    // SDL 3.6's, which the bindings don't have yet.
+    private const SDL.GPUShaderFormat Wgsl = (SDL.GPUShaderFormat)ShaderBlobFormat.Wgsl;
 
     private readonly Window _window;
 
@@ -20,10 +22,11 @@ public sealed unsafe class GpuDevice : IDisposable
     public ShaderBlobFormat ShaderFormat { get; }
     public SDL.GPUTextureFormat SwapchainFormat { get; }
 
-    public GpuDevice(Window window, bool debug)
+    /// <param name="made">A device that is there already, which this then owns: in a browser making one takes a wait that C# can't do.</param>
+    public GpuDevice(Window window, bool debug, nint made = 0)
     {
         _window = window;
-        Handle = Sdl.Check(SDL.CreateGPUDevice(SupportedFormats, debug, null), "SDL_CreateGPUDevice");
+        Handle = made != 0 ? made : Sdl.Check(SDL.CreateGPUDevice(SupportedFormats, debug, null), "SDL_CreateGPUDevice");
         try
         {
             Sdl.Check(SDL.ClaimWindowForGPUDevice(Handle, window.Handle), "SDL_ClaimWindowForGPUDevice");
@@ -44,6 +47,7 @@ public sealed unsafe class GpuDevice : IDisposable
         if ((available & SDL.GPUShaderFormat.SPIRV) != 0) return ShaderBlobFormat.Spirv;
         if ((available & SDL.GPUShaderFormat.DXIL) != 0) return ShaderBlobFormat.Dxil;
         if ((available & SDL.GPUShaderFormat.MSL) != 0) return ShaderBlobFormat.Msl;
+        if ((available & Wgsl) != 0) return ShaderBlobFormat.Wgsl;
         throw new InvalidOperationException($"GPU backend wants shader formats {available}; none are produced by Forge");
     }
 

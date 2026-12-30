@@ -149,6 +149,10 @@ public sealed unsafe class ShaderImporter : IImporter
                 finally { SDL.Free(msl); }
             }
 
+            if (Wgsl.Tool is { } naga)
+                blobs.Add(new(ShaderBlobFormat.Wgsl, entry, Wgsl.From(naga, CompileHlsl(source, Path.GetFullPath(input.SourcePath), entry, profile, includeDir,
+                    ["-spirv", "-fspv-target-env=vulkan1.0", .. Wgsl.Bindings(stage, resources.NumSamplers, resources.NumStorageBuffers, resources.NumUniformBuffers)]))));
+
             var file = new ShaderFile
             {
                 Stage = stage,

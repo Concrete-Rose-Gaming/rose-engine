@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- A trial of the engine in a web page: scripts/build-web-trial.sh builds it. Not in RoseEngine.slnx, because it needs the
+       .NET 11 SDK with its wasm-tools workload (the first whose Emscripten can link WebGPU) and an SDL built for browsers. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>WebTrial</RootNamespace>
+    <WasmBuildNative>true</WasmBuildNative>
+    <InvariantTimezone>true</InvariantTimezone>
+    <!-- Only making the graphics device waits, and only C functions are on the stack then, so only those are made able to. -->
+    <EmccExtraLDFlags>--use-port=emdawnwebgpu -sASYNCIFY=1 -sASYNCIFY_ONLY=@$(MSBuildProjectDirectory)/native/waits.txt --js-library $(MSBuildProjectDirectory)/native/asyncify.js</EmccExtraLDFlags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Rose.Engine/Rose.Engine.csproj" />
+    <NativeFileReference Include="$(RoseSdl)" />
+    <NativeFileReference Include="native/device.c" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+rose_make_device
+SDL_CreateGPUDevice*
+SDL_GPUSelectBackend
+WEBGPU_*
+SDL_Delay*
+SDL_SYS_DelayNS

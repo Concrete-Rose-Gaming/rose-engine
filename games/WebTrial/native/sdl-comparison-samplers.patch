@@ -1,0 +1,75 @@
+diff --git a/src/gpu/webgpu/SDL_gpu_webgpu.c b/src/gpu/webgpu/SDL_gpu_webgpu.c
+index e275a3a5f..2559e2f15 100644
+--- a/src/gpu/webgpu/SDL_gpu_webgpu.c
++++ b/src/gpu/webgpu/SDL_gpu_webgpu.c
+@@ -815,6 +815,8 @@ typedef enum WebGPUBindGroupLayoutEntryType
+     WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_UNKNOWN,
+     WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER,
+     WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER_NONFILTERING,
++    WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER_COMPARISON,
++    WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_TEXTURE_DEPTH,
+     WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_TEXTURE,
+     WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_TEXTURE_UNFILTERABLE,
+     WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_STORAGE_BUFFER,
+@@ -983,6 +985,7 @@ struct WebGPUTextureContainer
+ 
+ typedef struct WebGPUSampler
+ {
++    bool compares;
+     WGPUSampler sampler;
+ 
+     // This is a fallback sampler for non-filterable texture formats.
+@@ -2047,6 +2050,13 @@ static void WEBGPU_INTERNAL_GenerateBindGroupLayoutsForCurrentGraphicsBinds(WebG
+                                                        WGPUTextureSampleType_UnfilterableFloat
+                                                    ? WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER_NONFILTERING
+                                                    : WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER;
++            // A sampler that compares needs a depth texture and a comparison sampler in the layout.
++            if (cmdBuf->vertexStageBinds.boundSamplers[i] && cmdBuf->vertexStageBinds.boundSamplers[i]->compares) {
++                textureEntry.texture.sampleType = WGPUTextureSampleType_Depth;
++                samplerEntry.sampler.type = WGPUSamplerBindingType_Comparison;
++                entriesVert[entriesVertOffset - 2] = WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_TEXTURE_DEPTH;
++                entriesVert[entriesVertOffset - 1] = WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER_COMPARISON;
++            }
+             WEBGPU_INTERNAL_InsertElementIntoArray(samplerEntriesVert, samplerEntryVertCapacity, samplerEntryCountVertex, WGPUBindGroupLayoutEntry, textureEntry);
+             WEBGPU_INTERNAL_InsertElementIntoArray(samplerEntriesVert, samplerEntryVertCapacity, samplerEntryCountVertex, WGPUBindGroupLayoutEntry, samplerEntry);
+         }
+@@ -2082,6 +2092,13 @@ static void WEBGPU_INTERNAL_GenerateBindGroupLayoutsForCurrentGraphicsBinds(WebG
+                                                        WGPUTextureSampleType_UnfilterableFloat
+                                                    ? WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER_NONFILTERING
+                                                    : WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER;
++            // A sampler that compares needs a depth texture and a comparison sampler in the layout.
++            if (cmdBuf->fragmentStageBinds.boundSamplers[i] && cmdBuf->fragmentStageBinds.boundSamplers[i]->compares) {
++                textureEntry.texture.sampleType = WGPUTextureSampleType_Depth;
++                samplerEntry.sampler.type = WGPUSamplerBindingType_Comparison;
++                entriesFrag[entriesFragOffset - 2] = WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_TEXTURE_DEPTH;
++                entriesFrag[entriesFragOffset - 1] = WEBGPU_BIND_GROUP_LAYOUT_ENTRY_TYPE_SAMPLER_COMPARISON;
++            }
+             WEBGPU_INTERNAL_InsertElementIntoArray(samplerEntriesFrag, samplerEntryFragCapacity, samplerEntryCountFragment, WGPUBindGroupLayoutEntry, textureEntry);
+             WEBGPU_INTERNAL_InsertElementIntoArray(samplerEntriesFrag, samplerEntryFragCapacity, samplerEntryCountFragment, WGPUBindGroupLayoutEntry, samplerEntry);
+         }
+@@ -2766,7 +2783,7 @@ static WebGPUBindGroup *WEBGPU_INTERNAL_CreateBindGroup(WebGPUCommandBuffer *cmd
+             entries[offset].binding = offset;
+             offset++;
+ 
+-            entries[offset].sampler = WebGPUTextureFormatToSampleType(SDLToWebGPU_TextureFormat[textureBind->parent->format], WEBGPU_INTERNAL_IsFeatureEnabled(cmdBuf->renderer, WGPUFeatureName_Float32Filterable)) == WGPUTextureSampleType_Float ? samplerBind->sampler : samplerBind->fallbackSampler;
++            entries[offset].sampler = WebGPUTextureFormatToSampleType(SDLToWebGPU_TextureFormat[textureBind->parent->format], WEBGPU_INTERNAL_IsFeatureEnabled(cmdBuf->renderer, WGPUFeatureName_Float32Filterable)) == WGPUTextureSampleType_Float || samplerBind->compares ? samplerBind->sampler : samplerBind->fallbackSampler;
+             entries[offset].binding = offset;
+             offset++;
+         }
+@@ -2844,7 +2861,7 @@ static WebGPUBindGroup *WEBGPU_INTERNAL_CreateBindGroup(WebGPUCommandBuffer *cmd
+             entries[offset].binding = offset;
+             offset++;
+ 
+-            entries[offset].sampler = WebGPUTextureFormatToSampleType(SDLToWebGPU_TextureFormat[textureBind->parent->format], WEBGPU_INTERNAL_IsFeatureEnabled(cmdBuf->renderer, WGPUFeatureName_Float32Filterable)) == WGPUTextureSampleType_Float ? samplerBind->sampler : samplerBind->fallbackSampler;
++            entries[offset].sampler = WebGPUTextureFormatToSampleType(SDLToWebGPU_TextureFormat[textureBind->parent->format], WEBGPU_INTERNAL_IsFeatureEnabled(cmdBuf->renderer, WGPUFeatureName_Float32Filterable)) == WGPUTextureSampleType_Float || samplerBind->compares ? samplerBind->sampler : samplerBind->fallbackSampler;
+             entries[offset].binding = offset;
+             offset++;
+         }
+@@ -3282,6 +3299,7 @@ static WebGPUSampler *WEBGPU_INTERNAL_CreateSampler(WebGPURenderer *renderer, co
+     descFallback.minFilter = WGPUFilterMode_Nearest;
+     descFallback.mipmapFilter = WGPUMipmapFilterMode_Nearest;
+ 
++    sampler->compares = createInfo->enable_compare;
+     sampler->sampler = wgpuDeviceCreateSampler(renderer->device, &desc);
+     sampler->fallbackSampler = wgpuDeviceCreateSampler(renderer->device, &descFallback);
+     sampler->identifier = SDL_GetAtomicInt(&renderer->nextBindableResourceID);

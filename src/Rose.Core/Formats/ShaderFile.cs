@@ -12,6 +12,7 @@ public enum ShaderBlobFormat : uint
     Dxil = 1 << 3,
     Msl = 1 << 4,
     MetalLib = 1 << 5,
+    Wgsl = 1 << 6,
 }
 
 public sealed record ShaderBlob(ShaderBlobFormat Format, string EntryPoint, byte[] Code);

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Rose Engine in a browser</title>
+<meta name="claude:search" content="A trial of a C# game engine running in a web page: one animated 3D robot with a shadow, and a hopping 2D rose creature that the left and right arrow keys move. Shows frames a second in a corner. Needs a browser with WebGPU.">
+<style>
+  html, body { margin: 0; height: 100%; background: #1a1720; color: #eee; font: 15px system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #says { position: fixed; right: 12px; top: 12px; padding: 6px 10px; background: #0008; border-radius: 6px; }
+</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="says">Loading…</div>
+<script type="module" src="main.js"></script>
+</html>
