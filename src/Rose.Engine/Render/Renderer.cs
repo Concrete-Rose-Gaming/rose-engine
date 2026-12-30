@@ -125,25 +125,23 @@ public sealed unsafe class Renderer : IDisposable
         return Sdl.Check(SDL.CreateGPUSampler(device.Handle, in samplerInfo), "SDL_CreateGPUSampler");
     }
 
+    /// <summary>What is drawn has its colour multiplied by its alpha already, and lies over what is there.</summary>
+    internal static SDL.GPUColorTargetBlendState Premultiplied => new()
+    {
+        EnableBlend = true,
+        SrcColorBlendFactor = SDL.GPUBlendFactor.One,
+        DstColorBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
+        ColorBlendOp = SDL.GPUBlendOp.Add,
+        SrcAlphaBlendFactor = SDL.GPUBlendFactor.One,
+        DstAlphaBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
+        AlphaBlendOp = SDL.GPUBlendOp.Add,
+    };
+
     /// <summary>Pipelines are immutable and expensive: create once per target format and cache.</summary>
     private nint Pipeline(SDL.GPUTextureFormat target)
     {
         if (_pipelines.TryGetValue(target, out var p)) return p;
-        var color = new SDL.GPUColorTargetDescription
-        {
-            Format = target,
-            BlendState = new SDL.GPUColorTargetBlendState
-            {
-                EnableBlend = true,
-                // Premultiplied alpha throughout.
-                SrcColorBlendFactor = SDL.GPUBlendFactor.One,
-                DstColorBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
-                ColorBlendOp = SDL.GPUBlendOp.Add,
-                SrcAlphaBlendFactor = SDL.GPUBlendFactor.One,
-                DstAlphaBlendFactor = SDL.GPUBlendFactor.OneMinusSrcAlpha,
-                AlphaBlendOp = SDL.GPUBlendOp.Add,
-            },
-        };
+        var color = new SDL.GPUColorTargetDescription { Format = target, BlendState = Premultiplied };
         var info = new SDL.GPUGraphicsPipelineCreateInfo
         {
             VertexShader = _vertexShader,

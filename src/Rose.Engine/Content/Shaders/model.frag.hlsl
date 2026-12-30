@@ -18,6 +18,7 @@ cbuffer Material : register(b1, space3) // keep in sync with Rose.Render.Materia
 {
     float4 MaterialParams; // x: alpha cutoff (0 = opaque), y: normal scale (0 = no normal map), z: metallic, w: roughness
     float4 MaterialMore;   // x: occlusion strength, yzw: emissive (linear)
+    float4 MaterialClear;  // x: 1 when what is behind shows through, y: opacity, z: 1 when the picture's alpha counts
 };
 
 struct PSInput
@@ -40,7 +41,10 @@ float4 main(PSInput input) : SV_Target0
     n *= sideSign;
     float3 world = input.WorldAndUnlit.xyz;
     float unlit = input.WorldAndUnlit.w;
-    if (ToLight.w < 0.5) return float4(Toon(texel.rgb * input.Color.rgb, n, world, unlit), 1.0);
+    // The colour is multiplied by this, which is what the blending expects.
+    float cover = MaterialClear.z > 0.5 ? texel.a : 1.0;
+    float alpha = MaterialClear.x > 0.5 ? cover * MaterialClear.y * input.Color.a : 1.0;
+    if (ToLight.w < 0.5) return float4(Toon(texel.rgb * input.Color.rgb, n, world, unlit) * alpha, alpha);
 
     if (MaterialParams.y != 0)
     {
@@ -60,5 +64,8 @@ float4 main(PSInput input) : SV_Target0
     float3 emissive = ToLinear(Emission.Sample(EmissionSampler, input.Uv).rgb) * MaterialMore.yzw;
     // Colour textures and vertex colours hold screen values: light works on linear ones.
     float3 albedo = ToLinear(texel.rgb * input.Color.rgb);
-    return float4(Realistic(albedo, n, world, MaterialParams.w * mr.g, MaterialParams.z * mr.b, occlusion, emissive, unlit), 1.0);
+    float shine;
+    float3 color = Realistic(albedo, n, world, MaterialParams.w * mr.g, MaterialParams.z * mr.b, occlusion, emissive, unlit, shine);
+    alpha = 1.0 - (1.0 - alpha) * (1.0 - shine * cover * input.Color.a);
+    return float4(color * alpha, alpha);
 }

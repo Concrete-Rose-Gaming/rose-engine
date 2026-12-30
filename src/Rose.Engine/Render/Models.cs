@@ -177,7 +177,7 @@ public sealed class ModelBatch
     private readonly List<Batch> _batches = new();
     private int _count;
 
-    internal readonly record struct Batch(Model Model, int Lod, SurfaceSet? Surfaces, int First, int Count);
+    internal readonly record struct Batch(Model Model, int Lod, SurfaceSet? Surfaces, bool Faded, int First, int Count);
 
     internal ModelBatch(GpuDevice device, StagingUploader uploader)
     {
@@ -226,7 +226,7 @@ public sealed class ModelBatch
     /// <summary>
     /// Draw a model in a pose made from its <see cref="Model.File"/>. Drawing the same unchanged pose again in this
     /// frame reuses its bones, so share poses between models that move alike. <paramref name="tint"/> multiplies
-    /// everything; models made for it mark skin and painted parts in their vertex alpha, and <paramref name="skin"/>
+    /// everything, and below 1 its last number lets what is behind show through; models made for it mark skin and painted parts in their vertex alpha, and <paramref name="skin"/>
     /// and <paramref name="paint"/> colour those (one character model, every skin tone and every team).
     /// </summary>
     /// <remarks><paramref name="lod"/> picks the level of detail (0 is full; past the model's last level its last is drawn). <paramref name="surfaces"/> replace the model's own materials.</remarks>
@@ -264,14 +264,16 @@ public sealed class ModelBatch
         _batches.Clear();
         if (_count == 0) return;
         _entries.AsSpan(0, _count).Sort(static (a, b) => a.Model.Index != b.Model.Index ? a.Model.Index.CompareTo(b.Model.Index)
-            : a.Lod != b.Lod ? a.Lod.CompareTo(b.Lod) : (a.Surfaces?.Id ?? 0).CompareTo(b.Surfaces?.Id ?? 0));
+            : a.Lod != b.Lod ? a.Lod.CompareTo(b.Lod) : a.Surfaces != b.Surfaces ? (a.Surfaces?.Id ?? 0).CompareTo(b.Surfaces?.Id ?? 0)
+            : (a.Instance.Tint.W < 1).CompareTo(b.Instance.Tint.W < 1));
         if (_sorted.Length < _count) Array.Resize(ref _sorted, _entries.Length);
         var start = 0;
         for (var i = 0; i < _count; i++)
         {
             _sorted[i] = _entries[i].Instance;
-            if (i + 1 < _count && _entries[i + 1].Model == _entries[i].Model && _entries[i + 1].Lod == _entries[i].Lod && _entries[i + 1].Surfaces == _entries[i].Surfaces) continue;
-            _batches.Add(new Batch(_models.Get(_entries[i].Model), _entries[i].Lod, _entries[i].Surfaces, start, i + 1 - start));
+            if (i + 1 < _count && _entries[i + 1].Model == _entries[i].Model && _entries[i + 1].Lod == _entries[i].Lod && _entries[i + 1].Surfaces == _entries[i].Surfaces
+                && _entries[i + 1].Instance.Tint.W < 1 == _entries[i].Instance.Tint.W < 1) continue;
+            _batches.Add(new Batch(_models.Get(_entries[i].Model), _entries[i].Lod, _entries[i].Surfaces, _entries[i].Instance.Tint.W < 1, start, i + 1 - start));
             start = i + 1;
         }
     }
@@ -301,12 +303,17 @@ internal sealed unsafe class ModelRenderer : IDisposable
 {
     private readonly GpuDevice _device;
     private readonly nint _vertexShader, _fragmentShader, _sampler;
-    private readonly Dictionary<(SDL.GPUTextureFormat, bool), nint> _pipelines = new();
+    private readonly Dictionary<(SDL.GPUTextureFormat, Side, bool SeeThrough), nint> _pipelines = new();
     private readonly InstanceBuffer _instances, _bones;
     private readonly nint[] _storage = new nint[2];
     private readonly AssetStore _assets;
     private Texture? _white, _flat;
     private nint _shadowPipeline;
+    private (SDL.GPUTextureFormat, Side, bool)? _bound;
+    private readonly List<(float Depth, int Batch, int Part, int Instance)> _far = new();
+
+    /// <summary>Which side of the triangles is drawn.</summary>
+    private enum Side { Front, Back, Both }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FrameUniforms
@@ -323,7 +330,7 @@ internal sealed unsafe class ModelRenderer : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct MaterialUniforms
     {
-        public Vector4 Params, More;
+        public Vector4 Params, More, Clear;
     }
 
     public ModelRenderer(GpuDevice device, AssetStore assets, StagingUploader uploader)
@@ -363,15 +370,17 @@ internal sealed unsafe class ModelRenderer : IDisposable
     /// <summary>Called up front for every target format, so nothing that can fail runs inside an open render pass.</summary>
     public void Prepare(SDL.GPUTextureFormat target, SDL.GPUTextureFormat depth, SDL.GPUSampleCount samples)
     {
-        Prepare(target, depth, samples, doubleSided: false);
-        Prepare(target, depth, samples, doubleSided: true);
+        Prepare(target, depth, samples, Side.Front, seeThrough: false);
+        Prepare(target, depth, samples, Side.Both, seeThrough: false);
+        Prepare(target, depth, samples, Side.Front, seeThrough: true);
+        Prepare(target, depth, samples, Side.Back, seeThrough: true);
     }
 
-    private void Prepare(SDL.GPUTextureFormat target, SDL.GPUTextureFormat depth, SDL.GPUSampleCount samples, bool doubleSided)
+    private void Prepare(SDL.GPUTextureFormat target, SDL.GPUTextureFormat depth, SDL.GPUSampleCount samples, Side side, bool seeThrough)
     {
         {
-            if (_pipelines.ContainsKey((target, doubleSided))) return;
-            var color = new SDL.GPUColorTargetDescription { Format = target };
+            if (_pipelines.ContainsKey((target, side, seeThrough))) return;
+            var color = new SDL.GPUColorTargetDescription { Format = target, BlendState = seeThrough ? Renderer.Premultiplied : default };
             var buffer = new SDL.GPUVertexBufferDescription { Slot = 0, Pitch = (uint)sizeof(ModelVertex), InputRate = SDL.GPUVertexInputRate.Vertex };
             var attributes = stackalloc SDL.GPUVertexAttribute[7];
             Attributes(attributes);
@@ -387,18 +396,18 @@ internal sealed unsafe class ModelRenderer : IDisposable
                 PrimitiveType = SDL.GPUPrimitiveType.TriangleList,
                 RasterizerState = new SDL.GPURasterizerState
                 {
-                    FillMode = SDL.GPUFillMode.Fill, CullMode = doubleSided ? SDL.GPUCullMode.None : SDL.GPUCullMode.Back,
+                    FillMode = SDL.GPUFillMode.Fill, CullMode = side switch { Side.Front => SDL.GPUCullMode.Back, Side.Back => SDL.GPUCullMode.Front, _ => SDL.GPUCullMode.None },
                     FrontFace = SDL.GPUFrontFace.Clockwise, EnableDepthClip = true,
                 },
                 MultisampleState = new SDL.GPUMultisampleState { SampleCount = samples },
-                DepthStencilState = new SDL.GPUDepthStencilState { CompareOp = SDL.GPUCompareOp.Less, EnableDepthTest = true, EnableDepthWrite = true },
+                DepthStencilState = new SDL.GPUDepthStencilState { CompareOp = SDL.GPUCompareOp.Less, EnableDepthTest = true, EnableDepthWrite = !seeThrough },
                 TargetInfo = new SDL.GPUGraphicsPipelineTargetInfo
                 {
                     ColorTargetDescriptions = (nint)(&color), NumColorTargets = 1,
                     DepthStencilFormat = depth, HasDepthStencilTarget = true,
                 },
             };
-            _pipelines[(target, doubleSided)] = Sdl.Check(SDL.CreateGPUGraphicsPipeline(_device.Handle, in info), "SDL_CreateGPUGraphicsPipeline(model)");
+            _pipelines[(target, side, seeThrough)] = Sdl.Check(SDL.CreateGPUGraphicsPipeline(_device.Handle, in info), "SDL_CreateGPUGraphicsPipeline(model)");
         }
     }
 
@@ -453,7 +462,7 @@ internal sealed unsafe class ModelRenderer : IDisposable
             SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
             foreach (var part in batch.Model.Parts)
             {
-                if (part.Lod != batch.Lod) continue;
+                if (part.Lod != batch.Lod || SeeThrough(batch, part)) continue;
                 var vertices = new SDL.GPUBufferBinding { Buffer = part.Vertices };
                 var indices = new SDL.GPUBufferBinding { Buffer = part.Indices };
                 SDL.BindGPUVertexBuffers(pass, 0, (nint)(&vertices), 1);
@@ -472,85 +481,135 @@ internal sealed unsafe class ModelRenderer : IDisposable
         _bones.Upload(uploader, MemoryMarshal.AsBytes(models.BoneRows));
     }
 
-    /// <summary>Inside the 3D pass, after the lighting uniforms are pushed. Returns the number of draw calls.</summary>
+    /// <summary>Is this part drawn after the solid things, with what is behind it showing through?</summary>
+    private static bool SeeThrough(in ModelBatch.Batch batch, Model.Part part) =>
+        batch.Faded || (batch.Surfaces?.For(part.Material) is { } s ? s.Opacity < 1 : batch.Model.File.Materials[part.Material].SeeThrough);
+
+    /// <summary>Inside the 3D pass, after the lighting uniforms are pushed: everything solid. Returns the number of draw calls.</summary>
     public int Draw(nint cmd, nint pass, SDL.GPUTextureFormat format, in Matrix4x4 viewProjection, ModelBatch models, SDL.GPUTextureSamplerBinding shadow)
     {
-        if (models.Count == 0) return 0;
-        _storage[0] = _instances.Handle;
-        _storage[1] = _bones.Handle;
-        var uniforms = new FrameUniforms { ViewProj = viewProjection };
+        _bound = null;
         var drawn = 0;
-        bool? bound = null;
-        var bindings = stackalloc SDL.GPUTextureSamplerBinding[6];
         foreach (var batch in models.Batches)
+        foreach (var part in batch.Model.Parts)
         {
-            var file = batch.Model.File;
-            uniforms.BaseInstance = (uint)batch.First;
-            foreach (var part in batch.Model.Parts)
-            {
-                if (part.Lod != batch.Lod) continue;
-                var material = file.Materials[part.Material];
-                var surface = batch.Surfaces?.For(part.Material);
-                var doubleSided = surface?.Holes ?? material.DoubleSided;
-                if (bound != doubleSided)
-                {
-                    SDL.BindGPUGraphicsPipeline(pass, _pipelines[(format, doubleSided)]);
-                    SDL.BindGPUVertexStorageBuffers(pass, 0, _storage, 2);
-                    bound = doubleSided;
-                }
-                (uniforms.Flags, uniforms.UvScale) = (0, Vector2.One);
-                if (surface is not null)
-                {
-                    var sides = batch.Surfaces!.Sides;
-                    (uniforms.Flags, uniforms.Color) = (1, new Vector4(surface.Color, 1));
-                    if (sides is not null && surface.Stretch) uniforms.UvScale = Vector2.One / sides[part.Material];
-                    else
-                    {
-                        // Nothing divides by a size of 0.
-                        uniforms.UvScale = new(surface.TileSize.X == 0 ? 0 : 1 / surface.TileSize.X, surface.TileSize.Y == 0 ? 0 : 1 / surface.TileSize.Y);
-                        if (sides is not null) uniforms.Flags |= 2;
-                    }
-                }
-                SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
-                var textures = batch.Model.Textures;
-                nint Tex(int index, Texture fallback) => (index >= 0 ? textures[index] : fallback).Handle;
-                nint Own(Handle<Texture> handle, Texture fallback) => (_assets.TryGet(handle, out var own) ? own : fallback).Handle;
-                bindings[0] = shadow;
-                if (surface is not null)
-                {
-                    bindings[1] = new() { Texture = Own(surface.Picture, _white!), Sampler = _sampler };
-                    bindings[2] = new() { Texture = Own(surface.Bumps, _flat!), Sampler = _sampler };
-                    bindings[3] = bindings[4] = new() { Texture = Own(surface.Details, _white!), Sampler = _sampler };
-                    bindings[5] = new() { Texture = _white!.Handle, Sampler = _sampler };
-                }
-                else
-                {
-                    bindings[1] = new() { Texture = Tex(material.Texture, _white!), Sampler = _sampler };
-                    bindings[2] = new() { Texture = Tex(material.NormalTexture, _flat!), Sampler = _sampler };
-                    bindings[3] = new() { Texture = Tex(material.MetalRoughTexture, _white!), Sampler = _sampler };
-                    bindings[4] = new() { Texture = Tex(material.OcclusionTexture, _white!), Sampler = _sampler };
-                    bindings[5] = new() { Texture = Tex(material.EmissiveTexture, _white!), Sampler = _sampler };
-                }
-                SDL.BindGPUFragmentSamplers(pass, 0, (nint)bindings, 6);
-                var materialParams = surface is not null ? new MaterialUniforms
-                {
-                    Params = new(surface.Holes ? 0.5f : 0, surface.Bumps.IsValid ? surface.BumpScale : 0, surface.Metallic, surface.Roughness),
-                    More = new(surface.Details.IsValid ? 1 : 0, surface.Emissive.X, surface.Emissive.Y, surface.Emissive.Z),
-                } : new MaterialUniforms
-                {
-                    Params = new(material.AlphaCutoff, material.NormalTexture >= 0 ? material.NormalScale : 0, material.Metallic, material.Roughness),
-                    More = new(material.OcclusionTexture >= 0 ? material.OcclusionStrength : 0, material.Emissive.X, material.Emissive.Y, material.Emissive.Z),
-                };
-                SDL.PushGPUFragmentUniformData(cmd, 1, (nint)(&materialParams), (uint)sizeof(MaterialUniforms));
-                var vertices = new SDL.GPUBufferBinding { Buffer = part.Vertices };
-                var indices = new SDL.GPUBufferBinding { Buffer = part.Indices };
-                SDL.BindGPUVertexBuffers(pass, 0, (nint)(&vertices), 1);
-                SDL.BindGPUIndexBuffer(pass, in indices, SDL.GPUIndexElementSize.IndexElementSize32Bit);
-                SDL.DrawGPUIndexedPrimitives(pass, (uint)part.IndexCount, (uint)batch.Count, 0, 0, 0);
-                drawn++;
-            }
+            if (part.Lod != batch.Lod || SeeThrough(batch, part)) continue;
+            Draw(cmd, pass, (format, DoubleSided(batch, part) ? Side.Both : Side.Front, false), viewProjection, batch, part, batch.First, batch.Count, shadow);
+            drawn++;
         }
         return drawn;
+    }
+
+    /// <summary>
+    /// What is see-through, after everything solid: one by one, the furthest first, so that each shows what is behind it.
+    /// It hides nothing itself, so two that go through each other both show. Returns the number of draw calls.
+    /// </summary>
+    public int DrawSeeThrough(nint cmd, nint pass, SDL.GPUTextureFormat format, in Matrix4x4 viewProjection, ModelBatch models, Camera camera, SDL.GPUTextureSamplerBinding shadow)
+    {
+        _far.Clear();
+        for (var b = 0; b < models.Batches.Count; b++)
+        {
+            var batch = models.Batches[b];
+            for (var p = 0; p < batch.Model.Parts.Count; p++)
+            {
+                if (batch.Model.Parts[p].Lod != batch.Lod || !SeeThrough(batch, batch.Model.Parts[p])) continue;
+                for (var i = batch.First; i < batch.First + batch.Count; i++) _far.Add((Depth(models.Instances[i], batch.Model.File, camera), b, p, i));
+            }
+        }
+        _far.Sort(static (x, y) => x.Depth != y.Depth ? y.Depth.CompareTo(x.Depth) : (x.Batch, x.Part, x.Instance).CompareTo((y.Batch, y.Part, y.Instance)));
+        _bound = null;
+        var drawn = 0;
+        foreach (var (_, b, p, i) in _far)
+        {
+            var (batch, part) = (models.Batches[b], models.Batches[b].Model.Parts[p]);
+            // Its inside first, so that the outside lies over it.
+            if (DoubleSided(batch, part))
+            {
+                Draw(cmd, pass, (format, Side.Back, true), viewProjection, batch, part, i, 1, shadow);
+                drawn++;
+            }
+            Draw(cmd, pass, (format, Side.Front, true), viewProjection, batch, part, i, 1, shadow);
+            drawn++;
+        }
+        return drawn;
+    }
+
+    /// <summary>How far in front of the camera the middle of a drawn model is.</summary>
+    internal static float Depth(in ModelInstance m, ModelFile file, Camera camera)
+    {
+        var middle = new Vector4((file.BoundsMin + file.BoundsMax) * 0.5f, 1);
+        return Vector3.Dot(new Vector3(Vector4.Dot(m.AxisX, middle), Vector4.Dot(m.AxisY, middle), Vector4.Dot(m.AxisZ, middle)) - camera.Position, camera.Forward);
+    }
+
+    private static bool DoubleSided(in ModelBatch.Batch batch, Model.Part part) =>
+        batch.Surfaces?.For(part.Material)?.Holes ?? batch.Model.File.Materials[part.Material].DoubleSided;
+
+    private void Draw(nint cmd, nint pass, (SDL.GPUTextureFormat, Side, bool) pipeline, in Matrix4x4 viewProjection, in ModelBatch.Batch batch, Model.Part part, int first, int count,
+        SDL.GPUTextureSamplerBinding shadow)
+    {
+        if (_bound != pipeline)
+        {
+            SDL.BindGPUGraphicsPipeline(pass, _pipelines[pipeline]);
+            _storage[0] = _instances.Handle;
+            _storage[1] = _bones.Handle;
+            SDL.BindGPUVertexStorageBuffers(pass, 0, _storage, 2);
+            _bound = pipeline;
+        }
+        var material = batch.Model.File.Materials[part.Material];
+        var surface = batch.Surfaces?.For(part.Material);
+        var uniforms = new FrameUniforms { ViewProj = viewProjection, BaseInstance = (uint)first, UvScale = Vector2.One };
+        if (surface is not null)
+        {
+            var sides = batch.Surfaces!.Sides;
+            (uniforms.Flags, uniforms.Color) = (1, new Vector4(surface.Color, 1));
+            if (sides is not null && surface.Stretch) uniforms.UvScale = Vector2.One / sides[part.Material];
+            else
+            {
+                // Nothing divides by a size of 0.
+                uniforms.UvScale = new(surface.TileSize.X == 0 ? 0 : 1 / surface.TileSize.X, surface.TileSize.Y == 0 ? 0 : 1 / surface.TileSize.Y);
+                if (sides is not null) uniforms.Flags |= 2;
+            }
+        }
+        SDL.PushGPUVertexUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(FrameUniforms));
+        var textures = batch.Model.Textures;
+        nint Tex(int index, Texture fallback) => (index >= 0 ? textures[index] : fallback).Handle;
+        nint Own(Handle<Texture> handle, Texture fallback) => (_assets.TryGet(handle, out var own) ? own : fallback).Handle;
+        var bindings = stackalloc SDL.GPUTextureSamplerBinding[6];
+        bindings[0] = shadow;
+        if (surface is not null)
+        {
+            bindings[1] = new() { Texture = Own(surface.Picture, _white!), Sampler = _sampler };
+            bindings[2] = new() { Texture = Own(surface.Bumps, _flat!), Sampler = _sampler };
+            bindings[3] = bindings[4] = new() { Texture = Own(surface.Details, _white!), Sampler = _sampler };
+            bindings[5] = new() { Texture = _white!.Handle, Sampler = _sampler };
+        }
+        else
+        {
+            bindings[1] = new() { Texture = Tex(material.Texture, _white!), Sampler = _sampler };
+            bindings[2] = new() { Texture = Tex(material.NormalTexture, _flat!), Sampler = _sampler };
+            bindings[3] = new() { Texture = Tex(material.MetalRoughTexture, _white!), Sampler = _sampler };
+            bindings[4] = new() { Texture = Tex(material.OcclusionTexture, _white!), Sampler = _sampler };
+            bindings[5] = new() { Texture = Tex(material.EmissiveTexture, _white!), Sampler = _sampler };
+        }
+        SDL.BindGPUFragmentSamplers(pass, 0, (nint)bindings, 6);
+        var clear = SeeThrough(batch, part) ? 1 : 0;
+        var materialParams = surface is not null ? new MaterialUniforms
+        {
+            Params = new(surface.Holes ? 0.5f : 0, surface.Bumps.IsValid ? surface.BumpScale : 0, surface.Metallic, surface.Roughness),
+            More = new(surface.Details.IsValid ? 1 : 0, surface.Emissive.X, surface.Emissive.Y, surface.Emissive.Z),
+            Clear = new(clear, surface.Opacity, surface.Opacity < 1 ? 1 : 0, 0),
+        } : new MaterialUniforms
+        {
+            Params = new(material.AlphaCutoff, material.NormalTexture >= 0 ? material.NormalScale : 0, material.Metallic, material.Roughness),
+            More = new(material.OcclusionTexture >= 0 ? material.OcclusionStrength : 0, material.Emissive.X, material.Emissive.Y, material.Emissive.Z),
+            Clear = new(clear, material.Opacity, material.SeeThrough ? 1 : 0, 0),
+        };
+        SDL.PushGPUFragmentUniformData(cmd, 1, (nint)(&materialParams), (uint)sizeof(MaterialUniforms));
+        var vertices = new SDL.GPUBufferBinding { Buffer = part.Vertices };
+        var indices = new SDL.GPUBufferBinding { Buffer = part.Indices };
+        SDL.BindGPUVertexBuffers(pass, 0, (nint)(&vertices), 1);
+        SDL.BindGPUIndexBuffer(pass, in indices, SDL.GPUIndexElementSize.IndexElementSize32Bit);
+        SDL.DrawGPUIndexedPrimitives(pass, (uint)part.IndexCount, (uint)count, 0, 0, 0);
     }
 
     public void Dispose()

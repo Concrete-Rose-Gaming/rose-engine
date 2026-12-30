@@ -201,7 +201,7 @@ public sealed class PreviewTests
         Assert.Equal(AssetKind.Model, Of(new Model3D())["Model"]!.Value.Kind);
         Assert.Equal(AssetKind.Sound, Of(new SoundSource())["Sound"]!.Value.Kind);
         Assert.True(Of(new Label())["Text"] is { Lines: true, Color: false });
-        Assert.Null(Of(new Shape3D())["Color"]);
+        Assert.Null(Of(new Shape3D())["Shape"]);
     }
 
     /// <summary>A picture drawn aside gives the frame its camera and light back, also what is added to them later.</summary>

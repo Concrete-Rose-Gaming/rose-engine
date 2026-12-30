@@ -15,7 +15,7 @@ namespace Rose.Forge;
 public sealed class GltfImporter : IImporter
 {
     public string Name => "gltf";
-    public int Version => 3;
+    public int Version => 4;
     public AssetKind Kind => AssetKind.Model;
 
     public bool Handles(string path) =>
@@ -562,9 +562,18 @@ public static class GltfReader
             var cutoff = alphaMode switch
             {
                 "MASK" => mat.TryGetProperty("alphaCutoff", out var ac) ? F(ac) : 0.5f,
-                "BLEND" => 0.5f, // opaque pipeline: see-through pixels are cut, half-clear ones drawn solid
                 _ => 0f,
             };
+            var seeThrough = alphaMode == "BLEND" && factor.W < 1;
+            if (alphaMode == "BLEND" && !seeThrough && texture >= 0)
+            {
+                // Exporters often say BLEND for what is solid all over, or only has holes. Drawn as such it is in the right order
+                // with everything, and casts a shadow.
+                var pixels = _textures[texture].Decode().Mips[0];
+                for (var i = 3; i < pixels.Length && !seeThrough; i += 4)
+                    if (pixels[i] == 0) cutoff = 0.5f;
+                    else if (pixels[i] < 250) (seeThrough, cutoff) = (true, 0);
+            }
             var doubleSided = mat.TryGetProperty("doubleSided", out var ds) && ds.GetBoolean();
             var name = mat.TryGetProperty("name", out var nm) ? nm.GetString() ?? $"material{index}" : $"material{index}";
             var emissiveFactor = mat.TryGetProperty("emissiveFactor", out var ef) ? V3(ef) : Vector3.Zero;
@@ -582,6 +591,8 @@ public static class GltfReader
                 OcclusionStrength = occlusion >= 0 && occlusionInfo.TryGetProperty("strength", out var os) ? F(os) : 1f,
                 EmissiveTexture = emissive,
                 Emissive = emissiveFactor,
+                SeeThrough = seeThrough,
+                Opacity = seeThrough ? Math.Clamp(factor.W, 0, 1) : 1,
             });
             return (_materialOf[index] = _materials.Count - 1, factor, uv);
         }

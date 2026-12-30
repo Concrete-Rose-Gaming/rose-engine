@@ -48,6 +48,9 @@ public sealed record ModelMaterial(string Name, int Texture, bool DoubleSided, f
     /// <summary>Light the surface gives off itself (sRGB texture times the linear factor).</summary>
     public int EmissiveTexture { get; init; } = -1;
     public Vector3 Emissive { get; init; }
+    /// <summary>What is behind shows through: as much as the texture's alpha times <see cref="Opacity"/> leaves.</summary>
+    public bool SeeThrough { get; init; }
+    public float Opacity { get; init; } = 1f;
 
     /// <summary>Does texture <paramref name="index"/> hold colours (sampled as sRGB) rather than data?</summary>
     public bool IsColor(int index) => index >= 0 && (index == Texture || index == EmissiveTexture);
@@ -107,7 +110,7 @@ public sealed record ModelClip(string Name, float Duration, ModelChannel[] Chann
 public sealed class ModelFile
 {
     public const uint Magic = 0x4C444D52; // "RMDL"
-    public const uint Version = 3;
+    public const uint Version = 4;
     /// <summary>Bone indices are bytes.</summary>
     public const int MaxBones = 256;
     public const int MaxNodes = 65535;
@@ -186,6 +189,7 @@ public sealed class ModelFile
             w.Write(m.MetalRoughTexture); w.Write(m.Metallic); w.Write(m.Roughness);
             w.Write(m.OcclusionTexture); w.Write(m.OcclusionStrength);
             w.Write(m.EmissiveTexture); V3(w, m.Emissive);
+            w.Write((byte)(m.SeeThrough ? 1 : 0)); w.Write(m.Opacity);
         }
         w.Write((uint)Textures.Count);
         foreach (var t in Textures)
@@ -276,7 +280,7 @@ public sealed class ModelFile
                 r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32(), r.F32());
             bones[i] = new ModelBone(node, m);
         }
-        var materials = new ModelMaterial[Count(ref r, 13 + 48)];
+        var materials = new ModelMaterial[Count(ref r, 13 + 53)];
         for (var i = 0; i < materials.Length; i++)
             materials[i] = new ModelMaterial(r.Utf8(), (int)r.U32(), r.U8() != 0, r.F32())
             {
@@ -284,6 +288,7 @@ public sealed class ModelFile
                 MetalRoughTexture = (int)r.U32(), Metallic = r.F32(), Roughness = r.F32(),
                 OcclusionTexture = (int)r.U32(), OcclusionStrength = r.F32(),
                 EmissiveTexture = (int)r.U32(), Emissive = V3(ref r),
+                SeeThrough = r.U8() != 0, Opacity = r.F32(),
             };
         var textures = new ModelImage[Count(ref r, 13)];
         for (var i = 0; i < textures.Length; i++)

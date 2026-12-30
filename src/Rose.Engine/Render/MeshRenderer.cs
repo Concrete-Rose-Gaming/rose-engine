@@ -329,6 +329,8 @@ internal sealed unsafe class MeshRenderer : IDisposable
         drawn += meshes.Batches.Count;
         drawn += modelRenderer.Draw(cmd, pass, format, uniforms.ViewProj, models, shadowBinding);
         drawn += flags.Draw(cmd, pass, format, uniforms.ViewProj);
+        // The flags have shaders of their own, but what was pushed for the lighting stays with the command buffer.
+        drawn += modelRenderer.DrawSeeThrough(cmd, pass, format, uniforms.ViewProj, models, camera, shadowBinding);
         SDL.EndGPURenderPass(pass);
         return drawn;
     }

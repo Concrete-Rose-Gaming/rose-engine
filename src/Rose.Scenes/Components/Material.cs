@@ -15,6 +15,8 @@ public sealed partial class Material : DataAsset
 {
     [DataColor] [DataTip("Multiplies the picture's colours.")]
     public Vector3 Color = Vector3.One;
+    [DataRange(0, 1)] [DataTip("1 is solid. Below 1 what is behind shows through, as with water and glass, also where the picture is see-through. It then casts no shadow.")]
+    public float Opacity = 1;
     [DataTip("A PNG file in Content. Leave empty for a plain colour.")]
     [DataKind(AssetKind.Texture)] public AssetId Picture;
     [DataTip("How wide and high one copy of the picture is in the scene. On a model: how much of the layout in its file one copy covers.")]
@@ -46,6 +48,7 @@ internal sealed class Surfaces(SceneHost host)
     private readonly Dictionary<(Material, ShapeKind), SurfaceSet> _onShapes = new();
     private readonly Dictionary<(ModelFile, string), SurfaceSet> _onModels = new();
     private readonly Dictionary<ShapeKind, Handle<Model>> _shapes = new();
+    private readonly Dictionary<(float, float), SurfaceSet> _plain = new();
     private readonly Dictionary<Material, int> _numbers = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Content was built again, so the materials are other objects now. The shapes stay: they are the same for every project.</summary>
@@ -63,6 +66,7 @@ internal sealed class Surfaces(SceneHost host)
         if (!_surfaces.TryGetValue(m, out var s)) _surfaces[m] = s = new Surface();
         (s.Color, s.Picture, s.Holes, s.Bumps, s.BumpScale) = (m.Color, Texture(m.Picture), m.Holes, Texture(m.Bumps), m.BumpDepth);
         (s.Roughness, s.Metallic, s.Details, s.TileSize, s.Stretch) = (m.Roughness, m.Metallic, Texture(m.Details), m.PictureSize, m.Stretch);
+        s.Opacity = Math.Clamp(m.Opacity, 0, 1);
         s.Emissive = new Vector3(Linear(m.Glow.X), Linear(m.Glow.Y), Linear(m.Glow.Z)) * m.GlowStrength;
         return s;
 
@@ -72,10 +76,27 @@ internal sealed class Surfaces(SceneHost host)
     private Handle<Gpu.Texture> Texture(AssetId id) =>
         id != default && host.Assets.Manifest.Find(id) is { Kind: AssetKind.Texture } ? host.Assets.LoadSurface(id) : default;
 
+    private Handle<Model> Shape(ShapeKind kind) =>
+        _shapes.TryGetValue(kind, out var shape) ? shape : _shapes[kind] = host.Renderer.Models.Create(Shapes.BuildModel(kind), kind.ToString());
+
+    /// <summary>A see-through shape without a material.</summary>
+    public void Draw(ShapeKind kind, Vector4 color, float roughness, float metallic, in Matrix4x4 world)
+    {
+        if (!_plain.TryGetValue((roughness, metallic), out var set))
+        {
+            // Every value that a script or a slider goes through would stay otherwise.
+            if (_plain.Count > 100) _plain.Clear();
+            var surface = new Surface { Roughness = roughness, Metallic = metallic };
+            _plain[(roughness, metallic)] = set = new SurfaceSet(surface, surface);
+        }
+        var shape = Shape(kind);
+        host.Renderer.Models.Draw(shape, world, host.Renderer.Models.Get(shape).Rest, color, surfaces: set);
+    }
+
     public void Draw(ShapeKind kind, Material material, in Matrix4x4 world)
     {
         host.Refresh();
-        if (!_shapes.TryGetValue(kind, out var shape)) _shapes[kind] = shape = host.Renderer.Models.Create(Shapes.BuildModel(kind), kind.ToString());
+        var shape = Shape(kind);
         var surface = Now(material);
         if (!_onShapes.TryGetValue((material, kind), out var set)) _onShapes[(material, kind)] = set = new SurfaceSet(Shapes.Sides(kind), surface);
         host.Renderer.Models.Draw(shape, world, host.Renderer.Models.Get(shape).Rest, surfaces: set);

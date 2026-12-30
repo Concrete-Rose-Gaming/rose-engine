@@ -81,8 +81,9 @@ float3 EnvironmentBrdf(float3 f0, float roughness, float nv)
     return f0 * ab.x + ab.y;
 }
 
-// albedo, emissive: linear. Returns the colour for the screen.
-float3 Realistic(float3 albedo, float3 n, float3 world, float roughness, float metallic, float occlusion, float3 emissive, float unlit)
+// albedo, emissive: linear. Returns the colour for the screen. shine: how much of what is behind a see-through surface
+// its mirroring hides, so that glass keeps its highlights however clear it is.
+float3 Realistic(float3 albedo, float3 n, float3 world, float roughness, float metallic, float occlusion, float3 emissive, float unlit, out float shine)
 {
     float3 v = normalize(EyeAndHaze.xyz - world);
     float3 l = ToLight.xyz;
@@ -103,15 +104,15 @@ float3 Realistic(float3 albedo, float3 n, float3 world, float roughness, float m
     float G = (nl / (nl * (1.0 - k) + k)) * (nv / (nv * (1.0 - k) + k));
     float3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
     float3 specular = D * G * F / max(4.0 * nl * nv, 1e-4);
-    float3 direct = (diffuseColor * (1.0 - F) / PI + specular) * SunColor.rgb * nl * Sunlight(world, n);
+    float3 sun = SunColor.rgb * nl * Sunlight(world, n);
 
     // Ambient: sky above, bounce from the ground below, for both the diffuse light and what the surface mirrors.
     float3 sky = lerp(GroundColor.rgb, SkyColor.rgb, saturate(n.y * 0.5 + 0.5));
     float3 r = reflect(-v, n);
     float3 mirrored = lerp(GroundColor.rgb, SkyColor.rgb, saturate(r.y * 0.5 + 0.5));
-    float3 ambient = (diffuseColor * sky + mirrored * EnvironmentBrdf(f0, roughness, nv)) * occlusion;
-
-    float3 color = direct + ambient + emissive;
+    float3 mirror = specular * sun + mirrored * EnvironmentBrdf(f0, roughness, nv) * occlusion;
+    float3 color = diffuseColor * ((1.0 - F) / PI * sun + sky * occlusion) + mirror + emissive;
+    shine = dot(Filmic(mirror), float3(0.2126, 0.7152, 0.0722)) * (1.0 - unlit);
     color = Haze(color, world, ToLinear(HazeColor.rgb) * (SkyColor.rgb + SunColor.rgb * 0.25));
     float3 screen = ToScreen(Filmic(color));
     return lerp(screen, ToScreen(albedo), unlit);

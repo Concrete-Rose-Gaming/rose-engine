@@ -151,7 +151,10 @@ public sealed class ForgeRegressionTests : IDisposable
     }
 
     static uint Crc(byte[] d) { uint c = 0xFFFFFFFF; foreach (var b in d) { c ^= b; for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; } return ~c; }
-    internal static byte[] Png(int w, int h)
+    internal static byte[] Png(int w, int h) => Png(w, h, new byte[w * h * 4]);
+    /// <summary>One row of white pixels, as see-through as given.</summary>
+    internal static byte[] Png(byte[] alphas) => Png(alphas.Length, 1, alphas.SelectMany(a => new byte[] { 255, 255, 255, a }).ToArray());
+    private static byte[] Png(int w, int h, byte[] rgba)
     {
         static void Chunk(Stream s, string type, byte[] data)
         {
@@ -168,7 +171,7 @@ public sealed class ForgeRegressionTests : IDisposable
         Chunk(ms, "IHDR", ihdr);
         var raw = new MemoryStream();
         using (var z = new ZLibStream(raw, CompressionLevel.Optimal, true))
-            for (var y = 0; y < h; y++) { z.WriteByte(0); z.Write(new byte[w * 4]); }
+            for (var y = 0; y < h; y++) { z.WriteByte(0); z.Write(rgba, y * w * 4, w * 4); }
         Chunk(ms, "IDAT", raw.ToArray());
         Chunk(ms, "IEND", []);
         return ms.ToArray();
