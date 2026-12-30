@@ -22,14 +22,16 @@ public sealed class ZoneTests : IDisposable
 
     private ZoneTests(int orbiters, LinkConditioner? serverLink = null)
     {
-        _zone = SandboxZone.Create(new NetServerOptions
+        // Everything, however crowded: these tests are about getting big snapshots across.
+        var rules = new SandboxZone(orbiters) { Sight = new SightOptions { Near = 5000, Far = 5000, Most = 5000 } };
+        _zone = new ZoneServer<PlayerInput>(rules, SandboxSimulation.CreateSchema(), SandboxZone.CreateRpcSchema(), new NetServerOptions
         {
             Port = 0,
             BindAddress = "127.0.0.1",
             ProtocolId = SandboxZone.ProtocolId,
             TokenKey = _key,
             Conditioner = serverLink,
-        }, orbiters);
+        });
         _zone.Start();
     }
 

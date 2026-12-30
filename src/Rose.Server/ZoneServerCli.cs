@@ -252,7 +252,8 @@ public static class ZoneServerCli
                 report.Restart();
                 var sent = zone.Net.BytesSent;
                 var received = zone.Net.BytesReceived;
-                Log.Info($"{zone.Status}, " +
+                var (_, average, slowest) = zone.TickTimes.Take();
+                Log.Info($"{zone.Status}, tick {average:F1} ms (slowest {slowest:F1}), " +
                          $"out {(sent - lastSent) / seconds / 1024:F1} KB/s, in {(received - lastReceived) / seconds / 1024:F1} KB/s");
                 lastSent = sent;
                 lastReceived = received;

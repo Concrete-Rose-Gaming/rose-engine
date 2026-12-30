@@ -60,6 +60,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     private readonly Dictionary<ulong, (long Since, int Count)> _wrongCodes = new();
     private readonly World _empty = new();
     private readonly Arrivals _arrivals;
+    private readonly List<NetServer.View> _views = new();
     private bool _started;
 
     public LobbyServer(Func<IZoneRules<TInput>> createRules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, LobbyOptions? lobby = null, int maxBufferedInputs = 4)
@@ -82,6 +83,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     }
 
     public NetServer Net { get; }
+    public TickTimes TickTimes { get; } = new();
     public int RoomCount => _rooms.Count;
     public string Status
     {
@@ -121,9 +123,15 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     public void Tick(in Time time)
     {
         if (!_started) throw new InvalidOperationException("Start the lobby first");
+        TickTimes.Begin();
         Net.Poll();
         _arrivals.Poll();
-        foreach (var room in _rooms.Values) room.Zone?.Tick(room.Members, time);
+        foreach (var room in _rooms.Values)
+        {
+            room.Zone?.Tick(room.Members, time);
+            room.Zone?.Interest?.Update(room.Zone.World);
+        }
+        _views.Clear();
         foreach (var c in Net.Connections)
         {
             if (!_clients.TryGetValue(c.ClientId, out var client)) continue;
@@ -131,14 +139,16 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
             if (client.Room?.Zone is { } zone)
             {
                 client.HasWorld = true;
-                Net.SendSnapshot(c, zone.World, (uint)time.Tick);
+                _views.Add(zone.ViewOf(c));
             }
             else if (client.HasWorld)
             {
                 // Out of the game: keep saying "nothing here" so the old room's creatures go, whatever gets lost.
-                Net.SendSnapshot(c, _empty, (uint)time.Tick);
+                _views.Add(new NetServer.View(c, _empty));
             }
         }
+        Net.SendSnapshots(_views, (uint)time.Tick);
+        TickTimes.End();
     }
 
     public void Shutdown()

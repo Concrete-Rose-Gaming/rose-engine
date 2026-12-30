@@ -73,6 +73,7 @@ public sealed class NetConnection
     public long OversizeSnapshots { get; internal set; }
 
     internal SecureLink Link { get; }
+    internal readonly BitWriter Snapshot = new(4096);
     internal double Tokens;
     internal long LastRefill;
     internal Guid TokenId;
@@ -112,7 +113,6 @@ public sealed class NetServer : IZoneNet, IDisposable
     private readonly Dictionary<Guid, (long Expires, HashSet<Guid> Salts)> _usedSalts = new();
     private long _refusalsLogged;
     private readonly BitWriter _message = new(2048);
-    private readonly BitWriter _snapshot = new(8192);
     private readonly byte[] _receive = new byte[SecureLink.MaxMessageBytes + PacketCipher.Overhead];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private uint _nextClientId = 1;
@@ -200,27 +200,39 @@ public sealed class NetServer : IZoneNet, IDisposable
         }
     }
 
-    /// <summary>Encode and send this tick's snapshot to every connected client.</summary>
-    public void SendSnapshots(World world, uint tick)
+    /// <summary>What one client is to be sent of a tick.</summary>
+    /// <param name="Interest">Only what is near <paramref name="Player"/>. Null for everything.</param>
+    public readonly record struct View(NetConnection To, World World, InterestGrid? Interest = null, Entity Player = default);
+
+    /// <summary>
+    /// Encode and send this tick's snapshots, one to each client. Encoding is spread over the machine's cores, so nothing may
+    /// change the worlds meanwhile. Ticks must increase, even if a client is shown a different world from last time.
+    /// </summary>
+    public void SendSnapshots(IReadOnlyList<View> views, uint tick)
     {
-        foreach (var c in _joined) SendSnapshot(c, world, tick);
+        ArgumentNullException.ThrowIfNull(views);
+        _tick = tick;
+        // Below this, waking other threads takes longer than the work.
+        if (views.Count < 8) foreach (var v in views) Encode(v);
+        else Parallel.For(0, views.Count, i => Encode(views[i]));
+        foreach (var v in views) SendSnapshot(v.To, tick);
+
+        void Encode(in View v)
+        {
+            if (!v.To.Closing) v.To.Replicator.WriteSnapshot(v.World, tick, v.To.Snapshot, v.Interest, v.Player);
+        }
     }
 
-    /// <summary>Encode and send one client's snapshot. Ticks must increase, even if the world is a different one from last time.</summary>
-    public void SendSnapshot(NetConnection c, World world, uint tick)
+    private void SendSnapshot(NetConnection c, uint tick)
     {
-        ArgumentNullException.ThrowIfNull(c);
-        ArgumentNullException.ThrowIfNull(world);
-        _tick = tick;
         if (c.Closing) return;
-        c.Replicator.WriteSnapshot(world, tick, _snapshot);
-        var payload = _snapshot.AsSpan();
+        var payload = c.Snapshot.AsSpan();
         var chunk = SnapshotFragments.ChunkSize(c.Link.Peer.GetMaxSinglePacketSize(DeliveryMethod.Unreliable));
         var count = SnapshotFragments.CountFor(payload.Length, chunk);
         if (count > SnapshotFragments.MaxFragments)
         {
             if (c.OversizeSnapshots++ == 0)
-                Log.Warn($"Snapshot for {c} is {payload.Length} bytes, over {SnapshotFragments.MaxFragments} packets; not sent (interest management lands in M5)");
+                Log.Warn($"Snapshot for {c} is {payload.Length} bytes, over {SnapshotFragments.MaxFragments} packets; not sent (rules that implement ILimitsSight send each player only what is near)");
             return;
         }
         for (var i = 0; i < count; i++)

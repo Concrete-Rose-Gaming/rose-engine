@@ -14,7 +14,7 @@ internal sealed class SnapshotColumn<T>(int capacity) : SnapshotColumn where T :
 /// <summary>
 /// The replicated state of a world at one tick, as one viewer may see it: entities sorted by NetId,
 /// a component mask per entity, and quantized component values in one column per schema type.
-/// Snapshots are immutable once built; they are the baselines deltas are encoded against.
+/// Snapshots don't change once built; they are the baselines deltas are encoded against.
 /// </summary>
 public sealed class Snapshot
 {
@@ -37,13 +37,20 @@ public sealed class Snapshot
     }
 
     public ReplicationSchema Schema { get; }
-    public uint Tick { get; }
+    public uint Tick { get; private set; }
     public int Count { get; private set; }
 
     public NetId IdAt(int row) => _ids[row];
     public ulong MaskAt(int row) => _masks[row];
     /// <summary>True if the viewer this snapshot was built for owns the entity.</summary>
     public bool OwnedAt(int row) => _owned[row];
+
+    /// <summary>Use the memory of a snapshot nobody needs any more for a new one.</summary>
+    internal void Reuse(uint tick)
+    {
+        Tick = tick;
+        Count = 0;
+    }
 
     internal int AddRow(NetId id, bool owned)
     {

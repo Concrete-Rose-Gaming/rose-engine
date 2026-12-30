@@ -11,7 +11,7 @@ namespace Sandbox.Sim;
 /// connected player, moved by that player's input, a few creatures that find their own way around the map,
 /// and a wave anyone can see.
 /// </summary>
-public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRules<PlayerInput>, IRemembersPlayers<SandboxSave>
+public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRules<PlayerInput>, IRemembersPlayers<SandboxSave>, ILimitsSight
 {
     /// <summary>Tokens and clients for any other game or wire version are refused.</summary>
     public const ulong ProtocolId = 0x524F5345_53424F58; // "ROSESBOX"
@@ -94,6 +94,16 @@ public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRul
         save.Floor = t.Place.Floor;
     }
 
+    /// <summary>The window shows 640 to each side of the player.</summary>
+    public SightOptions Sight { get; init; } = new() { Near = 800, Far = 1600 };
+
+    public bool TryGetPlace(Entity entity, out Vector3 place)
+    {
+        var found = World.TryGet(entity, out Transform2D t);
+        place = new Vector3(t.Position, 0);
+        return found;
+    }
+
     public void ApplyInput(NetConnection connection, Entity player, in PlayerInput input, in Time time)
     {
         // Other code (or the inspector) may have taken the transform away: then there is nothing to move.
@@ -111,7 +121,9 @@ public sealed class SandboxZone(int orbiters = 48, int wanderers = 4) : IZoneRul
             if (_tick < ready) return;
             _waveReady[c.AccountId] = _tick + WaveCooldownTicks;
             World.Set(player, new WaveCooldown { ReadyAtTick = _tick + WaveCooldownTicks });
-            _server.Broadcast(new Waved { Who = World.GetNetId(player) });
+            var who = World.GetNetId(player);
+            foreach (var other in _server.Connections)
+                if (other.Replicator.Sees(who)) _server.Send(other, new Waved { Who = who });
             return;
         }
     }
