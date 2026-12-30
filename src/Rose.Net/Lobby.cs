@@ -111,8 +111,10 @@ public enum RoomRefusal : byte
     /// <summary>Too many wrong codes; wait a minute.</summary>
     TooManyTries = 4,
     AlreadyInRoom = 5,
-    /// <summary>Only the leader can start the game.</summary>
+    /// <summary>Only the leader can start the game, open or close the room, or remove somebody.</summary>
     NotLeader = 6,
+    /// <summary>The leader removed you from that room.</summary>
+    Removed = 7,
 }
 
 // ---- messages. A game that uses rooms gets them with LobbyMessages.Register. ----
@@ -120,6 +122,9 @@ public enum RoomRefusal : byte
 [ServerRpc]
 public partial struct CreateRoom
 {
+    public bool Open;
+    /// <summary>0 for as many as the server allows.</summary>
+    public byte Size;
     public ulong NameA;
     public ulong NameB;
 }
@@ -130,6 +135,31 @@ public partial struct JoinRoom
     public uint Code;
     public ulong NameA;
     public ulong NameB;
+}
+
+/// <summary>Into an open room that has space, or a new open one.</summary>
+[ServerRpc]
+public partial struct JoinAnyRoom
+{
+    public ulong NameA;
+    public ulong NameB;
+}
+
+[ServerRpc]
+public partial struct ListRooms;
+
+/// <summary>By the leader: let anybody join, or only who has the code.</summary>
+[ServerRpc]
+public partial struct OpenRoom
+{
+    public bool Open;
+}
+
+/// <summary>By the leader.</summary>
+[ServerRpc]
+public partial struct RemoveFromRoom
+{
+    public uint ClientId;
 }
 
 [ServerRpc]
@@ -153,6 +183,8 @@ public partial struct RoomState
     public RoomPhase Phase;
     public uint Leader;
     public byte Members;
+    public byte Size;
+    public bool Open;
 }
 
 [ClientRpc]
@@ -161,6 +193,24 @@ public partial struct RoomMember
     public uint ClientId;
     public ulong NameA;
     public ulong NameB;
+}
+
+/// <summary>The answer to <see cref="ListRooms"/>, followed by so many <see cref="ListedRoom"/>.</summary>
+[ClientRpc]
+public partial struct RoomList
+{
+    public byte Count;
+}
+
+[ClientRpc]
+public partial struct ListedRoom
+{
+    public uint Code;
+    public RoomPhase Phase;
+    public byte Members;
+    public byte Size;
+    public ulong LeaderA;
+    public ulong LeaderB;
 }
 
 [ClientRpc]
@@ -181,10 +231,15 @@ public static class LobbyMessages
 public sealed record RoomPlayer(uint ClientId, string Name);
 
 /// <summary>A room as its members see it. Players are in the order they joined.</summary>
-public sealed record RoomInfo(RoomCode Code, RoomPhase Phase, uint LeaderId, IReadOnlyList<RoomPlayer> Players);
+/// <param name="Size">Most players it holds.</param>
+/// <param name="Open">Anybody can join, without the code.</param>
+public sealed record RoomInfo(RoomCode Code, RoomPhase Phase, uint LeaderId, int Size, bool Open, IReadOnlyList<RoomPlayer> Players);
+
+/// <summary>An open room as others see it. Join it with its code.</summary>
+public sealed record OpenRoomInfo(RoomCode Code, RoomPhase Phase, string Leader, int Players, int Size);
 
 /// <summary>
-/// The client's side of the lobby: ask to create, join, start or leave a room, and see who is in it.
+/// The client's side of the lobby: ask to create, find, join, start or leave a room, and see who is in it.
 /// Make it before connecting. Everything it shows comes from the server; asking changes nothing until
 /// the server answers with <see cref="RoomChanged"/>, <see cref="Left"/> or <see cref="Refused"/>.
 /// </summary>
@@ -192,7 +247,9 @@ public sealed class LobbyClient
 {
     private readonly NetClient _net;
     private readonly List<RoomPlayer> _arriving = new();
+    private readonly List<OpenRoomInfo> _listing = new();
     private RoomState _state;
+    private int _listed = -1;
 
     public LobbyClient(NetClient net)
     {
@@ -204,6 +261,9 @@ public sealed class LobbyClient
             Room = null;
             _state = default;
             _arriving.Clear();
+            _listing.Clear();
+            _listed = -1;
+            Rooms = [];
         };
         net.Rpcs.On<LobbyOpened>((RpcSender _, in LobbyOpened m) =>
         {
@@ -222,8 +282,20 @@ public sealed class LobbyClient
             if (_arriving.Count >= _state.Members) throw new InvalidDataException("Unexpected room member");
             _arriving.Add(new RoomPlayer(m.ClientId, PlayerName.FromWire(m.NameA, m.NameB).ToString()));
             if (_arriving.Count < _state.Members) return;
-            Room = new RoomInfo(new RoomCode(_state.Code), _state.Phase, _state.Leader, _arriving.ToArray());
+            Room = new RoomInfo(new RoomCode(_state.Code), _state.Phase, _state.Leader, _state.Size, _state.Open, _arriving.ToArray());
             RoomChanged?.Invoke(Room);
+        });
+        net.Rpcs.On<RoomList>((RpcSender _, in RoomList m) =>
+        {
+            _listing.Clear();
+            _listed = m.Count;
+            ShowListed();
+        });
+        net.Rpcs.On<ListedRoom>((RpcSender _, in ListedRoom m) =>
+        {
+            if (_listing.Count >= _listed || !new RoomCode(m.Code).IsValid) throw new InvalidDataException("Unexpected listed room");
+            _listing.Add(new OpenRoomInfo(new RoomCode(m.Code), m.Phase, PlayerName.FromWire(m.LeaderA, m.LeaderB).ToString(), m.Members, m.Size));
+            ShowListed();
         });
         net.Rpcs.On<RoomLeft>((RpcSender _, in RoomLeft _) =>
         {
@@ -233,12 +305,22 @@ public sealed class LobbyClient
         net.Rpcs.On<RoomRefused>((RpcSender _, in RoomRefused m) => Refused?.Invoke(m.Reason));
     }
 
+    private void ShowListed()
+    {
+        if (_listing.Count < _listed) return;
+        _listed = -1;
+        Rooms = _listing.ToArray();
+        RoomsListed?.Invoke(Rooms);
+    }
+
     /// <summary>Connected to a server that has rooms.</summary>
     public bool IsOpen => RoomSize > 0;
-    /// <summary>Most players a room holds. 0 until <see cref="Opened"/>.</summary>
+    /// <summary>Most players a room can hold. 0 until <see cref="Opened"/>.</summary>
     public int RoomSize { get; private set; }
     /// <summary>The room you are in, or null.</summary>
     public RoomInfo? Room { get; private set; }
+    /// <summary>The open rooms with space, as of the last <see cref="AskForRooms"/>, the fullest first.</summary>
+    public IReadOnlyList<OpenRoomInfo> Rooms { get; private set; } = [];
     public bool IsLeader => Room is { } room && room.LeaderId == _net.ClientId;
 
     /// <summary>The server has rooms: you can create or join one now.</summary>
@@ -246,10 +328,23 @@ public sealed class LobbyClient
     /// <summary>You joined, someone came or went, the leader changed, or the game started.</summary>
     public event Action<RoomInfo>? RoomChanged;
     public event Action? Left;
+    /// <summary>The answer to <see cref="AskForRooms"/>.</summary>
+    public event Action<IReadOnlyList<OpenRoomInfo>>? RoomsListed;
     public event Action<RoomRefusal>? Refused;
 
-    public void Create(PlayerName name) => _net.Send(new CreateRoom { NameA = name.A, NameB = name.B });
+    /// <param name="open">Anybody may find and join it. Otherwise only who has the code.</param>
+    /// <param name="size">Most players in it. 0, or more than the server allows, is as many as it allows.</param>
+    public void Create(PlayerName name, bool open = false, int size = 0) =>
+        _net.Send(new CreateRoom { NameA = name.A, NameB = name.B, Open = open, Size = (byte)Math.Clamp(size, 0, 255) });
     public void Join(RoomCode code, PlayerName name) => _net.Send(new JoinRoom { Code = code.Value, NameA = name.A, NameB = name.B });
+    /// <summary>Play with whoever is there: join the fullest open room that has space, or make an open one if there is none.</summary>
+    public void JoinAny(PlayerName name) => _net.Send(new JoinAnyRoom { NameA = name.A, NameB = name.B });
+    /// <summary>Ask for the open <see cref="Rooms"/>. Not more than once a second.</summary>
+    public void AskForRooms() => _net.Send(new ListRooms());
+    /// <summary>Let anybody join your room, or only who has the code. Leader only.</summary>
+    public void SetOpen(bool open) => _net.Send(new OpenRoom { Open = open });
+    /// <summary>Remove somebody from your room; they can't come back to it. Leader only.</summary>
+    public void Remove(uint clientId) => _net.Send(new RemoveFromRoom { ClientId = clientId });
     /// <summary>Start the game for everyone in the room. Leader only.</summary>
     public void Start() => _net.Send(new StartRoom());
     public void Leave() => _net.Send(new LeaveRoom());
@@ -262,7 +357,8 @@ public sealed class LobbyClient
         RoomRefusal.TooManyRooms => "The server has no space for another room",
         RoomRefusal.TooManyTries => "Too many wrong codes; wait a minute and try again",
         RoomRefusal.AlreadyInRoom => "You are already in a room",
-        RoomRefusal.NotLeader => "Only the room's leader can start the game",
+        RoomRefusal.NotLeader => "Only the room's leader can do that",
+        RoomRefusal.Removed => "The room's leader removed you from it",
         _ => "The server said no",
     };
 }
