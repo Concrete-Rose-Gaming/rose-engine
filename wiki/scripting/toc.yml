@@ -4,6 +4,8 @@
   href: first-script.md
 - name: The C# you need
   href: csharp.md
+- name: The Lua you need
+  href: lua.md
 - name: One task at a time
 - name: Moving and turning
   href: moving.md

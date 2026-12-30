@@ -1,7 +1,7 @@
 ---
 _layout: landing
 title: Rose Engine
-description: Guides, script recipes and a reference for Rose Engine, a C# engine for 2D and 3D games on Windows, Linux and Mac.
+description: Guides, script recipes and a reference for Rose Engine, an engine with C# and Lua scripts for 2D and 3D games on Windows, Linux and Mac.
 ---
 
 <div class="rose-hero">
@@ -9,7 +9,7 @@ description: Guides, script recipes and a reference for Rose Engine, a C# engine
 
 # Rose Engine
 
-Make 2D and 3D games in C#, alone or online, for Windows, Linux and Mac. Rose Editor needs nothing else installed.
+Make 2D and 3D games with scripts in C# or Lua, alone or online, for Windows, Linux and Mac. Rose Editor needs nothing else installed.
 
 <a class="btn btn-primary" href="downloads.md">Get it</a>
 <a class="btn btn-outline-primary" href="../docs/first-2d-game.md">Your first 2D game</a>
