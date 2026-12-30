@@ -20,18 +20,26 @@ public static class GameProgram
     public static int Run(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
+        Session? session = null;
+        GameProject? project = null;
         try
         {
             var folder = Value(args, "--game") is { } other ? Path.GetFullPath(other) : Path.Combine(AppContext.BaseDirectory, "Game");
             var helper = Value(args, "--helper");
             // Before anything that has something to say.
             var order = helper is null ? null : Helper.Listen();
-            var project = GameProject.Load(Path.Combine(folder, GameProject.FileName));
+            project = GameProject.Load(Path.Combine(folder, GameProject.FileName));
             var game = new OnlineGame(folder, project, OnlineGame.MarkOf(LoadScripts(folder)));
-            if (!Directory.Exists(Path.Combine(folder, "Engine"))) return RunServer(args, game, folder);
+            if (!Directory.Exists(Path.Combine(folder, "Engine")))
+            {
+                // Only while it is a server: not for a key or a backup.
+                if (args is [] or ["run", ..]) session = new Session(Path.Combine(AppContext.BaseDirectory, "Logs"), project.Name + " Server");
+                return RunServer(args, game, folder);
+            }
             if (helper == Helper.Server) return order!.Serve(game, folder);
 
             var own = helper is null ? Saves.PlayerFolder(project.Name) : Path.Combine(folder, "Players", helper);
+            if (own is not null) session = new Session(Path.Combine(own, "Logs"), project.Name);
             Func<SceneHost, IDisposable?> connect = host => order is not null ? order.Join(game, host)
                 : ServerAddress.TryParse(project.Server, out var address) ? OnlineConnection.WithAccounts(game, host, address, own is null ? null : Path.Combine(own, "server.json")) : null;
             return Engine.Run(new SceneGame(folder, project, connect) { OwnFolder = own }, EngineOptions.Parse(args, new EngineOptions
@@ -41,11 +49,14 @@ public static class GameProgram
         }
         catch (Exception ex)
         {
+            var report = session?.Report(ex);
             Log.Error(ex.ToString());
             // There is no console on Windows: say it where the player can see it, unless a test is driving.
-            if (args.Length == 0) SDL.ShowSimpleMessageBox(SDL.MessageBoxFlags.Error, "The game could not start", ex.Message, 0);
+            if (args.Length == 0) SDL.ShowSimpleMessageBox(SDL.MessageBoxFlags.Error, $"{project?.Name ?? "The game"} had to stop", ex.Message
+                + (report is null ? "" : $"\n\nA report of what happened is in\n{report}{(project is { Support.Length: > 0 } ? $"\nPlease send it to {project.Support}" : "")}"), 0);
             return 1;
         }
+        finally { session?.Dispose(); }
     }
 
     private static int RunServer(string[] args, OnlineGame game, string folder)

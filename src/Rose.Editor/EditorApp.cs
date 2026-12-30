@@ -12,9 +12,11 @@ namespace Rose.Editor;
 /// The editor: a game to the engine (it draws the scene) and an overlay over it (the panels around the scene). This part
 /// opens, builds, plays and saves; the panels and the scene view are in the other parts.
 /// </summary>
-internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
+internal sealed partial class EditorApp(StartOptions start, string? news = null) : IGame, IOverlay
 {
     private GameContext _context = null!;
+    /// <summary>Said once a project is open, when the Console has begun.</summary>
+    private string? _news = news;
     private ImGuiBackend _ui = null!;
     private SceneHost _host = null!;
     private Previews _previews = null!;
@@ -106,6 +108,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
             if (_stopping) Stop();
         }
         TakeBuild();
+        KeepUnsavedNowAndThen();
         if (Interlocked.Read(ref _filesChanged) is var changed and > 0 && Environment.TickCount64 - changed > 400 && _playing is null && !_history.IsOpen)
         {
             Interlocked.Exchange(ref _filesChanged, 0);
@@ -172,6 +175,8 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
 
     public void Shutdown()
     {
+        // After a crash it has changes. Otherwise somebody has said what to do with them, and there are none.
+        KeepUnsaved();
         Log.Sink = null;
         _watcher?.Dispose();
         _trial?.Dispose();
@@ -256,11 +261,13 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
         (_selectedData, _selectedAsset) = (null, null);
         _settings.Opened(project.Root);
         lock (_consoleGate) _console.Clear();
-        if (project.Note is { } note) Log.Info(note);
+        foreach (var note in new[] { _news, project.Note }) if (note is not null) Log.Info(note);
+        _news = null;
         ApplyBuild(project.Build());
         var first = project.SceneNames.Contains(project.Info.StartScene) ? project.Info.StartScene : project.SceneNames.FirstOrDefault();
         if (first is null) NewScene("main", is3D: false);
         else OpenScene(first);
+        FindUnsaved(project);
         Watch(project);
         _context.Window.Title = $"{project.Info.Name} - Rose Editor";
     }
@@ -407,6 +414,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
                 Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);
                 _host.Prefabs.Forget();
             }
+            KeepUnsaved();
             foreach (var s in _openScripts.Where(s => s.Unsaved)) s.Save();
             foreach (var id in _unsavedData.ToList())
             {
@@ -460,6 +468,7 @@ internal sealed partial class EditorApp(StartOptions start) : IGame, IOverlay
     {
         if (_scene is null || _project is null || _playing is not null) return;
         CommitInspector();
+        KeepUnsaved();
         // Play what the files say now, not what the last build saw.
         foreach (var s in _openScripts.Where(s => s.Unsaved)) if (!Attempt(s.Save)) return;
         // Other players' windows read files as well.

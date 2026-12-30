@@ -28,6 +28,9 @@ internal sealed partial class EditorProject
     /// <summary>Games saved while playing in the editor. An exported game keeps the player's own somewhere else.</summary>
     public string Saves => Path.Combine(Root, ".rose", "Saves");
 
+    /// <summary>Scenes and prefabs with changes that were not saved, for when the editor ends without asking.</summary>
+    public string Unsaved => Path.Combine(Root, ".rose", "Unsaved");
+
     /// <summary>What a server and other players read while the game is tried out.</summary>
     public string TrialFolder => Path.Combine(Root, ".rose", "Trial");
 

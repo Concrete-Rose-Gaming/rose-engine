@@ -35,6 +35,12 @@ internal sealed class History(Func<Scene> scene, Action<string> warn, Action<Ass
         (_done, _saved, _savedLost, _open) = (0, null, false, null);
     }
 
+    /// <summary>Which step the scene is at now: the same one for as long as nothing changes.</summary>
+    public object? Now => _done > 0 ? _steps[_done - 1] : null;
+
+    /// <summary>The scene is not as in the file, by something that is no step.</summary>
+    public void MarkChanged() => _savedLost = true;
+
     public void MarkSaved() => (_saved, _savedLost) = (_done > 0 ? _steps[_done - 1] : null, false);
 
     /// <summary>One change, start to finish. <paramref name="change"/> returns the objects it added.</summary>

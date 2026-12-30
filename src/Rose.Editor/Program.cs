@@ -7,24 +7,29 @@ using SDL3;
 //   --play                          start playing at once
 //   --players N                     as N players, on a server that starts beside the editor
 //   --export FOLDER                 export the finished game
-//   --export-server FOLDER          export its server
+//   --export-server FOLDER          export its server, for this kind of computer or for another:
+//   --server-for linux-arm64        a Raspberry Pi, or linux-x64
 // The engine's own flags (--frames, --capture, --size, ...) work too; with --frames, builds finish before the first frame.
+using var session = SDL.GetPrefPath("ConcreteRose", "RoseEditor") is { Length: > 0 } own ? new Session(Path.Combine(own, "Logs"), "Rose Editor") : null;
 try
 {
     var options = EngineOptions.Parse(args, new EngineOptions
     {
         Title = "Rose Editor", Width = 1440, Height = 860, ContentDirectory = EngineOptions.ShippedContentDirectory("Editor"),
     });
-    var app = new EditorApp(StartOptions.Parse(args));
+    var app = new EditorApp(StartOptions.Parse(args),
+        session is { EndedBadly: true } ? $"Rose Editor ended suddenly the last time. What it logged then is in {Path.Combine(session.Folder, "log before.txt")}." : null);
     var code = Engine.Run(app, options);
     return code != 0 ? code : app.ExitCode;
 }
 catch (Exception ex)
 {
     Log.Sink = null;
+    var report = session?.Report(ex);
     Log.Error(ex.ToString());
     // There is no console on Windows: say it where a person can see it, unless a test is driving.
-    if (!args.Contains("--frames")) SDL.ShowSimpleMessageBox(SDL.MessageBoxFlags.Error, "Rose Editor had to stop", ex.Message, 0);
+    if (!args.Contains("--frames")) SDL.ShowSimpleMessageBox(SDL.MessageBoxFlags.Error, "Rose Editor had to stop",
+        $"{ex.Message}\n\nChanges to the scene that were not saved are kept, and offered when you open the project again.{(report is null ? "" : $"\n\nA report of what happened is in\n{report}")}", 0);
     return 1;
 }
 

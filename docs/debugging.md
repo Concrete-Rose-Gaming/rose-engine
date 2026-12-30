@@ -35,6 +35,21 @@ public partial class Watcher : Behaviour
 
 Only the editor shows them, so they can stay in the script when the game is finished. **View > Colliders while playing** shows what things bump into.
 
+## When everything ends at once
+
+An error in a script stops only that component. If a whole game ends, it leaves a report behind, with the error, where in which script it
+happened, the computer it ran on, and the last things it logged. Your own user name is left out of it, and nothing is sent anywhere.
+
+- **A game you gave to somebody** keeps its reports in `Logs`, in the player's own folder: `%APPDATA%\Rose\` and the game's name on Windows,
+  `~/.local/share/Rose/` on Linux, `~/Library/Application Support/Rose/` on a Mac. It tells the player where. Write a mail address or a
+  web page into **Project > Settings > Problems go to**, and it also says where to send the report.
+- **A server** keeps them in `Logs` beside it.
+- `log.txt` there has everything from the last time, also when nothing broke. `log before.txt` is from the time before.
+- **Rose Editor** says so in the Console when it ended suddenly the last time.
+
+Changes to a scene that you did not save are not lost with the editor. They are kept every 20 seconds, and before the game plays, and the editor offers
+them when you open the project again. So a script that never ends costs you nothing: close the editor, open it again, and mend the script.
+
 ## When it is slow
 
 The **Speed** panel shows how long each frame of the played game takes, and which kind of component it goes to. A game that runs at 60 pictures a
