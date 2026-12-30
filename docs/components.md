@@ -22,7 +22,7 @@ A simple solid shape, one unit big before the object's scale: for blocking out a
 
 - **Shape**: Box, Ball, Cylinder, Cone, Ramp or Ground.
 - **Material**: What it is made of, from Content. It then takes the place of the three below.
-- **Color**: Its colour. The last number is how solid it is.
+- **Color**: Its colour. The last number is how solid it is: below 1 what is behind shows through.
 - **Roughness**: Used by scenes with realistic light.
 - **Metallic**: Used by scenes with realistic light.
 
@@ -31,7 +31,7 @@ A simple solid shape, one unit big before the object's scale: for blocking out a
 An animated 3D model from a glTF file in Content.
 
 - **Model**: A .glb or .gltf file in Content.
-- **Color**: Its colour. The last number is how solid it is.
+- **Color**: Its colour. The last number is how solid it is: below 1 what is behind shows through.
 - **Material**: What it is made of, from Content, in place of all the materials in its file.
 - **Parts**: Other materials for some of its parts.
 - **Animation**: The clip to play. Empty stands still.

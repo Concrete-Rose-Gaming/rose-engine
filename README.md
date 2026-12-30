@@ -252,8 +252,9 @@ player still needs their own connect token: the code finds a room, it does not l
   antialiased. `renderer.Lighting.Style = LightingStyle.Realistic` lights everything physically instead (GGX
   metal/roughness, sky and ground light, filmic tone mapping) with a sun shadow map fitted to the view
   (`ShadowDistance`, `ShadowMapSize`). Each frame draws meshes, then `Sprites` (world, through the camera), then `Ui`
-  (screen pixels from the bottom-left), then overlays. A frame without meshes skips the 3D pass. Not there yet:
-  transparent meshes and a depth test between sprites and meshes.
+  (screen pixels from the bottom-left), then overlays. A frame without meshes skips the 3D pass. Models can be
+  see-through (`Surface.Opacity`, a tint with an alpha below 1, or `BLEND` in the glTF file): they are drawn after everything
+  solid, the furthest first. Not there yet: see-through meshes and a depth test between sprites and meshes.
 - **Models (glTF).** Drop `.glb` or `.gltf` files (with their `.bin` and images beside them) into content. Forge
   reads meshes, vertex colours, full materials (base colour, normal, metal/roughness, occlusion and emissive maps as
   PNG or baseline and progressive JPEG, kept compressed until loaded), alpha cut-outs, double-sided materials, levels

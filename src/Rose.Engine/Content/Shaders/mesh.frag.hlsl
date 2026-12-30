@@ -13,5 +13,6 @@ float4 main(PSInput input) : SV_Target0
 {
     float3 n = normalize(input.Normal);
     if (ToLight.w < 0.5) return float4(Toon(input.Color.rgb, n, input.WorldAndUnlit.xyz, input.WorldAndUnlit.w), 1.0);
-    return float4(Realistic(ToLinear(input.Color.rgb), n, input.WorldAndUnlit.xyz, input.Surface.x, input.Surface.y, 1.0, 0, input.WorldAndUnlit.w), 1.0);
+    float shine;
+    return float4(Realistic(ToLinear(input.Color.rgb), n, input.WorldAndUnlit.xyz, input.Surface.x, input.Surface.y, 1.0, 0, input.WorldAndUnlit.w, shine), 1.0);
 }

@@ -99,6 +99,56 @@ internal static class TinyGltf
 
 public sealed class GltfImportTests
 {
+    /// <summary>Exporters say BLEND for a lot that is solid or only has holes: only what is really see-through is drawn as such.</summary>
+    [Theory]
+    [InlineData("BLEND", 0.25f, null, true, 0f)]
+    [InlineData("BLEND", 1f, null, false, 0f)]
+    [InlineData("BLEND", 1f, new byte[] { 255, 255, 252 }, false, 0f)]
+    [InlineData("BLEND", 1f, new byte[] { 255, 0, 255 }, false, 0.5f)]
+    [InlineData("BLEND", 1f, new byte[] { 0, 120, 255 }, true, 0f)]
+    [InlineData("OPAQUE", 0.25f, new byte[] { 0, 120, 255 }, false, 0f)]
+    [InlineData("MASK", 0.25f, new byte[] { 0, 120, 255 }, false, 0.5f)]
+    public void OnlyWhatIsSeeThroughIsDrawnSo(string mode, float opacity, byte[]? alphas, bool seeThrough, float cutoff)
+    {
+        var doc = System.Text.Json.Nodes.JsonNode.Parse(TinyGltf.Build(true, "data").Json)!;
+        var material = doc["materials"]![0]!;
+        material["alphaMode"] = mode;
+        material["pbrMetallicRoughness"]!["baseColorFactor"]![3] = opacity;
+        if (alphas is not null)
+        {
+            material["pbrMetallicRoughness"]!["baseColorTexture"] = new System.Text.Json.Nodes.JsonObject { ["index"] = 0 };
+            doc["textures"] = System.Text.Json.Nodes.JsonNode.Parse("""[ { "source": 0 } ]""");
+            var png = Convert.ToBase64String(ForgeRegressionTests.Png(alphas));
+            doc["images"] = System.Text.Json.Nodes.JsonNode.Parse($$"""[ { "uri": "data:image/png;base64,{{png}}" } ]""");
+        }
+        var file = GltfReader.Read(System.Text.Encoding.UTF8.GetBytes(doc.ToJsonString()), "/virtual/tiny.gltf");
+        using var stream = new MemoryStream();
+        file.Write(stream);
+        foreach (var read in new[] { file.Materials[0], ModelFile.Read(stream.ToArray()).Materials[0] })
+            Assert.Equal((seeThrough, seeThrough ? opacity : 1f, cutoff), (read.SeeThrough, read.Opacity, read.AlphaCutoff));
+    }
+
+    /// <summary>See-through things are drawn in the order of how far they are, by their middle and not by where they stand.</summary>
+    [Fact]
+    public void DepthIsThatOfTheMiddle()
+    {
+        var file = Rose.Scenes.Shapes.BuildModel(Rose.Scenes.ShapeKind.Box);
+        var camera = new Rose.Render.Camera { Orthographic = false, Position = new(0, 0, -10), Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2) };
+        Assert.Equal(5, Depth(Matrix4x4.CreateTranslation(5, 3, 20)), 3);
+        file = new ModelFile
+        {
+            Nodes = file.Nodes, Bones = file.Bones, Materials = file.Materials, Textures = file.Textures, Primitives = file.Primitives, Clips = file.Clips,
+            BoundsMin = file.BoundsMin, BoundsMax = new(3.5f, 0.5f, 0.5f),
+        };
+        Assert.Equal(5 + 1.5f * 2, Depth(Matrix4x4.CreateScale(2) * Matrix4x4.CreateTranslation(5, 3, 20)), 3);
+
+        float Depth(Matrix4x4 world)
+        {
+            var axes = Rose.Render.MeshInstance.From(world, Vector4.One, 0);
+            return Rose.Render.ModelRenderer.Depth(new Rose.Render.ModelInstance { AxisX = axes.AxisX, AxisY = axes.AxisY, AxisZ = axes.AxisZ }, file, camera);
+        }
+    }
+
     private static void Near(Vector3 expected, Vector3 actual, float tol = 1e-4f) =>
         Assert.True(Vector3.Distance(expected, actual) < tol, $"expected {expected}, got {actual}");
 

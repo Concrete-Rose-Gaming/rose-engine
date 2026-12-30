@@ -15,6 +15,7 @@ public sealed partial class Shape3D : Behaviour
     public ShapeKind Shape;
     [DataTip("What it is made of, from Content. It then takes the place of the three below.")]
     public Material? Material;
+    [DataTip("The last number is how solid it is: below 1 what is behind shows through.")]
     public Vector4 Color = new(0.75f, 0.75f, 0.78f, 1);
     [DataRange(0, 1)] [DataTip("Used by scenes with realistic light.")] public float Roughness = 0.8f;
     [DataRange(0, 1)] [DataTip("Used by scenes with realistic light.")] public float Metallic;
@@ -24,7 +25,8 @@ public sealed partial class Shape3D : Behaviour
 
     public override void Draw(Renderer renderer)
     {
-        if (Material is null) renderer.Meshes.Draw(Scene.Host.Shape(Shape), Object.World, Color, 0f, Roughness, Metallic);
+        if (Material is null && Color.W < 1) Scene.Host.Surfaces.Draw(Shape, Color, Roughness, Metallic, Object.World);
+        else if (Material is null) renderer.Meshes.Draw(Scene.Host.Shape(Shape), Object.World, Color, 0f, Roughness, Metallic);
         else Scene.Host.Surfaces.Draw(Shape, Material, Object.World);
     }
 }
@@ -43,6 +45,7 @@ public sealed partial class Model3D : Behaviour
 {
     [DataTip("A .glb or .gltf file in Content.")]
     [DataKind(AssetKind.Model)] public AssetId Model;
+    [DataTip("The last number is how solid it is: below 1 what is behind shows through.")]
     public Vector4 Color = Vector4.One;
     [DataTip("What it is made of, from Content, in place of all the materials in its file.")]
     public Material? Material;

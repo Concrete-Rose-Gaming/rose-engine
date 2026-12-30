@@ -12,6 +12,11 @@ public sealed class Surface
     /// <summary>As the screen shows it. Multiplies the picture.</summary>
     public Vector3 Color = Vector3.One;
     public Handle<Texture> Picture;
+    /// <summary>
+    /// Below 1 what is behind shows through, also where the picture is see-through. Such things are drawn after everything
+    /// solid, the furthest first, and cast no shadow.
+    /// </summary>
+    public float Opacity = 1;
     /// <summary>What is see-through in the picture is not drawn, and the rest is seen from both sides.</summary>
     public bool Holes;
     /// <summary>Tangent-space normal map, +y up as in glTF.</summary>
