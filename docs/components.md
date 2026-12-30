@@ -51,12 +51,22 @@ Text in the scene: a sign, a name over a head. In 3D it always faces the player 
 
 ### Game Camera
 
-What the player sees through. A scene uses its first one.
+What the player sees through. The first one that fills the window is used. See [Cameras](cameras.md).
 
 - **ViewHeight**: 2D: how many units fit from the bottom of the window to the top. Smaller is closer.
 - **FieldOfView**: 3D: how wide it sees, in degrees from bottom to top.
 - **Follow**: The name of an object to keep in view. It keeps the distance it starts with in 3D, and centres in 2D.
 - **Softness**: 0 sticks to what it follows; higher trails behind more softly.
+- **ShowsOn**: **Window**: the player looks through it. **Pictures**: it is seen only where a **Camera Picture** in the scene shows it, as on a television.
+- **Part**: The part of the window it fills, from 0 to 1: left, bottom, width and height.
+- **PictureSize**: How many pixels a Camera Picture of it has, across and up. More is sharper and takes longer to draw.
+
+### Camera Picture
+
+Shows what a camera of the scene sees, as a television or a map on a table does. It is flat and has the camera's proportions: one unit high in a 3D scene, and as big as the camera's picture in a 2D one.
+
+- **Camera**: The name of the object with the Game Camera. It shows nothing while that is switched off.
+- **Layer**: 2D: higher layers are drawn over lower ones.
 
 ## What moves
 

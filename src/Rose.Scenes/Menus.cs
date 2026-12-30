@@ -31,7 +31,8 @@ internal sealed class Menus(Scene scene)
     public Button? Waiting { get; private set; }
 
     public bool IsLit(ScreenItem item) => _lit == item;
-    public int DrawLayer(ScreenItem item) => Math.Clamp(item.FullLayer, -400, 400) + (item.Menu is null ? 0 : ShadeLayer + 500);
+    public const int LowestLayer = -400;
+    public int DrawLayer(ScreenItem item) => Math.Clamp(item.FullLayer, LowestLayer, 400) + (item.Menu is null ? 0 : ShadeLayer + 500);
 
     /// <summary>Things are drawn back to front: each is a little nearer than the one before.</summary>
     public float NextDepth() => 999 - MathF.Min(_drawn++ * 0.01f, 1998);

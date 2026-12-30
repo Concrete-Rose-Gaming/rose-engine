@@ -116,8 +116,9 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
 
     public void Field(string label, ref Vector4 value)
     {
-        // Four numbers are a colour often enough to offer the picker; the numbers stay editable.
-        Mark(ImGui.ColorEdit4(label, ref value, ImGuiColorEditFlags.Float | ImGuiColorEditFlags.AlphaPreviewHalf));
+        // Four numbers are a colour often enough to offer the picker; the numbers stay editable. A colour has no range.
+        if (_hint is { HasRange: true } h) Mark(ImGui.DragFloat4(label, ref value, (h.Max - h.Min) * 0.005f, h.Min, h.Max, "%.2f"));
+        else Mark(ImGui.ColorEdit4(label, ref value, ImGuiColorEditFlags.Float | ImGuiColorEditFlags.AlphaPreviewHalf));
         After();
     }
 

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
 using Rose.Scenes;
+using Rose.Tools;
 
 namespace Rose.Editor;
 
@@ -31,7 +32,7 @@ internal sealed partial class EditorApp
     {
         (_eye, _yaw, _pitch, _viewHeight) = _scene!.Is3D ? (new Vector3(6, 7, -11), -28 * MathF.PI / 180, 28 * MathF.PI / 180, 900f) : (Vector3.Zero, 0f, 0f, 900f);
         // Start where the game will look, so the first thing seen is the level and not empty space.
-        if (!_scene.Is3D && _scene.All<GameCamera>().FirstOrDefault() is { } c) (_eye, _viewHeight) = (c.Object.WorldPosition, c.ViewHeight * 1.15f);
+        if (!_scene.Is3D && _scene.MainCamera is { } c) (_eye, _viewHeight) = (c.Object.WorldPosition, c.ViewHeight * 1.15f);
     }
 
     private void PlaceEditCamera(Render.Renderer renderer) =>
@@ -74,6 +75,14 @@ internal sealed partial class EditorApp
         draw.PushClipRect(_viewMin, _viewMin + _viewSize);
         if (_showGrid) DrawGrid(draw);
         foreach (var o in _scene!.Objects) DrawMarks(draw, o);
+        if (_looked is not null && _host.Views.Look(_looked) is { } look)
+        {
+            var size = new Vector2(look.Width, look.Height) * MathF.Min(0.5f, _viewSize.X * 0.35f / look.Width);
+            var corner = _viewMin + _viewSize - size - new Vector2(10);
+            draw.AddRectFilled(corner - new Vector2(2), corner + size + new Vector2(2), ImGui.GetColorU32(new Vector4(0.06f, 0.05f, 0.08f, 1)));
+            draw.AddImage(ImGuiBackend.TextureRef(look), corner, corner + size);
+            draw.AddText(corner + new Vector2(6, 4), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.8f)), _looked.Object.Name);
+        }
         var io = ImGui.GetIO();
         var mouse = io.MousePos;
         _overView = !io.WantCaptureMouse && mouse.X >= _viewMin.X && mouse.Y >= _viewMin.Y && mouse.X < _viewMin.X + _viewSize.X && mouse.Y < _viewMin.Y + _viewSize.Y;

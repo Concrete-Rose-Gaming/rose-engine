@@ -93,6 +93,13 @@ internal sealed class Surfaces(SceneHost host)
         host.Renderer.Models.Draw(shape, world, host.Renderer.Models.Get(shape).Rest, color, surfaces: set);
     }
 
+    /// <summary>A flat square with its own colours, whatever the light is.</summary>
+    public void DrawFlat(in Matrix4x4 world, SurfaceSet surfaces)
+    {
+        var shape = Shape(ShapeKind.Ground);
+        host.Renderer.Models.Draw(shape, world, host.Renderer.Models.Get(shape).Rest, unlit: 1, surfaces: surfaces);
+    }
+
     public void Draw(ShapeKind kind, Material material, in Matrix4x4 world)
     {
         host.Refresh();

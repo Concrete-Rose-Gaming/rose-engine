@@ -14,7 +14,7 @@ public sealed class SceneHost : IDisposable
 
     public SceneHost(GameContext context)
     {
-        (Prefabs, Surfaces) = (new Prefabs(this), new Surfaces(this));
+        (Prefabs, Surfaces, Views) = (new Prefabs(this), new Surfaces(this), new CameraViews(this));
         (Assets, Renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
         _version = Assets.Version;
         Controls = new Controls(Input);
@@ -23,7 +23,7 @@ public sealed class SceneHost : IDisposable
     /// <summary>No window: scenes can be read, played and saved, but not drawn. For tests and tools.</summary>
     internal SceneHost(Data.DataStore data, Input input, Audio? audio = null)
     {
-        (Prefabs, Surfaces) = (new Prefabs(this), new Surfaces(this));
+        (Prefabs, Surfaces, Views) = (new Prefabs(this), new Surfaces(this), new CameraViews(this));
         (Assets, Renderer, Input, Audio) = (null!, null!, input, audio ?? Audio.Nothing());
         _fixedData = data;
         Controls = new Controls(input);
@@ -39,6 +39,7 @@ public sealed class SceneHost : IDisposable
 
     internal Prefabs Prefabs { get; }
     internal Surfaces Surfaces { get; }
+    internal CameraViews Views { get; }
     internal Saves Saves { get; } = new();
     internal Progress Progress { get; } = new();
     internal Controls Controls { get; }
@@ -99,6 +100,9 @@ public sealed class SceneHost : IDisposable
         Surfaces.Forget();
     }
 }
+
+/// <summary>What of a scene is drawn: the world, what is on the screen over it, or both.</summary>
+internal enum Shown { Everything, World, Screen }
 
 /// <summary>A place in a game: its objects, and how it looks. The editor makes these; <see cref="SceneFile"/> saves them.</summary>
 public sealed class Scene
@@ -197,6 +201,22 @@ public sealed class Scene
             if (!o.Destroyed && o.ActiveInScene)
                 foreach (var b in o.Behaviours.ToArray())
                     if (b is T t) yield return t;
+    }
+
+    /// <summary>The camera the player looks through: the first that fills the window, or else the first that fills a part of it.</summary>
+    internal GameCamera? MainCamera
+    {
+        get
+        {
+            GameCamera? part = null;
+            foreach (var c in All<GameCamera>())
+            {
+                if (c.ShowsOn != CameraShowsOn.Window) continue;
+                if (c.FillsWindow) return c;
+                part ??= c;
+            }
+            return part;
+        }
     }
 
     public SceneObject Add(string name)
@@ -440,11 +460,11 @@ public sealed class Scene
     /// Draw everything. While editing, scripts are not asked to draw (they may count on having started), and an object
     /// that cannot be drawn is reported once instead of stopping the rest.
     /// </summary>
-    internal void Draw(bool editing, Action<Behaviour, Exception> failed, SceneTimings? timings = null)
+    internal void Draw(bool editing, Action<Behaviour, Exception> failed, SceneTimings? timings = null, Shown what = Shown.Everything)
     {
         var renderer = Host.Renderer;
-        renderer.ClearColor = new Vector4(Background, 1);
-        Menus.BeginDraw();
+        renderer.ClearColor = what == Shown.Screen ? new Vector4(0, 0, 0, 1) : new Vector4(Background, 1);
+        if (what != Shown.World) Menus.BeginDraw();
         if (Is3D)
         {
             var light = renderer.Lighting;
@@ -459,6 +479,7 @@ public sealed class Scene
             foreach (var b in o.Behaviours.ToArray())
             {
                 if (b.Faulted || (editing && b.GetType().Assembly != typeof(Behaviour).Assembly)) continue;
+                if (what != Shown.Everything && b is ScreenItem != (what == Shown.Screen)) continue;
                 var since = timings is null ? default : SceneTimings.Now;
                 try { b.Draw(renderer); }
                 catch (Exception ex)

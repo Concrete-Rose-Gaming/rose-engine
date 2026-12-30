@@ -235,6 +235,22 @@ public sealed unsafe class Renderer : IDisposable
     }
 
     /// <summary>
+    /// A texture to draw pictures into with <see cref="DrawInto(Handle{Texture}, Action)"/>, which sprites and
+    /// <see cref="Surface"/>s can show like any other. What is in it is not defined before that. <see cref="RemoveTarget"/> it when done.
+    /// </summary>
+    public Handle<Texture> CreateTarget(int width, int height, string name = "picture") => _assets.Add(Texture.CreateTarget(_device, width, height, name));
+
+    /// <summary>Free a texture from <see cref="CreateTarget"/>. Not after something that shows it was submitted in the same frame.</summary>
+    public void RemoveTarget(Handle<Texture> target)
+    {
+        if (!_assets.Get(target).IsTarget) throw new ArgumentException($"{target} was not made by CreateTarget", nameof(target));
+        _assets.Remove(target);
+    }
+
+    /// <summary>As <see cref="DrawInto(Texture, Action)"/>, for a texture from <see cref="CreateTarget"/>. Nothing drawn may show the texture itself.</summary>
+    public void DrawInto(Handle<Texture> target, Action draw) => DrawInto(_assets.Get(target), draw);
+
+    /// <summary>
     /// Draw a picture into a texture from <see cref="Texture.CreateTarget"/>, right away. <paramref name="draw"/> sets the camera
     /// and the clear colour and submits what to draw, as for a frame; the camera, colour and light of the frame are put back
     /// after it. Do this before anything is submitted for the frame itself.
