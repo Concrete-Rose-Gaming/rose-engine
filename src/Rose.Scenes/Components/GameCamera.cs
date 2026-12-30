@@ -87,11 +87,25 @@ public sealed partial class GameCamera : Behaviour
         if (Distance <= 0) target.Rotation.Y = look.Y;
     }
 
+    private PictureEffects? _plain;
+
+    /// <summary>What its object says about its picture: Camera Effects, and the shaders of Picture Shaders in their order.</summary>
+    private PictureEffects? EffectsNow()
+    {
+        var effects = Object.Behaviours.OfType<CameraEffects>().FirstOrDefault(e => !e.Faulted)?.Now;
+        var steps = Object.Behaviours.OfType<PictureShader>().Where(s => s.Shader != default && s.Amount != 0);
+        if (effects is null && steps.Any()) effects = _plain ??= new PictureEffects();
+        if (effects is null) return null;
+        effects.Steps.Clear();
+        foreach (var s in steps) effects.Steps.Add(s.Now);
+        return effects;
+    }
+
     /// <summary>Look through it: the renderer's camera is placed where it is, and its picture gets its effects.</summary>
     internal void Apply(Renderer renderer)
     {
         Place(renderer.Camera, renderer.ViewSize, Scene.Is3D, Object.WorldPosition, Object.WorldOrientation, ViewHeight, FieldOfView);
-        renderer.Effects = Object.Get<CameraEffects>()?.Now;
+        renderer.Effects = EffectsNow();
         Scene.Unseen = _inside || (Scene.Is3D && PlayerTurns && Distance <= 0 && Follow.Length > 0) ? Scene.Find(Follow) : null;
     }
 

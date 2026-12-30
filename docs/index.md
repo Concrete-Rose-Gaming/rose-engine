@@ -31,6 +31,7 @@ Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them a
 - [Materials](materials.md)
 - [Walking and jumping](moving.md)
 - [Cameras](cameras.md)
+- [Shaders of your own](shaders.md)
 - [Particles](particles.md)
 - [Animation](animation.md)
 - [Saved games](saving.md)

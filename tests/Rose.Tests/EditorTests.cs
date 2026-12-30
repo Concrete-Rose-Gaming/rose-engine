@@ -49,6 +49,27 @@ public sealed class EditorTests : IDisposable
     }
 
     [Fact]
+    public void AProjectCanHaveShadersOfItsOwn()
+    {
+        var project = EditorProject.Create(Path.Combine(_folder, "shaders"), "Shaders", Template("2D"));
+        var path = project.CreateShader("Old television");
+        Assert.Throws<IOException>(() => project.CreateShader("Old television"));
+        Assert.Throws<InvalidDataException>(() => project.CreateShader("a/b"));
+        Assert.Equal([path], project.ShaderFiles);
+        Assert.Equal("Old television", EditorProject.ShaderName(path));
+        var build = project.Build();
+        Assert.True(build.Succeeded, string.Join("\n", build.ContentErrors));
+        Assert.Empty(project.ShaderProblems(build.ContentErrors));
+
+        File.WriteAllText(path, File.ReadAllText(path).Replace("return color;", "return colour;", StringComparison.Ordinal));
+        build = project.Build();
+        var problem = Assert.Single(project.ShaderProblems(build.ContentErrors));
+        Assert.Equal((path, 20), (problem.File, problem.Line));
+        Assert.Contains("colour", problem.Message);
+        Assert.Empty(build.ScriptProblems); // the game can still be tried
+    }
+
+    [Fact]
     public void ASceneReadsBackAsItWasWritten()
     {
         var scene = NewScene(is3D: true);

@@ -42,7 +42,7 @@ internal static class NativeTools
         var (dxil, dxc) = OperatingSystem.IsWindows() ? ("dxil.dll", "dxcompiler.dll")
             : OperatingSystem.IsMacOS() ? ("libdxil.dylib", "libdxcompiler.dylib") : ("libdxil.so", "libdxcompiler.so");
         if (Find(dxil) is { } dxilPath) NativeLibrary.Load(dxilPath);
-        var path = Find(dxc) ?? throw new DllNotFoundException($"{dxc} not found next to Forge; the Vortice.Dxc.Native package provides it");
+        var path = Find(dxc) ?? throw new DllNotFoundException(OperatingSystem.IsMacOS() ? "shaders cannot be compiled on a Mac yet, only on Windows and Linux" : $"{dxc} not found next to Forge; the Vortice.Dxc.Native package provides it");
         return NativeLibrary.Load(path);
     }
 }

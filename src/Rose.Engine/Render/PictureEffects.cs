@@ -1,11 +1,28 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Rose.Assets;
+using Rose.Formats;
 using Rose.Gpu;
 using Rose.Platform;
 using SDL3;
 
 namespace Rose.Render;
+
+/// <summary>
+/// A step of a game's own in <see cref="PictureEffects.Steps"/>: a fragment shader that makes a new picture of the last one.
+/// The shader gets the picture as t0/s0, <see cref="Picture"/> as t1/s1 and the numbers below as b0; docs/shaders.md has one to start from.
+/// </summary>
+public sealed class PictureStep
+{
+    /// <summary>A .frag.hlsl file.</summary>
+    public AssetId Shader { get; set; }
+    /// <summary>For a shader that uses one, such as noise or dirt. White otherwise.</summary>
+    public Handle<Texture> Picture { get; set; }
+    public float Seconds { get; set; }
+    public float Amount { get; set; } = 1;
+    public Vector4 Color { get; set; } = Vector4.One;
+    public Vector4 Numbers { get; set; }
+}
 
 /// <summary>
 /// What is done to the picture of the world after it is drawn: glow, colours, darker corners. The screen's own things
@@ -29,9 +46,11 @@ public sealed class PictureEffects
     /// <summary>How much the corners turn into <see cref="CornerColor"/>. 0 is not at all.</summary>
     public float Corners { get; set; }
     public Vector3 CornerColor { get; set; }
+    /// <summary>What a game does itself with the picture, one after another, before all of the above.</summary>
+    public IList<PictureStep> Steps { get; } = new List<PictureStep>();
 
     /// <summary>With these settings the picture stays as it is, so nothing has to be done.</summary>
-    public bool DoNothing => Glow <= 0 && Brightness == 1 && Contrast == 1 && Saturation == 1 && Tint == Vector3.One && Corners <= 0;
+    public bool DoNothing => Glow <= 0 && Brightness == 1 && Contrast == 1 && Saturation == 1 && Tint == Vector3.One && Corners <= 0 && Steps.Count == 0;
 }
 
 /// <summary>Draws the world into a picture of its own, and that with its <see cref="PictureEffects"/> into the frame.</summary>
@@ -47,6 +66,11 @@ internal sealed unsafe class EffectsRenderer : IDisposable
     private readonly GpuDevice _device;
     private readonly nint _vertexShader, _glowShader, _effectsShader, _sampler;
     private readonly nint _step, _spread;
+    private readonly AssetStore _assets;
+    private readonly nint _repeats;
+    /// <summary>The steps of the game's own shaders. 0 for one that does not work, which was said once.</summary>
+    private readonly Dictionary<AssetId, (nint Shader, nint Pipeline, uint Textures, bool Numbers)> _own = new();
+    private int _ownVersion;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
     /// <summary>The size used last is at the end.</summary>
     private readonly List<Pictures> _pictures = new();
@@ -55,6 +79,8 @@ internal sealed unsafe class EffectsRenderer : IDisposable
     {
         public (uint Width, uint Height) Size;
         public nint World;
+        /// <summary>For steps, which cannot draw into what they look at.</summary>
+        public nint Other;
         /// <summary>For the glow, each half the size of the one before.</summary>
         public readonly List<(nint Texture, uint Width, uint Height)> Steps = new();
     }
@@ -74,7 +100,7 @@ internal sealed unsafe class EffectsRenderer : IDisposable
 
     public EffectsRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets)
     {
-        _device = device;
+        (_device, _assets) = (device, assets);
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/screen.vert"), "screen.vert");
@@ -86,6 +112,8 @@ internal sealed unsafe class EffectsRenderer : IDisposable
                 AddressModeU = SDL.GPUSamplerAddressMode.ClampToEdge, AddressModeV = SDL.GPUSamplerAddressMode.ClampToEdge, AddressModeW = SDL.GPUSamplerAddressMode.ClampToEdge,
             };
             _sampler = Sdl.Check(SDL.CreateGPUSampler(device.Handle, in sampler), "SDL_CreateGPUSampler(effects)");
+            sampler.AddressModeU = sampler.AddressModeV = SDL.GPUSamplerAddressMode.Repeat;
+            _repeats = Sdl.Check(SDL.CreateGPUSampler(device.Handle, in sampler), "SDL_CreateGPUSampler(steps)");
             _step = Pipeline(Format, _glowShader, default);
             _spread = Pipeline(Format, _glowShader, new SDL.GPUColorTargetBlendState
             {
@@ -148,6 +176,81 @@ internal sealed unsafe class EffectsRenderer : IDisposable
         _pictures.Add(pictures);
         if (pictures.World == 0) pictures.World = Create(width, height);
         return pictures.World;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StepUniforms
+    {
+        public Vector2 Size;
+        public float Seconds, Amount;
+        public Vector4 Color, Numbers;
+    }
+
+    private (nint Shader, nint Pipeline, uint Textures, bool Numbers) Own(AssetId id)
+    {
+        if (_ownVersion != _assets.Version)
+        {
+            ReleaseOwn();
+            _ownVersion = _assets.Version;
+        }
+        if (_own.TryGetValue(id, out var own)) return own;
+        own = default;
+        var name = _assets.Manifest.Find(id)?.Name ?? id.ToString();
+        try
+        {
+            var file = _assets.LoadShader(name);
+            if (file.Stage != ShaderStageKind.Fragment || file.NumSamplers > 2 || file.NumUniformBuffers > 1 || file.NumStorageBuffers + file.NumStorageTextures > 0)
+                throw new InvalidDataException("it has to be a .frag.hlsl with at most two textures and one cbuffer");
+            var shader = _device.CreateShader(file, name);
+            try { own = (shader, Pipeline(Format, shader, default), file.NumSamplers, file.NumUniformBuffers > 0); }
+            catch
+            {
+                SDL.ReleaseGPUShader(_device.Handle, shader);
+                throw;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or SdlException or KeyNotFoundException)
+        {
+            Rose.Log.Error($"The shader {name} cannot be used as a step: {ex.Message}");
+        }
+        return _own[id] = own;
+    }
+
+    private void ReleaseOwn()
+    {
+        foreach (var (shader, pipeline, _, _) in _own.Values)
+        {
+            if (pipeline != 0) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, pipeline);
+            if (shader != 0) SDL.ReleaseGPUShader(_device.Handle, shader);
+        }
+        _own.Clear();
+    }
+
+    /// <summary>The game's own steps on the world just drawn. Outside a render pass. Returns the number of draw calls.</summary>
+    public int Steps(nint cmd, PictureEffects effects)
+    {
+        var pictures = _pictures[^1];
+        var calls = 0;
+        var bindings = stackalloc SDL.GPUTextureSamplerBinding[2];
+        foreach (var step in effects.Steps)
+        {
+            var own = Own(step.Shader);
+            if (own.Pipeline == 0) continue;
+            if (pictures.Other == 0) pictures.Other = Create(pictures.Size.Width, pictures.Size.Height);
+            var color = new SDL.GPUColorTargetInfo { Texture = pictures.Other, LoadOp = SDL.GPULoadOp.DontCare, StoreOp = SDL.GPUStoreOp.Store };
+            var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&color), 1, 0), "SDL_BeginGPURenderPass(step)");
+            SDL.BindGPUGraphicsPipeline(pass, own.Pipeline);
+            bindings[0] = new() { Texture = pictures.World, Sampler = _sampler };
+            bindings[1] = new() { Texture = _assets.Get(step.Picture.IsValid ? step.Picture : _assets.White).Handle, Sampler = _repeats };
+            if (own.Textures > 0) SDL.BindGPUFragmentSamplers(pass, 0, (nint)bindings, own.Textures);
+            var uniforms = new StepUniforms { Size = new(pictures.Size.Width, pictures.Size.Height), Seconds = step.Seconds, Amount = step.Amount, Color = step.Color, Numbers = step.Numbers };
+            if (own.Numbers) SDL.PushGPUFragmentUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(StepUniforms));
+            SDL.DrawGPUPrimitives(pass, 3, 1, 0, 0);
+            SDL.EndGPURenderPass(pass);
+            (pictures.World, pictures.Other) = (pictures.Other, pictures.World);
+            calls++;
+        }
+        return calls;
     }
 
     /// <summary>What glows in the world just drawn, spread out. Outside a render pass. Returns the number of draw calls.</summary>
@@ -216,18 +319,21 @@ internal sealed unsafe class EffectsRenderer : IDisposable
     {
         if (pictures.World != 0) SDL.ReleaseGPUTexture(_device.Handle, pictures.World);
         foreach (var (texture, _, _) in pictures.Steps) SDL.ReleaseGPUTexture(_device.Handle, texture);
-        pictures.World = 0;
+        if (pictures.Other != 0) SDL.ReleaseGPUTexture(_device.Handle, pictures.Other);
+        (pictures.World, pictures.Other) = (0, 0);
         pictures.Steps.Clear();
     }
 
     public void Dispose()
     {
+        ReleaseOwn();
         foreach (var p in _pictures) Release(p);
         _pictures.Clear();
         foreach (var p in _pipelines.Values.Append(_step).Append(_spread))
             if (p != 0) SDL.ReleaseGPUGraphicsPipeline(_device.Handle, p);
         _pipelines.Clear();
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
+        if (_repeats != 0) SDL.ReleaseGPUSampler(_device.Handle, _repeats);
         foreach (var s in new[] { _vertexShader, _glowShader, _effectsShader })
             if (s != 0) SDL.ReleaseGPUShader(_device.Handle, s);
     }

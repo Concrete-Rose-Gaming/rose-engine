@@ -37,5 +37,18 @@ open(path, 'w', encoding='utf-8').write(text.replace('"Escape": true', '"Escape"
 OPEN
   show "$work/exports/$game/$game$exe" $flags --capture "$frames/menu-$kind.png"
 done
+if [[ "$(uname)" != Darwin ]]; then
+  # A shader of the project's own is compiled by the editor, which needs its compilers beside it. There are none for the Mac.
+  shaders="$work/projects/Smoke 2D/Content/Shaders"
+  mkdir -p "$shaders"
+  cat > "$shaders/Gray.frag.hlsl" <<'SHADER'
+Texture2D<float4> Picture : register(t0, space2);
+SamplerState PictureSampler : register(s0, space2);
+float4 main(float2 uv : TEXCOORD0) : SV_Target0 { return Picture.SampleLevel(PictureSampler, uv, 0).gggg; }
+SHADER
+  show "$editor" "$work/projects/Smoke 2D" $flags
+  ls "$work/projects/Smoke 2D/.rose/Built"/*.rshader > /dev/null || { echo "the editor did not compile a shader" >&2; exit 1; }
+  echo "PASS editor: compiles a shader"
+fi
 "$python" -B scripts/check-frame.py editor2d "$frames/editor-2D.png" game2d "$frames/game-2D.png" game3d "$frames/game-3D.png" menu "$frames/menu-2D.png" menu "$frames/menu-3D.png"
 rm -rf "$work"
