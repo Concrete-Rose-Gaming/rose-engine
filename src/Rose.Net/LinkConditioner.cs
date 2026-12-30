@@ -25,11 +25,11 @@ public sealed class LinkConditioner
         _random = new Random(seed);
     }
 
-    public double Loss { get; }
-    public int DelayMs { get; }
-    public int JitterMs { get; }
+    // These can change while it runs.
+    public double Loss { get; set => field = Math.Clamp(value, 0, 1); }
+    public int DelayMs { get; set => field = Math.Max(value, 0); }
+    public int JitterMs { get; set => field = Math.Max(value, 0); }
     public long Dropped { get; private set; }
-    public bool IsActive => Loss > 0 || DelayMs > 0 || JitterMs > 0;
 
     internal void Send(LiteNetPeer peer, ReadOnlySpan<byte> data)
     {

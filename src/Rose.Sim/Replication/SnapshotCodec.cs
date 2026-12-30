@@ -122,7 +122,7 @@ public static class SnapshotCodec
     /// side holds. Throws <see cref="InvalidDataException"/> on malformed input and
     /// <see cref="MissingBaselineException"/> when the baseline is gone.
     /// </summary>
-    public static Snapshot Decode(ReplicationSchema schema, ReadOnlySpan<byte> payload, Func<uint, Snapshot?> findBaseline)
+    public static Snapshot Decode(ReplicationSchema schema, ReadOnlySpan<byte> payload, Func<uint, Snapshot?> findBaseline, NetTraffic? traffic = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(findBaseline);
@@ -172,6 +172,14 @@ public static class SnapshotCodec
             }
         }
 
+        if (traffic is { IsOn: false }) traffic = null;
+        long componentBits = 0, from = 0;
+        void Count(ReplicatedType type, long to)
+        {
+            traffic!.Add(new NetTraffic.Kind(type.Name, false, false), to - from);
+            componentBits += to - from;
+        }
+
         uint prevId = 0;
         while (true)
         {
@@ -195,7 +203,12 @@ public static class SnapshotCodec
                 var row = AddChecked(result).AddRow(new NetId(id), owned);
                 result.SetMask(row, mask);
                 for (var t = 0; t < types.Length; t++)
-                    if ((mask & types[t].Bit) != 0) types[t].ReadFull(ref reader, result.Columns[t], row);
+                {
+                    if ((mask & types[t].Bit) == 0) continue;
+                    from = reader.BitPosition;
+                    types[t].ReadFull(ref reader, result.Columns[t], row);
+                    if (traffic is not null) Count(types[t], reader.BitPosition);
+                }
             }
             else
             {
@@ -207,15 +220,15 @@ public static class SnapshotCodec
                 for (var t = 0; t < types.Length; t++)
                 {
                     if ((mask & types[t].Bit) == 0) continue;
-                    if ((baseMask & types[t].Bit) != 0)
-                    {
-                        if (reader.ReadBool()) types[t].ReadDelta(ref reader, result.Columns[t], row, baseline.Columns[t], baseRow);
-                        else types[t].Copy(baseline.Columns[t], baseRow, result.Columns[t], row);
-                    }
+                    from = reader.BitPosition;
+                    if ((baseMask & types[t].Bit) == 0) types[t].ReadFull(ref reader, result.Columns[t], row);
+                    else if (reader.ReadBool()) types[t].ReadDelta(ref reader, result.Columns[t], row, baseline.Columns[t], baseRow);
                     else
                     {
-                        types[t].ReadFull(ref reader, result.Columns[t], row);
+                        types[t].Copy(baseline.Columns[t], baseRow, result.Columns[t], row);
+                        continue;
                     }
+                    if (traffic is not null) Count(types[t], reader.BitPosition);
                 }
                 baseRow++;
             }
@@ -225,6 +238,7 @@ public static class SnapshotCodec
             throw new InvalidDataException($"Despawn of Net#{despawns[despawnIndex]}, which is not in the baseline");
         if (reader.BitsRemaining >= 8 || (reader.BitsRemaining > 0 && reader.ReadBits((int)reader.BitsRemaining) != 0))
             throw new InvalidDataException("Trailing data after the snapshot");
+        traffic?.Add(NetTraffic.Ids, payload.Length * 8L - componentBits);
         return result;
     }
 

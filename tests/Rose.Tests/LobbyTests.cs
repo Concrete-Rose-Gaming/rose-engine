@@ -356,6 +356,50 @@ public sealed class LobbyTests : IDisposable
     }
 
     [Fact]
+    public void TheTrafficIsCountedByWhatItIs()
+    {
+        var alice = Connect(1);
+        alice.Lobby.Create(PlayerName.From("Alice"));
+        Assert.True(Until(() => alice.Lobby.Room is not null));
+        Assert.Empty(alice.Net.Traffic.Totals); // not until somebody wants to know
+        alice.Net.Traffic.IsOn = true;
+        alice.Lobby.Start();
+        Assert.True(Until(() => alice.Players == 1));
+        alice.Net.Send(new Wave());
+        Assert.True(Until(() => alice.Waves == 1));
+
+        var totals = alice.Net.Traffic.Totals;
+        Assert.Equal(1, totals[new NetTraffic.Kind(Name<Wave>(), true, true)].Count);
+        Assert.Equal(1, totals[new NetTraffic.Kind(Name<Waved>(), true, false)].Count);
+        Assert.Contains(alice.Net.Traffic.Recent, m => m.Kind.Name == Name<Waved>() && m.Bytes > 0);
+        // Everything that is there was sent whole at least once, and where things are more often than that.
+        var places = totals.Single(t => t.Key.Name.EndsWith("Transform2D", StringComparison.Ordinal));
+        Assert.True(places.Value.Count > alice.Net.World.NetEntityCount);
+        Assert.True(totals[NetTraffic.Ids].Bits > 0);
+
+        // Never more than came in all.
+        Assert.True(totals.Where(t => !t.Key.IsOut).Sum(t => t.Value.Bits) / 8 < alice.Net.BytesReceived);
+        static string Name<T>() where T : unmanaged, IRpcMessage<T> => T.RpcName;
+    }
+
+    [Fact]
+    public void ABadConnectionCanBeTurnedOnAndOffWhileConnected()
+    {
+        var alice = Create(1, "Alice");
+        alice.Lobby.Start();
+        Assert.True(Until(() => alice.Players == 1));
+        alice.Net.Conditioner.Loss = 1; // not one confirmation arrives any more
+        var before = alice.Net.SnapshotsApplied;
+        Settle();
+        Assert.True(alice.Net.Conditioner.Dropped > 0);
+        Assert.True(alice.Net.SnapshotsApplied > before); // what comes in is not touched
+        alice.Net.Conditioner.Loss = 0;
+        var dropped = alice.Net.Conditioner.Dropped;
+        Settle();
+        Assert.Equal(dropped, alice.Net.Conditioner.Dropped);
+    }
+
+    [Fact]
     public void GuessingCodesIsCutOffEvenAfterReconnecting()
     {
         var alice = Create(1, "Alice");

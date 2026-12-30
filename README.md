@@ -15,7 +15,7 @@ own samples and tests.
 | `src/Rose.Server` | No SDL: hosts a zone (the game's rules, players joining, one input per player per tick) or a lobby of private rooms, accounts and signing in, and the server command line |
 | `src/Rose.Engine` | Platform (SDL3 window), GPU device, staging uploads, asset store, camera, 3D meshes, skinned and animated models, flags in the wind, sprite batcher, text, sound effects and music, the loop, `IGame` |
 | `src/Rose.Engine/Content` | Engine-owned content (the sprite, mesh, model and flag shaders, and Noto Sans, the default font) |
-| `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser. Dev builds only |
+| `src/Rose.Tools` | Developer tools (F1): Dear ImGui on SDL_GPU, entity inspector, stats, asset browser, network traffic. Dev builds only |
 | `src/Rose.Scenes` | What the editor makes: scenes of objects with components, scripts, simple collisions, the scene and project files, and playing them |
 | `src/Rose.Editor` | **Rose Editor** (`RoseEditor`): the application games are made in, with 2D, 3D and empty starter projects |
 | `src/Rose.Player` | The program an exported game runs in |
@@ -109,6 +109,7 @@ it through the real transport. Other flags (they work under the dev host too):
 | `--connect HOST:7777#CODE --sign-in NAME` | Join a server run with `--accounts`; `--new-account NAME` makes the account first. The password comes from `ROSE_PASSWORD` or is asked for in the terminal |
 | `--connect HOST:7777 --key server.key` | Same, minting its own token from the key (dev only) |
 | `--connect ... --create-room` | Open a private room on a server run with `--rooms`; its code is in the window title and the log. Enter starts the game |
+| `--connect ... --any-room` | Play with whoever is there: into an open room, or a new one. `--open-room` always makes one |
 | `--connect ... --room K7QF2` | Join a friend's room by its code |
 | `--name Eddie` | What the others in the room see you as (16 bytes) |
 | `--net-loss 0.2 --net-delay 100` | Drop 20% and delay 100 ms of outgoing unreliable packets |
@@ -423,7 +424,8 @@ again, and remove somebody, who then can't come back to that room. In a game of 
   `InspectableComponents.Register(tools.Inspectors)`, and gets an entity inspector (edit any field of any
   `[Replicated]` or `[Inspect]` component live; server edits replicate), frame and network stats, an asset
   browser that previews textures, atlas pages and animated sprites, a data asset editor (above), and `AddPanel` for
-  its own windows.
+  its own windows. `AddNetwork(client)` shows a connection: traffic by component and by message, each message as it comes and
+  goes, and sliders that make it a bad connection while you play (`NetClient.Conditioner`).
   Engine overlays (`IOverlay`) draw after the sprites and see input first. Release builds leave all of it out.
 - **Fixed timestep.** Simulate in `FixedUpdate` with `Time.Fixed`; draw in `Render` and interpolate with `Time.Alpha`.
   The MMO server ticks at 20 Hz (`EngineOptions.TickRate`, `--tick-rate`); `HeadlessLoop` runs a simulation with

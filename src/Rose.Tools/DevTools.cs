@@ -102,6 +102,12 @@ public sealed unsafe class DevTools : IOverlay
         return this;
     }
 
+    /// <summary>
+    /// Add a window that shows a client's connection: how good it is, what the traffic is made of and which messages come and
+    /// go. It can make the connection a bad one, to see how the game takes that. <paramref name="more"/> adds lines of the game's own.
+    /// </summary>
+    public DevTools AddNetwork(Rose.Net.NetClient net, Action? more = null) => AddPanel("Network", new NetworkPanel(net, more).Draw);
+
     // ---- IOverlay ----
 
     public bool OnEvent(in SDL.Event e)

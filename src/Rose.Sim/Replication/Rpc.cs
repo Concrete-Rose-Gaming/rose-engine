@@ -84,6 +84,9 @@ public sealed class RpcSchema
     public bool Contains<T>() where T : unmanaged, IRpcMessage<T> =>
         _types.TryGetValue(T.RpcId, out var t) && t.Name == T.RpcName;
 
+    /// <summary>The name of a message by its wire id.</summary>
+    public string NameOf(ushort id) => _types.TryGetValue(id, out var t) ? t.Name : $"RPC {id}";
+
     /// <summary>Hash of every message's id, name, layout, direction and delivery. Freezes the schema.</summary>
     public uint Fingerprint
     {
