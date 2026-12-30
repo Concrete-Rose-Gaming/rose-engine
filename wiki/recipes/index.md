@@ -3,7 +3,7 @@
 Small scripts for things that many games need. Each is whole: choose **Project > New script** in Rose Editor, give it the name after `class`, paste the
 script in, and add it to an object with **+ Add component**. What can be set is in the Inspector.
 
-They are made to be changed. [Scripts](../../docs/scripts.md) explains how a script works, and every class and method in them is in the
+They are made to be changed. [Scripting by example](../scripting/index.md) has smaller samples to begin with. [Scripts](../../docs/scripts.md) explains how a script works, and every class and method in them is in the
 [reference](xref:Rose.Scenes.Behaviour).
 
 | You want | Look in |

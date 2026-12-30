@@ -36,6 +36,7 @@ Make 2D and 3D games in C#, alone or online, for Windows, Linux and Mac. Rose Ed
 ## Making something
 
 - [Scripts](../docs/scripts.md) and [what each component does](../docs/components.md)
+- [Scripting by example](scripting/index.md): a short sample for each task
 - [Recipes](recipes/index.md): health, enemies, doors, a camera that shakes
 - [Playing together online](../docs/online.md)
 - [Giving your game to people](../docs/exporting.md)

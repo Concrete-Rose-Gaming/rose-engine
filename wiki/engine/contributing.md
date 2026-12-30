@@ -40,6 +40,6 @@ scripts/build-wiki.sh --serve     # then open http://localhost:8080
 
 - `docs/*.md` are also shown inside Rose Editor, which knows only headings, paragraphs, lists, bold, links and code. Keep to those there: no tables and no pictures. `wiki/` can
   have both.
-- The [reference](../reference.md) is made from the `///` comments in the code.
-- Tests compile the C# in these pages, and the build fails on a link that leads nowhere.
+- The [reference](../reference.md) is made from the `///` comments in the code. Its examples for scripts are in `wiki/api/examples.md`.
+- Tests compile the C# in these pages, and play the samples and recipes for scripts, and the build fails on a link that leads nowhere.
 - What comes to `main` is on the web a few minutes later.
