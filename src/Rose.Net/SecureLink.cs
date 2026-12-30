@@ -18,7 +18,7 @@ internal sealed class SecureLink : IDisposable
     {
         Peer = peer;
         _cipher = cipher;
-        _conditioner = conditioner is { IsActive: true } ? conditioner : null;
+        _conditioner = conditioner;
     }
 
     public LiteNetPeer Peer { get; }

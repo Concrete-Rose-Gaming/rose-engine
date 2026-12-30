@@ -44,7 +44,8 @@ public sealed class NetClient : IDisposable
         _schema = schema;
         _rpcSchema = rpcSchema;
         _options = options;
-        Replicator = new ClientReplicator(schema, world);
+        Conditioner = options.Conditioner ?? new LinkConditioner();
+        Replicator = new ClientReplicator(schema, world, traffic: Traffic);
         _manager = new NetManager(new Listener(this))
         {
             AutoRecycle = true,
@@ -61,6 +62,10 @@ public sealed class NetClient : IDisposable
     public World World => Replicator.World;
     /// <summary>Handlers for server-to-client RPCs.</summary>
     public RpcHandlers Rpcs { get; } = new(RpcDirection.ToClient);
+    /// <summary>What the traffic is made of, once it is turned on.</summary>
+    public NetTraffic Traffic { get; } = new();
+    /// <summary>Makes what this client sends arrive late or not at all, for trying a game on a bad connection.</summary>
+    public LinkConditioner Conditioner { get; }
     public NetClientState State { get; private set; }
     /// <summary>This session's id, from the server's welcome. 0 until connected.</summary>
     public uint ClientId { get; private set; }
@@ -99,7 +104,7 @@ public sealed class NetClient : IDisposable
             State = NetClientState.Disconnected;
             throw new InvalidOperationException($"Could not start connecting to {host}:{port}");
         }
-        _link = new SecureLink(_peer, PacketCipher.ForSession(token.ClientToServerKey, token.ServerToClientKey, salt, isServer: false), _options.Conditioner);
+        _link = new SecureLink(_peer, PacketCipher.ForSession(token.ClientToServerKey, token.ServerToClientKey, salt, isServer: false), Conditioner);
         Log.Info($"Connecting to {address}:{port}");
     }
 
@@ -114,7 +119,7 @@ public sealed class NetClient : IDisposable
     public void Poll()
     {
         _manager.PollEvents();
-        _options.Conditioner?.Flush();
+        Conditioner.Flush();
     }
 
     public void Send<T>(in T message) where T : unmanaged, IRpcMessage<T>
@@ -123,6 +128,7 @@ public sealed class NetClient : IDisposable
         if (State != NetClientState.Connected || _link is null) return;
         NetProtocol.Begin(_message, MessageKind.Rpc);
         RpcHandlers.Write(_message, message);
+        if (Traffic.IsOn) Traffic.Add(new NetTraffic.Kind(T.RpcName, true, true), _message.AsSpan().Length * 8L);
         _link.Send(SecureLink.LaneOf(T.RpcDelivery), _message);
     }
 
@@ -133,6 +139,7 @@ public sealed class NetClient : IDisposable
         if (State != NetClientState.Connected || _link is null) return;
         NetProtocol.Begin(_message, MessageKind.Input);
         inputs.Write(_message);
+        if (Traffic.IsOn) Traffic.Add(NetTraffic.Inputs, _message.AsSpan().Length * 8L);
         _link.Send(Lane.Unreliable, _message);
     }
 
@@ -160,7 +167,7 @@ public sealed class NetClient : IDisposable
         // Nothing the old session replicated is valid any more.
         var world = Replicator.World;
         foreach (var e in world.NetEntities.ToArray()) world.Destroy(e);
-        Replicator = new ClientReplicator(_schema, world);
+        Replicator = new ClientReplicator(_schema, world, traffic: Traffic);
         _assembler = new SnapshotAssembler();
         Disconnected?.Invoke(reason);
     }
@@ -198,6 +205,7 @@ public sealed class NetClient : IDisposable
                     break;
                 case MessageKind.Rpc:
                     var id = RpcHandlers.ReadId(ref reader);
+                    if (Traffic.IsOn) Traffic.Add(new NetTraffic.Kind(_rpcSchema.NameOf(id), true, false), length * 8L);
                     if (!Rpcs.Dispatch(RpcSender.Server, id, ref reader) && _unhandled.Add(id)) Log.Warn($"Server sent RPC {id}, which this client does not handle");
                     break;
                 default:

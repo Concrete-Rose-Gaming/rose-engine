@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../Rose.Engine/Rose.Engine.csproj" />
     <ProjectReference Include="../Rose.Sim/Rose.Sim.csproj" />
+    <ProjectReference Include="../Rose.Net/Rose.Net.csproj" />
     <PackageReference Include="Hexa.NET.ImGui" />
   </ItemGroup>
   <ItemGroup>

@@ -266,13 +266,9 @@ public sealed class SandboxGame : IGame
             if (Hexa.NET.ImGui.ImGui.Button("Leave")) _lobby.Leave();
         });
         // The game's data (speed, creature looks) is in Windows > Data: change it while it runs, Save keeps it.
-        tools.AddPanel("Network", () =>
+        tools.AddNetwork(_net, () =>
         {
             static void g(string text) => Hexa.NET.ImGui.ImGui.Text(text);
-            g($"{(_host is null ? "client" : "listen host")}: {_net.State}, client {_net.ClientId}, RTT {_net.RoundTripMs} ms");
-            g($"loss {_options.Loss:P0}, delay {_options.DelayMs} ms (outgoing unreliable)");
-            g($"snapshots applied {_net.SnapshotsApplied}, lost {_net.SnapshotsLost}");
-            g($"in {_net.BytesReceived / 1024.0:F1} KB, out {_net.BytesSent / 1024.0:F1} KB");
             g($"inputs sent up to {_inputs.Newest}, server processed {_inputs.Acknowledged}");
             g($"prediction corrections {_corrections}, last {_lastCorrection:F2} px");
             g($"render tick {_interpolation.RenderTick:F2}, newest {_net.Replicator.Latest?.Tick ?? 0}");

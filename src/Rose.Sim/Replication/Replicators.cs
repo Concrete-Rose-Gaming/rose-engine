@@ -158,8 +158,9 @@ public sealed class ClientReplicator
 {
     private readonly ReplicationSchema _schema;
     private readonly Snapshot?[] _history;
+    private readonly NetTraffic? _traffic;
 
-    public ClientReplicator(ReplicationSchema schema, World world, int historySize = 128)
+    public ClientReplicator(ReplicationSchema schema, World world, int historySize = 128, NetTraffic? traffic = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(world);
@@ -167,6 +168,7 @@ public sealed class ClientReplicator
         _schema = schema;
         World = world;
         _history = new Snapshot?[historySize];
+        _traffic = traffic;
     }
 
     public World World { get; }
@@ -188,7 +190,7 @@ public sealed class ClientReplicator
         Snapshot snapshot;
         try
         {
-            snapshot = SnapshotCodec.Decode(_schema, payload, Find);
+            snapshot = SnapshotCodec.Decode(_schema, payload, Find, _traffic);
         }
         catch (MissingBaselineException)
         {
