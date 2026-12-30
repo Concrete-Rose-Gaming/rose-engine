@@ -3,5 +3,8 @@
   "startScene": "title",
   "onlineScene": "island",
   "width": 1280,
-  "height": 720
+  "height": 720,
+  "controls": {
+    "Chat": ["Enter"]
+  }
 }

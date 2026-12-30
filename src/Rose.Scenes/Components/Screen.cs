@@ -198,7 +198,7 @@ public sealed partial class Button : ScreenItem
     [DataTip("{Jump} in it shows the key for that control.")]
     public string Text = "Button";
     public ButtonAction Does;
-    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.")]
+    [DataTip("The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control. To go online it can be an object with a Text Box, for the player's name.")]
     public string Target = "";
     [DataTip("Width and height on a screen that counts as 720 high.")]
     public Vector2 Size = new(260, 56);
@@ -222,6 +222,14 @@ public sealed partial class Button : ScreenItem
     public string ConnectingText = "Connecting...";
 
     [DataIgnore] private long _saved;
+
+    // The name that the player had the last time is there again.
+    public override void Start()
+    {
+        if (NameBox is { Text.Length: 0 } box) box.Text = Scene.LastPlayerName;
+    }
+
+    internal TextBox? NameBox => Does == ButtonAction.GoOnline && Target.Length > 0 ? Scene.Find(Target)?.Get<TextBox>() : null;
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
     internal string Game => Target.Length > 0 ? Target : Scene.OneGame;
@@ -309,6 +317,95 @@ public sealed partial class Slider : ScreenItem
         p.Box(p.Middle, p.Size, Color);
         var full = p.Size.X * (float.IsFinite(Value) ? Math.Clamp(Value, 0, 1) : 0);
         if (full > 0) p.Box(p.Middle - new Vector2((p.Size.X - full) * 0.5f, 0), p.Size with { X = full }, p.Lit ? LitColor : FullColor);
+    }
+}
+
+/// <summary>
+/// A line of text that the player can type: a name, a chat. They click it, and are done with Enter, which scripts are told in
+/// <see cref="Behaviour.OnEnter"/>, or Escape. Meanwhile the keyboard does nothing else.
+/// </summary>
+public sealed partial class TextBox : ScreenItem
+{
+    [DataTip("What is in it. Scripts can read and change it.")]
+    public string Text = "";
+    [DataTip("Shown faintly while it is empty: what to type here.")]
+    public string Hint = "Type here";
+    [DataRange(1, 1000)] [DataTip("The most letters that fit.")]
+    public int MaxLength = 100;
+    [DataTip("Shows dots instead of letters.")]
+    public bool IsPassword;
+    [DataTip("Width and height on a screen that counts as 720 high.")]
+    public Vector2 Size = new(360, 48);
+    public Vector4 Color = new(0.16f, 0.14f, 0.22f, 0.95f);
+    [DataTip("The colour of its edge while the player types in it, or points at it.")]
+    public Vector4 LitColor = new(0.80f, 0.30f, 0.42f, 1);
+    public Vector4 TextColor = Vector4.One;
+    public float TextSize = 26;
+    [DataTip("A .ttf or .otf file in Content. Leave empty for the engine's own font.")]
+    [DataKind(AssetKind.Font)] public AssetId Font;
+
+    [DataIgnore] private int _caret;
+
+    internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
+    internal override bool Usable => true;
+
+    /// <summary>The player is typing in it now.</summary>
+    public bool IsTyping => Scene.Menus.Typing == this;
+    /// <summary>As if the player had clicked it: for a chat that opens with a key.</summary>
+    public void StartTyping() => Scene.Menus.Type(this);
+
+    internal void Begin() => _caret = Text.Length;
+
+    internal void Edit(Typed typed)
+    {
+        _caret = Math.Clamp(_caret, 0, Text.Length);
+        switch (typed.Key)
+        {
+            case Key.None:
+                var text = string.Concat(typed.Text.Where(c => !char.IsControl(c)));
+                var room = Math.Max(0, MaxLength - Text.Length);
+                if (text.Length > room) text = text[..(room > 0 && char.IsHighSurrogate(text[room - 1]) ? room - 1 : room)];
+                Text = Text.Insert(_caret, text);
+                _caret += text.Length;
+                break;
+            case Key.Backspace: (Text, _caret) = (Text.Remove(Before(_caret), _caret - Before(_caret)), Before(_caret)); break;
+            case Key.Delete: Text = Text.Remove(_caret, After(_caret) - _caret); break;
+            case Key.Left: _caret = Before(_caret); break;
+            case Key.Right: _caret = After(_caret); break;
+            case Key.Home: _caret = 0; break;
+            case Key.End: _caret = Text.Length; break;
+        }
+    }
+
+    // Some letters, and every little picture, are two characters to C#.
+    private int Before(int at) => at >= 2 && char.IsLowSurrogate(Text[at - 1]) ? at - 2 : Math.Max(0, at - 1);
+    private int After(int at) => at + 1 < Text.Length && char.IsHighSurrogate(Text[at]) ? at + 2 : Math.Min(Text.Length, at + 1);
+
+    internal override void DrawAt(in ScreenPainter p)
+    {
+        var edge = 2 * p.Scale;
+        if (IsTyping || p.Lit) p.Box(p.Middle, p.Size + new Vector2(2 * edge), LitColor);
+        p.Box(p.Middle, p.Size, Color);
+        var style = new TextStyle(TextSize) { Font = Font, Color = TextColor };
+        var left = p.Middle - new Vector2(p.Size.X * 0.5f - 10 * p.Scale, 0);
+        var width = p.Size.X / p.Scale - 20;
+        if (Text.Length == 0 && !IsTyping)
+        {
+            p.Text(Hint, left, new Vector2(0, 0.5f), style with { Color = TextColor with { W = TextColor.W * 0.45f } });
+            return;
+        }
+        var shown = IsPassword ? new string('\u2022', Text.Length) : Text;
+        var caret = Math.Clamp(_caret, 0, shown.Length);
+        // What is too long shows the part around where the player types.
+        var from = 0;
+        while (from < caret && Wide(shown[from..caret]) > width) from += char.IsHighSurrogate(shown[from]) ? 2 : 1;
+        var to = shown.Length;
+        while (to > caret && Wide(shown[from..to]) > width) to -= char.IsLowSurrogate(shown[to - 1]) ? 2 : 1;
+        p.Text(shown[from..to], left, new Vector2(0, 0.5f), style);
+        if (IsTyping && Environment.TickCount64 / 500 % 2 == 0)
+            p.Box(left + new Vector2(Wide(shown[from..caret]) * p.Scale + edge * 0.5f, 0), new Vector2(edge, TextSize * p.Scale), TextColor);
+
+        float Wide(string text) => text.Length == 0 ? 0 : Scene.Host.Renderer?.Text.Measure(text, style).X ?? 0;
     }
 }
 

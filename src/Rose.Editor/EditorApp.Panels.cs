@@ -510,6 +510,7 @@ internal sealed unsafe partial class EditorApp
         if (menu is not null) ImGui.TextDisabled($"In {menu.Name}");
         if (ImGui.MenuItem("Text##screen")) AddOnScreen("Text", new ScreenText { Spot = ScreenSpot.Top }, new Vector3(0, -40, 0));
         if (ImGui.MenuItem("Button")) AddOnScreen("Button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle }, default);
+        if (ImGui.MenuItem("Text box")) AddOnScreen("Text box", new Rose.Scenes.TextBox { Spot = ScreenSpot.Middle }, default);
         if (ImGui.MenuItem("Slider or bar")) AddOnScreen("Slider", new Rose.Scenes.Slider { Spot = ScreenSpot.Middle }, default);
         if (ImGui.MenuItem("Panel or picture")) AddOnScreen("Panel", new Panel { Spot = ScreenSpot.Middle }, default);
         ImGui.Separator();

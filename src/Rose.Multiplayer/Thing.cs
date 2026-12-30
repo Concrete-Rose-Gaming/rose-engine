@@ -47,7 +47,7 @@ internal sealed class Thing
 
     /// <summary>Of the engine's own components all fields are shared: a script on the server that changes a text or a colour needs do no more.</summary>
     private static bool IsBuiltIn(Behaviour b) => b.GetType().Assembly == typeof(Behaviour).Assembly && !RunsWithOwner(b)
-        && b is not (Online or Body or MissingBehaviour);
+        && b is not (Online or Body or TextBox or MissingBehaviour);
 
     private static void Write(Behaviour b, BitWriter w)
     {

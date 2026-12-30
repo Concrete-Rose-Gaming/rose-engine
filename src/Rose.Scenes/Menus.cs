@@ -24,11 +24,27 @@ internal sealed class Menus(Scene scene)
 
     public bool Pausing => _open.Any(m => m.Pauses);
     /// <summary>Escape does something here, so it must not end the game.</summary>
-    public bool TakesEscape => Waiting is not null || _open.Count > 1 || (Open?.Escape ?? scene.All<Menu>().Any(m => m.Escape));
+    public bool TakesEscape => Waiting is not null || Typing is not null || _open.Count > 1 || (Open?.Escape ?? scene.All<Menu>().Any(m => m.Escape));
 
     public bool Shows(ScreenItem item) => !Hidden && (item.Menu is not { } menu || menu == Open);
     /// <summary>The button that asked the player for a new key.</summary>
     public Button? Waiting { get; private set; }
+
+    /// <summary>What the player types in.</summary>
+    public TextBox? Typing { get; private set; }
+
+    public void Type(TextBox box)
+    {
+        box.Begin();
+        (Typing, _lit) = (box, box);
+        scene.Host.Input.StartTyping();
+    }
+
+    private void StopTyping()
+    {
+        Typing = null;
+        scene.Host.Input.StopTyping();
+    }
 
     public bool IsLit(ScreenItem item) => _lit == item;
     public const int LowestLayer = -400;
@@ -124,6 +140,25 @@ internal sealed class Menus(Scene scene)
             Waiting = null;
             return;
         }
+        if (Typing is { } box)
+        {
+            // A menu came, or it went away.
+            if (!Usable().Contains(box) || escape || back || (clicked && !box.Contains(click.PressedAt))) StopTyping();
+            while (Typing is not null && input.TakeTyped(out var typed))
+            {
+                if (typed.Key is Key.Escape or Key.Tab) StopTyping();
+                else if (typed.Key is Key.Enter or Key.KeypadEnter)
+                {
+                    StopTyping();
+                    var text = box.Text;
+                    Tell(box.Object, b => b.OnEnter(text), tell);
+                }
+                else box.Edit(typed);
+            }
+            if (!clicked) return;
+        }
+        else input.StopTyping(); // the scene that it was for is gone
+
         // On a gamepad one button goes back, but unlike Escape it does not open anything.
         escape |= back && (_open.Count > 1 || Open is { Escape: true });
 
@@ -150,6 +185,7 @@ internal sealed class Menus(Scene scene)
             if (click.IsDown) return;
             _held = null;
             if (on && held is Button button) Press(button, tell);
+            else if (on && held is TextBox line && Typing != line) Type(line);
             return;
         }
 
@@ -173,7 +209,11 @@ internal sealed class Menus(Scene scene)
             if (left) Go(new Vector2(-1, 0));
             if (right) Go(new Vector2(1, 0));
         }
-        if (press && _lit is Button chosen)
+        if (press && _lit is TextBox empty)
+        {
+            Type(empty);
+        }
+        else if (press && _lit is Button chosen)
         {
             input.ReleaseAll(); // Space in a menu is not also a jump
             Press(chosen, tell);
@@ -228,7 +268,7 @@ internal sealed class Menus(Scene scene)
                     scene.Host.Input.Catch();
                 }
                 break;
-            case ButtonAction.GoOnline: scene.GoOnline(); break;
+            case ButtonAction.GoOnline: scene.GoOnline(button.NameBox?.Text.Trim() ?? ""); break;
             case ButtonAction.GoOffline when scene.Connection != ConnectionState.Offline: scene.GoOffline(); break;
             case ButtonAction.GoOffline: if (button.Target.Length > 0) scene.Load(button.Target); break;
             case ButtonAction.ResetKeys: scene.Host.Controls.Reset(); break;
@@ -248,6 +288,7 @@ internal sealed class Menus(Scene scene)
     private static void Tell(SceneObject o, Action<Behaviour> action, Action<Behaviour, Action<Behaviour>> tell)
     {
         foreach (var b in o.Behaviours.ToArray())
-            if (!o.Destroyed && b.Started && !b.Faulted) tell(b, action);
+            // What a player presses is heard where the player is, also by scripts that otherwise run on the server: they can tell it.
+            if (!o.Destroyed && (b.Started || !b.Scene.Runs(b)) && !b.Faulted) tell(b, action);
     }
 }

@@ -225,7 +225,10 @@ public sealed class Scene
     /// Go and play on the server that the project's settings name. What it does and whether it worked show in
     /// <see cref="Connection"/> and <see cref="ConnectionProblem"/>, some moments later. Then its scene takes the place of this one.
     /// </summary>
-    /// <param name="playerName">What others see the player called. Without one they are a guest with a number. The computer remembers who they are for the next time.</param>
+    /// <param name="playerName">
+    /// What others see the player called. Without one they are who they were the last time, or a guest with a number. The computer
+    /// remembers everybody who played on it.
+    /// </param>
     /// <param name="password">With a name: they can come back from another computer with the two. A name that is new gets an account.</param>
     public void GoOnline(string playerName = "", string password = "")
     {
@@ -238,6 +241,8 @@ public sealed class Scene
     public ConnectionState Connection => Host.Connection?.State ?? ConnectionState.Offline;
     /// <summary>Why the game could not go online, or is not any more, as a sentence for the player. Empty when all is well.</summary>
     public string ConnectionProblem => Host.Connection?.Problem ?? "";
+    /// <summary>What the player called themselves the last time they went online on this computer, or empty.</summary>
+    public string LastPlayerName => Host.Connection?.LastName ?? "";
 
     private int _starts;
 

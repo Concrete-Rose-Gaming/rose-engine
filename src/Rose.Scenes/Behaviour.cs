@@ -98,6 +98,8 @@ public abstract class Behaviour : DataAsset
     public virtual void OnTold(string message) { }
     /// <summary>The player moved the <see cref="Slider"/> on this object, to <paramref name="value"/>, 0 to 1.</summary>
     public virtual void OnSlide(float value) { }
+    /// <summary>The player pressed Enter in the <see cref="TextBox"/> on this object.</summary>
+    public virtual void OnEnter(string text) { }
     /// <summary>Every drawn frame. Built-in components also draw while the scene is being edited; scripts only while playing.</summary>
     public virtual void Draw(Renderer renderer) { }
 

@@ -6,7 +6,7 @@
     "realistic": true,
     "sun": [50, -40]
   },
-  "lastId": 9,
+  "lastId": 10,
   "objects": [
     {
       "id": 1,
@@ -101,21 +101,36 @@
     },
     {
       "id": 7,
-      "name": "Online button",
-      "position": [0, 90, 0],
+      "name": "Name box",
+      "position": [0, 120, 0],
       "components": [
         {
-          "$type": "Rose.Scenes.Button",
+          "$type": "Rose.Scenes.TextBox",
           "Spot": "Middle",
-          "Text": "Play online",
-          "Does": "GoOnline"
+          "Hint": "Your name",
+          "MaxLength": 16,
+          "Size": [260, 48]
         }
       ]
     },
     {
       "id": 8,
+      "name": "Online button",
+      "position": [0, 50, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Button",
+          "Spot": "Middle",
+          "Text": "Play online",
+          "Does": "GoOnline",
+          "Target": "Name box"
+        }
+      ]
+    },
+    {
+      "id": 9,
       "name": "Alone button",
-      "position": [0, 20, 0],
+      "position": [0, -20, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",
@@ -127,9 +142,9 @@
       ]
     },
     {
-      "id": 9,
+      "id": 10,
       "name": "Quit button",
-      "position": [0, -50, 0],
+      "position": [0, -90, 0],
       "components": [
         {
           "$type": "Rose.Scenes.Button",

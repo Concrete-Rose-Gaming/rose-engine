@@ -227,7 +227,7 @@ Something to press on the screen, with the mouse, or with the arrow keys and Ent
 
 - **Text**: What it says. {Jump} in it shows the key for that control.
 - **Does**: What happens when it is pressed. **Nothing** leaves it to a script.
-- **Target**: The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control.
+- **Target**: The name of the menu or scene, if what it does needs one. For a saved game it can be empty: only a game with several needs names. To change a key it is the name of the control. To go online it can be an object with a Text Box, for the player's name.
 - **Size**: Width and height on a screen that counts as 720 high.
 - **Color**: Its colour. The last number is how solid it is.
 - **LitColor**: Its colour while it is pointed at, or chosen with the keyboard.
@@ -239,6 +239,22 @@ Something to press on the screen, with the mouse, or with the arrow keys and Ent
 - **SavedText**: What it says for a moment once it has saved the game.
 - **WaitingText**: What it says while it waits for the player to press a new key.
 - **ConnectingText**: What it says while the game goes online.
+
+### Text Box
+
+A line of text that the player can type: a name, a chat. They click it, and are done with Enter, which scripts are told in `OnEnter`, or with
+Escape. Meanwhile the keyboard does nothing else.
+
+- **Text**: What is in it. Scripts can read and change it.
+- **Hint**: Shown faintly while it is empty: what to type here.
+- **MaxLength**: The most letters that fit.
+- **IsPassword**: Shows dots instead of letters.
+- **Size**: Width and height on a screen that counts as 720 high.
+- **Color**: Its colour. The last number is how solid it is.
+- **LitColor**: The colour of its edge while the player types in it, or points at it.
+- **TextColor**: The colour of its text.
+- **TextSize**: How high a line of letters is.
+- **Font**: A .ttf or .otf file in Content. Leave empty for the engine's own font.
 
 ### Slider
 

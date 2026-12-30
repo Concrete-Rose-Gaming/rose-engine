@@ -33,7 +33,7 @@ public static class GameProgram
 
             var own = helper is null ? Saves.PlayerFolder(project.Name) : Path.Combine(folder, "Players", helper);
             Func<SceneHost, IDisposable?> connect = host => order is not null ? order.Join(game, host)
-                : ServerAddress.TryParse(project.Server, out var address) ? new OnlineConnection(game, host, OnlineConnection.WithAccounts(game, address, own is null ? null : Path.Combine(own, "server.json"))) : null;
+                : ServerAddress.TryParse(project.Server, out var address) ? OnlineConnection.WithAccounts(game, host, address, own is null ? null : Path.Combine(own, "server.json")) : null;
             return Engine.Run(new SceneGame(folder, project, connect) { OwnFolder = own }, EngineOptions.Parse(args, new EngineOptions
             {
                 Title = helper is null ? project.Name : $"{project.Name}: {helper}", Width = project.Width, Height = project.Height, ContentDirectory = Path.Combine(folder, "Engine"),

@@ -67,7 +67,7 @@ public static class Engine
         var last = SDL.GetTicksNS();
         var started = last;
         var frames = 0;
-        var (running, holds) = (true, false);
+        var (running, holds, types) = (true, false, false);
         while (running)
         {
             context.Input.PixelDensity = context.Window.PixelDensity;
@@ -102,6 +102,12 @@ public static class Engine
             game.Update(time);
             context.Input.EndFrame();
             if (context.Input.HoldsMouse != holds) SDL.SetWindowRelativeMouseMode(context.Window.Handle, holds = context.Input.HoldsMouse);
+            if (context.Input.IsTyping != types)
+            {
+                // Also what makes the system show its help for writing in Chinese or Japanese.
+                if (types = context.Input.IsTyping) SDL.StartTextInput(context.Window.Handle);
+                else SDL.StopTextInput(context.Window.Handle);
+            }
             game.Render(time, renderer);
             foreach (var overlay in context.Overlays) overlay.Frame(time);
             context.Audio.Update();

@@ -6,7 +6,7 @@
     "realistic": true,
     "sun": [50, -40]
   },
-  "lastId": 29,
+  "lastId": 31,
   "objects": [
     {
       "id": 1,
@@ -292,6 +292,42 @@
     },
     {
       "id": 26,
+      "name": "Chat",
+      "position": [24, 24, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.Online"
+        },
+        {
+          "$type": "Rose.Scenes.TextBox",
+          "Spot": "BottomLeft",
+          "Hint": "Enter: say something",
+          "Size": [380, 40],
+          "TextSize": 22,
+          "Color": [0.16, 0.14, 0.22, 0.5]
+        },
+        {
+          "$type": "Chat"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Chat lines",
+      "parent": 26,
+      "position": [0, 48, 0],
+      "components": [
+        {
+          "$type": "Rose.Scenes.ScreenText",
+          "Spot": "BottomLeft",
+          "Text": "",
+          "Size": 22,
+          "Color": [0.12, 0.14, 0.2, 1]
+        }
+      ]
+    },
+    {
+      "id": 28,
       "name": "Menu",
       "components": [
         {
@@ -301,9 +337,9 @@
       ]
     },
     {
-      "id": 27,
+      "id": 29,
       "name": "Resume button",
-      "parent": 26,
+      "parent": 28,
       "position": [0, 90, 0],
       "components": [
         {
@@ -315,9 +351,9 @@
       ]
     },
     {
-      "id": 28,
+      "id": 30,
       "name": "Leave button",
-      "parent": 26,
+      "parent": 28,
       "position": [0, 20, 0],
       "components": [
         {
@@ -330,9 +366,9 @@
       ]
     },
     {
-      "id": 29,
+      "id": 31,
       "name": "Quit button",
-      "parent": 26,
+      "parent": 28,
       "position": [0, -50, 0],
       "components": [
         {

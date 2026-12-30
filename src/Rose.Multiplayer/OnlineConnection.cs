@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Rose.Net;
 using Rose.Scenes;
 
@@ -14,6 +13,10 @@ internal sealed class OnlineConnection(OnlineGame game, SceneHost host, Func<str
     private Task<Way>? _asked;
     private SceneClient? _client;
     private bool _leaves;
+
+    /// <summary>Knows what the player was called the last time.</summary>
+    public Func<string>? NameBefore { get; init; }
+    public string LastName => NameBefore?.Invoke() ?? "";
 
     public ConnectionState State => _client is { IsIn: true } ? ConnectionState.Online : _asked is not null || _client is not null ? ConnectionState.Connecting : ConnectionState.Offline;
     public string Problem { get; private set; } = "";
@@ -78,64 +81,11 @@ internal sealed class OnlineConnection(OnlineGame game, SceneHost host, Func<str
 
     public void Dispose() => _client?.Dispose();
 
-    // ---- accounts ----
-
-    /// <summary>
-    /// The way to a server with accounts. Players need not know that they have one: the first time it is made for them, and what
-    /// signs them in again is kept on their computer.
-    /// </summary>
-    /// <param name="memory">The file to keep it in, or null to forget it.</param>
-    public static Func<string, string, Task<Way>> WithAccounts(OnlineGame game, ServerAddress address, string? memory) => async (name, password) =>
+    /// <param name="memory">Where the computer remembers who plays on it, or null for nowhere.</param>
+    public static OnlineConnection WithAccounts(OnlineGame game, SceneHost host, ServerAddress address, string? memory)
     {
-        var client = new LoginClient(address, game.ProtocolId);
-        LoginAnswer answer;
-        if (password.Length > 0)
-        {
-            answer = await client.SignInAsync(name, password).ConfigureAwait(false);
-            if (answer.Result == LoginResult.WrongNameOrPassword && await client.CreateAccountAsync(name, password).ConfigureAwait(false) is { Result: not LoginResult.NameTaken } made) answer = made;
-        }
-        else
-        {
-            answer = Remembered(memory, address) is { } session ? await client.ResumeAsync(session).ConfigureAwait(false) : new LoginAnswer(LoginResult.SessionEnded);
-            if (answer.Result == LoginResult.SessionEnded)
-            {
-                var called = name.Length > 0 ? name : $"Guest-{Random.Shared.Next(100000, 1000000)}";
-                answer = await client.CreateAccountAsync(called, Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24))).ConfigureAwait(false);
-            }
-        }
-        if (!answer.Ok || answer.Token is null) return new Way("", 0, null, answer.Text);
-        if (memory is not null && answer.Session is { } next) Remember(memory, address, next);
-        return new Way(address.Host, address.Port, answer.Token);
-    };
-
-    private static string? Remembered(string? memory, ServerAddress address)
-    {
-        if (memory is null || !File.Exists(memory)) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(memory));
-            return doc.RootElement.TryGetProperty(address.Code, out var session) ? session.GetString() : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return null; }
-    }
-
-    private static void Remember(string memory, ServerAddress address, string session)
-    {
-        try
-        {
-            using var file = new FileStream(memory + ".new", FileMode.Create);
-            using (var w = new Utf8JsonWriter(file))
-            {
-                // One server: a game that moves to another one starts anew there.
-                w.WriteStartObject();
-                w.WriteString(address.Code, session);
-                w.WriteEndObject();
-            }
-            file.Close();
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(memory + ".new", UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.Move(memory + ".new", memory, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"The next time the player is a new one, because this cannot be kept: {ex.Message}"); }
+        var signIn = new SignIn(game, address, memory);
+        return new OnlineConnection(game, host, signIn.Ask) { NameBefore = () => signIn.LastName };
     }
 
     /// <summary>For a server without accounts, as when a game is tried out: a token that is there already.</summary>

@@ -15,7 +15,7 @@ public enum Key : ushort
     Z = SDL.Scancode.Z,
     D1 = SDL.Scancode.Alpha1, D2 = SDL.Scancode.Alpha2, D3 = SDL.Scancode.Alpha3, D4 = SDL.Scancode.Alpha4, D5 = SDL.Scancode.Alpha5,
     D6 = SDL.Scancode.Alpha6, D7 = SDL.Scancode.Alpha7, D8 = SDL.Scancode.Alpha8, D9 = SDL.Scancode.Alpha9, D0 = SDL.Scancode.Alpha0,
-    Enter = SDL.Scancode.Return, Escape = SDL.Scancode.Escape, Backspace = SDL.Scancode.Backspace, Tab = SDL.Scancode.Tab,
+    Enter = SDL.Scancode.Return, Escape = SDL.Scancode.Escape, Backspace = SDL.Scancode.Backspace, Delete = SDL.Scancode.Delete, Home = SDL.Scancode.Home, End = SDL.Scancode.End, KeypadEnter = SDL.Scancode.KpEnter, Tab = SDL.Scancode.Tab,
     Space = SDL.Scancode.Space, Minus = SDL.Scancode.Minus, Equals = SDL.Scancode.Equals, KeypadMinus = SDL.Scancode.KpMinus, KeypadPlus = SDL.Scancode.KpPlus,
     F1 = SDL.Scancode.F1, F2 = SDL.Scancode.F2, F3 = SDL.Scancode.F3, F4 = SDL.Scancode.F4, F5 = SDL.Scancode.F5, F6 = SDL.Scancode.F6,
     F7 = SDL.Scancode.F7, F8 = SDL.Scancode.F8, F9 = SDL.Scancode.F9, F10 = SDL.Scancode.F10, F11 = SDL.Scancode.F11, F12 = SDL.Scancode.F12,
@@ -270,6 +270,11 @@ public sealed partial class Input
     public void SetKey(Key key, bool down)
     {
         if ((uint)key >= (uint)_down.Length || key == Key.None) return;
+        if (down && IsTyping)
+        {
+            _typed.Enqueue(new Typed("", key));
+            return;
+        }
         if (_down[(int)key] == down) return;
         if (down) UsesPad = false;
         if (down && Caught(key)) return;
@@ -300,6 +305,9 @@ public sealed partial class Input
     {
         switch ((SDL.EventType)e.Type)
         {
+            case SDL.EventType.KeyDown or SDL.EventType.TextInput when IsTyping:
+                if (!consumedByOverlay) Typing(e);
+                break;
             case SDL.EventType.KeyDown when (!consumedByOverlay || IsCatching) && !e.Key.Repeat:
                 SetKey((Key)e.Key.Scancode, true);
                 break;

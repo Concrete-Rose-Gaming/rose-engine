@@ -46,7 +46,7 @@ The class has the name of its file, and it always says `partial`.
   every computer.
 - `FixedUpdate(float seconds)`: 60 times a second. Move things that collide here.
 - `OnTouch(SceneObject other)` and `OnLeave(SceneObject other)`: when it begins and stops touching something. Both need a collider.
-- `OnPress()` and `OnSlide(float value)`: for the button or slider on the same object.
+- `OnPress()`, `OnSlide(float value)` and `OnEnter(string text)`: for the button, slider or text box on the same object.
 - `Draw(Renderer renderer)`: to draw something of its own.
 - `OnLoaded()`: in place of `Start`, when a [saved game](saving.md) is loaded.
 

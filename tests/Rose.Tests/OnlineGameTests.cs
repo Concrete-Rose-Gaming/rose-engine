@@ -379,7 +379,7 @@ public sealed class OnlineGameTests : IDisposable
     private (ScenePlayer Play, OnlineConnection Way, SceneHost Host) Begin(ServerAddress server, string? memory)
     {
         var host = _game.HostWithoutWindow(_data);
-        var way = new OnlineConnection(_game, host, OnlineConnection.WithAccounts(_game, server, memory));
+        var way = OnlineConnection.WithAccounts(_game, host, server, memory);
         host.Connection = way;
         return (new ScenePlayer(_game.Open(host, "title"), n => _game.Open(host, n), e => throw new Xunit.Sdk.XunitException(e)), way, host);
     }
@@ -434,6 +434,14 @@ public sealed class OnlineGameTests : IDisposable
         Assert.Single(accounts.All());
         Assert.Equal(12, Anna().Progress.Get("gold", 0));
 
+        // A sister at the same computer, in her own name, and Anna again after her.
+        Rejoin("Bella");
+        Assert.Equal("Bella", play.Scene.Me!.Name);
+        Assert.Equal("Bella", play.Scene.LastPlayerName);
+        Rejoin("anna");
+        Assert.Equal("Anna", play.Scene.Me!.Name);
+        Assert.Equal(2, accounts.All().Count());
+
         // Somebody else, with a name and password of their own, then wrongly.
         var (other, otherWay, _) = Begin(address, null);
         Redirect(otherWay);
@@ -448,6 +456,13 @@ public sealed class OnlineGameTests : IDisposable
         way.Dispose();
 
         Rose.Scenes.Player Anna() => _zone.Scene.Players.Single(p => p.Name == "Anna");
+        void Rejoin(string name)
+        {
+            play.Scene.GoOffline();
+            Assert.True(Until(play, () => play.Scene.Connection == ConnectionState.Offline && _server.PlayerCount == 0));
+            play.Scene.GoOnline(name);
+            Assert.True(Until(play, () => play.Scene.Me?.Object is not null), way.Problem);
+        }
         void Redirect(OnlineConnection way) => way.Port = _server.Net.Port;
     }
 
