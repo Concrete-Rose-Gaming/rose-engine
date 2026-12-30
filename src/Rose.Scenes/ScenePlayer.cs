@@ -130,7 +130,8 @@ public sealed class ScenePlayer
         StartNew();
         var still = Scene.StandsStill;
         Scene.StepSeconds = seconds;
-        Each(b => { if ((!still || b.RunsWhilePaused) && !Scene.Waits(b)) b.FixedUpdate(seconds); });
+        // What a script made in its Start has not started yet: it does so in the next frame, and comes along from there.
+        Each(b => { if (b.Started && (!still || b.RunsWhilePaused) && !Scene.Waits(b)) b.FixedUpdate(seconds); });
         if (!still)
         {
             if (Scene.Physics is null && Scene.All<Body>().Any()) Scene.Physics = new Physics(Scene);
@@ -151,7 +152,7 @@ public sealed class ScenePlayer
         var still = Scene.StandsStill;
         if (!still) Scene.Seconds += seconds;
         Scene.Debug.Begin(fixedStep: false);
-        Each(b => { if ((!still || b.RunsWhilePaused) && !Scene.Waits(b)) b.Update(seconds); });
+        Each(b => { if (b.Started && (!still || b.RunsWhilePaused) && !Scene.Waits(b)) b.Update(seconds); });
         After();
         Listen();
     }

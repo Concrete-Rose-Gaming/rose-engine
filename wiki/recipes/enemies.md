@@ -6,6 +6,8 @@ Going back and forth is in the 2D and 3D starters, as the script **Patrol**. The
 
 It waits until nothing solid is between it and the player, follows, and gives up when it has not seen them for a while. Give it a collider.
 
+# [C#](#tab/csharp)
+
 ```csharp
 public partial class Hunter : Behaviour
 {
@@ -33,11 +35,48 @@ public partial class Hunter : Behaviour
 }
 ```
 
+# [Lua](#tab/lua)
+
+```lua
+local Hunter = Script {
+    Prey = "Player",
+    Sight = 500,
+    Speed = 140,
+    Remembers = Field(1.5, { Tip = "Seconds it goes on after it lost sight." }),
+}
+
+function Hunter:Start()
+    self.knows = 0
+end
+
+function Hunter:FixedUpdate(seconds)
+    self.knows = self.knows - seconds
+    local prey = self.Scene:Find(self.Prey)
+    if prey and self:Sees(prey) then self.knows, self.lastSeen = self.Remembers, prey.WorldPosition end
+    if self.knows <= 0 then return end
+    local way = self.lastSeen - self.Object.WorldPosition
+    local step = self.Speed * seconds
+    if way:Length() > step then self.Object:Move(Vector3.Normalize(way) * step) end
+end
+
+function Hunter:Sees(prey)
+    local here = self.Object.WorldPosition
+    local seen = self.Scene:Look(here, prey.WorldPosition - here, self.Sight, self.Object)
+    return seen and seen.Object == prey
+end
+
+return Hunter
+```
+
+***
+
 It walks straight at the player, and slides along walls. It does not find its way around a maze.
 
 ## One that keeps its distance and shoots
 
 It uses the `Bullet` of [Health and fighting](fighting.md).
+
+# [C#](#tab/csharp)
 
 ```csharp
 public partial class Archer : Behaviour
@@ -71,9 +110,54 @@ public partial class Archer : Behaviour
 }
 ```
 
+# [Lua](#tab/lua)
+
+```lua
+local Archer = Script {
+    Prey = "Player",
+    Shot = "Bullet",
+    Sight = 600,
+    Likes = 300,
+    Speed = 90,
+    SecondsBetween = 1.2,
+}
+
+function Archer:Start()
+    self.wait = 0
+end
+
+function Archer:FixedUpdate(seconds)
+    self.wait = self.wait - seconds
+    local prey = self.Scene:Find(self.Prey)
+    if not prey then return end
+    local way = prey.WorldPosition - self.Object.WorldPosition
+    local distance = way:Length()
+    if distance > self.Sight or distance < 1 then return end
+    way = way / distance
+
+    -- Closer when far away, back when too near, and still in between.
+    if distance - self.Likes > 40 then
+        self.Object:Move(way * self.Speed * seconds)
+    elseif distance - self.Likes < -40 then
+        self.Object:Move(-way * self.Speed * seconds)
+    end
+
+    if self.wait > 0 then return end
+    self.wait = self.SecondsBetween
+    local bullet = self.Scene:Spawn(self.Shot, self.Object.WorldPosition):Get(Bullet)
+    bullet.Way, bullet.From = way, self.Object
+end
+
+return Archer
+```
+
+***
+
 ## Waves
 
 Put this on an empty object. It lets out a wave, waits until all of it is gone, and sends a bigger one. Other scripts can read `Wave`.
+
+# [C#](#tab/csharp)
 
 ```csharp
 public partial class Waves : Behaviour
@@ -107,3 +191,46 @@ public partial class Waves : Behaviour
     }
 }
 ```
+
+# [Lua](#tab/lua)
+
+```lua
+local Waves = Script {
+    Enemy = Field("Enemy", { Tip = "The prefab to send." }),
+    First = Whole(3),
+    MoreEachTime = Whole(2),
+    Pause = 2,
+    Around = Field(300, { Tip = "How far from this object they come out." }),
+}
+
+function Waves:Start()
+    self.Wave = 0
+    self.alive = {}
+    self.wait = 0
+end
+
+function Waves:Update(seconds)
+    for i = #self.alive, 1, -1 do
+        if self.alive[i].Destroyed then table.remove(self.alive, i) end
+    end
+    if #self.alive > 0 then
+        self.wait = self.Pause
+        return
+    end
+    self.wait = self.wait - seconds
+    if self.wait > 0 then return end
+
+    local many = self.First + self.MoreEachTime * self.Wave
+    self.Wave = self.Wave + 1
+    for i = 1, many do
+        local turn = 2 * math.pi * i / many
+        local place = self.Object.WorldPosition + Vector3(math.cos(turn), math.sin(turn), 0) * self.Around
+        table.insert(self.alive, self.Scene:Spawn(self.Enemy, place))
+    end
+    print("Wave " .. self.Wave .. ": " .. many)
+end
+
+return Waves
+```
+
+***

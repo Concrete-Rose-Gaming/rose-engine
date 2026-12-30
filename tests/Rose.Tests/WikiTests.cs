@@ -1,3 +1,4 @@
+using System.Dynamic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
@@ -7,28 +8,32 @@ using Rose.Data;
 using Rose.Editor;
 using Rose.Generators;
 using Rose.Scenes;
+using Rose.Scripting;
 
 namespace Rose.Tests;
 
-/// <summary>The wiki has to stay true: its recipes compile and do what they say, and the C# of the other pages fits the engine.</summary>
-[Collection("scripts")] // the scripts of a project are known to all while they are loaded
-public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposable
+/// <summary>The wiki has to stay true: the C# of its pages fits the engine, and every sample is there in both languages.</summary>
+public sealed class WikiTests
 {
-    /// <summary>Unloads the recipes after the last test here: other projects have a Coin too.</summary>
-    public sealed class RecipeScripts : IDisposable
+    internal static string Wiki([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "wiki"));
+
+    internal static IEnumerable<string> Code(string file, string language = "csharp") =>
+        Regex.Matches(File.ReadAllText(file).ReplaceLineEndings("\n"), $"^```{language}\n(.*?)^```", RegexOptions.Singleline | RegexOptions.Multiline).Select(m => m.Groups[1].Value);
+
+    internal static string NameOf(string script) => Regex.Match(script, @"^(?:public partial class (?<name>\w+) : Behaviour|local (?<name>\w+) = Script \{)", RegexOptions.Multiline).Groups["name"].Value;
+
+    internal static IEnumerable<string> SampleFiles => [.. Directory.EnumerateFiles(Path.Combine(Wiki(), "scripting"), "*.md"), Path.Combine(Wiki(), "api", "examples.md")];
+    internal static IEnumerable<string> RecipeFiles => Directory.EnumerateFiles(Path.Combine(Wiki(), "recipes"), "*.md");
+
+    /// <summary>Whoever reads in one language finds all that is there in the other.</summary>
+    [Fact]
+    public void EverySampleIsThereInBothLanguages()
     {
-        public void Dispose()
-        {
-            if (Recipes.IsValueCreated) Recipes.Value.Unload();
-        }
+        foreach (var file in SampleFiles.Concat(RecipeFiles).Where(f => Path.GetFileName(f) is not ("csharp.md" or "lua.md")))
+            Assert.Equal(Code(file).Select(NameOf), Code(file, "lua").Select(NameOf));
+        string[] Page(string name, string language) => [.. Code(Path.Combine(Wiki(), "scripting", name), language).Select(NameOf)];
+        Assert.Equal(Page("csharp.md", "csharp"), Page("lua.md", "lua"));
     }
-
-    private static string Wiki([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "wiki"));
-
-    private static IEnumerable<string> Code(string file) =>
-        Regex.Matches(File.ReadAllText(file).ReplaceLineEndings("\n"), "^```csharp\n(.*?)^```", RegexOptions.Singleline | RegexOptions.Multiline).Select(m => m.Groups[1].Value);
-
-    private static string NameOf(string script) => Regex.Match(script, @"public partial class (\w+) : Behaviour").Groups[1].Value;
 
     // ---- the engine in C# ----
 
@@ -68,20 +73,71 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
             .RunGeneratorsAndUpdateCompilation(compilation, out var whole, out var problems);
         Assert.DoesNotContain(problems.Concat(whole.GetDiagnostics()), d => d.Severity == DiagnosticSeverity.Error || d.Severity == DiagnosticSeverity.Warning && d.Id.StartsWith("CS8", StringComparison.Ordinal));
     }
+}
 
-    // ---- recipes ----
+/// <summary>The scripts of the wiki in C#.</summary>
+[Collection("scripts")] // the scripts of a project are known to all while they are loaded
+public sealed class WikiScriptsInCSharp(WikiScripts.Loaded loaded) : WikiScripts(loaded, "csharp", ".cs");
 
-    private static readonly Lazy<ScriptHost> Recipes = new(() =>
+/// <summary>The same scripts in Lua do the same.</summary>
+[Collection("scripts")]
+public sealed class WikiScriptsInLua(WikiScripts.Loaded loaded) : WikiScripts(loaded, "lua", ".lua");
+
+/// <summary>The recipes and samples of the wiki compile as the editor does it, and do what they say.</summary>
+public abstract class WikiScripts : IClassFixture<WikiScripts.Loaded>, IDisposable
+{
+    /// <summary>The recipes, compiled once for all tests of a class, and unloaded after the last: other projects have a Coin too.</summary>
+    public sealed class Loaded : IDisposable
     {
-        var folder = Directory.CreateTempSubdirectory("rose-recipes-").FullName;
+        internal ScriptHost? Recipes { get; set; }
+        public void Dispose() => Recipes?.Unload();
+    }
+
+    /// <summary>What is public in a script, whichever language it is in.</summary>
+    private sealed class Script(Behaviour of) : DynamicObject
+    {
+        public Behaviour Of => of;
+
+        public override bool TryGetMember(GetMemberBinder binder, out object? result)
+        {
+            var type = of.GetType();
+            if (type.GetField(binder.Name) is { } field) result = field.GetValue(of);
+            else if (type.GetProperty(binder.Name) is { } property) result = property.GetValue(of);
+            else if (of is not LuaBehaviour lua) throw new MissingMemberException(type.Name, binder.Name);
+            else result = lua.Memory[binder.Name] is { Type: not Lua.LuaValueType.Nil } value ? Values.Plain(value) : lua.Call(binder.Name);
+            return true;
+        }
+
+        public override bool TrySetMember(SetMemberBinder binder, object? value)
+        {
+            of.GetType().GetField(binder.Name)!.SetValue(of, value);
+            return true;
+        }
+
+        public override bool TryInvokeMember(InvokeMemberBinder binder, object?[]? args, out object? result)
+        {
+            result = of is LuaBehaviour lua ? lua.Call(binder.Name, args!) : of.GetType().GetMethod(binder.Name)!.Invoke(of, args);
+            return true;
+        }
+    }
+
+    private readonly string _language, _ending;
+    private readonly Loaded _loadedScripts;
+    private static IEnumerable<string> SampleFiles => WikiTests.SampleFiles;
+    private static string NameOf(string script) => WikiTests.NameOf(script);
+    private IEnumerable<string> Code(string file) => WikiTests.Code(file, _language);
+
+    private ScriptHost Compiled(IEnumerable<string> scripts)
+    {
+        var folder = Directory.CreateTempSubdirectory("rose-wiki-scripts-").FullName;
         try
         {
-            foreach (var script in Directory.EnumerateFiles(Path.Combine(Wiki(), "recipes"), "*.md").SelectMany(Code))
+            foreach (var script in scripts)
             {
                 var name = NameOf(script);
                 Assert.True(name.Length > 0, "not a whole script, which could be pasted into a new one:\n" + script);
-                Assert.False(File.Exists(Path.Combine(folder, name + ".cs")), $"two recipes are called {name}");
-                File.WriteAllText(Path.Combine(folder, name + ".cs"), script);
+                Assert.False(File.Exists(Path.Combine(folder, name + _ending)), $"two scripts are called {name}");
+                File.WriteAllText(Path.Combine(folder, name + _ending), script);
             }
             var (assembly, problems) = ScriptCompiler.Compile([folder]);
             Assert.True(problems.Count == 0, string.Join("\n", problems));
@@ -90,7 +146,18 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
             return host;
         }
         finally { Directory.Delete(folder, recursive: true); }
-    });
+    }
+
+    // ---- recipes ----
+
+    // Only Lua can call a function that belongs to a script in Lua as a whole.
+    private const string ShowsNumber = """
+        local ShowsNumber = Script {}
+        function ShowsNumber:Start() FloatingNumber.Show(self.Scene, Vector3.Zero, "-3") end
+        return ShowsNumber
+        """;
+
+    private ScriptHost Recipes => _loadedScripts.Recipes ??= Compiled(WikiTests.RecipeFiles.SelectMany(Code).Concat(_language == "lua" ? [ShowsNumber] : []));
 
     private readonly string _folder = Directory.CreateTempSubdirectory("rose-wiki-").FullName;
     private readonly Input _input = new();
@@ -98,23 +165,31 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
     private readonly Scene _scene;
     private string? _loaded;
 
-    public WikiTests()
+    protected WikiScripts(Loaded loaded, string language, string ending)
     {
+        ArgumentNullException.ThrowIfNull(loaded);
+        (_loadedScripts, _language, _ending) = (loaded, language, ending);
         using (var stream = File.Create(Path.Combine(_folder, Formats.Manifest.FileName))) new Formats.Manifest().Write(stream);
         _host = new SceneHost(new DataStore(_folder), _input);
         _host.Prefabs.Folder = _folder;
         _scene = new Scene(_host) { Name = "level" };
     }
 
-    public void Dispose() => Directory.Delete(_folder, recursive: true);
+    public void Dispose()
+    {
+        Directory.Delete(_folder, recursive: true);
+        GC.SuppressFinalize(this);
+    }
 
-    private static object New(string recipe) => Activator.CreateInstance(Recipes.Value.Assembly!.GetType(recipe, throwOnError: true)!)!;
+    private object New(string recipe) => new Script(Make(Recipes, recipe));
+    private static Behaviour Make(ScriptHost scripts, string name) => (Behaviour)Activator.CreateInstance(scripts.Assembly!.GetType(name, throwOnError: true)!)!;
+    private static Behaviour Part(object part) => part is Script script ? script.Of : (Behaviour)part;
 
     private SceneObject Put(string name, Vector3 at, params object[] behaviours)
     {
         var o = _scene.Add(name);
         o.Position = at;
-        foreach (var b in behaviours) o.Add((Behaviour)b);
+        foreach (var b in behaviours) o.Add(Part(b));
         return o;
     }
 
@@ -122,7 +197,7 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
     {
         var workshop = new Scene(_host) { Name = "workshop" };
         var o = workshop.Add(name);
-        foreach (var b in behaviours) o.Add((Behaviour)b);
+        foreach (var b in behaviours) o.Add(Part(b));
         File.WriteAllText(Path.Combine(_folder, name + Prefabs.Extension), SceneFile.WritePrefab(o));
         _host.Prefabs.Forget();
     }
@@ -395,7 +470,8 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
     {
         Prefab("Number", new Label(), New("FloatingNumber"));
         var play = Play();
-        Recipes.Value.Assembly!.GetType("FloatingNumber")!.GetMethod("Show")!.Invoke(null, [_scene, default(Vector3), "-3"]);
+        if (_language == "lua") Put("Shows", default, New("ShowsNumber"));
+        else Recipes.Assembly!.GetType("FloatingNumber")!.GetMethod("Show")!.Invoke(null, [_scene, default(Vector3), "-3"]);
         Run(play, 0.6f);
         var number = _scene.Find("Number")!;
         Assert.Equal("-3", number.Get<Label>()!.Text);
@@ -465,27 +541,8 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
 
     // ---- samples: Scripting by example, and the examples of the reference ----
 
-    private static IEnumerable<string> SampleFiles => [.. Directory.EnumerateFiles(Path.Combine(Wiki(), "scripting"), "*.md"), Path.Combine(Wiki(), "api", "examples.md")];
-
     /// <summary>A page may show a script more than once as it grows, so each round has another version of those.</summary>
-    private static ScriptHost Samples(IEnumerable<string> files, int round = int.MaxValue)
-    {
-        var folder = Directory.CreateTempSubdirectory("rose-samples-").FullName;
-        try
-        {
-            foreach (var script in files.SelectMany(Code).GroupBy(NameOf).Select(g => g.ElementAt(Math.Min(round, g.Count() - 1))))
-            {
-                Assert.True(NameOf(script).Length > 0, "not a whole script:\n" + script);
-                File.WriteAllText(Path.Combine(folder, NameOf(script) + ".cs"), script);
-            }
-            var (assembly, problems) = ScriptCompiler.Compile([folder]);
-            Assert.True(problems.Count == 0, string.Join("\n", problems));
-            var host = new ScriptHost();
-            host.Load(assembly, null);
-            return host;
-        }
-        finally { Directory.Delete(folder, recursive: true); }
-    }
+    private ScriptHost Samples(int round = int.MaxValue) => Compiled(SampleFiles.SelectMany(Code).GroupBy(NameOf).Select(g => g.ElementAt(Math.Min(round, g.Count() - 1))));
 
     /// <summary>Every sample, on an object that has one of everything: it is touched, pressed and typed into, and nothing may go wrong.</summary>
     [Fact]
@@ -501,7 +558,7 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
         var played = new HashSet<string>();
         for (var round = 0; round < most; round++)
         {
-            var scripts = Samples(SampleFiles, round);
+            var scripts = Samples(round);
             try
             {
                 foreach (var type in scripts.Assembly!.GetTypes().Where(t => t.IsSubclassOf(typeof(Behaviour)) && !t.IsAbstract))
@@ -558,8 +615,8 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
     [Fact]
     public void SamplesDoWhatTheySay()
     {
-        var scripts = Samples(SampleFiles);
-        dynamic New(string name) => Activator.CreateInstance(scripts.Assembly!.GetType(name, throwOnError: true)!)!;
+        var scripts = Samples();
+        dynamic New(string name) => new Script(Make(scripts, name));
         SceneObject At(string name, float x, float y, string sample, params object[] others) => Put(name, new(x, y, 0), [.. others, (object)New(sample)]);
         try
         {
@@ -575,7 +632,9 @@ public sealed class WikiTests : IClassFixture<WikiTests.RecipeScripts>, IDisposa
             var bumps = At("Bumps", 0, 1000, "Bumps", Box(20, 20));
             var byHand = At("By hand", 0, 2000, "WalksByHand", Box());
             var goes = At("Goes", 0, 0, "GoesTo");
-            var patrols = At("Patrols", 0, 0, "Patrols");
+            dynamic patrol = New("Patrols"); // a list in Lua begins empty
+            patrol.Places = new List<Vector3> { default, new(200, 0, 0), new(200, 100, 0) };
+            var patrols = Put("Patrols", default, (object)patrol);
             var flies = At("Flies", 0, 0, "FliesAhead");
             flies.Rotation.Z = 90;
             var looks = At("Looks", -900, -100, "LooksAt");
