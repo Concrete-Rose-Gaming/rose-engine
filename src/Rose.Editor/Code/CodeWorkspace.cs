@@ -49,6 +49,19 @@ internal sealed class CodeWorkspace(ICodeProject project, Action drawConsole)
         if (line > 0) tab.View.GoToLine(line);
     });
 
+    /// <summary>Changes that were lost otherwise, in a file that may be gone by now.</summary>
+    public void BringBack(string path, string text)
+    {
+        if (!File.Exists(path))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            AtomicFile.WriteAllText(path, text);
+        }
+        var tab = _tabs.FirstOrDefault(t => t.Document.Path == path);
+        if (tab is null) _tabs.Add(tab = new Tab(new CodeDocument(path)));
+        tab.Document.BringBack(text);
+    }
+
     public void CloseAll()
     {
         _tabs.Clear();

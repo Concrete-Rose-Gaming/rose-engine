@@ -29,10 +29,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private DataEditor? _dataEditor;
     private readonly HashSet<int> _selected = new();
 
-    private Task<ProjectBuild>? _building;
-    private bool _buildAgain;
-    private FileSystemWatcher? _watcher;
-    private long _filesChanged;
+    private readonly ProjectBuilds _builds = new();
     private IReadOnlyList<ScriptProblem> _problems = [], _shaderProblems = [];
     private Task<string>? _exporting;
     private readonly Settings _settings = Settings.Load();
@@ -108,9 +105,9 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         }
         TakeBuild();
         KeepUnsavedNowAndThen();
-        if (Interlocked.Read(ref _filesChanged) is var changed and > 0 && Environment.TickCount64 - changed > 400 && _playing is null && !_history.IsOpen)
+        if (_builds.Due && _playing is null && !_history.IsOpen)
         {
-            Interlocked.Exchange(ref _filesChanged, 0);
+            _builds.Seen();
             StartBuild();
         }
         if (_exporting is { IsCompleted: true } export)
@@ -183,7 +180,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         // After a crash it has changes. Otherwise somebody has said what to do with them, and there are none.
         KeepUnsaved();
         Log.Sink = null;
-        _watcher?.Dispose();
+        _builds.Dispose();
         _trial?.Dispose();
         _previews.Dispose();
         _host.Dispose();
@@ -225,8 +222,6 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
 
     // ---- projects ----
 
-    private bool UnsavedWork => _project is not null && (_history.Unsaved || Code.Unsaved || _unsavedData.Count > 0);
-
     /// <summary>Do something that reads or writes files, and put what went wrong in the console instead of ending the program.</summary>
     private bool Attempt(Action action)
     {
@@ -245,20 +240,6 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         }
     }
 
-    /// <summary>Until a build that is under way has finished, well or not. <see cref="TakeBuild"/> says what went wrong.</summary>
-    private void WaitForBuild()
-    {
-        try { _building?.Wait(); }
-        catch (AggregateException) { }
-    }
-
-    /// <summary>Let a build that is under way finish, and ignore it: another one takes its place.</summary>
-    private void DropBuild()
-    {
-        WaitForBuild();
-        _building = null;
-    }
-
     private static string PlayerFolder => Path.Combine(AppFolder, "Player");
     /// <summary>The player program for other systems, which a server may run on.</summary>
     private static string ServersFolder => Path.Combine(AppFolder, "Servers");
@@ -266,12 +247,11 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private void OpenProject(EditorProject project)
     {
         // A build of the last project may still be writing: let it finish, and ignore it.
-        DropBuild();
+        _builds.Drop();
         Stop();
         StopAsking();
-        _watcher?.Dispose();
-        _watcher = null;
-        _project = project;
+        _builds.Unwatch();
+        (_project, _keeper) = (project, null);
         (_scene, _isPrefab) = (null, false);
         _host.Prefabs.Folder = project.Prefabs;
         _host.Prefabs.More = project.PrefabFolders.Skip(1).ToList();
@@ -293,51 +273,24 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         if (scenes.Count == 0) NewScene("main", is3D: false);
         else if (!scenes.Any(n => Attempt(() => OpenScene(n)))) Log.Error("None of the project's scenes can be read. The messages above say why.");
         FindUnsaved(project);
-        Watch(project);
+        _builds.Watch(project);
         _context.Window.Title = $"{project.Info.Name} - Rose Editor";
-    }
-
-    private void Watch(EditorProject project)
-    {
-        try
-        {
-            _watcher = new FileSystemWatcher(project.Root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite };
-            _watcher.Changed += Changed;
-            _watcher.Created += Changed;
-            _watcher.Deleted += Changed;
-            _watcher.Renamed += Changed;
-            _watcher.EnableRaisingEvents = true;
-        }
-        catch (Exception ex) when (ex is IOException or PlatformNotSupportedException) { Log.Warn($"Changes to files will not be noticed by themselves; use Project > Build. ({ex.Message})"); }
-
-        void Changed(object sender, FileSystemEventArgs e)
-        {
-            var under = Path.GetRelativePath(project.Root, e.FullPath);
-            // Our own output changes too: only the sources matter.
-            if (under.StartsWith("Prefabs" + Path.DirectorySeparatorChar, StringComparison.Ordinal) && Environment.TickCount64 - Interlocked.Read(ref _prefabSaved) < 1000) return;
-            if (new[] { "Prefabs", "Content", "Scripts", "Tools", "Plugins" }.Contains(under.Split(Path.DirectorySeparatorChar)[0]))
-                Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
-        }
     }
 
     private void StartBuild()
     {
         if (_project is not { } project) return;
         if (Unattended) { ApplyBuild(project.Build()); return; }
-        if (_building is not null) { _buildAgain = true; return; }
-        _building = Task.Run(project.Build);
+        _builds.Start(project);
     }
 
     private void TakeBuild()
     {
         // The scene cannot be swapped under a drag or a running game.
-        if (_building is not { IsCompleted: true } done || _playing is not null || _history.IsOpen) return;
-        _building = null;
+        if (_playing is not null || _history.IsOpen || _builds.Take(out var again) is not { } done) return;
         if (done.IsFaulted) Log.Error("The build failed: " + done.Exception!.InnerException!.Message);
         else Attempt(() => ApplyBuild(done.Result));
-        if (!_buildAgain) return;
-        _buildAgain = false;
-        StartBuild();
+        if (again) StartBuild();
     }
 
     private ProjectBuild? _lastBuild;
@@ -394,7 +347,6 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
 
     /// <summary>What is open is a prefab and not a scene.</summary>
     private bool _isPrefab;
-    private long _prefabSaved;
 
     private void OpenScene(string name) => Open(GameProject.ScenePath(_project!.Scenes, name), isPrefab: false);
     private void OpenPrefab(string name) => Open(_project!.PrefabFile(name), isPrefab: true);
@@ -402,7 +354,11 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private void Open(string path, bool isPrefab)
     {
         _host.Prefabs.Forget();
-        var scene = SceneFile.Load(path, _host);
+        Show(SceneFile.Load(path, _host), isPrefab);
+    }
+
+    private void Show(Scene scene, bool isPrefab)
+    {
         Stop();
         (_scene, _isPrefab) = (scene, isPrefab);
         _selected.Clear();
@@ -430,24 +386,9 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         ToolsBeforeSave();
         var saved = Attempt(() =>
         {
-            var path = _isPrefab ? _project.PrefabFile(_scene.Name) : Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
-            if (_isPrefab) TidyPrefab();
-            AtomicFile.WriteAllText(path, SceneFile.Write(_scene));
-            _history.MarkSaved();
-            _previews.Changed(path);
-            if (_isPrefab)
-            {
-                Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);
-                _host.Prefabs.Forget();
-            }
-            KeepUnsaved();
-            foreach (var d in Code.Documents.Where(d => d.Unsaved)) d.Save();
-            foreach (var id in _unsavedData.ToList())
-            {
-                _host.Data.Save(_host.Data.Load(id));
-                _unsavedData.Remove(id);
-            }
+            foreach (var work in Works) work.Save();
         });
+        KeepUnsaved(); // which takes away what is saved now
         if (saved) _toasts.Done("Saved");
         else _toasts.Failed("Not saved. The Console says why.");
         return saved;
@@ -470,7 +411,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         var name = EditorProject.SafeName(o.Name).Replace("..", "_");
         var wanted = name;
         for (var n = 2; File.Exists(Path.Combine(_project!.Prefabs, name + Prefabs.Extension)); n++) name = $"{wanted} {n}";
-        Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);
+        _builds.PrefabSaved();
         AtomicFile.WriteAllText(Path.Combine(_project.Prefabs, name + Prefabs.Extension), SceneFile.WritePrefab(o));
         _host.Prefabs.Forget();
         var all = WithHanging([o]);
@@ -499,23 +440,17 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         CommitInspector();
         KeepUnsaved();
         // Play what the files say now, not what the last build saw.
-        foreach (var d in Code.Documents.Where(d => d.Unsaved))
-        {
-            if (!Attempt(d.Save)) return;
-            // Not left to the watcher, which can be late: then the scripts of before would be played.
-            Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
-        }
+        if (!Attempt(SaveScripts)) return;
         // Other players' windows read files as well.
         if (_players > 1 && _unsavedData.Count > 0)
         {
             if (!SaveAll()) return;
-            Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
+            _builds.Touch();
         }
-        if (_building is not null || _filesChanged != 0 || _lastBuild is not { Succeeded: true })
+        if (_builds.Busy || _builds.Outdated || _lastBuild is not { Succeeded: true })
         {
-            DropBuild();
-            _buildAgain = false;
-            Interlocked.Exchange(ref _filesChanged, 0);
+            _builds.Drop();
+            _builds.Seen();
             if (!Attempt(() => ApplyBuild(_project.Build()))) return;
         }
         if (_problems.Count > 0)
@@ -575,7 +510,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private void Export(Func<GameExporter, string> export)
     {
         if (_project is not { } project || _exporting is not null || !ToolsLetExport() || !SaveAll()) return;
-        WaitForBuild();
+        _builds.Wait();
         Log.Info("Exporting...");
         _exporting = Task.Run(() => export(project.Exporter));
     }
@@ -591,36 +526,6 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         if (isPlugin && _playing is null) { OfferPlugin(file); return; }
         if (File.Exists(file)) Attempt(() => Log.Info($"Added {Path.GetFileName(_project.Import(file))} to Content."));
         else Log.Warn("Drop files, not folders. To add a folder, copy it into the project's Content folder.");
-        if (_watcher is null) StartBuild();
-    }
-}
-
-/// <summary>What the editor remembers between runs: the projects opened lately.</summary>
-internal sealed class Settings
-{
-    private static string? File => SDL.GetPrefPath("ConcreteRose", "RoseEditor") is { Length: > 0 } folder ? Path.Combine(folder, "recent.txt") : null;
-
-    public List<string> Recent { get; } = new();
-
-    public static Settings Load()
-    {
-        var s = new Settings();
-        try { if (File is { } f && System.IO.File.Exists(f)) s.Recent.AddRange(System.IO.File.ReadAllLines(f).Where(l => l.Length > 0).Take(10)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        return s;
-    }
-
-    public void Opened(string folder)
-    {
-        Recent.Remove(folder);
-        Recent.Insert(0, folder);
-        if (Recent.Count > 10) Recent.RemoveAt(10);
-        Save();
-    }
-
-    public void Save()
-    {
-        try { if (File is { } f) System.IO.File.WriteAllLines(f, Recent); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (!_builds.Watching) StartBuild();
     }
 }

@@ -212,10 +212,8 @@ internal sealed unsafe partial class EditorApp
             if (Ui.Danger("Don't save"))
             {
                 // Said clearly, so nothing asks again on the way.
-                _history.MarkSaved();
+                foreach (var work in Works) work.Discard();
                 KeepUnsaved(); // which has nothing to keep now, and takes away what it kept
-                foreach (var d in Code.Documents) d.Discard();
-                _unsavedData.Clear();
                 Finish();
             }
             ImGui.SameLine();

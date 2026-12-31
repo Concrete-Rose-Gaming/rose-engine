@@ -34,8 +34,10 @@ internal sealed partial class EditorApp
     private void SaveCode()
     {
         if (_playing is null) SaveAll();
-        else if (Attempt(() => { foreach (var d in Code.Documents.Where(d => d.Unsaved)) d.Save(); })) _toasts.Done("Saved");
+        else if (Attempt(SaveScripts)) _toasts.Done("Saved");
     }
+
+    private void SaveScripts() => Works.OfType<CodeWork>().Single().Save();
 
     /// <summary>For a message that only has the name of a file.</summary>
     private void EditNamed(string file, int line)
