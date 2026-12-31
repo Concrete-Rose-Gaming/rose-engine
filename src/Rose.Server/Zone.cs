@@ -116,9 +116,16 @@ internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInpu
             if (_players.TryGetValue(c.ClientId, out var p) && now >= p.SaveAt) Keep(c, p);
     }
 
-    /// <summary>Everyone, as one.</summary>
-    public void SaveAll(IReadOnlyList<NetConnection> connections) => SaveNow(connections.ToArray());
+    /// <summary>Everyone, as one. Whoever can't be saved keeps what was saved of them before, and holds up nobody else.</summary>
+    public void SaveAll(IReadOnlyList<NetConnection> connections)
+    {
+        var changed = new List<(ulong, string)>(connections.Count);
+        foreach (var c in connections)
+            if (_players.TryGetValue(c.ClientId, out var p) && TryWrite(c, p) is { } text) changed.Add((c.AccountId, text));
+        keeper?.Keep(CollectionsMarshal.AsSpan(changed));
+    }
 
+    /// <summary>All of these or, if one of them can't be saved, none: something may be going from one to another.</summary>
     public void SaveNow(params ReadOnlySpan<NetConnection> players)
     {
         var changed = new List<(ulong, string)>(players.Length);
@@ -129,7 +136,18 @@ internal sealed class Zone<TInput>(IZoneRules<TInput> rules, int maxBufferedInpu
 
     private void Keep(NetConnection c, Player p)
     {
-        if (Write(c, p) is { } text) keeper!.Keep([(c.AccountId, text)]);
+        if (TryWrite(c, p) is { } text) keeper!.Keep([(c.AccountId, text)]);
+    }
+
+    /// <summary>For when nobody asked for it: a mistake in the game's saving is in the log, and the game goes on.</summary>
+    private string? TryWrite(NetConnection c, Player p)
+    {
+        try { return Write(c, p); }
+        catch (Exception ex)
+        {
+            Log.Error($"What account {c.AccountId} has could not be saved, so what was saved before stays: {ex}");
+            return null;
+        }
     }
 
     /// <summary>Null if there is nothing to save, or nothing new.</summary>

@@ -233,6 +233,6 @@ internal sealed class SceneZone(OnlineGame game, Data.DataStore data) : IZoneRul
         // It may just have gone, or never have been there.
         if (Scene.ById(letter.Object) is not { Destroyed: false } o || !_things.TryGetValue(o, out var thing) || letter.Part >= thing.Parts.Length) return;
         var text = letter.Text;
-        _play.Tell(thing.Parts[letter.Part], b => b.OnAsked(who.Player, text));
+        _play.Ask(thing.Parts[letter.Part], who.Player, text);
     }
 }

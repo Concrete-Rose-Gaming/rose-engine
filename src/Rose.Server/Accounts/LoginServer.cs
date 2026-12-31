@@ -20,8 +20,11 @@ public sealed record LoginOptions
     public bool NewAccounts { get; init; } = true;
     /// <summary>How long a player has to join with the token that signing in gave.</summary>
     public TimeSpan TokenLifetime { get; init; } = TimeSpan.FromMinutes(5);
-    /// <summary>How long a remembered sign-in lasts, counted from the last time it was used.</summary>
-    public TimeSpan SessionLifetime { get; init; } = TimeSpan.FromDays(30);
+    /// <summary>
+    /// How long a remembered sign-in lasts, counted from the last time it was used. Long, because games exported with version 0.4.0
+    /// kept nothing else of a player who never chose a password: for them it is the only way back to what they have.
+    /// </summary>
+    public TimeSpan SessionLifetime { get; init; } = TimeSpan.FromDays(365);
     /// <summary>Wrong passwords an account takes per minute, from anywhere, before it says to wait.</summary>
     public int WrongPasswordsPerMinute { get; init; } = 10;
     /// <summary>Requests one address may make per minute.</summary>
@@ -53,7 +56,8 @@ public sealed class LoginServer : IDisposable
     private readonly CancellationTokenSource _stop = new();
     /// <summary>Password checks at once: they are slow on purpose, and the zones need the other cores.</summary>
     private readonly SemaphoreSlim _hashing = new(Math.Max(1, Environment.ProcessorCount / 2));
-    private readonly Limiter _requests, _newAccounts, _wrongPasswords;
+    private readonly Limiter<IPAddress> _requests, _newAccounts;
+    private readonly Limiter<string> _wrongPasswords;
     private readonly Dictionary<IPAddress, int> _open = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, string> _names = new();
     private int _openTotal, _waitingToHash;
@@ -70,9 +74,9 @@ public sealed class LoginServer : IDisposable
         _certificate = certificate;
         _options = options;
         _tokens = new ConnectTokenAuthority(options.TokenKey, options.ProtocolId);
-        _requests = new Limiter(options.RequestsPerMinute, TimeSpan.FromMinutes(1));
-        _newAccounts = new Limiter(options.NewAccountsPerHour, TimeSpan.FromHours(1));
-        _wrongPasswords = new Limiter(options.WrongPasswordsPerMinute, TimeSpan.FromMinutes(1));
+        _requests = new Limiter<IPAddress>(options.RequestsPerMinute, TimeSpan.FromMinutes(1));
+        _newAccounts = new Limiter<IPAddress>(options.NewAccountsPerHour, TimeSpan.FromHours(1));
+        _wrongPasswords = new Limiter<string>(options.WrongPasswordsPerMinute, TimeSpan.FromMinutes(1));
         Code = ServerAddress.CodeOf(certificate);
     }
 
@@ -319,35 +323,5 @@ public sealed class LoginServer : IDisposable
         _names.TryRemove(account.Id, out _);
         Deleted?.Invoke(account.Id);
         return new LoginReply();
-    }
-
-    /// <summary>Counts per address or name over a stretch of time. Safe from several threads.</summary>
-    private sealed class Limiter(int most, TimeSpan per)
-    {
-        private readonly Dictionary<object, (long Since, int Count)> _counts = new();
-        private long _tidied = Environment.TickCount64;
-
-        /// <summary>Count one more. False if that is too many.</summary>
-        public bool Take(object who)
-        {
-            var now = Environment.TickCount64;
-            lock (_counts)
-            {
-                if (now - _tidied > per.TotalMilliseconds)
-                {
-                    _tidied = now;
-                    foreach (var (key, c) in _counts)
-                        if (now - c.Since >= per.TotalMilliseconds) _counts.Remove(key);
-                }
-                var mine = _counts.TryGetValue(who, out var old) && now - old.Since < per.TotalMilliseconds ? old : (Since: now, Count: 0);
-                _counts[who] = (mine.Since, mine.Count + 1);
-                return mine.Count < most;
-            }
-        }
-
-        public void Forget(object who)
-        {
-            lock (_counts) _counts.Remove(who);
-        }
     }
 }

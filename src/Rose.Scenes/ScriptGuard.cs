@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Rose.Scenes;
 
 /// <summary>The one place where a script's code is called: one that throws is reported and switched off, and the rest of the game goes on.</summary>
@@ -19,4 +21,25 @@ internal static class ScriptGuard
         }
         timings?.Add(b.GetType(), since);
     }
+
+    /// <summary>
+    /// Calls what somebody else can set off with words of their own. What goes wrong then is no reason to switch the script off for
+    /// everybody, or one player could do that to all others. Unless it took so long that the game stood still: that must not happen again.
+    /// </summary>
+    public static void RunForSomebody<T>(Behaviour b, T with, Action<Behaviour, T> action, Action<Behaviour, Exception> failed, Action<Behaviour, Exception> refused)
+    {
+        var since = Stopwatch.GetTimestamp();
+        try { action(b, with); }
+        catch (Exception ex)
+        {
+            if (Stopwatch.GetElapsedTime(since) <= TooLong) refused(b, ex);
+            else
+            {
+                b.Faulted = true;
+                failed(b, ex);
+            }
+        }
+    }
+
+    private static readonly TimeSpan TooLong = TimeSpan.FromSeconds(1);
 }

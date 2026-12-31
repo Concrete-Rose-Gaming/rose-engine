@@ -60,9 +60,9 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
 {
     private readonly IZoneRules<TInput> _rules;
     private readonly Arrivals _arrivals;
+    private readonly HostLifecycle _life;
     private Zone<TInput> _zone;
     private readonly List<NetServer.View> _views = new();
-    private bool _started;
 
     public ZoneServer(IZoneRules<TInput> rules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, int maxBufferedInputs = 4)
     {
@@ -81,6 +81,11 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
         Net.Disconnected += (c, _) => _zone.Leave(c);
         Net.InputReceived = OnInput;
         rules.Attach(Net);
+        _life = new HostLifecycle(Net, _arrivals, () => World, () =>
+        {
+            _zone.Init();
+            Net.Start();
+        }, TickOnce, () => _zone.SaveAll(Net.Connections), () => [_zone.Rules.Shutdown]);
     }
 
     public NetServer Net { get; }
@@ -90,14 +95,13 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
     public int PlayerCount => _zone.PlayerCount;
     public string Status => $"{Net.Connections.Count} player(s), {World.NetEntityCount} entities";
     public long Ticks { get; private set; }
-    public TickTimes TickTimes { get; } = new();
+    public TickTimes TickTimes => _life.TickTimes;
     public HostNumbers Numbers => new(World.NetEntityCount, null, 0, _arrivals.Keeper?.Waiting ?? 0, _arrivals.Keeper?.IsFailing ?? false);
     public string? RoomOf(NetConnection connection) => null;
 
     public void RememberPlayers(IPlayerStore store)
     {
-        if (_started) throw new InvalidOperationException("Before the zone starts");
-        _arrivals.RememberPlayers(store);
+        _life.RememberPlayers(store);
         _zone = new Zone<TInput>(_rules, MaxBufferedInputs, _arrivals.Keeper);
     }
 
@@ -108,19 +112,13 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
 
     public InputQueue<TInput>? InputsOf(NetConnection connection) => _zone.InputsOf(connection);
 
-    public void Start()
-    {
-        if (_started) return;
-        _started = true;
-        _zone.Init();
-        Net.Start();
-    }
+    public void Start() => _life.Init();
 
     /// <summary>One server tick: receive, apply inputs, simulate, send snapshots.</summary>
-    public void Tick(in Time time)
+    public void Tick(in Time time) => _life.Tick(time);
+
+    private void TickOnce(Time time)
     {
-        if (!_started) throw new InvalidOperationException("Start the zone first");
-        TickTimes.Begin();
         Net.Poll();
         _arrivals.Poll();
         _zone.Tick(Net.Connections, time);
@@ -129,42 +127,19 @@ public sealed class ZoneServer<TInput> : IZoneHost where TInput : unmanaged, IRp
         foreach (var c in Net.Connections) _views.Add(_zone.ViewOf(c));
         Net.SendSnapshots(_views, (uint)time.Tick);
         Ticks++;
-        TickTimes.End();
     }
 
-    public void Shutdown()
-    {
-        if (!_started) return;
-        _started = false;
-        _zone.SaveAll(Net.Connections);
-        Net.Stop();
-        _arrivals.Finish();
-        _zone.Rules.Shutdown();
-    }
+    public void Shutdown() => _life.Shutdown();
 
     /// <summary>Run as a dedicated server until cancelled (or <see cref="HeadlessOptions.MaxTicks"/>).</summary>
     public HeadlessStats Run(HeadlessOptions options, Action<Time>? afterTick = null, CancellationToken cancel = default) =>
-        HeadlessLoop.Run(new Driver(this), options, afterTick, cancel);
+        HeadlessLoop.Run(_life, options, afterTick, cancel);
 
-    public void Dispose()
-    {
-        Shutdown();
-        _arrivals.Finish();
-        Net.Dispose();
-    }
+    public void Dispose() => _life.Dispose();
 
     private void OnInput(NetConnection c, ref Rose.Serialization.BitReader reader)
     {
         // A player who is still being looked up may well press a key already.
         if (!_zone.Receive(c, ref reader) && !_arrivals.IsWaiting(c)) throw new InvalidDataException("input before joining");
-    }
-
-    /// <summary>Lets the headless loop drive the zone like any simulation.</summary>
-    private sealed class Driver(ZoneServer<TInput> zone) : ISimulation
-    {
-        public World World => zone.World;
-        public void Init() => zone.Start();
-        public void Tick(in Time time) => zone.Tick(time);
-        public void Shutdown() => zone.Shutdown();
     }
 }

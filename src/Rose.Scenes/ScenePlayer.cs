@@ -85,6 +85,21 @@ public sealed class ScenePlayer
         if (!b.Faulted && b.Object is not null) Try(b, what);
     }
 
+    /// <summary>What a player asks of one component. Their words may be anything, so what fails is only their message.</summary>
+    internal void Ask(Behaviour b, Player player, string message)
+    {
+        if (b.Faulted || b.Object is null) return;
+        ScriptGuard.RunForSomebody(b, (player, message), static (b, asked) => b.OnAsked(asked.player, asked.message), Fail, (b, ex) =>
+        {
+            // Somebody who does it all the time must not fill the log.
+            if (_refusedAt is { } last && Stopwatch.GetElapsedTime(last) < TimeSpan.FromSeconds(10)) return;
+            _refusedAt = Stopwatch.GetTimestamp();
+            _error($"{b.DataTypeName} on '{b.Object?.Name}' could not take what player {player.Number} asked, and goes on without it: {WhatHappened(ex)}");
+        });
+    }
+
+    private long? _refusedAt;
+
     /// <summary>With a player: the server went on to another scene.</summary>
     internal Scene Open(string name) => _load(name);
 
@@ -240,16 +255,14 @@ public sealed class ScenePlayer
 
     private Action<Behaviour, Exception>? _fail; // one for all calls: making it anew each time is garbage
 
-    private void Fail(Behaviour b, Exception ex)
+    private void Fail(Behaviour b, Exception ex) => _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {WhatHappened(ex)}");
+
+    private static string WhatHappened(Exception ex)
     {
-        if (ex is ScriptException script)
-        {
-            _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {script.Message}{(script.File is null ? "" : $" ({script.File}:line {script.Line})")}");
-            return;
-        }
+        if (ex is ScriptException script) return $"{script.Message}{(script.File is null ? "" : $" ({script.File}:line {script.Line})")}";
         // The first line of the stack is where in the script it happened.
         var where = ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(".cs:line", StringComparison.Ordinal))?.Trim();
-        _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {ex.GetType().Name}: {ex.Message}{(where is null ? "" : $" ({where})")}");
+        return $"{ex.GetType().Name}: {ex.Message}{(where is null ? "" : $" ({where})")}";
     }
 
     private void FindPairs()
