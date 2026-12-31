@@ -76,16 +76,13 @@ public sealed class NetConnection
 
     internal SecureLink Link { get; }
     internal readonly BitWriter Snapshot = new(4096);
-    internal double Tokens;
-    internal long LastRefill;
+    internal ClientBudget Budget { get; init; } = null!;
     internal Guid TokenId;
     internal Guid Salt;
     internal long TokenExpires;
     internal long AcceptedAt;
     internal long BandwidthWindowStart;
     internal long BandwidthWindowBytes;
-    /// <summary>Unreliable packets (acks, inputs) get their own, larger budget, checked before decrypting.</summary>
-    internal double UnreliableTokens;
     internal long ReliableThrottled;
     /// <summary>Kicked: waiting for LiteNetLib's disconnect event; ignore anything else it sent.</summary>
     internal bool Closing;
@@ -111,8 +108,7 @@ public sealed class NetServer : IZoneNet, IDisposable
     private readonly NetManager _manager;
     private readonly List<NetConnection> _connections = new();
     private readonly List<NetConnection> _joined = new();
-    // Salts already used with each token, so a recorded connect request cannot be replayed into a session.
-    private readonly Dictionary<Guid, (long Expires, HashSet<Guid> Salts)> _usedSalts = new();
+    private readonly ConnectionAdmission _door;
     private long _refusalsLogged;
     private readonly BitWriter _message = new(2048);
     private readonly byte[] _receive = new byte[SecureLink.MaxMessageBytes + PacketCipher.Overhead];
@@ -131,6 +127,7 @@ public sealed class NetServer : IZoneNet, IDisposable
         _rpcSchema = rpcSchema;
         _options = options;
         _tokens = new ConnectTokenAuthority(options.TokenKey, options.ProtocolId);
+        _door = new ConnectionAdmission(options);
         _manager = new NetManager(new Listener(this))
         {
             AutoRecycle = true,
@@ -183,7 +180,7 @@ public sealed class NetServer : IZoneNet, IDisposable
     {
         _manager.PollEvents();
         _options.Conditioner?.Flush();
-        PruneTokens();
+        _door.Tidy();
         var now = _clock.ElapsedMilliseconds;
         foreach (var c in _connections)
         {
@@ -308,12 +305,7 @@ public sealed class NetServer : IZoneNet, IDisposable
             return;
         }
         var salt = new Guid(r.Salt);
-        if (_usedSalts.TryGetValue(token.TokenId, out var used) && used.Salts.Contains(salt))
-        {
-            Refuse(request, NetRefusal.InvalidToken, "replayed connect request");
-            return;
-        }
-        if (_connections.Count >= _options.MaxClients) { Refuse(request, NetRefusal.ServerFull, "server is full"); return; }
+        if (_door.WhyNot(token.TokenId, token.AccountId, salt, _connections, _joined.Count) is { } no) { Refuse(request, no.Reason, no.Message); return; }
 
         // Accepting opens the UDP connection only. The client joins when its first encrypted message
         // (Hello) proves it holds the session keys; a replayed request cannot produce one.
@@ -329,9 +321,7 @@ public sealed class NetServer : IZoneNet, IDisposable
             TokenExpires = token.ExpiresUnixSeconds,
             AcceptedAt = _clock.ElapsedMilliseconds,
             BandwidthWindowStart = _clock.ElapsedMilliseconds,
-            Tokens = _options.MessagesPerSecond * 2,
-            UnreliableTokens = UnreliableBurst,
-            LastRefill = _clock.ElapsedMilliseconds,
+            Budget = new ClientBudget(_options, _clock.ElapsedMilliseconds),
         };
         peer.Tag = connection;
         _connections.Add(connection);
@@ -356,8 +346,7 @@ public sealed class NetServer : IZoneNet, IDisposable
     /// <summary>The client proved it holds the keys: it joins, and any older session on the same token ends.</summary>
     private void Join(NetConnection c)
     {
-        if (!_usedSalts.TryGetValue(c.TokenId, out var used)) _usedSalts[c.TokenId] = used = (c.TokenExpires, new HashSet<Guid>());
-        if (!used.Salts.Add(c.Salt)) { Kick(c, NetRefusal.InvalidToken, "replayed connect request"); return; }
+        if (!_door.Use(c)) { Kick(c, NetRefusal.InvalidToken, "replayed connect request"); return; }
         foreach (var other in _connections.ToArray())
         {
             if (ReferenceEquals(other, c)) continue;
@@ -367,6 +356,8 @@ public sealed class NetServer : IZoneNet, IDisposable
             // Gone before the new one joins, so the game has saved the player before it loads them again.
             if (other.IsConnected) Remove(other, "replaced");
         }
+        // Several may have knocked for the last place.
+        if (_joined.Count >= _options.MaxClients) { Kick(c, NetRefusal.ServerFull, "server is full"); return; }
         c.IsConnected = true;
         _joined.Add(c);
         NetProtocol.Begin(_message, MessageKind.Welcome);
@@ -439,26 +430,9 @@ public sealed class NetServer : IZoneNet, IDisposable
         }
     }
 
-    private double UnreliableBurst => Math.Max(240, _options.TickRate * 12);
-
-    private void Refill(NetConnection c)
-    {
-        var now = _clock.ElapsedMilliseconds;
-        var seconds = (now - c.LastRefill) / 1000.0;
-        c.LastRefill = now;
-        c.Tokens = Math.Min(_options.MessagesPerSecond * 2, c.Tokens + seconds * _options.MessagesPerSecond);
-        // Acks and inputs arrive about once per tick each; allow plenty of headroom for bursts.
-        c.UnreliableTokens = Math.Min(UnreliableBurst, c.UnreliableTokens + seconds * UnreliableBurst / 2);
-    }
-
     private bool TakeUnreliable(NetConnection c)
     {
-        Refill(c);
-        if (c.UnreliableTokens >= 1)
-        {
-            c.UnreliableTokens -= 1;
-            return true;
-        }
+        if (c.Budget.TakeUnreliable(_clock.ElapsedMilliseconds)) return true;
         c.Throttled++;
         return false;
     }
@@ -469,26 +443,11 @@ public sealed class NetServer : IZoneNet, IDisposable
     /// </summary>
     private bool TakeReliable(NetConnection c)
     {
-        Refill(c);
-        if (c.Tokens >= 1)
-        {
-            c.Tokens -= 1;
-            return true;
-        }
+        if (c.Budget.TakeReliable(_clock.ElapsedMilliseconds)) return true;
         c.Throttled++;
         if (++c.ReliableThrottled % 100 == 1) Log.Warn($"{c} is over its message rate ({c.ReliableThrottled} dropped)");
         if (c.ReliableThrottled > _options.MessagesPerSecond * 10) Kick(c, NetRefusal.ProtocolViolation, "message flood");
         return false;
-    }
-
-    private void PruneTokens()
-    {
-        if (_usedSalts.Count == 0) return;
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        List<Guid>? expired = null;
-        foreach (var (id, t) in _usedSalts)
-            if (t.Expires <= now) (expired ??= new()).Add(id);
-        if (expired is not null) foreach (var id in expired) _usedSalts.Remove(id);
     }
 
     private sealed class Listener(NetServer server) : INetEventListener

@@ -174,7 +174,8 @@ public static class ZoneServerCli
         string? password = null;
         var found = asked[0] switch
         {
-            "ban" => accounts.Change(name, a => a with { Banned = flags.GetValueOrDefault("reason", ""), Sessions = [] }),
+            // The remembered sign-ins stay: they open nothing while the ban lasts, and after it they may be a player's only way back.
+            "ban" => accounts.Change(name, a => a with { Banned = flags.GetValueOrDefault("reason", "") }),
             "unban" => accounts.Change(name, a => a with { Banned = null }),
             "delete" => Delete(),
             _ => SetPassword(),
@@ -184,7 +185,7 @@ public static class ZoneServerCli
         {
             "ban" => $"{name} is banned. If they are playing now, they can go on until they leave.",
             "unban" => $"{name} can sign in again.",
-            "delete" => $"{name} is gone, with everything saved for them.",
+            "delete" => $"{name} is gone, with everything saved for them. If they are playing now, they can go on until they leave.",
             _ => $"The new password of {name} is {password}. They should change it once they are in.",
         });
         return 0;
