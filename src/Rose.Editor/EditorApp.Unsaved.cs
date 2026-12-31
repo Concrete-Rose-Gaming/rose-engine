@@ -42,8 +42,7 @@ internal sealed partial class EditorApp
             }
             if (ReferenceEquals(_kept, _history.Now)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path + ".tmp", SceneFile.Write(_scene));
-            File.Move(path + ".tmp", path, overwrite: true);
+            AtomicFile.WriteAllText(path, SceneFile.Write(_scene));
             _kept = _history.Now;
         }
         catch (DirectoryNotFoundException) { } // nothing was ever kept
@@ -90,10 +89,10 @@ internal sealed partial class EditorApp
     private void BringBack(Found found)
     {
         var text = File.ReadAllText(found.Path);
-        // It may be a scene that is gone since.
-        var file = found.IsPrefab ? _project!.PrefabFile(found.Name) : GameProject.ScenePath(_project!.Scenes, found.Name);
-        if (File.Exists(file)) Open(file, found.IsPrefab);
+        // The scene itself may be gone since, or broken: what is brought back takes its place, so it isn't read.
+        _host.Prefabs.Forget();
         var scene = SceneFile.Read(text, _host, found.Name);
+        Stop();
         (_scene, _isPrefab, _found) = (scene, found.IsPrefab, null);
         _selected.Clear();
         _history.Clear();

@@ -75,10 +75,7 @@ internal sealed class Saves
         {
             var path = PathOf(name);
             Directory.CreateDirectory(Folder!);
-            // Written beside the old one first: a crash or a full disk then costs nothing.
-            var temporary = path + ".new";
-            File.WriteAllText(temporary, text());
-            File.Move(temporary, path, overwrite: true);
+            AtomicFile.WriteAllText(path, text());
             _all = null;
             return true;
         }

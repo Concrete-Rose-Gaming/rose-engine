@@ -24,6 +24,9 @@ internal static class LuaMemory
         return "{ " + string.Join(", ", parts.Count > 8 ? parts.Take(8).Append("...") : parts) + " }";
     }
 
+    // Written and read by the same measure, or a game is saved that cannot be loaded.
+    private const int MostDeep = 500;
+
     // ---- writing ----
 
     public static string Write(LuaBehaviour of)
@@ -42,6 +45,7 @@ internal static class LuaMemory
         /// <summary>As [key, value, key, value...].</summary>
         public void Table(LuaTable table)
         {
+            if (w.CurrentDepth >= MostDeep) throw new Rose.Data.DataException($"a script in Lua remembers tables inside tables, more than {MostDeep} deep, which can't be saved");
             _seen[table] = _seen.Count;
             w.WriteStartArray();
             foreach (var (key, value) in Sorted(table))
@@ -107,7 +111,7 @@ internal static class LuaMemory
         if (text.Length == 0) return new LuaTable();
         try
         {
-            using var doc = JsonDocument.Parse(text);
+            using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = MostDeep + 8 });
             return Table(of, doc.RootElement, new List<LuaTable>());
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)

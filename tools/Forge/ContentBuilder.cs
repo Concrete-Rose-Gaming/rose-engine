@@ -416,8 +416,8 @@ public sealed class ContentBuilder
         foreach (var file in Directory.EnumerateFiles(outDir))
         {
             var name = Path.GetFileName(file);
-            if ((name.EndsWith(".rtex", StringComparison.Ordinal) || name.EndsWith(".rshader", StringComparison.Ordinal)
-                 || name.EndsWith(".rsprite", StringComparison.Ordinal) || name.EndsWith(".rmap", StringComparison.Ordinal) || name.EndsWith(".rmodel", StringComparison.Ordinal) || name.EndsWith(".rsound", StringComparison.Ordinal) || name.EndsWith(".rfont", StringComparison.Ordinal) || name.EndsWith(DataAssets.OutputExtension, StringComparison.Ordinal)) && !live.Contains(name))
+            // Every importer calls its output by the asset's id and an ending that begins with .r, so a new kind needs nothing here.
+            if (Path.GetExtension(name).StartsWith(".r", StringComparison.Ordinal) && Guid.TryParse(Path.GetFileNameWithoutExtension(name), out _) && !live.Contains(name))
                 File.Delete(file);
         }
     }

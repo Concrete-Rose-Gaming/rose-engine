@@ -409,7 +409,7 @@ public sealed class EditorTests : IDisposable
         // The game has it all but the tools.
         var player = Directory.CreateDirectory(Path.Combine(_folder, "player")).FullName;
         File.WriteAllText(Path.Combine(player, "RosePlayer"), "program");
-        Assert.EndsWith(Path.Combine("Game", "Play Game"), project.Export(Path.Combine(_folder, "out"), player, player)); // the folder is called Game already
+        Assert.EndsWith(Path.Combine("Game", "Play Game"), project.Exporter.Export(Path.Combine(_folder, "out"), player, player)); // the folder is called Game already
         var game = Path.Combine(_folder, "out", "Game", "Game");
         Assert.True(File.Exists(Path.Combine(game, "Prefabs", "Oak.prefab")));
         Assert.DoesNotContain("Plant", System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(game, "Scripts.dll"))));
@@ -494,7 +494,7 @@ public sealed class EditorTests : IDisposable
         var output = Path.Combine(_folder, "out");
         for (var i = 0; i < 2; i++) // again, over itself
         {
-            var exe = project.Export(output, player, Path.Combine(AppContext.BaseDirectory, "Built", "Editor"));
+            var exe = project.Exporter.Export(output, player, Path.Combine(AppContext.BaseDirectory, "Built", "Editor"));
             Assert.Equal(Path.Combine(output, "Cave_ Two", "Cave_ Two.exe"), exe);
             Assert.True(File.Exists(exe));
         }
@@ -503,25 +503,34 @@ public sealed class EditorTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(output, "*.cs", SearchOption.AllDirectories));
 
         // A server is without what only a screen needs, and one put over it keeps its players.
-        for (var i = 0; i < 2; i++) Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server.exe"), project.ExportServer(output, player));
+        for (var i = 0; i < 2; i++) Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server.exe"), project.Exporter.ExportServer(output, player));
         var server = Path.Combine(output, "Cave_ Two Server");
         Assert.True(File.Exists(Path.Combine(server, "Game", "Scripts.dll")));
         Assert.False(Directory.Exists(Path.Combine(server, "Game", "Engine")));
         Assert.False(File.Exists(Path.Combine(server, "SDL3.dll")));
         Assert.DoesNotContain("chmod", File.ReadAllText(Path.Combine(server, "Read me.txt")));
         Directory.CreateDirectory(Path.Combine(server, "Players"));
-        project.ExportServer(output, player);
+        project.Exporter.ExportServer(output, player);
         Assert.True(Directory.Exists(Path.Combine(server, "Players")));
         var linux = Directory.CreateDirectory(Path.Combine(_folder, "linux")).FullName;
         File.WriteAllText(Path.Combine(linux, "RosePlayer"), "program");
-        Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server"), project.ExportServer(output, linux));
+        Assert.Equal(Path.Combine(output, "Cave_ Two Server", "Server"), project.Exporter.ExportServer(output, linux));
         Assert.Contains("chmod +x Server", File.ReadAllText(Path.Combine(server, "Read me.txt")));
+
+        // One that fails on the way, because the old program is running, leaves the old game, and the next one works.
+        Directory.CreateDirectory(Path.Combine(output, "Cave_ Two", "Lib"));
+        File.WriteAllText(Path.Combine(player, "Lib"), "a file where there is a folder");
+        Assert.ThrowsAny<Exception>(() => project.Exporter.Export(output, player, player));
+        Assert.True(File.Exists(Path.Combine(game, "project.rose")));
+        File.Delete(Path.Combine(player, "Lib"));
+        project.Exporter.Export(output, player, player);
+        Assert.False(Directory.Exists(game + ".part"));
 
         project.Info.Name = "Documents";
         Directory.CreateDirectory(Path.Combine(output, "Documents"));
         File.WriteAllText(Path.Combine(output, "Documents", "taxes.txt"), "mine");
-        Assert.Throws<IOException>(() => project.Export(output, player, player));
+        Assert.Throws<IOException>(() => project.Exporter.Export(output, player, player));
         Assert.True(File.Exists(Path.Combine(output, "Documents", "taxes.txt")));
-        Assert.Throws<FileNotFoundException>(() => project.Export(output, Path.Combine(_folder, "none"), player));
+        Assert.Throws<FileNotFoundException>(() => project.Exporter.Export(output, Path.Combine(_folder, "none"), player));
     }
 }

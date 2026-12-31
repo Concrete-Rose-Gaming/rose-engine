@@ -333,6 +333,38 @@ public sealed class LuaTests : IDisposable
         Assert.Equal("true|a \"b\"|true|Infinity|friend|hi|true|true|lamp|2|2|use|true|true|nil|true", back.Call("Tell"));
     }
 
+    [Theory]
+    [InlineData(400, true)]
+    [InlineData(3000, false)]
+    public void TablesInsideTablesAreSavedAsFarAsTheyCanBeRead(int deep, bool saved)
+    {
+        Load(("Chain.lua", $$"""
+            local Chain = Script {}
+            function Chain:Start()
+                local t = {}
+                self.chain = t
+                for i = 1, {{deep}} do t.next = {} t = t.next end
+                t.last = "end"
+            end
+            function Chain:Tell()
+                local t = self.chain
+                while t.next do t = t.next end
+                return t.last
+            end
+            return Chain
+            """));
+        var scene = NewScene();
+        scene.Add("me").Add(Make("Chain"));
+        var play = Play(scene);
+        Run(play, 0.1f);
+        Assert.Equal(saved, scene.SaveGame());
+        if (!saved) return;
+        scene.LoadGame();
+        Run(play, 0.1f);
+        Assert.Empty(_errors);
+        Assert.Equal("end", ((LuaBehaviour)play.Scene.Find("me")!.Behaviours.Single()).Call("Tell"));
+    }
+
     // ---- projects ----
 
     [Fact]
@@ -439,7 +471,7 @@ public sealed class LuaTests : IDisposable
         var build = project.Build();
         Assert.True(build.Succeeded, string.Join("\n", build.ScriptProblems));
         _loaded.Load(build.Scripts, build.Tools);
-        var folder = project.WriteTrial(build.Scripts, Directory.CreateDirectory(Path.Combine(_folder, "engine")).FullName, null, project.Info.OnlineScene);
+        var folder = project.Exporter.WriteTrial(build.Scripts, Directory.CreateDirectory(Path.Combine(_folder, "engine")).FullName, null, project.Info.OnlineScene);
         var info = GameProject.Load(Path.Combine(folder, GameProject.FileName));
         var game = new OnlineGame(folder, info, OnlineGame.MarkOf(_loaded.Assembly));
         var data = new DataStore(Path.Combine(folder, "Content"));

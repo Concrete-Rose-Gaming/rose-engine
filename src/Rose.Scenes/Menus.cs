@@ -120,6 +120,8 @@ internal sealed class Menus(Scene scene)
         // A menu whose object went away takes its place in the pile with it.
         if (_open.RemoveAll(m => m.Object is not { Destroyed: false, ActiveInScene: true }) > 0) Changed();
         if (_lit is not null && !Usable().Contains(_lit)) _lit = null;
+        // A script may take away what the mouse holds.
+        if (_held is { Object: not { Destroyed: false, ActiveInScene: true } } or { Faulted: true }) _held = null;
 
         // Named buttons remember a tap that began and ended between two frames. They are emptied every frame, so one
         // from before a menu opened does not press something in it.
@@ -135,7 +137,7 @@ internal sealed class Menus(Scene scene)
             if (input.TakeCaught() is { } key)
             {
                 // Escape only leaves it as it was: without the keys of the menu itself there would be no way back.
-                if (key != Key.Escape && key != PadButton.Start && key != PadButton.Guide) scene.Host.Controls.Change(waiting.Target, key);
+                if (key != Key.Escape && key != PadButton.Start && key != PadButton.Guide) scene.Host.Controls.Change(waiting.Aim, key);
             }
             else if (input.IsCatching && Usable().Contains(waiting)) return;
             input.StopCatching();
@@ -253,33 +255,19 @@ internal sealed class Menus(Scene scene)
     {
         scene.Host.Audio.Play(button.Sound, SoundBus.Interface);
         Tell(button.Object, b => b.OnPress(), tell);
-        switch (button.Does)
-        {
-            case ButtonAction.OpenMenu: Show(button.Target); break;
-            case ButtonAction.CloseMenu: Close(); break;
-            case ButtonAction.GoToScene: scene.Load(button.Target); break;
-            case ButtonAction.RestartScene: scene.Load(scene.Name); break;
-            case ButtonAction.Quit: scene.Quit(); break;
-            case ButtonAction.SaveGame: button.Save(); break;
-            case ButtonAction.LoadGame: scene.LoadGame(button.Game); break;
-            case ButtonAction.ChangeKey:
-                if (!scene.Host.Controls.Has(button.Target)) Log.Warn($"There is no control called '{button.Target}'. Project > Settings has the list");
-                else
-                {
-                    Waiting = button;
-                    scene.Host.Input.Catch();
-                }
-                break;
-            case ButtonAction.GoOnline: button.Connects(); scene.GoOnline(In(TextBoxUse.PlayerName), In(TextBoxUse.Password)); break;
-            case ButtonAction.MakeRoom: button.Connects(); scene.MakeRoom(In(TextBoxUse.PlayerName), In(TextBoxUse.Password)); break;
-            case ButtonAction.JoinRoom: button.Connects(); scene.JoinRoom(In(TextBoxUse.RoomCode), In(TextBoxUse.PlayerName), In(TextBoxUse.Password)); break;
-            case ButtonAction.GoOffline when scene.Connection != ConnectionState.Offline: scene.GoOffline(); break;
-            case ButtonAction.GoOffline: if (button.Target.Length > 0) scene.Load(button.Target); break;
-            case ButtonAction.ResetKeys: scene.Host.Controls.Reset(); break;
-            case ButtonAction.NewGame: scene.Progress.Clear(); scene.Load(button.Target); break;
-        }
+        tell(button, b => ButtonActions.Run((Button)b, scene));
+    }
 
-        string In(TextBoxUse use) => scene.All<TextBox>().FirstOrDefault(b => b.Holds == use)?.Text.Trim() ?? "";
+    /// <summary>The next key that the player presses is the one for the button's control.</summary>
+    public void WaitForKey(Button button)
+    {
+        if (!scene.Host.Controls.Has(button.Aim))
+        {
+            Log.Warn($"There is no control called '{button.Aim}'. Project > Settings has the list");
+            return;
+        }
+        Waiting = button;
+        scene.Host.Input.Catch();
     }
 
     private static void Slide(Slider slider, float value, Action<Behaviour, Action<Behaviour>> tell)

@@ -9,6 +9,9 @@ What the numbers mean is in [docs/versions.md](docs/versions.md).
 - **Visual Studio Code and Visual Studio know the engine:** point at a method, field or class of the engine in a script to read what it does, what it needs
   and what it changes. **Project > Open in a code editor** opens the whole project there. Older projects get what it takes when they are opened.
 - **Everything that scripts can use has a description,** and so does each parameter.
+- **What ended the editor or a game no longer does:** a graphics driver that refuses a frame while the window changes its size, a script that fails while
+  it is made, a scene file with too few numbers, a button that a script removes while it is pressed, and bodies with impossible numbers.
+- **An export that fails** leaves the last one as it was. One broken scene no longer keeps the project's other scenes shut.
 
 ## 0.4.0
 

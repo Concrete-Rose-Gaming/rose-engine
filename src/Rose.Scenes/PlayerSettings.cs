@@ -45,8 +45,7 @@ internal sealed class PlayerSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path + ".new", Encoding.UTF8.GetString(ms.ToArray()));
-            File.Move(_path + ".new", _path, overwrite: true);
+            AtomicFile.WriteAllText(_path, Encoding.UTF8.GetString(ms.ToArray()));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Could not keep the settings: {ex.Message}"); }
     }

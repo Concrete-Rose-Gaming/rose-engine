@@ -34,6 +34,9 @@ internal sealed class Physics : IDisposable
         public bool New = true;
     }
 
+    /// <summary>Half the size of the biggest thing that the library can still work out the weight of. Nobody sees where a wider floor ends.</summary>
+    private const float Widest = 5e6f;
+
     private readonly Scene _scene;
     /// <summary>In one piece per step a pile of crates never stops swaying.</summary>
     private readonly World _world = new() { Gravity = new JVector(0, -Gravity, 0), SubstepCount = 4 };
@@ -114,7 +117,7 @@ internal sealed class Physics : IDisposable
         _parts.Clear();
         var back = Quaternion.Inverse(turn);
         foreach (var v in volumes)
-            _parts.Add(new Part(v.Collider, v.Form, v.Half, v.Radius, v.Reach, Round(Vector3.Transform(v.Center - position, back)), Round(back * v.Turn)));
+            _parts.Add(new Part(v.Collider, v.Form, Vector3.Min(v.Half, new Vector3(Widest)), MathF.Min(v.Radius, Widest), MathF.Min(v.Reach, Widest), Round(Vector3.Transform(v.Center - position, back)), Round(back * v.Turn)));
         if (!_parts.SequenceEqual(entry.Parts))
         {
             Vector3 balance = default;
@@ -188,11 +191,13 @@ internal sealed class Physics : IDisposable
         (entry.Position, entry.Turn) = (position, turn);
     }
 
+    private static float Number(float value, float otherwise, float least, float most) => float.IsFinite(value) ? Math.Clamp(value, least, most) : otherwise;
+
     /// <summary>Moved by physics.</summary>
     private void Release(Entry entry, Body body, Vector3 position, Quaternion turn, float unit, float seconds)
     {
         var rigid = entry.Rigid;
-        var mass = float.IsFinite(body.Mass) ? Math.Clamp(body.Mass, 0.01f, 10000) : 1;
+        var mass = Number(body.Mass, 1, 0.01f, 10000);
         if (rigid.MotionType != MotionType.Dynamic || entry.Mass != mass)
         {
             rigid.MotionType = MotionType.Dynamic;
@@ -202,13 +207,15 @@ internal sealed class Physics : IDisposable
         var allowed = (_scene.Is3D ? MotionAxes.Linear : MotionAxes.LinearX | MotionAxes.LinearY)
             | (!body.Tumbles ? MotionAxes.None : _scene.Is3D ? MotionAxes.Angular : MotionAxes.AngularZ);
         if (rigid.AllowedMotion != allowed) rigid.AllowedMotion = allowed;
-        rigid.Friction = MathF.Max(0, body.Friction);
-        rigid.Restitution = Math.Clamp(body.Bounce, 0, 1);
+        // A script may have divided by zero, and the library throws at that.
+        rigid.Friction = Number(body.Friction, 0.5f, 0, 1000);
+        rigid.Restitution = Number(body.Bounce, 0, 0, 1);
+        var weight = Number(body.Weight, 1, -1000, 1000);
         // Nothing rolls for ever.
-        var drag = Math.Clamp(1 - MathF.Exp(-MathF.Max(0, body.Drag) * seconds), 0, 1);
+        var drag = Math.Clamp(1 - MathF.Exp(-Number(body.Drag, 0, 0, 1e6f) * seconds), 0, 1);
         rigid.Damping = (drag, MathF.Max(drag, 0.01f));
-        rigid.AffectedByGravity = body.Weight != 0;
-        if (body.Weight != 0 && body.Weight != 1) rigid.AddForce(new JVector(0, -Gravity * (body.Weight - 1) * mass, 0), wakeup: false);
+        rigid.AffectedByGravity = weight != 0;
+        if (weight != 0 && weight != 1) rigid.AddForce(new JVector(0, -Gravity * (weight - 1) * mass, 0), wakeup: false);
 
         if (position != entry.Position || turn != entry.Turn)
         {
@@ -217,7 +224,7 @@ internal sealed class Physics : IDisposable
         }
         if (body.Velocity != entry.Velocity && float.IsFinite(body.Velocity.LengthSquared())) rigid.Velocity = body.Velocity * unit;
         // The library adds the fall of a step at the end of the one before, which a new body did not have.
-        if (entry.New) rigid.Velocity += new JVector(0, -Gravity * body.Weight * seconds, 0);
+        if (entry.New) rigid.Velocity += new JVector(0, -Gravity * weight * seconds, 0);
         entry.New = false;
         // Fast enough to jump over a wall between two steps: look at the whole way.
         rigid.EnableCcd = ((Vector3)rigid.Velocity).Length() * seconds > entry.Parts.Min(p => p.Form != Collisions.Form.Capsule ? MathF.Min(p.Half.X, MathF.Min(p.Half.Y, p.Half.Z)) : p.Radius);

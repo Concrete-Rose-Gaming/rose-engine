@@ -165,7 +165,7 @@ public sealed partial class ScreenText : ScreenItem
     private string Filled => Scene.Fill(Text);
 
     // Never quite 0, which would mean the whole screen.
-    internal override Vector2 Area => Vector2.Max(Scene.Host.Renderer?.Text.Measure(Filled, Style) ?? default, new Vector2(0.01f));
+    internal override Vector2 Area => Vector2.Max(Scene.Host.HasScreen ? Scene.Host.Renderer.Text.Measure(Filled, Style) : default, new Vector2(0.01f));
     internal override void DrawAt(in ScreenPainter p) => p.Text(Filled, p.Middle, new Vector2(0.5f), Style);
 }
 
@@ -274,25 +274,22 @@ public sealed partial class Button : ScreenItem
     [DataIgnore] private bool _connects;
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
-    internal string Game => Target.Length > 0 ? Target : Scene.OneGame;
-    internal override bool Usable => Does switch
-    {
-        ButtonAction.LoadGame => Scene.HasGame(Game),
-        ButtonAction.GoOnline or ButtonAction.MakeRoom or ButtonAction.JoinRoom => Scene.Connection == ConnectionState.Offline,
-        _ => true,
-    };
+    /// <summary>The target, also when a script set it to nothing.</summary>
+    internal string Aim => Target ?? "";
+    internal string Game => Aim.Length > 0 ? Aim : Scene.OneGame;
+    internal override bool Usable => ButtonActions.Usable(this, Scene);
 
     /// <summary>It is the one that says how it goes.</summary>
-    internal void Connects()
+    internal void Connects(Scene scene)
     {
-        foreach (var b in Scene.All<Button>()) b._connects = b == this;
+        foreach (var b in scene.All<Button>()) b._connects = b == this;
     }
 
     private string? Connecting => !_connects ? null : Scene.Connection == ConnectionState.Connecting ? ConnectingText : Scene.ConnectionProblem is { Length: > 0 } problem ? problem : null;
 
-    internal void Save()
+    internal void Save(Scene scene)
     {
-        if (Scene.SaveGame(Game)) _saved = Environment.TickCount64;
+        if (scene.SaveGame(Game)) _saved = Environment.TickCount64;
     }
 
     internal override void DrawAt(in ScreenPainter p)
@@ -302,7 +299,7 @@ public sealed partial class Button : ScreenItem
         var text = _saved != 0 && Environment.TickCount64 - _saved < 1500 ? SavedText : Scene.Menus.Waiting == this ? WaitingText : Connecting is { } says ? says : Scene.Fill(Text);
         var style = new TextStyle(TextSize) { Font = Font, Color = TextColor * faint, Align = TextAlign.Center };
         // Why it could not connect is longer than what the button is made for.
-        var wide = text == Connecting ? Scene.Host.Renderer!.Text.Measure(text, style with { Size = TextSize * p.Scale }).X + TextSize * p.Scale : 0;
+        var wide = text == Connecting ? Scene.Host.Renderer.Text.Measure(text, style with { Size = TextSize * p.Scale }).X + TextSize * p.Scale : 0;
         p.Box(p.Middle, p.Size with { X = Math.Max(p.Size.X, wide) }, (p.Lit ? LitColor : Color) * faint, Picture);
         p.Text(text, p.Middle, new Vector2(0.5f), style);
     }
@@ -431,7 +428,7 @@ public sealed partial class TextBox : ScreenItem
 
     public override void Start()
     {
-        if (Holds == TextBoxUse.PlayerName && Text.Length == 0) Text = Scene.LastPlayerName;
+        if (Holds == TextBoxUse.PlayerName && string.IsNullOrEmpty(Text)) Text = Scene.LastPlayerName;
     }
 
     internal override Vector2 Area => Vector2.Max(Size, Vector2.One);
@@ -442,10 +439,11 @@ public sealed partial class TextBox : ScreenItem
     /// <summary>As if the player had clicked it: for a chat that opens with a key.</summary>
     public void StartTyping() => Scene.Menus.Type(this);
 
-    internal void Begin() => _caret = Text.Length;
+    internal void Begin() => _caret = (Text ??= "").Length;
 
     internal void Edit(Typed typed)
     {
+        Text ??= ""; // a script may have set it to nothing
         _caret = Math.Clamp(_caret, 0, Text.Length);
         switch (typed.Key)
         {
@@ -485,12 +483,13 @@ public sealed partial class TextBox : ScreenItem
         var style = new TextStyle(TextSize) { Font = Font, Color = TextColor };
         var left = p.Middle - new Vector2(p.Size.X * 0.5f - 10 * p.Scale, 0);
         var width = p.Size.X / p.Scale - 20;
-        if (Text.Length == 0 && !IsTyping)
+        var written = Text ?? "";
+        if (written.Length == 0 && !IsTyping)
         {
             p.Text(Hint, left, new Vector2(0, 0.5f), style with { Color = TextColor with { W = TextColor.W * 0.45f } });
             return;
         }
-        var shown = Holds == TextBoxUse.Password ? new string('\u2022', Text.Length) : Text;
+        var shown = Holds == TextBoxUse.Password ? new string('\u2022', written.Length) : written;
         var caret = Math.Clamp(_caret, 0, shown.Length);
         // What is too long shows the part around where the player types.
         var from = 0;
@@ -501,7 +500,7 @@ public sealed partial class TextBox : ScreenItem
         if (IsTyping && Environment.TickCount64 / 500 % 2 == 0)
             p.Box(left + new Vector2(Wide(shown[from..caret]) * p.Scale + edge * 0.5f, 0), new Vector2(edge, TextSize * p.Scale), TextColor);
 
-        float Wide(string text) => text.Length == 0 ? 0 : Scene.Host.Renderer?.Text.Measure(text, style).X ?? 0;
+        float Wide(string text) => text.Length == 0 || !Scene.Host.HasScreen ? 0 : Scene.Host.Renderer.Text.Measure(text, style).X;
     }
 }
 

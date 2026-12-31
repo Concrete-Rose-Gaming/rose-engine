@@ -96,7 +96,7 @@ public sealed class GameProject
             if (Controls.Where(IsOwn).ToList() is { Count: > 0 } own) WriteControls(w, own);
             w.WriteEndObject();
         }
-        File.WriteAllText(path, Encoding.UTF8.GetString(ms.ToArray()) + "\n");
+        AtomicFile.WriteAllText(path, Encoding.UTF8.GetString(ms.ToArray()) + "\n");
     }
 
     /// <summary>Not just as every game has it.</summary>

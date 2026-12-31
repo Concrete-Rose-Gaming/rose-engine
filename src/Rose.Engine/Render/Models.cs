@@ -334,7 +334,7 @@ internal sealed unsafe class ModelRenderer : IDisposable
     private readonly GpuDevice _device;
     private readonly nint _vertexShader, _fragmentShader, _sampler;
     private readonly Dictionary<(SDL.GPUTextureFormat, Side, bool SeeThrough), nint> _pipelines = new();
-    private readonly InstanceBuffer _instances, _bones;
+    private readonly GrowingBuffer _instances, _bones;
     private readonly nint[] _storage = new nint[2];
     private readonly AssetStore _assets;
     private Texture? _white, _flat;
@@ -365,8 +365,8 @@ internal sealed unsafe class ModelRenderer : IDisposable
     public ModelRenderer(GpuDevice device, AssetStore assets, StagingUploader uploader)
     {
         (_device, _assets) = (device, assets);
-        _instances = new InstanceBuffer(device, "model instances");
-        _bones = new InstanceBuffer(device, "model bones");
+        _instances = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.GraphicsStorageRead, "model instances");
+        _bones = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.GraphicsStorageRead, "model bones");
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/model.vert"), "model.vert");

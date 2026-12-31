@@ -84,8 +84,8 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         if (_project is null || (Unattended && _lastBuild is not { Succeeded: true })) ExitCode = 1;
         if (_project is not null && start.Tool is { } tool && !RunTool(tool)) ExitCode = 1;
         if (_project is not null && (start.Export ?? start.ExportServer) is not null && !ToolsLetExport()) (start, ExitCode) = (start with { Export = null, ExportServer = null }, 1);
-        if (_project is not null && start.Export is { } output && !Attempt(() => Log.Info("Exported " + _project.Export(output, PlayerFolder, AppFolder)))) ExitCode = 1;
-        if (_project is not null && start.ExportServer is { } serverOutput && !Attempt(() => Log.Info("Exported " + _project.ExportServer(serverOutput, start.ServerFor is { } system ? Path.Combine(ServersFolder, system) : PlayerFolder)))) ExitCode = 1;
+        if (_project is not null && start.Export is { } output && !Attempt(() => Log.Info("Exported " + _project.Exporter.Export(output, PlayerFolder, AppFolder)))) ExitCode = 1;
+        if (_project is not null && start.ExportServer is { } serverOutput && !Attempt(() => Log.Info("Exported " + _project.Exporter.ExportServer(serverOutput, start.ServerFor is { } system ? Path.Combine(ServersFolder, system) : PlayerFolder)))) ExitCode = 1;
         if (start.Play) Play();
     }
 
@@ -215,6 +215,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         _frameOver = true;
     }
 
+    public bool WantsTextInput => _ui.WantsTextInput;
     public void Upload(StagingUploader uploader) => _ui.Upload(uploader);
     public void Draw(nint commandBuffer, nint renderPass, SDL.GPUTextureFormat format, uint width, uint height) => _ui.Draw(commandBuffer, renderPass, format, width, height);
     public void Dispose() => _ui.Dispose();
@@ -231,12 +232,28 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             action();
             return true;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or DataException or ArgumentException or NotSupportedException)
+        catch (Exception ex)
         {
-            Log.Error(ex.Message);
+            // Those that say what to do about it speak for themselves. For any other, somebody has to be able to find it.
+            var expected = ex is IOException or InvalidDataException or UnauthorizedAccessException or DataException or ArgumentException or NotSupportedException;
+            Log.Error(expected ? ex.Message : $"Something went wrong, and was not done: {ex}");
             _message = ex.Message;
             return false;
         }
+    }
+
+    /// <summary>Until a build that is under way has finished, well or not. <see cref="TakeBuild"/> says what went wrong.</summary>
+    private void WaitForBuild()
+    {
+        try { _building?.Wait(); }
+        catch (AggregateException) { }
+    }
+
+    /// <summary>Let a build that is under way finish, and ignore it: another one takes its place.</summary>
+    private void DropBuild()
+    {
+        WaitForBuild();
+        _building = null;
     }
 
     private static string PlayerFolder => Path.Combine(AppFolder, "Player");
@@ -246,8 +263,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private void OpenProject(EditorProject project)
     {
         // A build of the last project may still be writing: let it finish, and ignore it.
-        _building?.Wait();
-        _building = null;
+        DropBuild();
         Stop();
         StopAsking();
         _watcher?.Dispose();
@@ -268,9 +284,10 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         foreach (var note in new[] { _news, project.Note }) if (note is not null) Log.Info(note);
         _news = null;
         ApplyBuild(project.Build());
-        var first = project.SceneNames.Contains(project.Info.StartScene) ? project.Info.StartScene : project.SceneNames.FirstOrDefault();
-        if (first is null) NewScene("main", is3D: false);
-        else OpenScene(first);
+        // One broken scene must not keep the others shut.
+        var scenes = project.SceneNames.OrderByDescending(n => n == project.Info.StartScene).ToList();
+        if (scenes.Count == 0) NewScene("main", is3D: false);
+        else if (!scenes.Any(n => Attempt(() => OpenScene(n)))) Log.Error("None of the project's scenes can be read. The messages above say why.");
         FindUnsaved(project);
         Watch(project);
         _context.Window.Title = $"{project.Info.Name} - Rose Editor";
@@ -313,7 +330,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         if (_building is not { IsCompleted: true } done || _playing is not null || _history.IsOpen) return;
         _building = null;
         if (done.IsFaulted) Log.Error("The build failed: " + done.Exception!.InnerException!.Message);
-        else ApplyBuild(done.Result);
+        else Attempt(() => ApplyBuild(done.Result));
         if (!_buildAgain) return;
         _buildAgain = false;
         StartBuild();
@@ -398,7 +415,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         var camera = scene.Add("Camera");
         camera.Add<GameCamera>();
         if (is3D) (camera.Position, camera.Rotation, scene.Background) = (new Vector3(0, 4, -9), new Vector3(20, 0, 0), new Vector3(0.62f, 0.75f, 0.88f));
-        File.WriteAllText(path, SceneFile.Write(scene));
+        AtomicFile.WriteAllText(path, SceneFile.Write(scene));
         OpenScene(name);
     }
 
@@ -409,12 +426,9 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         ToolsBeforeSave();
         return Attempt(() =>
         {
-            // Through a second file, so a full disk or a crash never leaves half a scene.
             var path = _isPrefab ? _project.PrefabFile(_scene.Name) : Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
             if (_isPrefab) TidyPrefab();
-            var temporary = path + ".tmp";
-            File.WriteAllText(temporary, SceneFile.Write(_scene));
-            File.Move(temporary, path, overwrite: true);
+            AtomicFile.WriteAllText(path, SceneFile.Write(_scene));
             _history.MarkSaved();
             _previews.Changed(path);
             if (_isPrefab)
@@ -450,7 +464,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         var wanted = name;
         for (var n = 2; File.Exists(Path.Combine(_project!.Prefabs, name + Prefabs.Extension)); n++) name = $"{wanted} {n}";
         Interlocked.Exchange(ref _prefabSaved, Environment.TickCount64);
-        File.WriteAllText(Path.Combine(_project.Prefabs, name + Prefabs.Extension), SceneFile.WritePrefab(o));
+        AtomicFile.WriteAllText(Path.Combine(_project.Prefabs, name + Prefabs.Extension), SceneFile.WritePrefab(o));
         _host.Prefabs.Forget();
         var all = WithHanging([o]);
         _history.Do($"Make prefab {name}", all, () =>
@@ -487,10 +501,10 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         }
         if (_building is not null || _filesChanged != 0 || _lastBuild is not { Succeeded: true })
         {
-            _building?.Wait();
-            (_building, _buildAgain) = (null, false);
+            DropBuild();
+            _buildAgain = false;
             Interlocked.Exchange(ref _filesChanged, 0);
-            ApplyBuild(_project.Build());
+            if (!Attempt(() => ApplyBuild(_project.Build()))) return;
         }
         if (_problems.Count > 0)
         {
@@ -542,12 +556,12 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private void Export(string folder) => Export(p => p.Export(folder, PlayerFolder, AppFolder));
     private void ExportServer(string folder, string playerFolder) => Export(p => p.ExportServer(folder, playerFolder));
 
-    private void Export(Func<EditorProject, string> export)
+    private void Export(Func<GameExporter, string> export)
     {
         if (_project is not { } project || _exporting is not null || !ToolsLetExport() || !SaveAll()) return;
-        _building?.Wait();
+        WaitForBuild();
         Log.Info("Exporting...");
-        _exporting = Task.Run(() => export(project));
+        _exporting = Task.Run(() => export(project.Exporter));
     }
 
     private void Dropped(string file)

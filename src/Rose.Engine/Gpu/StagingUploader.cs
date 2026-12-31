@@ -51,14 +51,24 @@ public sealed unsafe class StagingUploader : IDisposable
     {
         if (data.IsEmpty) return;
         // Keep each region 16-byte aligned inside the transfer buffer.
-        var offset = (_used + 15) & ~15;
+        var offset = (int)NextOffset(_used, data.Length);
         var needed = offset + data.Length;
         if (needed > _scratch.Length)
-            Array.Resize(ref _scratch, Math.Max(needed, _scratch.Length * 2));
+            Array.Resize(ref _scratch, (int)Math.Min(Array.MaxLength, Math.Max(needed, _scratch.Length * 2L)));
         data.CopyTo(_scratch.AsSpan(offset));
         _used = needed;
         _pending.Add(p with { SrcOffset = offset });
     }
+
+    /// <summary>Where the next bytes go. Throws when they are more than one frame can take.</summary>
+    internal static long NextOffset(int used, int length)
+    {
+        var offset = (used + 15L) & ~15L;
+        return offset + length <= Array.MaxLength ? offset : throw new InvalidOperationException("More than 2 GB would go to the graphics card in one frame. Load less at once.");
+    }
+
+    /// <summary>What one big texture needed is not kept for the small things of every frame.</summary>
+    private const int KeepAtMost = 64 * 1024 * 1024;
 
     /// <summary>Record every queued upload into one copy pass on <paramref name="commandBuffer"/>.</summary>
     /// <param name="commandBuffer">The SDL command buffer of this frame.</param>
@@ -90,15 +100,18 @@ public sealed unsafe class StagingUploader : IDisposable
         SDL.EndGPUCopyPass(pass);
         _pending.Clear();
         _used = 0;
+        if (_scratch.Length > KeepAtMost) _scratch = new byte[64 * 1024];
+        if (_transferSize > KeepAtMost) Dispose(); // SDL frees it once the card is done with it
     }
 
     private void EnsureTransferBuffer(uint size)
     {
         if (_transfer != 0 && _transferSize >= size) return;
-        if (_transfer != 0) SDL.ReleaseGPUTransferBuffer(_device.Handle, _transfer);
-        _transferSize = Math.Max(size, Math.Max(_transferSize * 2, 64 * 1024));
-        var info = new SDL.GPUTransferBufferCreateInfo { Usage = SDL.GPUTransferBufferUsage.Upload, Size = _transferSize };
+        var bigger = Math.Max(size, Math.Max(_transferSize * 2, 64 * 1024));
+        Dispose();
+        var info = new SDL.GPUTransferBufferCreateInfo { Usage = SDL.GPUTransferBufferUsage.Upload, Size = bigger };
         _transfer = Sdl.Check(SDL.CreateGPUTransferBuffer(_device.Handle, in info), "SDL_CreateGPUTransferBuffer");
+        _transferSize = bigger;
     }
 
     /// <summary>Free its memory on the graphics card.</summary>
@@ -106,6 +119,6 @@ public sealed unsafe class StagingUploader : IDisposable
     {
         if (_transfer == 0) return;
         SDL.ReleaseGPUTransferBuffer(_device.Handle, _transfer);
-        _transfer = 0;
+        (_transfer, _transferSize) = (0, 0);
     }
 }

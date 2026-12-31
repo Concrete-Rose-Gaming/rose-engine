@@ -1,11 +1,10 @@
-using Rose.Gpu;
 using Rose.Platform;
 using SDL3;
 
-namespace Rose.Render;
+namespace Rose.Gpu;
 
-/// <summary>A storage buffer of per-instance data, rewritten every frame and grown when it runs out.</summary>
-internal sealed class InstanceBuffer(GpuDevice device, string name) : IDisposable
+/// <summary>A buffer on the graphics card that is filled anew every frame, and replaced by a bigger one when it runs out.</summary>
+internal sealed class GrowingBuffer(GpuDevice device, SDL.GPUBufferUsageFlags usage, string name) : IDisposable
 {
     private uint _capacity;
 
@@ -15,9 +14,11 @@ internal sealed class InstanceBuffer(GpuDevice device, string name) : IDisposabl
     {
         if (Handle == 0 || _capacity < data.Length)
         {
-            Dispose();
             var capacity = Math.Max((uint)data.Length, Math.Max(_capacity * 2, 64 * 1024));
-            var info = new SDL.GPUBufferCreateInfo { Usage = SDL.GPUBufferUsageFlags.GraphicsStorageRead, Size = capacity };
+            // Nothing is left to free twice if there is no room for the bigger one.
+            uploader.Forget(Handle);
+            Dispose();
+            var info = new SDL.GPUBufferCreateInfo { Usage = usage, Size = capacity };
             Handle = Sdl.Check(SDL.CreateGPUBuffer(device.Handle, in info), $"SDL_CreateGPUBuffer({name})");
             _capacity = capacity;
         }
@@ -27,6 +28,6 @@ internal sealed class InstanceBuffer(GpuDevice device, string name) : IDisposabl
     public void Dispose()
     {
         if (Handle != 0) SDL.ReleaseGPUBuffer(device.Handle, Handle);
-        Handle = 0;
+        (Handle, _capacity) = (0, 0);
     }
 }

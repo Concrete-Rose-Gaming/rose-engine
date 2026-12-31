@@ -28,10 +28,11 @@ internal sealed class StateList(Scene scene) : IDataVisitor
     /// <summary>Objects and components are remembered by number: 12, or 12/0 for the first component of object 12.</summary>
     public void Field(string label, ref string value)
     {
-        value ??= "";
-        var parts = value.Split('/');
+        // Only looked at: what a script has left empty stays so.
+        var text = value ?? "";
+        var parts = text.Split('/');
         var known = parts.Length <= 2 && parts.All(p => int.TryParse(p, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)) ? scene.ById(int.Parse(parts[0], CultureInfo.InvariantCulture)) : null;
-        Add(label, known is null ? value.Length == 0 ? "(nothing)" : value : $"{value} ({known.Name})");
+        Add(label, known is null ? text.Length == 0 ? "(nothing)" : text : $"{text} ({known.Name})");
     }
 
     public void Struct<T>(string label, ref T value) where T : struct, IDataStruct<T>
@@ -43,11 +44,11 @@ internal sealed class StateList(Scene scene) : IDataVisitor
 
     public void List<T>(string label, ref List<T> list, ItemVisitor<T> item)
     {
-        list ??= new List<T>();
-        Add(label, list.Count == 1 ? "1 thing" : $"{list.Count} things");
-        for (var i = 0; i < Math.Min(list.Count, 20); i++)
+        var things = list ?? [];
+        Add(label, things.Count == 1 ? "1 thing" : $"{things.Count} things");
+        for (var i = 0; i < Math.Min(things.Count, 20); i++)
         {
-            var copy = list[i];
+            var copy = things[i];
             item(this, $"  {i}", ref copy);
         }
     }

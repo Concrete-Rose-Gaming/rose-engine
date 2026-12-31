@@ -165,6 +165,8 @@ public static class Aseprite
         }
     }
 
+    internal const int MostNested = 256;
+
     private static Layer ReadLayer(ref Reader r, bool opacityValid, bool groupOpacityValid, bool hasUuid, List<int> parents, int index)
     {
         int flags = r.U16(), type = r.U16(), level = r.U16();
@@ -176,6 +178,8 @@ public static class Aseprite
         if (type == 2) r.U32(); // tileset index
         if (hasUuid) r.Skip(16);
         if (!opacityValid || (type == 1 && !groupOpacityValid)) opacity = 255;
+        // Groups are drawn by a function that calls itself, and one that is called too deep ends the program.
+        if (level > MostNested) throw new InvalidDataException($"layer '{name}' is in more than {MostNested} groups inside each other");
         if (level > parents.Count) throw new InvalidDataException($"layer '{name}' is nested deeper than its parent group");
         var parent = level == 0 ? -1 : parents[level - 1];
         if (parent >= 0 && parent >= index) throw new InvalidDataException($"layer '{name}' has an invalid parent");
