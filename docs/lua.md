@@ -3,8 +3,8 @@
 A script can be written in Lua instead of C#. A game can have both, and they work together. A script in Lua is a component like any other: it shows in
 the Inspector, is saved with the scene, and works in saved games, in [games online](online.md), in finished games and on servers.
 
-**Project > New script** makes one: choose **Lua** there. It is compiled when you save it. If something is wrong, the line and the reason show beside
-the **Save** button and in the **Console**, and the game keeps the last scripts that worked.
+**Project > New script** makes one: choose **Lua** there. It is compiled when you save it. If something is wrong, the line and the reason show behind
+that line and in the **Console**, and the game keeps the last scripts that worked.
 
 [Scripts](scripts.md) is the same for C#. Classes, methods and fields of the engine have the same names in both languages.
 

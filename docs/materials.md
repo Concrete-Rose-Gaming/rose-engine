@@ -1,6 +1,6 @@
 # Materials
 
-A material says what things in a 3D scene are made of. **New material** in **Content** makes one. Click it, and the Inspector shows it on a ball, to
+A material says what things in a 3D scene are made of. **New > New material** in **Content** makes one. Click it, and the Inspector shows it on a ball, to
 change it there:
 
 - a colour, or a picture and how big the picture is in the scene

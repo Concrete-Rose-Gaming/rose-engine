@@ -3,9 +3,9 @@
 A shader is a small program for the graphics card that works out every pixel. With one of your own you can change the whole picture of a camera: an
 old television, heat over a desert, being under water. For glow and colours alone, [Camera Effects](cameras.md) needs no shader.
 
-1. Press **New shader...** in Content and give it a name. It opens in the editor.
+1. Press **New** in Content, choose **New shader**, and give it a name. It opens in the editor.
 2. Add a **Picture Shader** to the camera's object and choose the shader in it.
-3. Change the shader and save it with Ctrl+S. The picture changes a moment later. A mistake is shown over the text, with its line.
+3. Change the shader and save it with Ctrl+S. The picture changes a moment later. A mistake is shown behind its line.
 
 While the camera is selected you see it in the corner of a 3D scene view, and everywhere when you play. Texts, buttons and menus on the screen are not
 changed. Several Picture Shaders on one camera are done one after another.

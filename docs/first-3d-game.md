@@ -59,7 +59,7 @@ public partial class Plate : Behaviour
 }
 ```
 
-4. Save it, and add it to the plate. Its **Opens** field has the name of the door.
+4. Save it, press **Scene** at the top left to get back from the code, and add it to the plate. Its **Opens** field has the name of the door.
 
 ## 6. Something to climb and something to push
 
@@ -70,7 +70,7 @@ public partial class Plate : Behaviour
 ## 7. Light and materials
 
 1. Click an empty place in the scene. The Inspector shows the scene itself: tick **Realistic light**, and drag **Sun** to move the shadows.
-2. In **Content**, press **New material** and call it `Gold`. Choose a yellow **Color**, set **Metallic** to 1 and **Roughness** to 0.3.
+2. In **Content**, press **New**, choose **New material** and call it `Gold`. Choose a yellow **Color**, set **Metallic** to 1 and **Roughness** to 0.3.
 3. Drag it from Content onto the plate.
 
 There is more about them in [Materials](materials.md).

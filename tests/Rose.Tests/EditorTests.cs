@@ -240,7 +240,7 @@ public sealed class EditorTests : IDisposable
         Assert.True(history.Unsaved);
     }
 
-    private static string Template(string kind) => Path.Combine(AppContext.BaseDirectory, "Built", "Editor", "Templates", kind);
+    internal static string Template(string kind) => Path.Combine(AppContext.BaseDirectory, "Built", "Editor", "Templates", kind);
 
     [Fact]
     public void EveryStarterProjectBuildsAndItsScenesKnowEveryScript()
