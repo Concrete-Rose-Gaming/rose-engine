@@ -32,8 +32,8 @@ internal sealed class NetworkPanel(NetClient net, Action? more)
         }
         if (_watch.Elapsed.TotalSeconds >= 1) Measure(_watch.Elapsed.TotalSeconds);
 
-        ImGui.Text($"{net.State}, client {net.ClientId}, round trip {net.RoundTripMs} ms");
-        ImGui.Text($"{_snapshots:0.#} of {net.ServerTickRate:0.#} snapshots a second{(_lost > 0 ? $", {_lost:0.#} lost" : "")}");
+        ImGui.TextUnformatted($"{net.State}, client {net.ClientId}, round trip {net.RoundTripMs} ms");
+        ImGui.TextUnformatted($"{_snapshots:0.#} of {net.ServerTickRate:0.#} snapshots a second{(_lost > 0 ? $", {_lost:0.#} lost" : "")}");
         Lines("in", _in);
         Lines("out", _out);
 
@@ -69,7 +69,7 @@ internal sealed class NetworkPanel(NetClient net, Action? more)
             ImGui.TextUnformatted($"{row.KBPerSecond:0.00}");
         }
         ImGui.EndTable();
-        ImGui.TextDisabled("without what goes around each packet");
+        SafeText.Faint("without what goes around each packet");
     }
 
     private static string NameOf(NetTraffic.Kind kind) => $"{(kind.IsOut ? "out" : "in"),-3} {kind.Name[(kind.Name.LastIndexOf('.') + 1)..]}";
@@ -91,7 +91,7 @@ internal sealed class NetworkPanel(NetClient net, Action? more)
         if (ImGui.SliderFloat("lost", ref loss, 0, 50, "%.0f %%")) link.Loss = loss / 100;
         if (ImGui.SliderInt("late", ref delay, 0, 500, "%d ms")) link.DelayMs = delay;
         if (ImGui.SliderInt("uneven", ref jitter, 0, 200, "%d ms")) link.JitterMs = jitter;
-        ImGui.TextDisabled("only what this client sends");
+        SafeText.Faint("only what this client sends");
     }
 
     private void Remember()
