@@ -6,9 +6,9 @@ using Rose.Scenes;
 namespace Rose.Editor;
 
 /// <summary>The Speed panel: what each frame of the game costs, and which components cost it.</summary>
-internal sealed unsafe partial class EditorApp
+internal sealed class SpeedPanel(Render.Renderer renderer)
 {
-    private const string SpeedPanel = "Speed";
+    public const string Title = "Speed";
 
     private readonly record struct ComponentCost(string Name, bool Script, float Ms, int Calls, long Bytes);
 
@@ -28,35 +28,54 @@ internal sealed unsafe partial class EditorApp
     private FrameCost? _frame, _chosenFrame;
     private long _updating, _drawing, _panels;
     private int _measured;
-    private bool _speedShown, _frameOver;
+    private bool _shown, _frameOver;
 
     /// <summary>Called by whatever comes first in a frame: the last one is complete now, with what showing it took.</summary>
-    private void BeginFrameCost()
+    public void BeginFrame(ScenePlayer? playing, bool paused)
     {
         if (!_frameOver) return;
         _frameOver = false;
-        if (_frame is { } f && _playing?.Timings is { } timings)
+        if (_frame is { } f && playing?.Timings is { } timings)
         {
-            var (total, waiting) = _context.Renderer.TimeLastFrame;
+            var (total, waiting) = renderer.TimeLastFrame;
             f.Physics = Ms(timings.Physics);
             // All of an update or a draw, so that going through the objects counts as well as what they do.
             f.Scripts = MathF.Max(0, Ms(_updating) - f.Physics);
             f.Drawing = Ms(_drawing);
             f.Rendering = (float)((total - waiting) * 1000);
             f.Editor = Ms(_panels);
-            f.DrawCalls = _context.Renderer.DrawCallsLastFrame;
-            f.Components = timings.Take().Select(c => new ComponentCost(Spaced(c.Component), c.Script, Ms(c.Cost.Ticks), c.Cost.Calls, c.Cost.Bytes)).OrderByDescending(c => c.Ms).ToArray();
+            f.DrawCalls = renderer.DrawCallsLastFrame;
+            f.Components = timings.Take().Select(c => new ComponentCost(EditorApp.Spaced(c.Component), c.Script, Ms(c.Cost.Ticks), c.Cost.Calls, c.Cost.Bytes)).OrderByDescending(c => c.Ms).ToArray();
             f.Bytes = f.Components.Sum(c => c.Bytes);
             // A game takes longer over its first frames, while everything is loaded and compiled: that says nothing about the rest.
             if (++_measured > 10) _frames.Add(f);
             if (_frames.Count > FramesKept) _frames.RemoveAt(0);
         }
-        var measure = _speedShown && _playing is not null && !_paused;
+        var measure = _shown && playing is not null && !paused;
+        _shown = false; // until it is drawn again
         _frame = measure ? new FrameCost() : null;
-        if (_playing is not null) _playing.Timings = measure ? _playing.Timings ?? new SceneTimings() : null;
+        if (playing is not null) playing.Timings = measure ? playing.Timings ?? new SceneTimings() : null;
         (_updating, _drawing, _panels) = (0, 0, 0);
 
         static float Ms(long ticks) => (float)(ticks * 1000.0 / Stopwatch.Frequency);
+    }
+
+    /// <summary>An update of the game.</summary>
+    public void Updating(Action what) => Clock(ref _updating, what);
+    /// <summary>The game being drawn.</summary>
+    public void Drawing(Action what) => Clock(ref _drawing, what);
+    /// <summary>The panels of the editor, which end a frame.</summary>
+    public void DrawingPanels(Action what)
+    {
+        Clock(ref _panels, what);
+        _frameOver = true;
+    }
+
+    /// <summary>Another game begins.</summary>
+    public void Clear()
+    {
+        (_frame, _chosenFrame, _measured) = (null, null, 0);
+        _frames.Clear();
     }
 
     /// <summary>Do something and add the time it took to <paramref name="total"/>.</summary>
@@ -75,13 +94,15 @@ internal sealed unsafe partial class EditorApp
         ("Rendering", "Handing the picture to the graphics card. How long the card itself takes is not known here.", new(0.75f, 0.55f, 0.95f, 1), f => f.Rendering),
     ];
 
-    private void DrawSpeed()
+    /// <summary>True if one frame was chosen to look at, for which the game has to stand still.</summary>
+    public bool Draw(bool playing)
     {
-        _speedShown = true;
+        _shown = true;
+        var chosen = false;
         if (_frames.Count == 0)
         {
-            Ui.Nothing(Icon.Speed, _playing is null ? "Nothing measured yet" : "Measuring", _playing is null ? "Play the game with this panel open, and it shows what takes the time." : "It takes a few frames.");
-            return;
+            Ui.Nothing(Icon.Speed, !playing ? "Nothing measured yet" : "Measuring", !playing ? "Play the game with this panel open, and it shows what takes the time." : "It takes a few frames.");
+            return false;
         }
         if (_chosenFrame is not null && !_frames.Contains(_chosenFrame)) _chosenFrame = null;
         var recent = _frames.Skip(Math.Max(0, _frames.Count - 60)).ToList();
@@ -126,7 +147,7 @@ internal sealed unsafe partial class EditorApp
             if (i >= 0 && i < _frames.Count)
             {
                 Ui.TipNow($"{_frames[i].Game:0.0} ms. Click to see what took it.");
-                if (ImGui.IsItemActive()) (_chosenFrame, _paused) = (_frames[i], true);
+                if (ImGui.IsItemActive()) (_chosenFrame, chosen) = (_frames[i], true);
             }
         }
 
@@ -143,7 +164,7 @@ internal sealed unsafe partial class EditorApp
         Ui.Faint($"(the editor itself {shown.Average(f => f.Editor):0.0})");
         Ui.Tip("Not in the bars: a finished game does not have it");
 
-        if (!ImGui.BeginTable("costs", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerV)) return;
+        if (!ImGui.BeginTable("costs", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerV)) return chosen;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Component", ImGuiTableColumnFlags.WidthStretch, 3);
         ImGui.TableSetupColumn("ms a frame", ImGuiTableColumnFlags.WidthStretch, 1);
@@ -166,70 +187,8 @@ internal sealed unsafe partial class EditorApp
             ImGui.TextUnformatted(Bytes(c.Bytes));
         }
         ImGui.EndTable();
+        return chosen;
 
         static string Bytes(double n) => n < 1 ? "none" : n < 1024 ? $"{n:0} bytes" : n < 1024 * 1024 ? $"{n / 1024:0.0} KB" : $"{n / 1024 / 1024:0.0} MB";
-    }
-
-    // ---- over the running game ----
-
-    private bool _showColliders;
-
-    /// <summary>What scripts show with Debug, colliders if they are asked for, and what is selected.</summary>
-    private void DrawOverGame()
-    {
-        var scene = _playing!.Scene;
-        var draw = ImGui.GetBackgroundDrawList();
-        draw.PushClipRect(_viewMin, _viewMin + _viewSize);
-        if (_showColliders)
-            foreach (var o in scene.Objects)
-                if (o.ActiveInScene && !_selected.Contains(o.Id))
-                    foreach (ref readonly var v in Collisions.VolumesOf(o)) Outline(draw, v, ImGui.GetColorU32(new Vector4(0.35f, 0.95f, 0.5f, 0.6f)));
-        foreach (var o in scene.Objects)
-            if (_selected.Contains(o.Id)) DrawMarks(draw, o);
-        foreach (var l in scene.Debug.Lines) Line3(draw, l.From, l.To, ImGui.GetColorU32(l.Color), 2);
-        foreach (var t in scene.Debug.Texts)
-            if (InFront(t.At)) Shaded(draw, ToScreen(t.At), t.Text, ImGui.GetColorU32(t.Color));
-        if (scene.Debug.Values.Count > 0)
-        {
-            var line = ImGui.GetTextLineHeightWithSpacing();
-            var names = scene.Debug.Values.Keys.Max(k => ImGui.CalcTextSize(k).X);
-            var from = _viewMin + new Vector2(12, _viewSize.Y - 12 - line * scene.Debug.Values.Count);
-            draw.AddRectFilled(from - new Vector2(6), from + new Vector2(names + 16 + scene.Debug.Values.Values.Max(v => ImGui.CalcTextSize(v).X) + 6, line * scene.Debug.Values.Count + 4), 0xA0000000, 4);
-            foreach (var (name, value) in scene.Debug.Values)
-            {
-                draw.AddText(from, 0xFFB0B0B0, name);
-                draw.AddText(from + new Vector2(names + 16, 0), 0xFFFFFFFF, value);
-                from.Y += line;
-            }
-        }
-        draw.PopClipRect();
-        // The mouse is the game's while it runs, and ours while it stands still.
-        var io = ImGui.GetIO();
-        if (_paused && !io.WantCaptureMouse && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && io.MousePos.X >= _viewMin.X && io.MousePos.Y >= _viewMin.Y && io.MousePos.X < _viewMin.X + _viewSize.X && io.MousePos.Y < _viewMin.Y + _viewSize.Y)
-            Select(Pick(io.MousePos));
-
-        static void Shaded(ImDrawListPtr draw, Vector2 at, string text, uint color)
-        {
-            draw.AddText(at + Vector2.One, 0xC0000000, text);
-            draw.AddText(at, color, text);
-        }
-    }
-
-    // ---- what a script remembers ----
-
-    /// <summary>The private fields of a script while it runs, to read.</summary>
-    private void DrawRemembered(Behaviour b)
-    {
-        var list = new StateList(_playing!.Scene);
-        if (b is Rose.Scripting.LuaBehaviour lua) list.Lines.AddRange(lua.Remembered);
-        else b.VisitState(list);
-        if (list.Lines.Count == 0 || !ImGui.TreeNodeEx("Remembers")) return;
-        foreach (var (name, value) in list.Lines)
-        {
-            Ui.Faint(name);
-            ImGui.SameLine();
-            ImGui.TextUnformatted(value);
-        }
-        ImGui.TreePop();
     }
 }

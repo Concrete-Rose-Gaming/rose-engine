@@ -35,6 +35,10 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private readonly Settings _settings = Settings.Load();
 
     private ConsolePanel _console = null!;
+    private SpeedPanel _speed = null!;
+    private HelpWindow? _help;
+    private HelpWindow Help => _help ??= new HelpWindow(Path.Combine(AppFolder, "Help"), _toasts);
+    private void ShowHelp(string page = "index", string? heading = null) => Help.Show(page, heading);
     private readonly Toasts _toasts = new();
 
     /// <summary>1 when something asked for on the command line did not work.</summary>
@@ -58,6 +62,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             return false;
         };
         _console = new ConsolePanel(EditNamed);
+        _speed = new SpeedPanel(context.Renderer);
         Log.Sink = (level, text) =>
         {
             (level >= LogLevel.Warn ? Console.Error : Console.Out).WriteLine(text);
@@ -85,21 +90,21 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
 
     public void FixedUpdate(in Time time)
     {
-        BeginFrameCost();
+        _speed.BeginFrame(_playing, _paused);
         var step = time.Fixed;
-        if (_playing is { } playing && (!_paused || _step)) Clock(ref _updating, () => playing.FixedUpdate(step));
+        if (_playing is { } playing && (!_paused || _step)) _speed.Updating(() => playing.FixedUpdate(step));
     }
 
     public void Update(in Time time)
     {
-        BeginFrameCost();
+        _speed.BeginFrame(_playing, _paused);
         // A step is one frame: too short to be a sound.
         _context.Audio.Paused = _playing is not null && _paused;
         if (_paused) _context.Input.HoldsMouse = false;
         if (_playing is not null && (!_paused || _step))
         {
             var (playing, delta) = (_playing, _step ? 1f / 60f : time.Delta);
-            Clock(ref _updating, () => playing.Update(delta));
+            _speed.Updating(() => playing.Update(delta));
             _step = false;
             if (_stopping) Stop();
         }
@@ -130,7 +135,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     public void Render(in Time time, Render.Renderer renderer)
     {
         _previews.Make(renderer);
-        if (_playing is { } playing) Clock(ref _drawing, playing.Draw);
+        if (_playing is { } playing) _speed.Drawing(playing.Draw);
         else if (_showCode) renderer.ClearColor = Theme.Window; // the code covers the scene
         else if (_scene is not null)
         {
@@ -202,17 +207,18 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
 
     public void Frame(in Time time)
     {
-        var since = System.Diagnostics.Stopwatch.GetTimestamp();
         // While the game has the mouse, it is not over any panel.
         if (_context.Input.HoldsMouse) _ui.IO.ConfigFlags |= ImGuiConfigFlags.NoMouse;
         else _ui.IO.ConfigFlags &= ~ImGuiConfigFlags.NoMouse;
-        _ui.NewFrame(time.Delta);
-        Shortcuts();
-        Pose();
-        DrawLayout();
-        _ui.EndFrame();
-        _panels = System.Diagnostics.Stopwatch.GetTimestamp() - since;
-        _frameOver = true;
+        var delta = time.Delta;
+        _speed.DrawingPanels(() =>
+        {
+            _ui.NewFrame(delta);
+            Shortcuts();
+            Pose();
+            DrawLayout();
+            _ui.EndFrame();
+        });
     }
 
     public bool WantsTextInput => _ui.WantsTextInput;
@@ -477,8 +483,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         _host.Connection = _trial.Connection;
         if (_players > 1) _trial.Begin(_players, FirstOnline(), _context.Window.Handle);
         (_paused, _stopping) = (false, false);
-        (_frame, _chosenFrame, _measured) = (null, null, 0);
-        _frames.Clear();
+        _speed.Clear();
         _context.Input.ReleaseAll();
         ImGui.SetWindowFocus((string?)null!);
     }
