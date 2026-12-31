@@ -37,8 +37,8 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     private Task<string>? _exporting;
     private readonly Settings _settings = Settings.Load();
 
-    private readonly List<(LogLevel Level, string Text)> _console = new();
-    private readonly Lock _consoleGate = new();
+    private ConsolePanel _console = null!;
+    private readonly Toasts _toasts = new();
 
     /// <summary>1 when something asked for on the command line did not work.</summary>
     public int ExitCode { get; private set; }
@@ -60,14 +60,11 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             AskToSave(context.Quit);
             return false;
         };
+        _console = new ConsolePanel(EditNamed);
         Log.Sink = (level, text) =>
         {
             (level >= LogLevel.Warn ? Console.Error : Console.Out).WriteLine(text);
-            lock (_consoleGate)
-            {
-                _console.Add((level, text));
-                if (_console.Count > 2000) _console.RemoveRange(0, 500);
-            }
+            _console.Add(level, text);
             if (level == LogLevel.Error) _showConsole = true;
         };
         _host = new SceneHost(context) { Quit = () => _stopping = true, ShowsDebug = true };
@@ -122,9 +119,14 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             if (export.IsCompletedSuccessfully)
             {
                 Log.Info("Exported " + export.Result);
+                _toasts.Done("Exported");
                 SDL.OpenURL(new Uri(Path.GetDirectoryName(export.Result)!).AbsoluteUri);
             }
-            else Log.Error("Not exported: " + export.Exception!.InnerException!.Message);
+            else
+            {
+                _toasts.Failed("Not exported. The Console says why.");
+                Log.Error("Not exported: " + export.Exception!.InnerException!.Message);
+            }
         }
     }
 
@@ -132,6 +134,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     {
         _previews.Make(renderer);
         if (_playing is { } playing) Clock(ref _drawing, playing.Draw);
+        else if (_showCode) renderer.ClearColor = Theme.Window; // the code covers the scene
         else if (_scene is not null)
         {
             _looked = _scene.Is3D && Selection.LastOrDefault() is { } s && s.Get<GameCamera>() is { } camera ? camera : null;
@@ -149,7 +152,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             RunSelectedParticles(time.Delta);
             DrawPosed(() => _scene.Draw(editing: true, CannotDraw));
         }
-        else renderer.ClearColor = new Vector4(0.10f, 0.09f, 0.12f, 1);
+        else renderer.ClearColor = Theme.Window;
     }
 
     /// <summary>The selected camera, whose picture shows in the corner of a 3D scene.</summary>
@@ -221,7 +224,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
 
     // ---- projects ----
 
-    private bool UnsavedWork => _project is not null && (_history.Unsaved || _openScripts.Any(s => s.Unsaved) || _unsavedData.Count > 0);
+    private bool UnsavedWork => _project is not null && (_history.Unsaved || Code.Unsaved || _unsavedData.Count > 0);
 
     /// <summary>Do something that reads or writes files, and put what went wrong in the console instead of ending the program.</summary>
     private bool Attempt(Action action)
@@ -260,11 +263,12 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         (_openTools, _showPlugins) = (new(StringComparer.Ordinal), false);
         _host.Saves.Folder = project.Saves;
         _host.Controls.Define(project.Info.Controls);
-        _openScripts.Clear();
+        Code.CloseAll();
+        (_showCode, _backToCode) = (false, false);
         _unsavedData.Clear();
         (_selectedData, _selectedAsset) = (null, null);
         _settings.Opened(project.Root);
-        lock (_consoleGate) _console.Clear();
+        _console.Clear();
         foreach (var note in new[] { _news, project.Note }) if (note is not null) Log.Info(note);
         _news = null;
         ApplyBuild(project.Build());
@@ -407,7 +411,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
     {
         if (_project is null || _scene is null) return true;
         ToolsBeforeSave();
-        return Attempt(() =>
+        var saved = Attempt(() =>
         {
             // Through a second file, so a full disk or a crash never leaves half a scene.
             var path = _isPrefab ? _project.PrefabFile(_scene.Name) : Path.Combine(_project.Scenes, _scene.Name + SceneFile.Extension);
@@ -423,13 +427,16 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
                 _host.Prefabs.Forget();
             }
             KeepUnsaved();
-            foreach (var s in _openScripts.Where(s => s.Unsaved)) s.Save();
+            foreach (var d in Code.Documents.Where(d => d.Unsaved)) d.Save();
             foreach (var id in _unsavedData.ToList())
             {
                 _host.Data.Save(_host.Data.Load(id));
                 _unsavedData.Remove(id);
             }
         });
+        if (saved) _toasts.Done("Saved");
+        else _toasts.Failed("Not saved. The Console says why.");
+        return saved;
     }
 
     /// <summary>A prefab is one object: what was added beside it is hung on it.</summary>
@@ -478,7 +485,7 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         CommitInspector();
         KeepUnsaved();
         // Play what the files say now, not what the last build saw.
-        foreach (var s in _openScripts.Where(s => s.Unsaved)) if (!Attempt(s.Save)) return;
+        foreach (var d in Code.Documents.Where(d => d.Unsaved)) if (!Attempt(d.Save)) return;
         // Other players' windows read files as well.
         if (_players > 1 && _unsavedData.Count > 0)
         {
@@ -499,6 +506,8 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
             return;
         }
         StopAsking();
+        _backToCode = _showCode;
+        ShowCode(false);
         // The game changes a copy; stopping goes back to the scene as it was.
         _context.Audio.StopAll(); // a sound being tried out
         var current = SceneFile.Write(_scene);
@@ -536,6 +545,8 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         _trial?.Dispose();
         _trial = null;
         (_paused, _step) = (false, false);
+        if (_backToCode) ShowCode(true);
+        _backToCode = false;
         _context.Input.ReleaseAll();
     }
 

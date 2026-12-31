@@ -126,7 +126,7 @@ public sealed class DebugTests : IDisposable
     [InlineData("12 assets are ready", null, 0)]
     public void AMessageLeadsToItsLine(string text, string? file, int line)
     {
-        var place = EditorApp.PlaceInScript().Match(text);
+        var place = ConsolePanel.PlaceInScript().Match(text);
         Assert.Equal(file is not null, place.Success);
         if (file is not null) Assert.Equal((file, line.ToString()), (place.Groups[1].Value.Trim(), place.Groups[2].Value));
     }
@@ -137,11 +137,11 @@ public sealed class DebugTests : IDisposable
     [InlineData(3, "")]
     [InlineData(4, "four")]
     [InlineData(99, "four")]
-    public void ALineIsFoundInBytes(int line, string expected)
+    public void ALineIsFoundByItsNumber(int line, string expected)
     {
         const string text = "one\nzwölf\n\nfour";
-        var (from, to) = EditorApp.LineAt(text, line);
-        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(text)[from..to]));
+        var (from, to) = CodeView.Line(text, line);
+        Assert.Equal(expected, text[from..to]);
     }
 }
 

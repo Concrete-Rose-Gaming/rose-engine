@@ -30,6 +30,7 @@
     <Compile Remove="Templates/**" />
     <None Include="Built/*.bin;Built/*.rshader;Built/*.rfont" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
     <None Include="../../docs/*.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/Help/%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
+    <None Include="Look/Fonts/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/Fonts/%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
     <None Include="Templates/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="Built/Editor/Templates/%(RecursiveDir)%(Filename)%(Extension)" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <!-- The engine as other code editors want it, with the descriptions that they show: CodeProjects.cs puts a copy into each project. -->

@@ -80,7 +80,7 @@ internal sealed unsafe partial class EditorApp
         _speedShown = true;
         if (_frames.Count == 0)
         {
-            ImGui.TextDisabled(_playing is null ? "Play the game with this panel open, and it shows what takes the time." : "Measuring...");
+            Ui.Nothing(Icon.Speed, _playing is null ? "Nothing measured yet" : "Measuring", _playing is null ? "Play the game with this panel open, and it shows what takes the time." : "It takes a few frames.");
             return;
         }
         if (_chosenFrame is not null && !_frames.Contains(_chosenFrame)) _chosenFrame = null;
@@ -102,7 +102,7 @@ internal sealed unsafe partial class EditorApp
         var draw = ImGui.GetWindowDrawList();
         var at = ImGui.GetCursorScreenPos();
         var size = new Vector2(ImGui.GetContentRegionAvail().X, 56 * ImGui.GetStyle().FontScaleDpi);
-        ImGui.InvisibleButton("##frames", size);
+        Ui.Area("##frames", size);
         var wide = size.X / FramesKept;
         // One slow frame, as when a scene starts, does not flatten all the others.
         var top = MathF.Max(2, _frames.Select(f => f.Game).Order().ElementAt(_frames.Count * 98 / 100) * 1.25f);

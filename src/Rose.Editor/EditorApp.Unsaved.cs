@@ -71,13 +71,14 @@ internal sealed partial class EditorApp
         else
         {
             ImGui.TextWrapped($"Rose Editor ended before the changes to {found.Name} were saved. They are as they were on {found.At:g}.");
-            if (ImGui.Button("Bring them back"))
+            ImGui.Spacing();
+            if (Ui.Primary("Bring them back"))
             {
                 ImGui.CloseCurrentPopup();
                 _pending = () => Attempt(() => BringBack(found));
             }
             ImGui.SameLine();
-            if (ImGui.Button("Go on without them"))
+            if (Ui.Danger("Go on without them"))
             {
                 ImGui.CloseCurrentPopup();
                 Attempt(() => File.Delete(found.Path));

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
+using Rose.Tools;
 using Rose.Data;
 using Rose.Scenes;
 
@@ -62,7 +63,8 @@ internal sealed unsafe partial class EditorApp
     /// <summary>In the inspector only what is not in the panel.</summary>
     private void DrawAnimations(Animations a)
     {
-        if (ImGui.BeginCombo("Starts with", a.StartWith.Length == 0 ? "(none)" : a.StartWith))
+        FormRow.Label("Starts with");
+        if (ImGui.BeginCombo("##starts", a.StartWith.Length == 0 ? "(none)" : a.StartWith))
         {
             if (ImGui.Selectable("(none)", a.StartWith.Length == 0)) (a.StartWith, _dataEditor!.Changed) = ("", true);
             foreach (var clip in a.Clips)
@@ -70,7 +72,8 @@ internal sealed unsafe partial class EditorApp
             ImGui.EndCombo();
         }
         ImGui.SetItemTooltip("The clip that plays by itself when the scene starts");
-        if (ImGui.Checkbox("While paused", ref a.WhilePaused)) _dataEditor!.Changed = true;
+        FormRow.Label("While paused");
+        if (ImGui.Checkbox("##paused", ref a.WhilePaused)) _dataEditor!.Changed = true;
         ImGui.SetItemTooltip("Goes on while a menu makes the game stand still: for animations of the menu itself");
         if (_playing is not null) ImGui.TextDisabled(a.Playing is { } now ? $"{now}, {a.Time:0.00} s" : "Nothing plays now.");
         else if (ImGui.Button("Open the Animation panel")) _frontAnimation = true;
@@ -193,7 +196,7 @@ internal sealed unsafe partial class EditorApp
         ImGui.SetItemTooltip("Plays by itself when the scene starts. Others are played by scripts: Object.Get<Animations>()!.Play(\"name\")");
 
         // The moment that is shown.
-        if (ToolButton(_previewing ? "Stop##preview" : "Play##preview", _previewing, "Show it in the scene, without playing the game"))
+        if (Ui.Ghost($"{(_previewing ? Icon.Stop : Icon.Play)}##preview", "Show it in the scene, without playing the game", _previewing))
         {
             _previewing = !_previewing;
             if (_previewing && _moment >= clip.Length) _moment = 0;
@@ -208,7 +211,7 @@ internal sealed unsafe partial class EditorApp
         if (ImGui.DragFloat("##moment", ref _moment, 0.01f, 0, clip.Length, "%.2f s", ImGuiSliderFlags.AlwaysClamp)) (_previewing, _key) = (false, null);
         ImGui.SetItemTooltip("The moment that the scene shows");
         ImGui.SameLine();
-        if (ToolButton("Record", _recording, "While this is on, moving, turning or scaling an object in the scene makes a key at this moment, and the object itself stays where it was")) (_recording, _previewing) = (!_recording, false);
+        if (Ui.Ghost("Record", "While this is on, moving, turning or scaling an object in the scene makes a key at this moment, and the object itself stays where it was", _recording)) (_recording, _previewing) = (!_recording, false);
         ImGui.SameLine();
         if (ImGui.Button("+ Animate")) ImGui.OpenPopup("track");
         ImGui.SetItemTooltip("Choose something else that changes during this clip");
@@ -216,7 +219,7 @@ internal sealed unsafe partial class EditorApp
         if (_recording)
         {
             ImGui.SameLine();
-            ImGui.TextColored(new Vector4(0.95f, 0.45f, 0.45f, 1), "Move things in the scene to make keys");
+            ImGui.TextColored(Theme.Danger, "Move things in the scene to make keys");
         }
         return changed | DrawTracks(root, ref clip);
     }
@@ -300,13 +303,13 @@ internal sealed unsafe partial class EditorApp
         // Names, then the value at this moment, then the line of time.
         float names = em * 9, values = em * 11, lane = names + values + em * 1.2f, wide = MathF.Max(em * 6, room - lane - em);
         var length = clip.Length;
-        var (io, line, faint) = (ImGui.GetIO(), ImGui.GetColorU32(new Vector4(0.95f, 0.45f, 0.55f, 1)), ImGui.GetColorU32(ImGuiCol.Border));
+        var (io, line, faint) = (ImGui.GetIO(), ImGui.GetColorU32(Theme.Primary), ImGui.GetColorU32(ImGuiCol.Border));
 
         // The ruler: press or drag on it to look at a moment.
         // It takes a press a little beyond both ends too: those are the moments wanted most.
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + lane - em * 0.7f);
         var ruler = ImGui.GetCursorScreenPos() + new Vector2(em * 0.7f, 0);
-        ImGui.InvisibleButton("ruler", new Vector2(wide + em * 1.4f, em * 1.3f));
+        Ui.Area("ruler", new Vector2(wide + em * 1.4f, em * 1.3f));
         if (ImGui.IsItemActivated()) (_draggingTime, _previewing, _key) = (true, false, null);
         if (_draggingTime) _moment = Moment(io.MousePos.X, ruler.X);
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _draggingTime = false;
@@ -370,7 +373,7 @@ internal sealed unsafe partial class EditorApp
         var name = $"{(string.IsNullOrEmpty(track.Object) ? root.Name : track.Object)}: {Spaced(track.What[(track.What.LastIndexOf('.') + 1)..])}";
         var at = ImGui.GetCursorScreenPos();
         ImGui.PushClipRect(at, new Vector2(at.X + names - em * 1.6f, at.Y + high), true);
-        if (kind == FieldKind.None) ImGui.TextColored(new Vector4(0.95f, 0.55f, 0.35f, 1), name);
+        if (kind == FieldKind.None) ImGui.TextColored(Theme.Warning, name);
         else ImGui.TextUnformatted(name);
         ImGui.PopClipRect();
         ImGui.SetItemTooltip(kind != FieldKind.None ? name : target is null ? $"Nothing called {track.Object} hangs on {root.Name} any more. Give it that name again, or remove this line." : $"{target.Name} has no {track.What}");
@@ -393,7 +396,7 @@ internal sealed unsafe partial class EditorApp
         var draw = ImGui.GetWindowDrawList();
         var middle = from.Y + high * 0.5f;
         ImGui.SetNextItemAllowOverlap();
-        ImGui.InvisibleButton("lane", new Vector2(wide, high));
+        Ui.Area("lane", new Vector2(wide, high));
         var laneHovered = ImGui.IsItemHovered();
         draw.AddRectFilled(from, from + new Vector2(wide, high), ImGui.GetColorU32(new Vector4(1, 1, 1, index % 2 == 0 ? 0.04f : 0.07f)));
         if (laneHovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && kind != FieldKind.None)
@@ -404,7 +407,7 @@ internal sealed unsafe partial class EditorApp
         }
         if (laneHovered) ImGui.SetTooltip("Double-click to make a key here");
         for (var k = 1; k < track.Keys.Count; k++)
-            draw.AddLine(new(X(track.Keys[k - 1].At, clip.Length), middle), new(X(track.Keys[k].At, clip.Length), middle), ImGui.GetColorU32(new Vector4(0.95f, 0.45f, 0.55f, 0.35f)), 2);
+            draw.AddLine(new(X(track.Keys[k - 1].At, clip.Length), middle), new(X(track.Keys[k].At, clip.Length), middle), ImGui.GetColorU32(Theme.Primary with { W = 0.4f }), 2);
 
         var size = high * 0.32f;
         for (var k = 0; k < track.Keys.Count; k++)
@@ -412,7 +415,7 @@ internal sealed unsafe partial class EditorApp
             ImGui.PushID(k);
             var x = X(track.Keys[k].At, clip.Length);
             ImGui.SetCursorScreenPos(new Vector2(x - size, middle - size));
-            ImGui.InvisibleButton("key", new Vector2(size * 2));
+            Ui.Area("key", new Vector2(size * 2));
             var hovered = ImGui.IsItemHovered();
             if (ImGui.IsItemActivated()) (_key, _draggingKey, _moment, _previewing) = ((index, k), false, track.Keys[k].At, false);
             if (_key == (index, k) && ImGui.IsItemActive() && (_draggingKey || ImGui.IsMouseDragging(ImGuiMouseButton.Left)))
@@ -592,9 +595,12 @@ internal sealed unsafe partial class EditorApp
         ImGui.TextColored(new Vector4(1, 0.45f, 0.5f, 1), $"Recording at {_moment:0.00} s");
         var changed = false;
         var (position, rotation, scale) = (o.Position + o.Moved, o.Rotation + o.Turned, o.Scale * o.Grown);
-        if (ImGui.DragFloat3("Position", ref position, step)) { Record(root, ref clip, o, "Position", position - o.Position); changed = true; }
-        if (o.Scene.Is3D ? ImGui.DragFloat3("Rotation", ref rotation, 0.5f) : ImGui.DragFloat("Rotation", ref rotation.Z, 0.5f)) { Record(root, ref clip, o, "Rotation", rotation - o.Rotation); changed = true; }
-        if (ImGui.DragFloat3("Scale", ref scale, 0.01f)) { Record(root, ref clip, o, "Scale", Times(scale, o.Scale)); changed = true; }
+        FormRow.Label("Position");
+        if (FormRow.Axes("##position", ref position, step)) { Record(root, ref clip, o, "Position", position - o.Position); changed = true; }
+        FormRow.Label("Rotation");
+        if (o.Scene.Is3D ? FormRow.Axes("##rotation", ref rotation, 0.5f) : FormRow.Drag("##rotation", ref rotation.Z, 0.5f)) { Record(root, ref clip, o, "Rotation", rotation - o.Rotation); changed = true; }
+        FormRow.Label("Scale");
+        if (FormRow.Axes("##scale", ref scale, 0.01f)) { Record(root, ref clip, o, "Scale", Times(scale, o.Scale)); changed = true; }
         return changed;
     }
 }

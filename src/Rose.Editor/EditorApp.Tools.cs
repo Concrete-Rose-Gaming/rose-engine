@@ -183,7 +183,6 @@ internal sealed unsafe partial class EditorApp
             ImGui.TextWrapped(about);
             ImGui.Spacing();
         }
-        ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X * 0.6f);
         _dataEditor!.Changed = false;
         t.Tool.VisitData(_dataEditor);
         if (_dataEditor.Changed) Attempt(() =>
@@ -191,13 +190,14 @@ internal sealed unsafe partial class EditorApp
             Directory.CreateDirectory(Path.GetDirectoryName(ToolValues(t.Tool))!);
             File.WriteAllText(ToolValues(t.Tool), DataJson.Write(t.Tool, nameOf: _host.Data.NameOf, anyNumber: true));
         });
+        ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X * 0.6f);
         t.Tool.Window();
         ImGui.PopItemWidth();
         if (!t.Runs) return;
         ImGui.Spacing();
         ImGui.BeginDisabled(_playing is not null);
         // After this frame: it may change what is being drawn right now.
-        if (ImGui.Button(t.Title, new Vector2(-1, 0))) _pending = () => RunTool(t);
+        if (Ui.Primary(t.Title, new Vector2(-1, 0))) _pending = () => RunTool(t);
         ImGui.EndDisabled();
     }
 
@@ -301,7 +301,7 @@ internal sealed unsafe partial class EditorApp
         {
             ImGui.TextWrapped("A plugin is a folder with scripts, tools, content or prefabs that somebody made for more than one game. Those in this project:");
             ImGui.Spacing();
-            if (_project!.Plugins.Count == 0) ImGui.TextDisabled("None yet.");
+            if (_project!.Plugins.Count == 0) Ui.Text("None yet.", Theme.Muted);
             foreach (var p in _project.Plugins)
             {
                 ImGui.PushID(p.Folder);
@@ -311,7 +311,7 @@ internal sealed unsafe partial class EditorApp
                 if (ImGui.Button("Open folder")) SDL.OpenURL(new Uri(p.Folder).AbsoluteUri);
                 ImGui.SameLine();
                 ImGui.BeginDisabled(_playing is not null);
-                if (ImGui.Button("Remove")) _pending = () => ChangePlugins(() => Log.Info($"{p.Text} is out of the project. It is in {Path.GetRelativePath(_project.Root, _project.RemovePlugin(p))} now."));
+                if (Ui.Danger("Remove")) _pending = () => ChangePlugins(() => Log.Info($"{p.Text} is out of the project. It is in {Path.GetRelativePath(_project.Root, _project.RemovePlugin(p))} now."));
                 ImGui.SetItemTooltip("Components and content of it that scenes use are then missing there");
                 ImGui.EndDisabled();
                 ImGui.PopID();
@@ -319,13 +319,13 @@ internal sealed unsafe partial class EditorApp
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.BeginDisabled(_playing is not null);
-            if (ImGui.Button("Add from a folder...")) ChooseFolder(OfferPlugin);
+            if (Ui.Primary("Add from a folder...")) ChooseFolder(OfferPlugin);
             ImGui.SetItemTooltip("Or drop the plugin's folder or zip file on this window");
             ImGui.SameLine();
             if (ImGui.Button("New plugin...")) Ask("New plugin");
             ImGui.EndDisabled();
             ImGui.SameLine();
-            if (ImGui.Button("What are plugins?")) ShowHelp("plugins");
+            if (Ui.Ghost("What are plugins?")) ShowHelp("plugins");
         }
         ImGui.End();
     }

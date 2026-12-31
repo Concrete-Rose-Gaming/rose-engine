@@ -8,7 +8,7 @@ object for the coin, and give it a **Sprite** and a **Ball Collider** with **Sol
 
 ## 1. It says hello
 
-Choose **Project > New script**, call it `GoldCoin`, choose the language, and add it to the coin with **+ Add component**.
+Choose **Project > New script**, call it `GoldCoin`, choose the language, and add it to the coin with **Add component**.
 
 # [C#](#tab/csharp)
 
@@ -275,7 +275,7 @@ Why not set `Active` of the object to false? An object that is switched off runs
 
 ## When something is wrong
 
-- A mistake in the script shows beside the **Save** button and in the **Console**, with its line. The game keeps the last version that worked.
+- A mistake in the script shows behind its line and in the **Console**. The game keeps the last version that worked.
 - In Lua, a name that is written wrong shows in the **Console** when the game gets to that line.
 - `Log.Info($"gold is {gold}")`, or `print("gold is " .. gold)` in Lua, shows what a script thinks. [Finding out what is wrong](../../docs/debugging.md) has more.
 

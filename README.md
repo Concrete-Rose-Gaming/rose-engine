@@ -43,9 +43,9 @@ An application to make small 2D and 3D games in, without installing .NET. Downlo
 
 1. **New project**, and choose a starter: a 2D platformer, a 3D course, an island to play online, a whole small adventure, or empty. Press **Play** (F5).
 2. Drag things in the scene; W, E and R switch between moving, turning and scaling. Drag pictures, models and sounds in from **Content**, or add
-   shapes, walls, a player, text, a sound and a camera with **+ Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
+   shapes, walls, a player, text, a sound and a camera with **Add**. Right mouse looks around (with WASD to fly in 3D), the wheel zooms, F goes to the selection.
 3. The **Inspector** shows the selected object's components. Everything can be undone (Ctrl+Z). Stopping play puts the scene back as it was.
-4. **New script** makes a component of your own in C# or Lua. It compiles when it is saved, errors show beside it and in the **Console**, and
+4. **Code** (F2) gives the whole window to your scripts. **New script** makes a component of your own in C# or Lua. It compiles when it is saved, errors show behind their lines and in the **Console**, and
    its public fields show in the Inspector:
 
    ```csharp

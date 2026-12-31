@@ -204,7 +204,7 @@ public sealed class LuaTests : IDisposable
             "Own on 'Own' stopped: no ammo (Own.lua:line 4)",
             "Typo on 'Typo' stopped: a SceneObject has no 'Postion' to set. Did you mean 'Position'? (Typo.lua:line 3)"], _errors);
         // A click in the Console opens the file there.
-        var place = EditorApp.PlaceInScript().Match(_errors[0]);
+        var place = ConsolePanel.PlaceInScript().Match(_errors[0]);
         Assert.Equal(("Bad.lua", "7"), (place.Groups[1].Value.Trim(), place.Groups[2].Value));
     }
 
