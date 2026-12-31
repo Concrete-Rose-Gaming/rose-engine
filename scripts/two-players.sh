@@ -68,8 +68,9 @@ if [[ "$mode" == accounts ]]; then
   # From another process, while the server runs.
   accounts() { "$server" accounts --accounts "$work/accounts" "$@"; }
   accounts --ban alice --reason "testing" && accounts --delete bob && accounts | tee "$work/list"
+  # Of a deleted account an empty file stays, so that a server that still has its player doesn't save them again: only what has something in it counts.
   # -eq, not ==: the Mac's wc puts spaces before the number.
-  [[ $(ls "$work/accounts/saves" | wc -l) -eq 1 ]] || { echo "FAIL alice should have something saved, and bob nothing"; ls "$work/accounts/saves"; exit 1; }
+  [[ $(find "$work/accounts/saves" -type f -size +0 | wc -l) -eq 1 && -z $(find "$work/accounts/saves" -name '*.deleted' -size +0) ]] || { echo "FAIL alice should have something saved, and bob nothing"; ls "$work/accounts/saves"; exit 1; }
   if grep -q "alice.*BANNED testing" "$work/list" && grep -q "^1 account" "$work/list"; then echo "PASS accounts were listed, banned and deleted"; else echo "FAIL accounts"; exit 1; fi
 fi
 kill %1 2>/dev/null || true
