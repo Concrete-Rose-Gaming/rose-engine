@@ -35,7 +35,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.MenuItem("Save all", "Ctrl+S", false, editing)) SaveAll();
             ImGui.Separator();
             if (ImGui.MenuItem("Export game...", "", false, editing && _exporting is null)) ChooseFolder(Export);
-            ImGui.SetItemTooltip("Make a folder with the finished game in it, to give to people");
+            Ui.Tip("Make a folder with the finished game in it, to give to people");
             if (ImGui.BeginMenu("Export server", editing && _exporting is null))
             {
                 void For(string system, string player)
@@ -47,7 +47,7 @@ internal sealed unsafe partial class EditorApp
                 For("For a Raspberry Pi", Path.Combine(ServersFolder, "linux-arm64"));
                 ImGui.EndMenu();
             }
-            ImGui.SetItemTooltip("For a game online: make a folder with the program that all players connect to");
+            Ui.Tip("For a game online: make a folder with the program that all players connect to");
             ImGui.Separator();
             if (ImGui.MenuItem("Quit")) AskToSave(_context.Quit);
             ImGui.EndMenu();
@@ -69,13 +69,13 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.MenuItem("Settings...")) _showProject = true;
             if (ImGui.MenuItem("New script...")) Ask("New script");
             if (ImGui.MenuItem("Open in a code editor")) OpenInCodeEditor();
-            ImGui.SetItemTooltip("Visual Studio Code or Visual Studio: point at something of the engine there to read what it does");
+            Ui.Tip("Visual Studio Code or Visual Studio: point at something of the engine there to read what it does");
             if (ImGui.MenuItem("Open folder")) SDL.OpenURL(new Uri(_project!.Root).AbsoluteUri);
             if (ImGui.MenuItem("Build", "", false, _building is null)) StartBuild();
-            ImGui.SetItemTooltip("Happens by itself when a file in Content or Scripts changes");
+            Ui.Tip("Happens by itself when a file in Content or Scripts changes");
             if (ImGui.MenuItem("Delete saved games", "", false, _host.Saves.All.Count > 0))
                 foreach (var game in _host.Saves.All.ToList()) _host.Saves.Delete(game.Name);
-            ImGui.SetItemTooltip("Those saved while playing here in the editor");
+            Ui.Tip("Those saved while playing here in the editor");
             ImGui.EndMenu();
         }
         if (ImGui.BeginMenu("Tools", editing)) { ToolsMenu(); ImGui.EndMenu(); }
@@ -87,9 +87,9 @@ internal sealed unsafe partial class EditorApp
             ImGui.Separator();
             ImGui.MenuItem("Grid", "", ref _showGrid);
             ImGui.MenuItem("Things on the screen", "", ref _showScreen);
-            ImGui.SetItemTooltip("Scores, buttons and other things that stay on the screen while the game moves behind them");
+            Ui.Tip("Scores, buttons and other things that stay on the screen while the game moves behind them");
             ImGui.MenuItem("Colliders while playing", "", ref _showColliders);
-            ImGui.SetItemTooltip("The spaces that things take up, as green lines over the running game");
+            Ui.Tip("The spaces that things take up, as green lines over the running game");
             if (ImGui.MenuItem("Look at selection", "F", false, editing && _selected.Count > 0)) FocusSelection();
             if (ImGui.MenuItem("Reset panels")) _resetLayout = true;
             ImGui.EndMenu();
@@ -104,7 +104,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.MenuItem("Keys of the editor")) ShowHelp("keys");
             if (ImGui.MenuItem("Versions")) ShowHelp("versions");
             ImGui.Separator();
-            ImGui.TextDisabled($"Rose Engine {EngineVersion.Text}");
+            Ui.Faint($"Rose Engine {EngineVersion.Text}");
             ImGui.EndMenu();
         }
         if (_project is not null)
@@ -175,7 +175,7 @@ internal sealed unsafe partial class EditorApp
     {
         _showScreen = true;
         var menu = _scene!.Menus.Preview?.Object;
-        if (menu is not null) ImGui.TextDisabled($"In {menu.Name}");
+        if (menu is not null) Ui.Faint($"In {menu.Name}");
         if (ImGui.MenuItem("Text##screen")) AddOnScreen("Text", new ScreenText { Spot = ScreenSpot.Top }, new Vector3(0, -40, 0));
         if (ImGui.MenuItem("Button")) AddOnScreen("Button", new Rose.Scenes.Button { Spot = ScreenSpot.Middle }, default);
         if (ImGui.MenuItem("Text box")) AddOnScreen("Text box", new Rose.Scenes.TextBox { Spot = ScreenSpot.Middle }, default);

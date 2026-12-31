@@ -485,7 +485,12 @@ internal sealed partial class EditorApp(StartOptions start, string? news = null)
         CommitInspector();
         KeepUnsaved();
         // Play what the files say now, not what the last build saw.
-        foreach (var d in Code.Documents.Where(d => d.Unsaved)) if (!Attempt(d.Save)) return;
+        foreach (var d in Code.Documents.Where(d => d.Unsaved))
+        {
+            if (!Attempt(d.Save)) return;
+            // Not left to the watcher, which can be late: then the scripts of before would be played.
+            Interlocked.Exchange(ref _filesChanged, Environment.TickCount64);
+        }
         // Other players' windows read files as well.
         if (_players > 1 && _unsavedData.Count > 0)
         {

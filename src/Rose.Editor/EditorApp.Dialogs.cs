@@ -150,7 +150,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.RadioButton("C#", !_newLua)) _newLua = false;
             ImGui.SameLine();
             if (ImGui.RadioButton("Lua", _newLua)) _newLua = true;
-            ImGui.SetItemTooltip("Both can do the same, and a project can have scripts in both");
+            Ui.Tip("Both can do the same, and a project can have scripts in both");
             if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => EditScript(_project!.CreateScript(_newName.Trim(), _newLua))))
             {
                 ImGui.CloseCurrentPopup();
@@ -192,7 +192,7 @@ internal sealed unsafe partial class EditorApp
         if (Modal("New plugin", width))
         {
             var enter = NameField();
-            ImGui.TextWrapped("Makes a folder for it in this project. Copy that folder to give the plugin to others.");
+            Ui.Wrapped("Makes a folder for it in this project. Copy that folder to give the plugin to others.");
             if (Buttons("Create", _newName.Trim().Length > 0, enter) && Attempt(() => _project!.CreatePlugin(_newName.Trim())))
             {
                 ImGui.CloseCurrentPopup();
@@ -213,7 +213,8 @@ internal sealed unsafe partial class EditorApp
             {
                 // Said clearly, so nothing asks again on the way.
                 _history.MarkSaved();
-                foreach (var d in Code.Documents) d.Forget();
+                KeepUnsaved(); // which has nothing to keep now, and takes away what it kept
+                foreach (var d in Code.Documents) d.Discard();
                 _unsavedData.Clear();
                 Finish();
             }
@@ -262,7 +263,7 @@ internal sealed unsafe partial class EditorApp
             FormRow.Label("Problems go to");
             if (ImGui.InputTextWithHint("##support", "you@example.com", ref support, 200)) info.Support = support.Trim();
             changed |= ImGui.IsItemDeactivatedAfterEdit();
-            ImGui.SetItemTooltip("Where players can send the report if the game crashes: a mail address or a web page. The game shows it, and sends nothing by itself.");
+            Ui.Tip("Where players can send the report if the game crashes: a mail address or a web page. The game shows it, and sends nothing by itself.");
             changed |= DrawOnline(info);
             changed |= DrawControls(info);
             if (changed) Attempt(() => info.Save(_project.FilePath));
@@ -283,23 +284,23 @@ internal sealed unsafe partial class EditorApp
                 if (ImGui.Selectable(s.Length > 0 ? s : Same, s == info.OnlineScene)) (info.OnlineScene, changed) = (s, true);
             ImGui.EndCombo();
         }
-        ImGui.SetItemTooltip("Where players come to when they go online: it needs a Player Start. The first scene can be a title then, with a button.");
+        Ui.Tip("Where players come to when they go online: it needs a Player Start. The first scene can be a title then, with a button.");
         var room = info.RoomSize;
         FormRow.Label("Players in a room");
         if (ImGui.DragInt("##room", ref room, 0.2f, 0, 100, room > 0 ? "%d" : "no rooms, one world for all")) info.RoomSize = Math.Clamp(room, 0, 100);
-        ImGui.SetItemTooltip("For a game that a few play together: each room is a game of its own. Buttons make a room, or join one by its code.");
+        Ui.Tip("For a game that a few play together: each room is a game of its own. Buttons make a room, or join one by its code.");
         changed |= ImGui.IsItemDeactivatedAfterEdit();
         var sight = info.Sight;
         FormRow.Label("Players see");
         if (ImGui.DragFloat("##sight", ref sight, 1, 0, 1e6f, sight > 0 ? "%.0f far" : "everything")) info.Sight = MathF.Max(0, sight);
-        ImGui.SetItemTooltip("How far from their character players get to know of things. For big scenes: make it reach a little past the edges of the screen.");
+        Ui.Tip("How far from their character players get to know of things. For big scenes: make it reach a little past the edges of the screen.");
         changed |= ImGui.IsItemDeactivatedAfterEdit();
         var server = info.Server;
         FormRow.Label("Server");
         if (ImGui.InputTextWithHint("##server", "name:7777#code", ref server, 128)) info.Server = server.Trim();
-        ImGui.SetItemTooltip("The address that the server says when it starts. File > Export server makes one.\nWhile you play in the editor, a server on this computer is used instead.");
+        Ui.Tip("The address that the server says when it starts. File > Export server makes one.\nWhile you play in the editor, a server on this computer is used instead.");
         changed |= ImGui.IsItemDeactivatedAfterEdit();
-        if (info.Server.Length > 0 && !Net.ServerAddress.TryParse(info.Server, out _)) ImGui.TextWrapped("That is not a whole address. It looks like play.example.com:7777# and then a code of 26 letters and digits.");
+        if (info.Server.Length > 0 && !Net.ServerAddress.TryParse(info.Server, out _)) Ui.Wrapped("That is not a whole address. It looks like play.example.com:7777# and then a code of 26 letters and digits.");
         return changed;
     }
 
@@ -318,7 +319,7 @@ internal sealed unsafe partial class EditorApp
     private bool DrawControls(GameProject info)
     {
         ImGui.SeparatorText("Controls");
-        ImGui.TextWrapped("A script asks for one by its name: Input.Button(\"Jump\").IsDown. Player Control uses the first five.");
+        Ui.Wrapped("A script asks for one by its name: Input.Button(\"Jump\").IsDown. Player Control uses the first five.");
         var changed = false;
         if (_asksKey is not null && _context.Input.TakeCaught() is { } key)
         {
@@ -347,7 +348,7 @@ internal sealed unsafe partial class EditorApp
                     // A gamepad has an A too.
                     var called = (keys[k].Pad is >= PadButton.South and <= PadButton.North ? "Gamepad " : "") + _context.Input.NameOf(keys[k]);
                     if (InLine(called, k == 0)) Set(i, keys.Where((_, n) => n != k).ToList());
-                    ImGui.SetItemTooltip("Click to take it off");
+                    Ui.Tip("Click to take it off");
                     ImGui.PopID();
                 }
                 if (_asksKey == name) { if (InLine("Press a key...", keys.Count == 0)) StopAsking(); }
@@ -356,7 +357,7 @@ internal sealed unsafe partial class EditorApp
                     _asksKey = name;
                     _context.Input.Catch();
                 }
-                ImGui.SetItemTooltip("Then press a key, a mouse button or something on a gamepad. Escape leaves it as it was.");
+                Ui.Tip("Then press a key, a mouse button or something on a gamepad. Escape leaves it as it was.");
                 if (Control.BuiltIn.FirstOrDefault(b => b.Name == name) is not { } built)
                 {
                     if (InLine("Remove", false)) remove = i;

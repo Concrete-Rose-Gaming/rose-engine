@@ -91,7 +91,7 @@ internal sealed unsafe partial class EditorApp
         ImGui.TextUnformatted(_chosenFrame is null
             ? $"{average:0.0} ms of work a frame, {worst:0.0} at worst. {shown[^1].DrawCalls} draw calls, {Bytes(shown.Average(f => f.Bytes))} of new memory."
             : $"{average:0.0} ms of work in this frame. {shown[^1].DrawCalls} draw calls, {Bytes(shown.Average(f => f.Bytes))} of new memory.");
-        ImGui.SetItemTooltip("60 frames a second leave 16.7 ms for each: the red line.\nThings of a kind are drawn together in one call: fewer kinds of pictures, models and materials make fewer calls.\nMemory that is thrown away has to be cleaned up now and then, which can show as a hitch.");
+        Ui.Tip("60 frames a second leave 16.7 ms for each: the red line.\nThings of a kind are drawn together in one call: fewer kinds of pictures, models and materials make fewer calls.\nMemory that is thrown away has to be cleaned up now and then, which can show as a hitch.");
         if (_chosenFrame is not null)
         {
             ImGui.SameLine();
@@ -125,7 +125,7 @@ internal sealed unsafe partial class EditorApp
             var i = _frames.Count - 1 - (int)((at.X + size.X - ImGui.GetIO().MousePos.X) / wide);
             if (i >= 0 && i < _frames.Count)
             {
-                ImGui.SetTooltip($"{_frames[i].Game:0.0} ms. Click to see what took it.");
+                Ui.TipNow($"{_frames[i].Game:0.0} ms. Click to see what took it.");
                 if (ImGui.IsItemActive()) (_chosenFrame, _paused) = (_frames[i], true);
             }
         }
@@ -137,11 +137,11 @@ internal sealed unsafe partial class EditorApp
             ImGui.Dummy(new Vector2(12, 0));
             ImGui.SameLine(0, 4);
             ImGui.TextUnformatted($"{kind.Name} {shown.Average(kind.Of):0.00}");
-            ImGui.SetItemTooltip(kind.Tip);
+            Ui.Tip(kind.Tip);
             ImGui.SameLine(0, 16);
         }
-        ImGui.TextDisabled($"(the editor itself {shown.Average(f => f.Editor):0.0})");
-        ImGui.SetItemTooltip("Not in the bars: a finished game does not have it");
+        Ui.Faint($"(the editor itself {shown.Average(f => f.Editor):0.0})");
+        Ui.Tip("Not in the bars: a finished game does not have it");
 
         if (!ImGui.BeginTable("costs", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY | ImGuiTableFlags.BordersInnerV)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
@@ -156,8 +156,8 @@ internal sealed unsafe partial class EditorApp
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             if (c.Script) ImGui.TextUnformatted(c.Name);
-            else ImGui.TextDisabled(c.Name);
-            ImGui.SetItemTooltip(c.Script ? "A script of this project" : "Comes with the engine");
+            else Ui.Faint(c.Name);
+            Ui.Tip(c.Script ? "A script of this project" : "Comes with the engine");
             ImGui.TableNextColumn();
             ImGui.TextUnformatted($"{c.Ms:0.000}");
             ImGui.TableNextColumn();
@@ -226,7 +226,7 @@ internal sealed unsafe partial class EditorApp
         if (list.Lines.Count == 0 || !ImGui.TreeNodeEx("Remembers")) return;
         foreach (var (name, value) in list.Lines)
         {
-            ImGui.TextDisabled(name);
+            Ui.Faint(name);
             ImGui.SameLine();
             ImGui.TextUnformatted(value);
         }

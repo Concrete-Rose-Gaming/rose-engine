@@ -237,8 +237,8 @@ internal sealed unsafe partial class EditorApp
         }
         if (!Code.Whole)
         {
-            DrawToolbar();
-            DrawStatus();
+            Guarded("The toolbar", DrawToolbar);
+            Guarded("The status bar", DrawStatus);
         }
         var viewport = ImGui.GetMainViewport();
         var dock = ImGui.GetID("dock");
@@ -251,11 +251,11 @@ internal sealed unsafe partial class EditorApp
             // An error in a script stands beside its line, so it needs no list. Others do.
             if (_showConsole && !AllProblems.Any()) Code.ShowConsole();
             _showConsole = false;
-            Code.Draw(viewport.WorkPos, viewport.WorkSize);
+            Guarded("Code", () => Code.Draw(viewport.WorkPos, viewport.WorkSize));
         }
         else DrawPanels(dock);
-        DrawTools();
-        DrawHelp();
+        Guarded("Tools", DrawTools);
+        Guarded("Help", DrawHelp);
         Dialogs();
         _toasts.Draw(viewport.WorkPos + viewport.WorkSize with { X = viewport.WorkSize.X * 0.5f });
     }
@@ -298,16 +298,32 @@ internal sealed unsafe partial class EditorApp
         if (ImGui.Begin(title))
         {
             if (_frontContent == 0 && title is (ContentPanel or AnimationPanel or ConsoleTitle or SpeedPanel)) _below = title;
-            var state = new ImGuiErrorRecoveryState();
-            ImGuiP.ErrorRecoveryStoreState(&state);
-            try { content(); }
-            catch (Exception ex) when (ex is DataException or IOException or InvalidDataException or KeyNotFoundException or UnauthorizedAccessException)
-            {
-                ImGuiP.ErrorRecoveryTryToRecoverState(&state);
-                ImGui.TextWrapped(ex.Message);
-            }
+            if (Guarded(title, content) is { } wrong) Ui.Wrapped(wrong, Theme.Danger);
         }
         ImGui.End();
+    }
+
+    private readonly Dictionary<string, string> _failed = new();
+
+    /// <summary>Draw something, and if that fails go on without it: no fault in it may take unsaved work along. Returns what went wrong.</summary>
+    private string? Guarded(string what, Action draw)
+    {
+        var state = new ImGuiErrorRecoveryState();
+        ImGuiP.ErrorRecoveryStoreState(&state);
+        try
+        {
+            draw();
+            _failed.Remove(what);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ImGuiP.ErrorRecoveryTryToRecoverState(&state);
+            // It fails again in every frame, and is said once.
+            if (_failed.GetValueOrDefault(what) != ex.Message) Log.Error($"{what} could not be shown: {ex}");
+            _failed[what] = ex.Message;
+            return ex.Message;
+        }
     }
 
     private void ArrangePanels(uint dock, Vector2 size)

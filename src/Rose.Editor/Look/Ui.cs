@@ -72,7 +72,12 @@ internal static class Ui
     /// <summary>Tips come with a short wait, also over what is switched off, and wrap.</summary>
     public static void Tip(string? tip)
     {
-        if (tip is null || !ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip | ImGuiHoveredFlags.AllowWhenDisabled)) return;
+        if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip | ImGuiHoveredFlags.AllowWhenDisabled)) TipNow(tip);
+    }
+
+    /// <summary>A tip without a wait, for something painted by hand.</summary>
+    public static void TipNow(string tip)
+    {
         if (!ImGui.BeginTooltip()) return;
         ImGui.PushTextWrapPos(Theme.Grid(80));
         ImGui.TextUnformatted(tip);
@@ -108,6 +113,13 @@ internal static class Ui
     }
 
     // ---- text ----
+
+    // ImGui.Text, TextWrapped, TextColored, TextDisabled and SetTooltip take a % in their text for the place of a value that is not there,
+    // which can end the program. An error message or a name can have one, so the editor writes all of its text through these.
+
+    public static void Faint(string text) => Text(text, Theme.Faint);
+
+    public static void Wrapped(string text) => Wrapped(text, Theme.Text);
 
     public static void Text(string text, Vector4 color)
     {

@@ -70,7 +70,7 @@ internal sealed partial class EditorApp
         if (_found is not { } found) ImGui.CloseCurrentPopup();
         else
         {
-            ImGui.TextWrapped($"Rose Editor ended before the changes to {found.Name} were saved. They are as they were on {found.At:g}.");
+            Ui.Wrapped($"Rose Editor ended before the changes to {found.Name} were saved. They are as they were on {found.At:g}.");
             ImGui.Spacing();
             if (Ui.Primary("Bring them back"))
             {

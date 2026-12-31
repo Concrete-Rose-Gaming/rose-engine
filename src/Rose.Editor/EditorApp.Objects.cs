@@ -55,7 +55,7 @@ internal sealed unsafe partial class EditorApp
                 var place = ImGui.GetCursorScreenPos();
                 var chosen = _selected.Contains(o.Id);
                 var pressed = ImGui.Selectable("##row", chosen, ImGuiSelectableFlags.AllowDoubleClick, new Vector2(0, high));
-                if (o.Prefab is { } from) ImGui.SetItemTooltip($"From the prefab {from}");
+                if (o.Prefab is { } from) Ui.Tip($"From the prefab {from}");
                 DrawObjectRow(o, place, high, chosen);
                 if (pressed)
                 {
@@ -84,7 +84,7 @@ internal sealed unsafe partial class EditorApp
                     if (o.Prefab is null)
                     {
                         if (ImGui.MenuItem("Make a prefab")) MakePrefab(o);
-                        ImGui.SetItemTooltip("Keep it in Content, to use many times and change in one place");
+                        Ui.Tip("Keep it in Content, to use many times and change in one place");
                     }
                     else if (ImGui.MenuItem("Unlink from prefab")) Unlink(o);
                     if (o.Parent is { } parent && ImGui.MenuItem($"Take off {parent.Name}")) (hung, hangOn) = (true, null);

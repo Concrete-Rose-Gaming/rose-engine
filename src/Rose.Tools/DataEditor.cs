@@ -34,7 +34,7 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
     /// <summary>The tip for the field just drawn, and forget the hint.</summary>
     private void After()
     {
-        if (_hint is { Tip: { } tip }) ImGui.SetItemTooltip(tip);
+        if (_hint is { Tip: { } tip }) FormRow.Tip(tip);
         _hint = null;
     }
 
@@ -216,12 +216,12 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
             }
             ImGui.EndCombo();
         }
-        if (hint is { Tip: { } tip }) ImGui.SetItemTooltip(tip);
+        if (hint is { Tip: { } tip }) FormRow.Tip(tip);
         ImGui.SameLine(0, 4);
         if (value is null) ImGui.BeginDisabled();
         if (ImGui.ArrowButton($"##open{label}", ImGuiDir.Right) && value is not null) open(value);
         if (value is null) ImGui.EndDisabled();
-        else ImGui.SetItemTooltip($"Open {value.AssetName}");
+        else FormRow.Tip($"Open {value.AssetName}");
         _hint = null;
     }
 
@@ -239,7 +239,7 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
         var hint = _hint;
         _hint = null;
         var expanded = ImGui.TreeNodeEx($"{FormRow.Spaced(label)}###{label}", ImGuiTreeNodeFlags.DefaultOpen);
-        if (hint is { Tip: { } tip }) ImGui.SetItemTooltip(tip);
+        if (hint is { Tip: { } tip }) FormRow.Tip(tip);
         if (!expanded) return;
         T.VisitData(ref value, this);
         ImGui.TreePop();
@@ -252,7 +252,7 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
         _hint = null;
         if (label == LeaveOut) return;
         var expanded = ImGui.TreeNodeEx($"{FormRow.Spaced(label)} ({list.Count})###{label}", ImGuiTreeNodeFlags.DefaultOpen);
-        if (hint is { Tip: { } tip }) ImGui.SetItemTooltip(tip);
+        if (hint is { Tip: { } tip }) FormRow.Tip(tip);
         if (!expanded) return;
         var remove = -1;
         var items = CollectionsMarshal.AsSpan(list);
@@ -269,7 +269,7 @@ public sealed unsafe class DataEditor(DataStore store, Action<DataAsset> open) :
             _keep = before;
             ImGui.SameLine(end - side);
             if (ImGui.Button("x", new Vector2(side))) remove = i;
-            ImGui.SetItemTooltip("Remove this item");
+            FormRow.Tip("Remove this item");
             ImGui.PopID();
         }
         if (remove >= 0)

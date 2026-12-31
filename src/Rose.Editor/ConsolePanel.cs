@@ -55,7 +55,7 @@ internal sealed partial class ConsolePanel(Action<string, int> goTo)
                 Ui.Wrapped(times == 1 ? text : $"{text}  (x {times})", color);
                 if (!ImGui.IsItemHovered() || PlaceInScript().Match(text) is not { Success: true } place || !isScript(place.Groups[1].Value.Trim())) continue;
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                ImGui.SetTooltip("Click to go to that line");
+                Ui.TipNow("Click to go to that line");
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) goTo(place.Groups[1].Value.Trim(), int.Parse(place.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
             }
             if (atEnd) ImGui.SetScrollHereY(1);

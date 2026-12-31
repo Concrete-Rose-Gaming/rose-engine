@@ -71,11 +71,11 @@ internal sealed unsafe partial class EditorApp
                 if (ImGui.Selectable(clip.Name, clip.Name == a.StartWith)) (a.StartWith, _dataEditor!.Changed) = (clip.Name, true);
             ImGui.EndCombo();
         }
-        ImGui.SetItemTooltip("The clip that plays by itself when the scene starts");
+        Ui.Tip("The clip that plays by itself when the scene starts");
         FormRow.Label("While paused");
         if (ImGui.Checkbox("##paused", ref a.WhilePaused)) _dataEditor!.Changed = true;
-        ImGui.SetItemTooltip("Goes on while a menu makes the game stand still: for animations of the menu itself");
-        if (_playing is not null) ImGui.TextDisabled(a.Playing is { } now ? $"{now}, {a.Time:0.00} s" : "Nothing plays now.");
+        Ui.Tip("Goes on while a menu makes the game stand still: for animations of the menu itself");
+        if (_playing is not null) Ui.Faint(a.Playing is { } now ? $"{now}, {a.Time:0.00} s" : "Nothing plays now.");
         else if (ImGui.Button("Open the Animation panel")) _frontAnimation = true;
     }
 
@@ -83,7 +83,7 @@ internal sealed unsafe partial class EditorApp
     {
         _animationShown = true;
         _animationFocused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
-        if (_playing is not null) { ImGui.TextDisabled("Stop the game to change animations."); return; }
+        if (_playing is not null) { Ui.Faint("Stop the game to change animations."); return; }
         var chosen = Selection.LastOrDefault();
         var root = chosen;
         while (root is not null && root.Get<Animations>() is null) root = root.Parent;
@@ -91,7 +91,7 @@ internal sealed unsafe partial class EditorApp
         if (root?.Id != _posed?.Id) (_key, _moment, _previewing, _recording) = (null, 0, false, false);
         if (root != _posed) _key = null; // the keys may be others too
         _posed = root;
-        if (chosen is null) { ImGui.TextDisabled("Select an object to animate it."); return; }
+        if (chosen is null) { Ui.Faint("Select an object to animate it."); return; }
         if (root?.Prefab is { } prefab)
         {
             _posed = null;
@@ -101,8 +101,8 @@ internal sealed unsafe partial class EditorApp
         }
         if (root is null)
         {
-            ImGui.TextWrapped("An animation moves, turns, scales or colours an object, and what hangs on it, over time: a door that opens, a coin that bobs.");
-            if (chosen.Prefab is not null) ImGui.TextDisabled($"{chosen.Name} is a prefab: open that to animate every use of it, or hang it on an empty object and animate that.");
+            Ui.Wrapped("An animation moves, turns, scales or colours an object, and what hangs on it, over time: a door that opens, a coin that bobs.");
+            if (chosen.Prefab is not null) Ui.Faint($"{chosen.Name} is a prefab: open that to animate every use of it, or hang it on an empty object and animate that.");
             else if (ImGui.Button($"Animate {chosen.Name}"))
             {
                 CommitInspector();
@@ -152,7 +152,7 @@ internal sealed unsafe partial class EditorApp
         clip.Tracks ??= new();
         ImGui.SameLine();
         if (ImGui.Button("...")) { _newName = clip.Name; ImGui.OpenPopup("clip"); }
-        ImGui.SetItemTooltip("Rename, copy or delete this clip");
+        Ui.Tip("Rename, copy or delete this clip");
         if (ImGui.BeginPopup("clip"))
         {
             ImGui.SetNextItemWidth(em * 10);
@@ -186,14 +186,14 @@ internal sealed unsafe partial class EditorApp
         var length = clip.Length;
         if (ImGui.DragFloat("##length", ref length, 0.02f, 0.1f, 600, "%.2f s long", ImGuiSliderFlags.AlwaysClamp))
             (clip.Length, changed) = (MathF.Max(MathF.Max(0.1f, last), length), true);
-        ImGui.SetItemTooltip("Drag, or double-click to type. It cannot be shorter than its last key.");
+        Ui.Tip("Drag, or double-click to type. It cannot be shorter than its last key.");
         ImGui.SameLine();
         changed |= ImGui.Checkbox("Loop", ref clip.Loop);
-        ImGui.SetItemTooltip("Starts again when it is over");
+        Ui.Tip("Starts again when it is over");
         ImGui.SameLine();
         var starts = a.StartWith == clip.Name;
         if (ImGui.Checkbox("At start", ref starts)) (a.StartWith, changed) = (starts ? clip.Name : "", true);
-        ImGui.SetItemTooltip("Plays by itself when the scene starts. Others are played by scripts: Object.Get<Animations>()!.Play(\"name\")");
+        Ui.Tip("Plays by itself when the scene starts. Others are played by scripts: Object.Get<Animations>()!.Play(\"name\")");
 
         // The moment that is shown.
         if (Ui.Ghost($"{(_previewing ? Icon.Stop : Icon.Play)}##preview", "Show it in the scene, without playing the game", _previewing))
@@ -209,17 +209,17 @@ internal sealed unsafe partial class EditorApp
         ImGui.SameLine();
         ImGui.SetNextItemWidth(em * 4);
         if (ImGui.DragFloat("##moment", ref _moment, 0.01f, 0, clip.Length, "%.2f s", ImGuiSliderFlags.AlwaysClamp)) (_previewing, _key) = (false, null);
-        ImGui.SetItemTooltip("The moment that the scene shows");
+        Ui.Tip("The moment that the scene shows");
         ImGui.SameLine();
         if (Ui.Ghost("Record", "While this is on, moving, turning or scaling an object in the scene makes a key at this moment, and the object itself stays where it was", _recording)) (_recording, _previewing) = (!_recording, false);
         ImGui.SameLine();
         if (ImGui.Button("+ Animate")) ImGui.OpenPopup("track");
-        ImGui.SetItemTooltip("Choose something else that changes during this clip");
+        Ui.Tip("Choose something else that changes during this clip");
         if (ImGui.BeginPopup("track")) { changed |= AddTrackMenu(root, ref clip); ImGui.EndPopup(); }
         if (_recording)
         {
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Danger, "Move things in the scene to make keys");
+            Ui.Text("Move things in the scene to make keys", Theme.Danger);
         }
         return changed | DrawTracks(root, ref clip);
     }
@@ -321,7 +321,7 @@ internal sealed unsafe partial class EditorApp
             draw.AddText(new Vector2(x + 3, ruler.Y), ImGui.GetColorU32(ImGuiCol.TextDisabled), (i * step).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        if (clip.Tracks.Count == 0) ImGui.TextDisabled("Press Record and move something in the scene, or choose what to change with + Animate.");
+        if (clip.Tracks.Count == 0) Ui.Faint("Press Record and move something in the scene, or choose what to change with + Animate.");
         if (ImGui.BeginChild("tracks"))
         {
             draw = ImGui.GetWindowDrawList();
@@ -368,15 +368,15 @@ internal sealed unsafe partial class EditorApp
         // What it is.
         ImGui.AlignTextToFramePadding();
         if (ImGui.SmallButton("x")) remove = index;
-        ImGui.SetItemTooltip("Stop animating this");
+        Ui.Tip("Stop animating this");
         ImGui.SameLine();
         var name = $"{(string.IsNullOrEmpty(track.Object) ? root.Name : track.Object)}: {Spaced(track.What[(track.What.LastIndexOf('.') + 1)..])}";
         var at = ImGui.GetCursorScreenPos();
         ImGui.PushClipRect(at, new Vector2(at.X + names - em * 1.6f, at.Y + high), true);
-        if (kind == FieldKind.None) ImGui.TextColored(Theme.Warning, name);
+        if (kind == FieldKind.None) Ui.Text(name, Theme.Warning);
         else ImGui.TextUnformatted(name);
         ImGui.PopClipRect();
-        ImGui.SetItemTooltip(kind != FieldKind.None ? name : target is null ? $"Nothing called {track.Object} hangs on {root.Name} any more. Give it that name again, or remove this line." : $"{target.Name} has no {track.What}");
+        Ui.Tip(kind != FieldKind.None ? name : target is null ? $"Nothing called {track.Object} hangs on {root.Name} any more. Give it that name again, or remove this line." : $"{target.Name} has no {track.What}");
 
         // What it is now. Changing it makes a key at this moment, or changes the one that is there.
         ImGui.SameLine(left + names);
@@ -405,7 +405,7 @@ internal sealed unsafe partial class EditorApp
             var (v, x) = track.At(moment, kind is FieldKind.Switch or FieldKind.Asset);
             (_key, _moment, _previewing, changed) = ((index, SetKey(ref track, moment, v, x)), moment, false, true);
         }
-        if (laneHovered) ImGui.SetTooltip("Double-click to make a key here");
+        if (laneHovered) Ui.TipNow("Double-click to make a key here");
         for (var k = 1; k < track.Keys.Count; k++)
             draw.AddLine(new(X(track.Keys[k - 1].At, clip.Length), middle), new(X(track.Keys[k].At, clip.Length), middle), ImGui.GetColorU32(Theme.Primary with { W = 0.4f }), 2);
 
@@ -436,7 +436,7 @@ internal sealed unsafe partial class EditorApp
                 ImGui.EndPopup();
                 if (k >= track.Keys.Count) { ImGui.PopID(); break; }
             }
-            else if (hovered) ImGui.SetTooltip($"{track.Keys[k].At:0.00} s, then {Spaced(track.Keys[k].Ease.ToString()).ToLowerInvariant()}\nDrag it to another moment. Right-click for more.");
+            else if (hovered) Ui.TipNow($"{track.Keys[k].At:0.00} s, then {Spaced(track.Keys[k].Ease.ToString()).ToLowerInvariant()}\nDrag it to another moment. Right-click for more.");
             var color = ImGui.GetColorU32(_key == (index, k) ? new Vector4(1, 0.85f, 0.35f, 1) : hovered ? Vector4.One : new Vector4(0.9f, 0.6f, 0.66f, 1));
             draw.AddQuadFilled(new(x - size, middle), new(x, middle - size), new(x + size, middle), new(x, middle + size), color);
             ImGui.PopID();
@@ -452,7 +452,7 @@ internal sealed unsafe partial class EditorApp
     private bool KeyMenu(ref AnimationTrack track, int index, int k, float length)
     {
         var changed = false;
-        ImGui.TextDisabled("On to the next key");
+        Ui.Faint("On to the next key");
         foreach (var (ease, about) in Eases)
         {
             if (ImGui.MenuItem(about, "", track.Keys[k].Ease == ease)) (track.Keys[k], changed) = (track.Keys[k] with { Ease = ease }, true);
@@ -463,7 +463,7 @@ internal sealed unsafe partial class EditorApp
             SetKey(ref track, length, track.Keys[k].Value, track.Keys[k].Asset);
             changed = true;
         }
-        ImGui.SetItemTooltip("A clip that loops goes round without a jump when it ends as it starts");
+        Ui.Tip("A clip that loops goes round without a jump when it ends as it starts");
         if (ImGui.MenuItem("Delete the key", "Del", false, track.Keys.Count > 1))
         {
             track.Keys.RemoveAt(k);
@@ -592,7 +592,7 @@ internal sealed unsafe partial class EditorApp
     {
         var a = root.Get<Animations>()!;
         ref var clip = ref CollectionsMarshal.AsSpan(a.Clips)[a.Clips.FindIndex(c => c.Name == _clip)];
-        ImGui.TextColored(new Vector4(1, 0.45f, 0.5f, 1), $"Recording at {_moment:0.00} s");
+        Ui.Text($"Recording at {_moment:0.00} s", new Vector4(1, 0.45f, 0.5f, 1));
         var changed = false;
         var (position, rotation, scale) = (o.Position + o.Moved, o.Rotation + o.Turned, o.Scale * o.Grown);
         FormRow.Label("Position");

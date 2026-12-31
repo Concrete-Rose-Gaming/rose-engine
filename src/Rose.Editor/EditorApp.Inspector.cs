@@ -101,13 +101,13 @@ internal sealed unsafe partial class EditorApp
 
         if (o.Prefab is { } prefab)
         {
-            ImGui.TextWrapped($"From the prefab {prefab}. What it is made of is changed there, for every use of it at once.");
+            Ui.Wrapped($"From the prefab {prefab}. What it is made of is changed there, for every use of it at once.");
             if (_playing is null)
             {
                 if (ImGui.Button("Open prefab")) _pending = () => AskToSave(() => Attempt(() => OpenPrefab(prefab)));
                 ImGui.SameLine();
                 if (ImGui.Button("Unlink")) _pending = () => Unlink(o);
-                ImGui.SetItemTooltip("Make this one an ordinary object, which no longer changes with the prefab");
+                Ui.Tip("Make this one an ordinary object, which no longer changes with the prefab");
                 ImGui.PopID();
                 return changed;
             }
@@ -133,7 +133,7 @@ internal sealed unsafe partial class EditorApp
             if (!keep) remove = b;
             if (open)
             {
-                if (b is MissingBehaviour) ImGui.TextWrapped("No script defines this. Fix or bring back the script, or remove the component.");
+                if (b is MissingBehaviour) Ui.Wrapped("No script defines this. Fix or bring back the script, or remove the component.");
                 else
                 {
                     _dataEditor!.Changed = false;
@@ -383,7 +383,7 @@ internal sealed unsafe partial class EditorApp
         if (turns)
         {
             if (ImGui.IsItemActive()) _turn = new(_turn.X + ImGui.GetIO().MouseDelta.X * 0.5f, Math.Clamp(_turn.Y + ImGui.GetIO().MouseDelta.Y * 0.5f, -100, 70));
-            else ImGui.SetItemTooltip("Drag to turn it");
+            else Ui.Tip("Drag to turn it");
         }
         if (_previews.Live(make) is { } picture)
             ImGui.GetWindowDrawList().AddImageRounded(ImGuiBackend.TextureRef(picture), at, at + new Vector2(side), default, Vector2.One, uint.MaxValue, 4);

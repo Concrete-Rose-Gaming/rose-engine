@@ -25,9 +25,22 @@ public static class FormRow
         ImGui.PushClipRect(at, at + new Vector2(space, ImGui.GetFrameHeight() * 2), true);
         ImGui.TextUnformatted(label);
         ImGui.PopClipRect();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip) && (tip is not null || ImGui.CalcTextSize(label).X > space)) ImGui.SetTooltip(tip ?? label);
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip) && (tip is not null || ImGui.CalcTextSize(label).X > space)) TipNow(tip ?? label);
         ImGui.SameLine(column);
         ImGui.SetNextItemWidth(MathF.Max(ImGui.GetFontSize() * 2, right - column - keep));
+    }
+
+    /// <summary>What the last item is for, when the mouse rests on it. ImGui's own SetItemTooltip takes a % in a text for the place of a value, which can end the program.</summary>
+    internal static void Tip(string tip)
+    {
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip)) TipNow(tip);
+    }
+
+    private static void TipNow(string tip)
+    {
+        if (!ImGui.BeginTooltip()) return;
+        ImGui.TextUnformatted(tip);
+        ImGui.EndTooltip();
     }
 
     /// <summary>How to write a number as short as it can be, with three decimals at most: 1 and not 1.000.</summary>

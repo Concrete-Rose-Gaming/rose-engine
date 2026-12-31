@@ -34,8 +34,13 @@ internal sealed class CodeDocument
         (_saved, Unsaved) = (Text, false);
     }
 
-    /// <summary>What was changed here is not wanted: nothing asks to save it.</summary>
-    public void Forget() => Unsaved = false;
+    /// <summary>What was changed here is not wanted: back to the text as it was saved.</summary>
+    public void Discard()
+    {
+        if (!Unsaved) return;
+        (Text, Unsaved) = (_saved, false);
+        Reads++;
+    }
 
     /// <summary>Changed by another program, and not here: take that version.</summary>
     public void Refresh()

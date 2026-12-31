@@ -61,7 +61,7 @@ internal sealed partial class EditorApp
             {
                 if (_helpSearch.Trim().Length > 0) DrawHelpFound();
                 else if (_helpPages.FirstOrDefault(p => p.Name == _helpPage) is { } page) DrawHelpPage(page);
-                else ImGui.TextWrapped("The help is missing from this copy of the editor.");
+                else Ui.Wrapped("The help is missing from this copy of the editor.");
             }
             ImGui.EndChild();
         }
@@ -71,14 +71,14 @@ internal sealed partial class EditorApp
     private void DrawHelpFound()
     {
         var found = HelpPage.Find(_helpPages!, _helpSearch);
-        if (found.Count == 0) ImGui.TextDisabled("Nothing has all these words.");
+        if (found.Count == 0) Ui.Faint("Nothing has all these words.");
         foreach (var (page, at) in found.Take(50))
         {
             var heading = page.Blocks[at].Text;
             if (ImGui.Selectable($"{heading}##{page.Name}{at}")) { ShowHelp(page.Name, heading); return; }
             if (heading == page.Title) continue;
             ImGui.SameLine();
-            ImGui.TextDisabled(page.Title);
+            Ui.Faint(page.Title);
         }
     }
 
@@ -95,7 +95,7 @@ internal sealed partial class EditorApp
                     if (i > 0) ImGui.Dummy(new Vector2(1, 6 * k));
                     ImGui.PushFont(Theme.Bold, block.Level switch { 1 => Theme.Title, 2 => Theme.Heading, _ => Theme.Body });
                     ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
-                    ImGui.TextWrapped(block.Text);
+                    Ui.Wrapped(block.Text);
                     ImGui.PopStyleColor();
                     ImGui.PopFont();
                     break;

@@ -165,6 +165,10 @@ public sealed class CodeEditorTests
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(9));
             document.Refresh();
             Assert.Equal(("from elsewhere", 1), (document.Text, document.Reads));
+
+            document.Change("not wanted");
+            document.Discard();
+            Assert.Equal(("from elsewhere", false, 2), (document.Text, document.Unsaved, document.Reads)); // and shown anew
         }
         finally { File.Delete(path); }
     }
@@ -176,4 +180,17 @@ public sealed class CodeEditorTests
     [InlineData(0.05f, "%.2f")]
     [InlineData(3.14159, "%.3f")]
     public void NumbersAreAsShortAsTheyCanBe(double value, string expected) => Assert.Equal(expected, FormRow.Format(value));
+
+    /// <summary>These read their text as a printf format, so a % in an error message or a name would end the program.</summary>
+    [Fact]
+    public void NothingIsWrittenAsAFormat()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder!.FullName, "Directory.Build.props"))) folder = folder.Parent;
+        var source = Path.Combine(folder.FullName, "src");
+        var files = Directory.EnumerateFiles(Path.Combine(source, "Rose.Editor"), "*.cs", SearchOption.AllDirectories)
+            .Concat([Path.Combine(source, "Rose.Tools", "DataEditor.cs"), Path.Combine(source, "Rose.Tools", "FormRow.cs")]);
+        var format = new System.Text.RegularExpressions.Regex(@"ImGui\.(Text|TextColored|TextWrapped|TextDisabled|BulletText|LabelText|SetTooltip|SetItemTooltip)\(");
+        Assert.Empty(files.SelectMany(f => File.ReadLines(f).Where(l => format.IsMatch(l)).Select(l => $"{Path.GetFileName(f)}: {l.Trim()}")));
+    }
 }
