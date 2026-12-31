@@ -64,4 +64,4 @@ Make 2D and 3D games with scripts in C# or Lua, alone or online, for Windows, Li
 </div>
 </div>
 
-![Rose Editor while a game is played in it: the list of objects, the game with lines that a script draws, the Inspector, and a graph of how long frames take](images/editor.webp)
+![Rose Editor while The Last Lantern is played in it: the list of objects, the game showing its title screen, the Inspector, and the project's content below](images/editor.webp)
