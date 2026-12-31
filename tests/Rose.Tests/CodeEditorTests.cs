@@ -188,8 +188,7 @@ public sealed class CodeEditorTests
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(folder!.FullName, "Directory.Build.props"))) folder = folder.Parent;
         var source = Path.Combine(folder.FullName, "src");
-        var files = Directory.EnumerateFiles(Path.Combine(source, "Rose.Editor"), "*.cs", SearchOption.AllDirectories)
-            .Concat([Path.Combine(source, "Rose.Tools", "DataEditor.cs"), Path.Combine(source, "Rose.Tools", "FormRow.cs")]);
+        var files = new[] { "Rose.Editor", "Rose.Tools" }.SelectMany(p => Directory.EnumerateFiles(Path.Combine(source, p), "*.cs", SearchOption.AllDirectories));
         var format = new System.Text.RegularExpressions.Regex(@"ImGui\.(Text|TextColored|TextWrapped|TextDisabled|BulletText|LabelText|SetTooltip|SetItemTooltip)\(");
         Assert.Empty(files.SelectMany(f => File.ReadLines(f).Where(l => format.IsMatch(l)).Select(l => $"{Path.GetFileName(f)}: {l.Trim()}")));
     }

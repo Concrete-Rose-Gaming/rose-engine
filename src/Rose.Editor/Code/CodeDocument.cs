@@ -26,12 +26,16 @@ internal sealed class CodeDocument
 
     public void Save()
     {
-        // Through a second file, so a full disk or a crash never leaves half a script.
-        var temporary = Path + ".tmp";
-        File.WriteAllText(temporary, Text);
-        File.Move(temporary, Path, overwrite: true);
+        AtomicFile.WriteAllText(Path, Text);
         _readAt = File.GetLastWriteTimeUtc(Path);
         (_saved, Unsaved) = (Text, false);
+    }
+
+    /// <summary>A change that was made another time, and has to be shown.</summary>
+    public void BringBack(string text)
+    {
+        Change(text);
+        Reads++;
     }
 
     /// <summary>What was changed here is not wanted: back to the text as it was saved.</summary>

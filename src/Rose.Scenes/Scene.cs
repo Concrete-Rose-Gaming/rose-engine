@@ -17,7 +17,7 @@ public sealed class SceneHost : IDisposable
     public SceneHost(GameContext context)
     {
         (Prefabs, Surfaces, Views) = (new Prefabs(this), new Surfaces(this), new CameraViews(this));
-        (Assets, Renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
+        (_assets, _renderer, Input, Audio) = (context.Assets, context.Renderer, context.Input, context.Audio);
         _version = Assets.Version;
         Controls = new Controls(Input);
     }
@@ -26,7 +26,7 @@ public sealed class SceneHost : IDisposable
     internal SceneHost(Data.DataStore data, Input input, Audio? audio = null)
     {
         (Prefabs, Surfaces, Views) = (new Prefabs(this), new Surfaces(this), new CameraViews(this));
-        (Assets, Renderer, Input, Audio) = (null!, null!, input, audio ?? Audio.Nothing());
+        (Input, Audio) = (input, audio ?? Audio.Nothing());
         _fixedData = data;
         Controls = new Controls(input);
     }
@@ -34,7 +34,7 @@ public sealed class SceneHost : IDisposable
     internal static readonly Audio Silence = Audio.Nothing();
 
     /// <summary>The size of the game's picture in pixels.</summary>
-    internal Vector2 ViewSize => Renderer is null ? new Vector2(1280, 720) : new Vector2(Renderer.ViewSize.Width, Renderer.ViewSize.Height);
+    internal Vector2 ViewSize => !HasScreen ? new Vector2(1280, 720) : new Vector2(Renderer.ViewSize.Width, Renderer.ViewSize.Height);
 
     /// <summary>What <see cref="Scene.Quit"/> does. The program that plays the scene sets it.</summary>
     internal Action? Quit { get; set; }
@@ -61,9 +61,16 @@ public sealed class SceneHost : IDisposable
     private readonly Dictionary<ShapeKind, Handle<Mesh>> _shapes = new();
 
     /// <summary>The content that Forge built.</summary>
-    public Assets.AssetStore Assets { get; }
+    public Assets.AssetStore Assets => _assets ?? throw NoScreen();
+    private readonly Assets.AssetStore? _assets;
     /// <summary>What scenes are drawn with.</summary>
-    public Renderer Renderer { get; }
+    public Renderer Renderer => _renderer ?? throw NoScreen();
+    private readonly Renderer? _renderer;
+
+    /// <summary>There is a window to draw in. A server has none, and so no <see cref="Renderer"/> and <see cref="Assets"/> either.</summary>
+    internal bool HasScreen => _renderer is not null;
+
+    private static InvalidOperationException NoScreen() => new("There is no screen here to draw on: this runs on a server. Do it in Draw, or in a script that runs on Players");
     /// <summary>Keys, mouse and gamepads.</summary>
     public Input Input { get; }
     /// <summary>Sounds and music.</summary>
@@ -224,6 +231,7 @@ public sealed class Scene
     /// <summary>Whether a component runs in this copy of the scene.</summary>
     internal bool Runs(Behaviour b)
     {
+        if (b.Object is null) return false; // taken off since the list was made
         if (Role == SceneRole.Alone) return true;
         if (!b.Object.IsOnline) return Role == SceneRole.Player;
         return b.RunsOn switch
@@ -239,7 +247,7 @@ public sealed class Scene
     internal bool Waits(Behaviour b) => Role == SceneRole.Server && b.RunsOn == RunsOn.ServerAndOwner && b.Object.Player is { HasInput: false };
 
     /// <summary>2D: the place in the scene under the mouse.</summary>
-    internal Vector2? PointsAt => Host.Renderer is { } r && Host.Input.HasPointer ? r.Camera.ScreenToWorld(Host.Input.Pointer, r.ViewSize.Width, r.ViewSize.Height) : null;
+    internal Vector2? PointsAt => Host.HasScreen && Host.Input.HasPointer ? Host.Renderer.Camera.ScreenToWorld(Host.Input.Pointer, Host.Renderer.ViewSize.Width, Host.Renderer.ViewSize.Height) : null;
 
     // ---- a server ----
 
@@ -424,7 +432,8 @@ public sealed class Scene
 
         SceneObject Copy(SceneObject from, int parent)
         {
-            var copy = new SceneObject { Name = from.Name, Active = from.Active, Position = from.Position, Rotation = from.Rotation, Scale = from.Scale, ParentId = parent };
+            var copy = new SceneObject { ParentId = parent };
+            from.CopyPlaceTo(copy);
             CopyBehaviours(from, copy);
             Insert(_objects.Count, copy);
             return copy;
@@ -473,7 +482,9 @@ public sealed class Scene
     {
         var from = Host.Prefabs.Get(prefab);
         MayBring(from);
-        var o = new SceneObject { Name = from.Name, Prefab = prefab, Position = position, Rotation = from.Rotation, Scale = from.Scale };
+        var o = new SceneObject { Prefab = prefab };
+        from.CopyPlaceTo(o);
+        (o.Active, o.Position) = (true, position); // whether a use is switched on is its own
         var parts = _lastPart;
         Insert(_objects.Count, o);
         Fill(o, from, asParts: true);
@@ -515,7 +526,8 @@ public sealed class Scene
         {
             // As objects of the scene's own, a prefab inside the prefab brings its parts itself.
             if ((!asParts && d.IsPart) || !numbers.TryGetValue(d.ParentId, out var parent)) continue;
-            var copy = new SceneObject { Name = d.Name, Active = d.Active, Position = d.Position, Rotation = d.Rotation, Scale = d.Scale, ParentId = parent, Prefab = d.Prefab, IsPart = asParts };
+            var copy = new SceneObject { ParentId = parent, Prefab = d.Prefab, IsPart = asParts };
+            d.CopyPlaceTo(copy);
             Insert(_objects.Count, copy);
             numbers[d.Id] = copy.Id;
             made.Add(copy);
@@ -632,7 +644,11 @@ public sealed class Scene
 
     /// <summary>Go on from a saved game after this update. Scripts are told with <see cref="Behaviour.OnLoaded"/> instead of <see cref="Behaviour.Start"/>.</summary>
     /// <param name="name">The name it was saved under.</param>
-    public void LoadGame(string name = OneGame) => NextGame = name;
+    public void LoadGame(string name = OneGame)
+    {
+        if (Role == SceneRole.Alone) NextGame = name;
+        else Log.Warn("A saved game is for one, so it can't be loaded while the game is online. Call GoOffline first");
+    }
 
     /// <summary>Whether there is a saved game of this name.</summary>
     /// <param name="name">The name it was saved under.</param>
@@ -702,14 +718,7 @@ public sealed class Scene
                 if (b.Faulted || (editing && b.GetType().Assembly != typeof(Behaviour).Assembly)) continue;
                 if (Unseen is { } unseen && b is not ScreenItem && (o == unseen || o.IsUnder(unseen))) continue;
                 if (what != Shown.Everything && b is ScreenItem != (what == Shown.Screen)) continue;
-                var since = timings is null ? default : SceneTimings.Now;
-                try { b.Draw(renderer); }
-                catch (Exception ex)
-                {
-                    b.Faulted = true;
-                    failed(b, ex);
-                }
-                timings?.Add(b.GetType(), since);
+                ScriptGuard.Run(b, renderer, static (b, renderer) => b.Draw(renderer), failed, timings);
             }
         }
     }

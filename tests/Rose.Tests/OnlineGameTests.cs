@@ -29,6 +29,8 @@ public sealed partial class Innkeeper : Behaviour
             case "sail": Scene.Load("island"); break;
             case "pay": Gold += 10; Object.Get<Label>()!.Text = $"{Gold} gold"; TellEveryone("clink"); break;
             case "close": Object.Active = false; break;
+            case "nonsense": throw new FormatException("this is not a number");
+            case "dawdle": Thread.Sleep(1100); throw new FormatException("this took long");
             case "push": player.Object!.Position.X += 300; break;
         }
     }
@@ -282,6 +284,21 @@ public sealed class OnlineGameTests : IDisposable
         Assert.True(Until(() => _all.All(s => s.Scene.Find("keeper") is null)));
 
         void Ask(string what) => anna.Scene.Find("keeper")!.Get<Innkeeper>()!.TellServer(what);
+    }
+
+    [Fact]
+    public void WhatOnePlayerAsksDoesNotStopAScriptForAll()
+    {
+        var (anna, ben) = (In(), In());
+        for (var i = 0; i < 20; i++) anna.Scene.Find("keeper")!.Get<Innkeeper>()!.TellServer("nonsense");
+        var keeper = ServerScene.Find("keeper")!.Get<Innkeeper>()!;
+        Assert.True(Until(() => keeper.Heard.Count == 20));
+        ben.Scene.Find("keeper")!.Get<Innkeeper>()!.TellServer("pay");
+        Assert.True(Until(() => ben.Scene.Find("keeper")!.Get<Innkeeper>()!.Gold == 10));
+
+        // But nobody holds up the game for all others twice.
+        anna.Scene.Find("keeper")!.Get<Innkeeper>()!.TellServer("dawdle");
+        Assert.True(Until(() => keeper.Faulted));
     }
 
     [Fact]

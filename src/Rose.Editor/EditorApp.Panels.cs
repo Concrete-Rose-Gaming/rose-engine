@@ -55,7 +55,7 @@ internal sealed unsafe partial class EditorApp
     {
         var io = ImGui.GetIO();
         if (_asksKey is not null) return; // any key may be the answer
-        if (ImGui.IsKeyPressed(ImGuiKey.F1, false)) { if (_showHelp) _showHelp = false; else ShowHelp(_helpPage); }
+        if (ImGui.IsKeyPressed(ImGuiKey.F1, false)) Help.Toggle();
         if (ImGui.IsKeyPressed(ImGuiKey.F2, false)) ShowCode(!_showCode);
         if (ImGui.IsKeyPressed(ImGuiKey.F5, false)) { if (_playing is null) Play(); else Stop(); }
         if (_scene is not null && _showCode)
@@ -231,7 +231,7 @@ internal sealed unsafe partial class EditorApp
         {
             _context.Renderer.View = null;
             DrawWelcome();
-            DrawHelp();
+            Help.Draw(null);
             Dialogs();
             return;
         }
@@ -255,7 +255,7 @@ internal sealed unsafe partial class EditorApp
         }
         else DrawPanels(dock);
         Guarded("Tools", DrawTools);
-        Guarded("Help", DrawHelp);
+        Guarded("Help", () => Help.Draw(_viewMin.X + _viewSize.X));
         Dialogs();
         _toasts.Draw(viewport.WorkPos + viewport.WorkSize with { X = viewport.WorkSize.X * 0.5f });
     }
@@ -275,8 +275,7 @@ internal sealed unsafe partial class EditorApp
         Panel(AnimationPanel, DrawAnimation);
         if (!_animationShown) CommitAnimation();
         Panel(ConsoleTitle, DrawConsole);
-        _speedShown = false;
-        Panel(SpeedPanel, DrawSpeed);
+        Panel(SpeedPanel.Title, () => _paused |= _speed.Draw(_playing is not null));
         if (_frontContent > 0 && --_frontContent == 0) ImGui.SetWindowFocus(_below);
         if (_frontAnimation) { ImGui.SetWindowFocus(AnimationPanel); _frontAnimation = false; }
         if (_showConsole)
@@ -297,7 +296,7 @@ internal sealed unsafe partial class EditorApp
     {
         if (ImGui.Begin(title))
         {
-            if (_frontContent == 0 && title is (ContentPanel or AnimationPanel or ConsoleTitle or SpeedPanel)) _below = title;
+            if (_frontContent == 0 && title is (ContentPanel or AnimationPanel or ConsoleTitle or SpeedPanel.Title)) _below = title;
             if (Guarded(title, content) is { } wrong) Ui.Wrapped(wrong, Theme.Danger);
         }
         ImGui.End();
@@ -342,7 +341,7 @@ internal sealed unsafe partial class EditorApp
         ImGuiP.DockBuilderDockWindow(ContentPanel, bottom);
         ImGuiP.DockBuilderDockWindow(AnimationPanel, bottom);
         ImGuiP.DockBuilderDockWindow(ConsoleTitle, bottom);
-        ImGuiP.DockBuilderDockWindow(SpeedPanel, bottom);
+        ImGuiP.DockBuilderDockWindow(SpeedPanel.Title, bottom);
         ImGuiP.DockBuilderFinish(dock);
     }
 }

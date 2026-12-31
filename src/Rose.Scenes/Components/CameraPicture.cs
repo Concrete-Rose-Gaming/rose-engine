@@ -17,7 +17,7 @@ public sealed partial class CameraPicture : Behaviour
     [DataTip("2D: higher layers are drawn over lower ones.")]
     public int Layer;
 
-    internal GameCamera? Source => Camera.Length == 0 ? null : Scene.Find(Camera)?.Get<GameCamera>();
+    internal GameCamera? Source => string.IsNullOrEmpty(Camera) ? null : Scene.Find(Camera)?.Get<GameCamera>();
 
     /// <summary>Before the object's scale: one unit high in 3D, and a unit to a pixel in 2D.</summary>
     private Vector2 Size

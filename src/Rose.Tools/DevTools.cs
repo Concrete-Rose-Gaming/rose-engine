@@ -26,6 +26,7 @@ public sealed unsafe class DevTools : IOverlay
 {
     private readonly GameContext _context;
     private readonly ImGuiBackend _backend;
+    private Rose.Data.DataStore? _editedStore;
     private readonly List<(string Name, World World, bool Editable)> _worlds = new();
     private readonly List<(string Title, Action Draw)> _panels = new();
     private readonly FieldEditor _editor = new();
@@ -156,7 +157,7 @@ public sealed unsafe class DevTools : IOverlay
                     // A panel that threw mid-widget may have left Begin/Push calls open: unwind them first.
                     ImGuiP.ErrorRecoveryTryToRecoverState(&state);
                     ImGui.Begin(title);
-                    ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message);
+                    SafeText.Colored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message);
                 }
             }
             ImGui.End();
@@ -164,6 +165,7 @@ public sealed unsafe class DevTools : IOverlay
         _backend.EndFrame();
     }
 
+    public bool WantsTextInput => _backend.WantsTextInput;
     public void Upload(StagingUploader uploader) => _backend.Upload(uploader);
 
     public void Draw(nint commandBuffer, nint renderPass, SDL.GPUTextureFormat format, uint width, uint height) =>
@@ -194,7 +196,7 @@ public sealed unsafe class DevTools : IOverlay
             ImGui.MenuItem("ImGui demo", "", ref _showDemo);
             ImGui.EndMenu();
         }
-        ImGui.TextDisabled("F1 hides the tools");
+        SafeText.Faint("F1 hides the tools");
         ImGui.EndMainMenuBar();
     }
 
@@ -205,12 +207,12 @@ public sealed unsafe class DevTools : IOverlay
         if (ImGui.Begin("Stats", ref _showStats))
         {
             var io = ImGui.GetIO();
-            ImGui.Text($"{io.Framerate:0} fps ({1000f / Math.Max(1f, io.Framerate):0.00} ms)");
+            ImGui.TextUnformatted($"{io.Framerate:0} fps ({1000f / Math.Max(1f, io.Framerate):0.00} ms)");
             ImGui.PlotLines("##frametimes", ref _frameTimes[0], _frameTimes.Length, _frameTimeIndex, "frame ms", 0, 50, new Vector2(-1, 40));
-            ImGui.Text($"tick {time.Tick}  frame {time.Frame}  t {time.Total:0.0}s");
-            ImGui.Text($"sprites {_context.Renderer.SpritesLastFrame}  draw calls {_context.Renderer.DrawCallsLastFrame}");
+            ImGui.TextUnformatted($"tick {time.Tick}  frame {time.Frame}  t {time.Total:0.0}s");
+            ImGui.TextUnformatted($"sprites {_context.Renderer.SpritesLastFrame}  draw calls {_context.Renderer.DrawCallsLastFrame}");
             foreach (var (name, world, _) in _worlds)
-                ImGui.Text($"{name}: {world.Count} entities, {world.NetEntityCount} replicated");
+                ImGui.TextUnformatted($"{name}: {world.Count} entities, {world.NetEntityCount} replicated");
         }
         ImGui.End();
     }
@@ -222,7 +224,7 @@ public sealed unsafe class DevTools : IOverlay
         if (!ImGui.Begin("Entities", ref _showEntities)) { ImGui.End(); return; }
         if (_worlds.Count == 0)
         {
-            ImGui.TextWrapped("No worlds registered. Call DevTools.AddWorld(name, world).");
+            SafeText.Wrapped("No worlds registered. Call DevTools.AddWorld(name, world).");
             ImGui.End();
             return;
         }
@@ -244,7 +246,7 @@ public sealed unsafe class DevTools : IOverlay
             {
                 var label = Label(world, e);
                 if (_filter.Length > 0 && !label.Contains(_filter, StringComparison.OrdinalIgnoreCase)) continue;
-                if (++shown > 5000) { ImGui.TextDisabled("(first 5000 shown; filter to narrow)"); break; }
+                if (++shown > 5000) { SafeText.Faint("(first 5000 shown; filter to narrow)"); break; }
                 if (ImGui.Selectable(label, _selected == e)) _selected = e;
             }
         }
@@ -276,12 +278,12 @@ public sealed unsafe class DevTools : IOverlay
         if (_selected is not { } e || !world.IsAlive(e))
         {
             _selected = null;
-            ImGui.TextDisabled("Select an entity.");
+            SafeText.Faint("Select an entity.");
             return;
         }
-        ImGui.Text(e.ToString());
+        ImGui.TextUnformatted(e.ToString());
         var net = world.GetNetId(e);
-        if (net.IsValid) { ImGui.SameLine(); ImGui.TextDisabled(net.ToString()); }
+        if (net.IsValid) { ImGui.SameLine(); SafeText.Faint(net.ToString()); }
         if (editable)
         {
             ImGui.SameLine(ImGui.GetContentRegionAvail().X - 50);
@@ -294,7 +296,7 @@ public sealed unsafe class DevTools : IOverlay
         }
         else
         {
-            ImGui.TextDisabled("Read-only: this world is overwritten by replication.");
+            SafeText.Faint("Read-only: this world is overwritten by replication.");
         }
         ImGui.Separator();
 
@@ -314,7 +316,7 @@ public sealed unsafe class DevTools : IOverlay
             if (open)
             {
                 var inspector = Inspectors.Find(type);
-                if (inspector is null) ImGui.TextDisabled("No field info: mark the struct [Inspect] and make it partial.");
+                if (inspector is null) SafeText.Faint("No field info: mark the struct [Inspect] and make it partial.");
                 else inspector.Visit(world, e, _editor);
             }
             ImGui.PopID();
@@ -328,7 +330,7 @@ public sealed unsafe class DevTools : IOverlay
         if (!ImGui.Begin("Assets", ref _showAssets)) { ImGui.End(); return; }
         var manifest = _context.Assets.Manifest;
         var total = manifest.Entries.Sum(e => e.Bytes);
-        ImGui.Text($"{manifest.Entries.Count} assets, {total / (1024.0 * 1024.0):0.00} MB");
+        ImGui.TextUnformatted($"{manifest.Entries.Count} assets, {total / (1024.0 * 1024.0):0.00} MB");
         if (ImGui.BeginTable("assets", 3, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.Resizable,
                 new Vector2(0, 180)))
         {
@@ -355,7 +357,7 @@ public sealed unsafe class DevTools : IOverlay
             ImGui.Separator();
             ImGui.TextUnformatted($"{a.Name}  ({a.Id})");
             try { Preview(a); }
-            catch (Exception ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+            catch (Exception ex) { SafeText.Colored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
             // Preview opens no ImGui scopes, so a throw there leaves the window stack balanced.
         }
         ImGui.End();
@@ -368,18 +370,23 @@ public sealed unsafe class DevTools : IOverlay
         ImGui.SetNextWindowSize(new Vector2(680, 500), ImGuiCond.FirstUseEver);
         if (!ImGui.Begin("Data", ref _showData)) { ImGui.End(); return; }
         var store = _context.Assets.Data;
-        _dataEditor ??= new DataEditor(store, a => OpenData(a));
+        if (_dataEditor is null || _editedStore != store)
+        {
+            // Content was loaded again: what was open belongs to the old one.
+            (_dataEditor, _editedStore) = (new DataEditor(store, a => OpenData(a)), store);
+            _dataDirty.Clear();
+        }
         var entries = store.Entries;
         if (entries.Count == 0)
         {
-            ImGui.TextWrapped("No data assets yet. Write a [DataAsset] partial class deriving from DataAsset, add a .asset file "
+            SafeText.Wrapped("No data assets yet. Write a [DataAsset] partial class deriving from DataAsset, add a .asset file "
                 + "(JSON with \"$type\": its class name) to the content, and build with Forge.");
             ImGui.End();
             return;
         }
         if (_dataDirty.Count > 0)
         {
-            ImGui.TextColored(new Vector4(1, 0.8f, 0.3f, 1), $"{_dataDirty.Count} unsaved");
+            SafeText.Colored(new Vector4(1, 0.8f, 0.3f, 1), $"{_dataDirty.Count} unsaved");
             ImGui.SameLine();
             if (ImGui.SmallButton("Save all")) SaveAllData(store);
             ImGui.SameLine();
@@ -400,7 +407,7 @@ public sealed unsafe class DevTools : IOverlay
                 {
                     var leaf = e.Name[(e.Name.LastIndexOf('/') + 1)..];
                     if (ImGui.Selectable(_dataDirty.Contains(e.Id) ? leaf + " *" : leaf, _dataSelected == e.Id)) (_dataSelected, _dataMessage) = (e.Id, "");
-                    ImGui.SetItemTooltip(e.Name);
+                    SafeText.ItemTooltip(e.Name);
                 }
                 ImGui.TreePop();
             }
@@ -409,11 +416,11 @@ public sealed unsafe class DevTools : IOverlay
         ImGui.SameLine();
         if (ImGui.BeginChild("dataedit", Vector2.Zero, ImGuiChildFlags.Borders))
         {
-            if (_dataSelected is not { } id || !store.Contains(id)) ImGui.TextDisabled("Select a data asset.");
+            if (_dataSelected is not { } id || !store.Contains(id)) SafeText.Faint("Select a data asset.");
             else
             {
                 try { DrawDataAsset(store, store.Load(id)); }
-                catch (Rose.Data.DataException ex) { ImGui.TextColored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
+                catch (Rose.Data.DataException ex) { SafeText.Colored(new Vector4(1, 0.4f, 0.4f, 1), ex.Message); }
             }
         }
         ImGui.EndChild();
@@ -430,14 +437,14 @@ public sealed unsafe class DevTools : IOverlay
     {
         var dirty = _dataDirty.Contains(asset.Id);
         ImGui.TextUnformatted(dirty ? asset.AssetName + " *" : asset.AssetName);
-        ImGui.TextDisabled(asset.DataTypeName);
+        SafeText.Faint(asset.DataTypeName);
         var source = store.SourceOf(asset);
-        if (source is null) ImGui.TextDisabled("No source file recorded: changes last until the game closes.");
-        else ImGui.SetItemTooltip(source);
+        if (source is null) SafeText.Faint("No source file recorded: changes last until the game closes.");
+        else SafeText.ItemTooltip(source);
 
         if (!dirty || source is null) ImGui.BeginDisabled();
         var save = ImGui.Button("Save");
-        ImGui.SetItemTooltip("Write it to its .asset file (Ctrl+S)");
+        SafeText.ItemTooltip("Write it to its .asset file (Ctrl+S)");
         if (!dirty || source is null) ImGui.EndDisabled();
         ImGui.SameLine();
         if (!dirty) ImGui.BeginDisabled();
@@ -454,7 +461,7 @@ public sealed unsafe class DevTools : IOverlay
         if (dirty && source is not null && io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.S, false)
             && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)) save = true;
         if (save) SaveData(store, asset);
-        if (_dataMessage.Length > 0) ImGui.TextDisabled(_dataMessage);
+        if (_dataMessage.Length > 0) SafeText.Faint(_dataMessage);
         ImGui.Separator();
 
         if (ImGui.BeginChild("fields"))
@@ -502,15 +509,15 @@ public sealed unsafe class DevTools : IOverlay
             case AssetKind.Texture:
             {
                 var tex = _context.Assets.Get(_context.Assets.LoadTexture(a.Id));
-                ImGui.Text($"{tex.Width}x{tex.Height}");
+                ImGui.TextUnformatted($"{tex.Width}x{tex.Height}");
                 Image(tex, new Vector2(0, 0), new Vector2(1, 1), new Vector2(tex.Width, tex.Height));
                 break;
             }
             case AssetKind.Sprite:
             {
                 var sheet = _context.Assets.LoadSprite(a.Id);
-                ImGui.Text($"{sheet.CanvasSize.X}x{sheet.CanvasSize.Y}, {sheet.FrameCount} frames, pivot {sheet.Pivot.X:0.##},{sheet.Pivot.Y:0.##}");
-                ImGui.Text("tags: " + (sheet.Tags.Count == 0 ? "none" : string.Join(", ", sheet.Tags.Select(t => $"{t.Name} {t.From}-{t.To} {t.Direction}"))));
+                ImGui.TextUnformatted($"{sheet.CanvasSize.X}x{sheet.CanvasSize.Y}, {sheet.FrameCount} frames, pivot {sheet.Pivot.X:0.##},{sheet.Pivot.Y:0.##}");
+                ImGui.TextUnformatted("tags: " + (sheet.Tags.Count == 0 ? "none" : string.Join(", ", sheet.Tags.Select(t => $"{t.Name} {t.From}-{t.To} {t.Direction}"))));
                 // Play the whole sprite in a loop, from the atlas page.
                 var frame = sheet.Frame(sheet.FrameAt(null, ImGui.GetTime()));
                 if (!frame.IsEmpty)
@@ -532,14 +539,14 @@ public sealed unsafe class DevTools : IOverlay
                 ImGui.SameLine();
                 if (ImGui.Button("Stop all sounds")) _context.Audio.StopAll();
                 ImGui.SameLine();
-                ImGui.TextDisabled($"{a.Bytes} bytes");
+                SafeText.Faint($"{a.Bytes} bytes");
                 break;
             case AssetKind.Data:
-                ImGui.TextDisabled(TypeOf(_context.Assets.Data, a.Id));
+                SafeText.Faint(TypeOf(_context.Assets.Data, a.Id));
                 if (ImGui.Button("Edit in the Data window")) (_showData, _dataSelected, _dataMessage) = (true, a.Id, "");
                 break;
             default:
-                ImGui.TextDisabled($"{a.Bytes} bytes; no preview for {a.Kind}.");
+                SafeText.Faint($"{a.Bytes} bytes; no preview for {a.Kind}.");
                 break;
         }
     }

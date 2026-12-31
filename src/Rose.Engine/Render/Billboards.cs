@@ -76,7 +76,7 @@ internal sealed unsafe class BillboardRenderer : IDisposable
     private readonly AssetStore _assets;
     private readonly nint _vertexShader, _fragmentShader, _smooth, _sharp;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
-    private readonly InstanceBuffer _instances;
+    private readonly GrowingBuffer _instances;
     private readonly nint[] _storage = new nint[1];
 
     [StructLayout(LayoutKind.Sequential)]
@@ -90,7 +90,7 @@ internal sealed unsafe class BillboardRenderer : IDisposable
     public BillboardRenderer(GpuDevice device, AssetStore assets)
     {
         (_device, _assets) = (device, assets);
-        _instances = new InstanceBuffer(device, "billboards");
+        _instances = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.GraphicsStorageRead, "billboards");
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/billboard.vert"), "billboard.vert");

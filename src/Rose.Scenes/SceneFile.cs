@@ -153,7 +153,7 @@ public static class SceneFile
             foreach (var o in scene.Objects.ToArray()) scene.Fill(o, warn);
             return scene;
         }
-        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException or IndexOutOfRangeException)
         {
             throw new InvalidDataException($"scene {name} is not a scene file this editor can read: {ex.Message}");
         }
@@ -222,7 +222,16 @@ public static class SceneFile
             warn($"{scene.Name}: '{on}' has a component '{typeName}' that no script defines. It is kept, but does nothing.");
             return new MissingBehaviour(typeName, e.GetRawText());
         }
-        return (Behaviour)Fill(create(), e, scene, on, warn, create, anyNumber);
+        // Making one runs the script's own code: the first values of its fields, and its constructor.
+        try { return (Behaviour)Fill(create(), e, scene, on, warn, create, anyNumber); }
+        catch (Exception ex) when (ex is not InvalidDataException)
+        {
+            var problem = ex is System.Reflection.TargetInvocationException { InnerException: { } inner } ? inner : ex;
+            var where = problem.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(".cs:line", StringComparison.Ordinal))?.Trim();
+            warn($"{scene.Name}: {typeName} on '{on}' fails while it is made, so it does nothing: {problem.GetType().Name}: {problem.Message}{(where is null ? "" : $" ({where})")}. "
+                + "Its fields and constructor run before it is in the scene: do this in Start.");
+            return new MissingBehaviour(typeName, e.GetRawText());
+        }
     }
 
     private static DataAsset Fill(DataAsset into, JsonElement e, Scene scene, string on, Action<string> warn, Func<DataAsset> again, bool anyNumber)

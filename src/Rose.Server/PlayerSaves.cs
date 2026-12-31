@@ -244,6 +244,8 @@ internal sealed class Arrivals(NetServer net, Func<NetConnection, string?, bool>
 {
     private readonly HashSet<NetConnection> _waiting = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<ulong> _forget = new();
+    /// <summary>Deleted since the server started. A token that was given out just before still opens the door, and no number is used twice.</summary>
+    private readonly HashSet<ulong> _forgotten = new();
 
     public PlayerKeeper? Keeper { get; private set; }
 
@@ -255,6 +257,12 @@ internal sealed class Arrivals(NetServer net, Func<NetConnection, string?, bool>
 
     public void Add(NetConnection c)
     {
+        DoForget();
+        if (_forgotten.Contains(c.AccountId))
+        {
+            TurnAway(c);
+            return;
+        }
         if (Keeper is null)
         {
             letIn(c, null);
@@ -282,14 +290,17 @@ internal sealed class Arrivals(NetServer net, Func<NetConnection, string?, bool>
     {
         while (_forget.TryDequeue(out var account))
         {
+            _forgotten.Add(account);
             foreach (var c in net.Connections)
-            {
-                if (c.AccountId != account) continue;
-                c.Forgotten = true;
-                net.Kick(c, NetRefusal.Kicked, "this account was deleted");
-            }
+                if (c.AccountId == account) TurnAway(c);
             Keeper?.Delete(account);
         }
+    }
+
+    private void TurnAway(NetConnection c)
+    {
+        c.Forgotten = true;
+        net.Kick(c, NetRefusal.Kicked, "this account was deleted");
     }
 
     public void Forget(ulong account) => _forget.Enqueue(account);
@@ -304,7 +315,10 @@ internal sealed class Arrivals(NetServer net, Func<NetConnection, string?, bool>
     }
 }
 
-/// <summary>What players have as files in a folder, one each, named by the account's number.</summary>
+/// <summary>
+/// What players have as files in a folder, one each, named by the account's number. Of a deleted one an empty file stays: another
+/// program may delete an account while its player is on the server, which would otherwise write what they have once more.
+/// </summary>
 public sealed class PlayerFolder : IPlayerStore
 {
     private const string Together = "together.json";
@@ -330,6 +344,8 @@ public sealed class PlayerFolder : IPlayerStore
     public void Save(IReadOnlyDictionary<ulong, string> players)
     {
         using var alone = ServerFiles.Lock(_folder); // a backup may be reading
+        // Left by a save that failed half way. It is older than this one, so it must not be what a crash is mended with.
+        FinishTogether();
         // Several files can't be replaced in one step. So first all of it goes in one file: after a crash the next start
         // finds that whole and finishes the work, or doesn't find it and nothing has changed.
         if (players.Count > 1)
@@ -343,14 +359,20 @@ public sealed class PlayerFolder : IPlayerStore
             }
             ServerFiles.Replace(Path.Combine(_folder, Together), buffer.ToArray());
         }
-        foreach (var (account, text) in players) ServerFiles.Replace(PathOf(account), Encoding.UTF8.GetBytes(text));
+        foreach (var (account, text) in players) Write(account, text);
         if (players.Count > 1) File.Delete(Path.Combine(_folder, Together));
     }
 
     public void Delete(ulong account)
     {
         using var alone = ServerFiles.Lock(_folder);
+        ServerFiles.Replace(DeletedPathOf(account), []);
         File.Delete(PathOf(account));
+    }
+
+    private void Write(ulong account, string text)
+    {
+        if (!IsDeleted(account)) ServerFiles.Replace(PathOf(account), Encoding.UTF8.GetBytes(text));
     }
 
     public void Dispose() { }
@@ -361,9 +383,11 @@ public sealed class PlayerFolder : IPlayerStore
         if (!File.Exists(path)) return;
         using (var doc = JsonDocument.Parse(File.ReadAllBytes(path)))
             foreach (var p in doc.RootElement.EnumerateObject())
-                ServerFiles.Replace(PathOf(ulong.Parse(p.Name, System.Globalization.CultureInfo.InvariantCulture)), Encoding.UTF8.GetBytes(p.Value.GetString()!));
+                Write(ulong.Parse(p.Name, System.Globalization.CultureInfo.InvariantCulture), p.Value.GetString()!);
         File.Delete(path);
     }
 
+    private bool IsDeleted(ulong account) => File.Exists(DeletedPathOf(account));
+    private string DeletedPathOf(ulong account) => Path.ChangeExtension(PathOf(account), ".deleted");
     private string PathOf(ulong account) => Path.Combine(_folder, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{account}.json"));
 }

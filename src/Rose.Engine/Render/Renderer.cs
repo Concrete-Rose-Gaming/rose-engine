@@ -23,9 +23,10 @@ public sealed unsafe class Renderer : IDisposable
     private nint _fragmentShader;
     private nint _sampler, _smoothSampler;
     private readonly Dictionary<SDL.GPUTextureFormat, nint> _pipelines = new();
-    private readonly InstanceBuffer _spriteInstances;
-    private readonly InstanceBuffer _uiInstances;
+    private readonly GrowingBuffer _spriteInstances;
+    private readonly GrowingBuffer _uiInstances;
     private readonly nint[] _storageBinding = new nint[1];
+    private readonly PresentFailures _failures = new();
     private MeshRenderer? _meshRenderer;
     private ModelRenderer? _modelRenderer;
     private EffectsRenderer? _effects;
@@ -97,8 +98,8 @@ public sealed unsafe class Renderer : IDisposable
         _window = window;
         _assets = assets;
         _uploader = uploader;
-        _spriteInstances = new InstanceBuffer(device, "sprites");
-        _uiInstances = new InstanceBuffer(device, "ui");
+        _spriteInstances = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.GraphicsStorageRead, "sprites");
+        _uiInstances = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.GraphicsStorageRead, "ui");
         Text = new TextPainter(device, assets, uploader);
         Meshes = new MeshBatch(device, uploader);
         Models = new ModelBatch(device, uploader);
@@ -193,8 +194,13 @@ public sealed unsafe class Renderer : IDisposable
             _uploader.Flush(cmd);
 
             var waits = Stopwatch.GetTimestamp();
+            SdlException? problem = null;
             if (!SDL.WaitAndAcquireGPUSwapchainTexture(cmd, _window.Handle, out var swapchain, out var sw, out var sh))
-                throw new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
+            {
+                // What was flushed has to get there all the same, so the frame goes on without a picture.
+                problem = new SdlException("SDL_WaitAndAcquireGPUSwapchainTexture");
+                swapchain = 0;
+            }
             waited = Stopwatch.GetElapsedTime(waits);
 
             DrawCallsLastFrame = 0;
@@ -213,9 +219,11 @@ public sealed unsafe class Renderer : IDisposable
             {
                 if (capturePath is not null) Rose.Log.Warn("Frame capture skipped: the window has no size (minimized?)");
                 submitted = true;
-                Sdl.Check(SDL.SubmitGPUCommandBuffer(cmd), "SDL_SubmitGPUCommandBuffer");
+                if (!SDL.SubmitGPUCommandBuffer(cmd)) problem ??= new SdlException("SDL_SubmitGPUCommandBuffer");
             }
-            return swapchain != 0;
+            if (problem is null) _failures.Worked();
+            else _failures.Failed(problem);
+            return swapchain != 0 && problem is null;
         }
         catch when (!submitted)
         {
@@ -227,6 +235,7 @@ public sealed unsafe class Renderer : IDisposable
         finally
         {
             Clear();
+            _assets.FreeRemoved();
             TimeLastFrame = (Stopwatch.GetElapsedTime(began).TotalSeconds, waited.TotalSeconds);
         }
     }
@@ -380,7 +389,7 @@ public sealed unsafe class Renderer : IDisposable
         SDL.SetGPUScissor(pass, in view);
     }
 
-    private void DrawSprites(nint cmd, nint pass, SDL.GPUTextureFormat format, SpriteBatch sprites, InstanceBuffer instances, Matrix4x4 viewProjection)
+    private void DrawSprites(nint cmd, nint pass, SDL.GPUTextureFormat format, SpriteBatch sprites, GrowingBuffer instances, Matrix4x4 viewProjection)
     {
         if (sprites.Count == 0) return;
         SDL.BindGPUGraphicsPipeline(pass, Pipeline(format));

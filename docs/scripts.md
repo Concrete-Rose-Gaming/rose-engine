@@ -63,7 +63,7 @@ The class has the name of its file, and it always says `partial`.
 
 ## When it runs
 
-- `Start()`: once, before anything else.
+- `Start()`: once, before anything else. Not in a constructor or a field's first value: the script is not in the scene yet there.
 - `Update(float seconds)`: once for each picture. `seconds` is the time since the last one: multiply by it, and the game goes equally fast on
   every computer.
 - `FixedUpdate(float seconds)`: 60 times a second. Move things that collide here.

@@ -16,6 +16,8 @@ public interface IOverlay : IDisposable
     /// <summary>Once per rendered frame, after <see cref="IGame.Render"/>: build this frame's UI.</summary>
     /// <param name="time">The time of this frame.</param>
     void Frame(in Time time);
+    /// <summary>Somebody writes in it. The engine turns the system's text input on and off, for the game and what lies over it together.</summary>
+    bool WantsTextInput => false;
     /// <summary>Queue this frame's GPU uploads. Runs before the frame's copy pass.</summary>
     /// <param name="uploader">Takes what has to go to the graphics card.</param>
     void Upload(StagingUploader uploader);

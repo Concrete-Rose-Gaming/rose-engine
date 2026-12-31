@@ -38,6 +38,10 @@ public sealed class SceneObject
     /// </summary>
     internal Vector3 Moved, Turned, Grown = Vector3.One;
 
+    /// <summary>What a copy has in common with it, besides its components. Whatever else an object is given of its own belongs in here.</summary>
+    internal void CopyPlaceTo(SceneObject copy) =>
+        (copy.Name, copy.Active, copy.Position, copy.Rotation, copy.Scale) = (Name, Active, Position, Rotation, Scale);
+
     /// <summary>The scene that it is in.</summary>
     public Scene Scene { get; internal set; } = null!;
     /// <summary>It is gone from the scene, or will be after this update.</summary>
@@ -125,6 +129,8 @@ public sealed class SceneObject
         if (parent == this || parent?.IsUnder(this) == true) throw new InvalidOperationException($"{Name} cannot hang on {parent!.Name}, which hangs on it");
         var (position, orientation, turn, scale) = (WorldPosition, WorldOrientation, WorldTurn, WorldScale);
         ParentId = parent?.Id ?? 0;
+        // It goes away with what it hangs on, also when that is on its way out already.
+        if (parent is { Destroyed: true }) Scene.Destroy(this);
         if (!stay) return;
         WorldPosition = position;
         scale = Divide(parent is null ? scale : Divide(scale, parent.WorldScale), Grown);

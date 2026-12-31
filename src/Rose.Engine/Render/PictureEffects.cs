@@ -238,6 +238,7 @@ internal sealed unsafe class EffectsRenderer : IDisposable
         var pictures = _pictures[^1];
         var calls = 0;
         var bindings = stackalloc SDL.GPUTextureSamplerBinding[2];
+        var white = _assets.Get(_assets.White);
         foreach (var step in effects.Steps)
         {
             var own = Own(step.Shader);
@@ -247,7 +248,7 @@ internal sealed unsafe class EffectsRenderer : IDisposable
             var pass = Sdl.Check(SDL.BeginGPURenderPass(cmd, (nint)(&color), 1, 0), "SDL_BeginGPURenderPass(step)");
             SDL.BindGPUGraphicsPipeline(pass, own.Pipeline);
             bindings[0] = new() { Texture = pictures.World, Sampler = _sampler };
-            bindings[1] = new() { Texture = _assets.Get(step.Picture.IsValid ? step.Picture : _assets.White).Handle, Sampler = _repeats };
+            bindings[1] = new() { Texture = (_assets.TryGet(step.Picture, out var picture) ? picture : white).Handle, Sampler = _repeats };
             if (own.Textures > 0) SDL.BindGPUFragmentSamplers(pass, 0, (nint)bindings, own.Textures);
             var uniforms = new StepUniforms { Size = new(pictures.Size.Width, pictures.Size.Height), Seconds = step.Seconds, Amount = step.Amount, Color = step.Color, Numbers = step.Numbers };
             if (own.Numbers) SDL.PushGPUFragmentUniformData(cmd, 0, (nint)(&uniforms), (uint)sizeof(StepUniforms));

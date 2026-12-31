@@ -70,7 +70,7 @@ public sealed class AssetStore : IDisposable
     private void Remount(string? root, Manifest? added)
     {
         foreach (var handle in _textureById.Values.Concat(_surfaceById.Values))
-            if (_textures.Contains(handle)) _textures.Remove(handle).Dispose();
+            if (_textures.Contains(handle)) Remove(handle);
         _textureById.Clear();
         _surfaceById.Clear();
         _spriteById.Clear();
@@ -166,7 +166,22 @@ public sealed class AssetStore : IDisposable
 
     /// <summary>Let the sprite batches draw a texture made at run time. Whoever adds it removes it.</summary>
     internal Handle<Texture> Add(Texture texture) => _textures.Add(texture);
-    internal void Remove(Handle<Texture> handle) => _textures.Remove(handle).Dispose();
+    internal void Remove(Handle<Texture> handle)
+    {
+        var texture = _textures.Remove(handle);
+        _uploader.Forget(texture.Handle);
+        _removed.Add(texture);
+    }
+
+    // The frame being made may have them in it already, as a picture in a panel.
+    private readonly List<Texture> _removed = new();
+
+    /// <summary>Free the textures that were removed. The renderer does this when a frame is over.</summary>
+    internal void FreeRemoved()
+    {
+        foreach (var texture in _removed) texture.Dispose();
+        _removed.Clear();
+    }
 
     private Handle<Texture> _white;
 
@@ -232,6 +247,7 @@ public sealed class AssetStore : IDisposable
     /// <summary>Free every texture. The engine does this at the end.</summary>
     public void Dispose()
     {
+        FreeRemoved();
         foreach (var (_, tex) in _textures.Entries().ToList())
             tex.Dispose();
     }

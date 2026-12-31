@@ -61,7 +61,7 @@ internal sealed unsafe class FieldEditor : IFieldVisitor
         if (ReadOnlyMode) ImGui.EndDisabled();
     }
 
-    public void Field(string name, ref NetId value) => ImGui.LabelText(name, value.ToString());
+    public void Field(string name, ref NetId value) => SafeText.Labelled(name, value.ToString());
 
     public void Enum(string name, ref long value, EnumInfo info)
     {
@@ -84,5 +84,5 @@ internal sealed unsafe class FieldEditor : IFieldVisitor
         if (ReadOnlyMode) ImGui.EndDisabled();
     }
 
-    public void ReadOnly(string name, string text) => ImGui.LabelText(name, text);
+    public void ReadOnly(string name, string text) => SafeText.Labelled(name, text);
 }

@@ -12,6 +12,11 @@ public sealed record LobbyOptions
     public int RoomSize { get; init; } = 8;
     /// <summary>Wrong codes an account may try per minute, so nobody can guess their way into a room.</summary>
     public int WrongCodesPerMinute { get; init; } = 10;
+    /// <summary>
+    /// New rooms an account may make per minute. Each started one loads the game anew, which holds up all the others for a moment,
+    /// so nobody may do that over and over.
+    /// </summary>
+    public int NewRoomsPerMinute { get; init; } = 6;
 }
 
 /// <summary>
@@ -67,11 +72,11 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     private readonly Dictionary<RoomCode, Room> _rooms = new();
     private readonly Dictionary<uint, Client> _clients = new();
     // By account, so reconnecting does not buy more guesses.
-    private readonly Dictionary<ulong, (long Since, int Count)> _wrongCodes = new();
+    private readonly Limiter<ulong> _wrongCodes, _newRooms;
     private readonly World _empty = new();
     private readonly Arrivals _arrivals;
+    private readonly HostLifecycle _life;
     private readonly List<NetServer.View> _views = new();
-    private bool _started;
 
     public LobbyServer(Func<IZoneRules<TInput>> createRules, ReplicationSchema schema, RpcSchema rpcSchema, NetServerOptions options, LobbyOptions? lobby = null, int maxBufferedInputs = 4)
     {
@@ -81,6 +86,8 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         if (_options.MaxRooms is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(lobby), "MaxRooms must be 1 to 1000");
         if (_options.RoomSize is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(lobby), "RoomSize must be 1 to 100");
         if (!rpcSchema.Contains<CreateRoom>()) throw new ArgumentException("The RPC schema has no lobby messages: call LobbyMessages.Register on it", nameof(rpcSchema));
+        _wrongCodes = new Limiter<ulong>(_options.WrongCodesPerMinute, TimeSpan.FromMinutes(1));
+        _newRooms = new Limiter<ulong>(_options.NewRoomsPerMinute, TimeSpan.FromMinutes(1));
         _createRules = createRules;
         _maxBufferedInputs = maxBufferedInputs;
         Net = new NetServer(schema, rpcSchema, options);
@@ -91,10 +98,15 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
         Net.ZoneRpcs = c => _clients.TryGetValue(c.ClientId, out var client) && client.Room is { Zone: not null } room ? room.Rpcs : null;
         Net.Rpcs.On<CreateRoom>(OnCreate).On<JoinRoom>(OnJoin).On<LeaveRoom>(OnLeave).On<StartRoom>(OnStart)
             .On<JoinAnyRoom>(OnJoinAny).On<ListRooms>(OnList).On<OpenRoom>(OnOpen).On<RemoveFromRoom>(OnRemove);
+        _life = new HostLifecycle(Net, _arrivals, () => _empty, () =>
+        {
+            Net.Start();
+            Log.Info($"Lobby open: up to {_options.MaxRooms} rooms of {_options.RoomSize}");
+        }, TickOnce, SaveAll, End);
     }
 
     public NetServer Net { get; }
-    public TickTimes TickTimes { get; } = new();
+    public TickTimes TickTimes => _life.TickTimes;
     public int RoomCount => _rooms.Count;
     public string Status
     {
@@ -123,27 +135,17 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     /// <summary>The rules running in a room, or null if there is no such room or it has not started.</summary>
     public IZoneRules<TInput>? RulesOf(RoomCode code) => _rooms.TryGetValue(code, out var room) ? room.Zone?.Rules : null;
 
-    public void RememberPlayers(IPlayerStore store)
-    {
-        if (_started) throw new InvalidOperationException("Before the lobby starts");
-        _arrivals.RememberPlayers(store);
-    }
+    public void RememberPlayers(IPlayerStore store) => _life.RememberPlayers(store);
 
     public void Forget(ulong account) => _arrivals.Forget(account);
 
-    public void Start()
-    {
-        if (_started) return;
-        _started = true;
-        Net.Start();
-        Log.Info($"Lobby open: up to {_options.MaxRooms} rooms of {_options.RoomSize}");
-    }
+    public void Start() => _life.Init();
 
     /// <summary>One server tick: receive, then step every started room and send its players their snapshots.</summary>
-    public void Tick(in Time time)
+    public void Tick(in Time time) => _life.Tick(time);
+
+    private void TickOnce(Time time)
     {
-        if (!_started) throw new InvalidOperationException("Start the lobby first");
-        TickTimes.Begin();
         Net.Poll();
         _arrivals.Poll();
         foreach (var room in _rooms.Values)
@@ -168,30 +170,28 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
             }
         }
         Net.SendSnapshots(_views, (uint)time.Tick);
-        TickTimes.End();
     }
 
-    public void Shutdown()
+    public void Shutdown() => _life.Shutdown();
+
+    private void SaveAll()
     {
-        if (!_started) return;
-        _started = false;
         foreach (var room in _rooms.Values) room.Zone?.SaveAll(room.Members);
-        Net.Stop();
-        _arrivals.Finish();
-        foreach (var room in _rooms.Values) room.Zone?.Rules.Shutdown();
-        _rooms.Clear();
-        _clients.Clear();
+    }
+
+    private IEnumerable<Action> End()
+    {
+        // Those who are gone have left their rooms, but what stops with somebody still in it ends here.
+        foreach (var room in _rooms.Values)
+            if (room.Zone is { } zone) yield return zone.Rules.Shutdown;
+        yield return _rooms.Clear;
+        yield return _clients.Clear;
     }
 
     public HeadlessStats Run(HeadlessOptions options, Action<Time>? afterTick = null, CancellationToken cancel = default) =>
-        HeadlessLoop.Run(new Driver(this), options, afterTick, cancel);
+        HeadlessLoop.Run(_life, options, afterTick, cancel);
 
-    public void Dispose()
-    {
-        Shutdown();
-        _arrivals.Finish();
-        Net.Dispose();
-    }
+    public void Dispose() => _life.Dispose();
 
     // ---- everything below runs inside Net.Poll ----
 
@@ -239,6 +239,7 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     private void MakeRoom(NetConnection c, Client client, PlayerName name, bool open, int size)
     {
         if (_rooms.Count >= _options.MaxRooms) { Refuse(c, RoomRefusal.TooManyRooms); return; }
+        if (!_newRooms.Take(c.AccountId)) { Refuse(c, RoomRefusal.TooManyTries); return; }
         RoomCode code;
         do code = RoomCode.Random(); while (_rooms.ContainsKey(code));
         var room = new Room(this, code, size == 0 ? _options.RoomSize : Math.Min(size, _options.RoomSize)) { Open = open };
@@ -310,10 +311,10 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
     {
         if (!Find(sender, out var c, out var client)) return;
         if (client.Room is not null) { Refuse(c, RoomRefusal.AlreadyInRoom); return; }
-        if (OutOfTries(c.AccountId)) { Refuse(c, RoomRefusal.TooManyTries); return; }
+        if (_wrongCodes.IsUsedUp(c.AccountId)) { Refuse(c, RoomRefusal.TooManyTries); return; }
         if (!_rooms.TryGetValue(new RoomCode(m.Code), out var room))
         {
-            CountWrongCode(c.AccountId);
+            _wrongCodes.Take(c.AccountId);
             Refuse(c, RoomRefusal.NoSuchRoom);
             return;
         }
@@ -387,24 +388,5 @@ public sealed class LobbyServer<TInput> : IZoneHost where TInput : unmanaged, IR
             var name = _clients[member.ClientId].Name;
             room.Broadcast(new RoomMember { ClientId = member.ClientId, NameA = name.A, NameB = name.B });
         }
-    }
-
-    private bool OutOfTries(ulong account) =>
-        _wrongCodes.TryGetValue(account, out var w) && Environment.TickCount64 - w.Since < 60_000 && w.Count >= _options.WrongCodesPerMinute;
-
-    private void CountWrongCode(ulong account)
-    {
-        var now = Environment.TickCount64;
-        foreach (var (id, w) in _wrongCodes)
-            if (now - w.Since >= 60_000) _wrongCodes.Remove(id);
-        _wrongCodes[account] = _wrongCodes.TryGetValue(account, out var mine) ? (mine.Since, mine.Count + 1) : (now, 1);
-    }
-
-    private sealed class Driver(LobbyServer<TInput> lobby) : ISimulation
-    {
-        public World World => lobby._empty;
-        public void Init() => lobby.Start();
-        public void Tick(in Time time) => lobby.Tick(time);
-        public void Shutdown() => lobby.Shutdown();
     }
 }

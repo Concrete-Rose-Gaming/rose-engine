@@ -11,11 +11,21 @@ What the numbers mean is in [docs/versions.md](docs/versions.md).
   with cards, filters and search, a list of components to search, and short messages when something is saved or exported.
 - **Fewer ways for the editor to end by itself:** making a panel very small, or a % in an error message, can't do it any more, and a fault in one panel
   leaves the others as they are. **Don't save** now really goes back to the saved scripts.
+- **Code and materials that were not saved survive a crash** of the editor too, like scenes. The next time the project opens, they are offered.
 - **Scripts in Lua:** a script can be written in Lua as well as in C#, and a game can have both. Fields show in the Inspector, and saved games, online
   play, exported games and servers work the same. The guide is [docs/lua.md](docs/lua.md).
 - **Visual Studio Code and Visual Studio know the engine:** point at a method, field or class of the engine in a script to read what it does, what it needs
   and what it changes. **Project > Open in a code editor** opens the whole project there. Older projects get what it takes when they are opened.
 - **Everything that scripts can use has a description,** and so does each parameter.
+- **What ended the editor or a game no longer does:** a graphics driver that refuses a frame while the window changes its size, a script that fails while
+  it is made, a scene file with too few numbers, a button that a script removes while it is pressed, and bodies with impossible numbers.
+- **Players without a password stay who they are** on a server, however long they were away. Before, they were somebody new after 30 days. This needs
+  both a new server and a newly exported game. Whoever can't be signed in again hears so, and does not lose their place without a word.
+- **One player can no longer spoil a game online for all others:** by making rooms over and over (a server allows six a minute for each account), by
+  opening connections without coming in, or with a message that a script can't read. Such a script goes on, and only the message is dropped.
+- **A server that stops saves everybody it can,** also when something goes wrong with one of them. A deleted account no longer comes back when its
+  player was still on the server.
+- **An export that fails** leaves the last one as it was. One broken scene no longer keeps the project's other scenes shut.
 
 ## 0.4.0
 

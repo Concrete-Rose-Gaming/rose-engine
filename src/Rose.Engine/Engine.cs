@@ -106,10 +106,10 @@ public static class Engine
             game.Update(time);
             context.Input.EndFrame();
             if (context.Input.HoldsMouse != holds) SDL.SetWindowRelativeMouseMode(context.Window.Handle, holds = context.Input.HoldsMouse);
-            if (context.Input.IsTyping != types)
+            if ((context.Input.IsTyping || context.Overlays.Any(o => o.WantsTextInput)) != types)
             {
                 // Also what makes the system show its help for writing in Chinese or Japanese.
-                if (types = context.Input.IsTyping) SDL.StartTextInput(context.Window.Handle);
+                if (types = !types) SDL.StartTextInput(context.Window.Handle);
                 else SDL.StopTextInput(context.Window.Handle);
             }
             game.Render(time, renderer);

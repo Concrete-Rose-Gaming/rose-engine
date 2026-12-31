@@ -23,12 +23,10 @@ public sealed unsafe class ImGuiBackend : IDisposable
     private nint _vertexShader, _fragmentShader, _sampler, _nearestSampler;
     private byte[] _textureScratch = [];
     private bool _disposed;
-    private nint _vertexBuffer, _indexBuffer;
-    private uint _vertexCapacity, _indexCapacity;
+    private readonly GrowingBuffer _vertices, _indices;
     private byte[] _vertexScratch = [];
     private byte[] _indexScratch = [];
     private bool _hasFrame;
-    private bool _textInput;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Uniforms
@@ -41,6 +39,8 @@ public sealed unsafe class ImGuiBackend : IDisposable
     {
         _device = device;
         _window = window;
+        _vertices = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.Vertex, "imgui vertices");
+        _indices = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.Index, "imgui indices");
         _context = ImGui.CreateContext();
         ImGui.SetCurrentContext(_context);
         try
@@ -163,13 +163,7 @@ public sealed unsafe class ImGuiBackend : IDisposable
     {
         if (!_hasFrame) return;
         ImGui.Render();
-        // Text input (IME, on-screen keyboards) only while a text field has focus.
-        var want = ImGui.GetIO().WantTextInput;
-        if (want != _textInput)
-        {
-            if (want) SDL.StartTextInput(_window); else SDL.StopTextInput(_window);
-            _textInput = want;
-        }
+        WantsTextInput = ImGui.GetIO().WantTextInput;
     }
 
     /// <summary>Drop the frame's draw data (the tools were hidden this frame).</summary>
@@ -177,9 +171,11 @@ public sealed unsafe class ImGuiBackend : IDisposable
     {
         if (_hasFrame) { ImGui.SetCurrentContext(_context); ImGui.EndFrame(); }
         _hasFrame = false;
-        // Hidden tools never want text input (an IME or on-screen keyboard would stay up).
-        if (_textInput) { SDL.StopTextInput(_window); _textInput = false; }
+        WantsTextInput = false;
     }
+
+    /// <summary>A text field has focus. Never so while the tools are hidden, or an on-screen keyboard would stay up.</summary>
+    public bool WantsTextInput { get; private set; }
 
     public bool HasDrawData => _hasFrame;
 
@@ -193,8 +189,6 @@ public sealed unsafe class ImGuiBackend : IDisposable
 
         var vtxBytes = data.TotalVtxCount * sizeof(ImDrawVert);
         var idxBytes = data.TotalIdxCount * sizeof(ushort);
-        EnsureBuffer(ref _vertexBuffer, ref _vertexCapacity, (uint)vtxBytes, SDL.GPUBufferUsageFlags.Vertex, "imgui vertices");
-        EnsureBuffer(ref _indexBuffer, ref _indexCapacity, (uint)((idxBytes + 3) & ~3), SDL.GPUBufferUsageFlags.Index, "imgui indices");
         if (_vertexScratch.Length < vtxBytes) _vertexScratch = new byte[vtxBytes * 2];
         if (_indexScratch.Length < idxBytes + 4) _indexScratch = new byte[idxBytes * 2 + 4];
         int vo = 0, io = 0;
@@ -208,13 +202,13 @@ public sealed unsafe class ImGuiBackend : IDisposable
             vo += v.Length;
             io += i.Length;
         }
-        uploader.UploadBuffer(_vertexBuffer, 0, _vertexScratch.AsSpan(0, vo));
-        uploader.UploadBuffer(_indexBuffer, 0, _indexScratch.AsSpan(0, (io + 3) & ~3));
+        _vertices.Upload(uploader, _vertexScratch.AsSpan(0, vo));
+        _indices.Upload(uploader, _indexScratch.AsSpan(0, (io + 3) & ~3));
     }
 
     public void Draw(nint commandBuffer, nint pass, SDL.GPUTextureFormat format, uint width, uint height)
     {
-        if (!_hasFrame || _vertexBuffer == 0) return;
+        if (!_hasFrame || _vertices.Handle == 0 || _indices.Handle == 0) return;
         ImGui.SetCurrentContext(_context);
         var data = ImGui.GetDrawData();
         if (data.TotalVtxCount == 0 || data.DisplaySize.X <= 0 || data.DisplaySize.Y <= 0) return;
@@ -223,9 +217,9 @@ public sealed unsafe class ImGuiBackend : IDisposable
         SDL.BindGPUGraphicsPipeline(pass, pipeline);
         var viewport = new SDL.GPUViewport { X = 0, Y = 0, W = width, H = height, MinDepth = 0, MaxDepth = 1 };
         SDL.SetGPUViewport(pass, in viewport);
-        var vb = new SDL.GPUBufferBinding { Buffer = _vertexBuffer, Offset = 0 };
+        var vb = new SDL.GPUBufferBinding { Buffer = _vertices.Handle, Offset = 0 };
         SDL.BindGPUVertexBuffers(pass, 0, (nint)(&vb), 1);
-        var ib = new SDL.GPUBufferBinding { Buffer = _indexBuffer, Offset = 0 };
+        var ib = new SDL.GPUBufferBinding { Buffer = _indices.Handle, Offset = 0 };
         SDL.BindGPUIndexBuffer(pass, in ib, SDL.GPUIndexElementSize.IndexElementSize16Bit);
 
         // ImGui pixels (y down, origin DisplayPos) to clip space.
@@ -337,15 +331,6 @@ public sealed unsafe class ImGuiBackend : IDisposable
             dst[i + 3] = (byte)a;
         }
         return dst;
-    }
-
-    private void EnsureBuffer(ref nint buffer, ref uint capacity, uint bytes, SDL.GPUBufferUsageFlags usage, string name)
-    {
-        if (buffer != 0 && capacity >= bytes) return;
-        if (buffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, buffer);
-        capacity = Math.Max(bytes, Math.Max(capacity * 2, 64u * 1024));
-        var info = new SDL.GPUBufferCreateInfo { Usage = usage, Size = capacity };
-        buffer = Sdl(SDL.CreateGPUBuffer(_device.Handle, in info), $"SDL_CreateGPUBuffer({name})");
     }
 
     private nint Pipeline(SDL.GPUTextureFormat target)
@@ -472,14 +457,13 @@ public sealed unsafe class ImGuiBackend : IDisposable
         _pipelines.Clear();
         foreach (var t in _ownedTextures) SDL.ReleaseGPUTexture(_device.Handle, t);
         _ownedTextures.Clear();
-        if (_vertexBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _vertexBuffer);
-        if (_indexBuffer != 0) SDL.ReleaseGPUBuffer(_device.Handle, _indexBuffer);
+        _vertices.Dispose();
+        _indices.Dispose();
         if (_sampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _sampler);
         if (_nearestSampler != 0) SDL.ReleaseGPUSampler(_device.Handle, _nearestSampler);
         if (_vertexShader != 0) SDL.ReleaseGPUShader(_device.Handle, _vertexShader);
         if (_fragmentShader != 0) SDL.ReleaseGPUShader(_device.Handle, _fragmentShader);
-        _vertexBuffer = _indexBuffer = _sampler = _nearestSampler = _vertexShader = _fragmentShader = 0;
-        if (_textInput) { SDL.StopTextInput(_window); _textInput = false; }
+        _sampler = _nearestSampler = _vertexShader = _fragmentShader = 0;
         if (!_context.IsNull)
         {
             ImGui.SetCurrentContext(_context);

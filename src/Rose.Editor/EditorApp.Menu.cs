@@ -71,7 +71,7 @@ internal sealed unsafe partial class EditorApp
             if (ImGui.MenuItem("Open in a code editor")) OpenInCodeEditor();
             Ui.Tip("Visual Studio Code or Visual Studio: point at something of the engine there to read what it does");
             if (ImGui.MenuItem("Open folder")) SDL.OpenURL(new Uri(_project!.Root).AbsoluteUri);
-            if (ImGui.MenuItem("Build", "", false, _building is null)) StartBuild();
+            if (ImGui.MenuItem("Build", "", false, !_builds.Busy)) StartBuild();
             Ui.Tip("Happens by itself when a file in Content or Scripts changes");
             if (ImGui.MenuItem("Delete saved games", "", false, _host.Saves.All.Count > 0))
                 foreach (var game in _host.Saves.All.ToList()) _host.Saves.Delete(game.Name);
@@ -281,7 +281,7 @@ internal sealed unsafe partial class EditorApp
     private void DrawProgress()
     {
         var problems = AllProblems.ToList();
-        var busy = _building is not null ? "Building" : _exporting is not null ? "Exporting" : null;
+        var busy = _builds.Busy ? "Building" : _exporting is not null ? "Exporting" : null;
         var wrong = problems.Count == 0 ? null : $"{Icon.Error}  {(problems.Count == 1 ? "1 error" : $"{problems.Count} errors")}";
         var save = $"{Icon.Save}  Save";
         var (space, radius) = (Theme.Grid(3), Theme.Grid(1.5f));
@@ -320,7 +320,7 @@ internal sealed unsafe partial class EditorApp
                 : _scene!.Is3D ? "Right mouse: look, with WASD to fly     Middle: slide     Wheel: closer     F: go to what is selected"
                 : "Right mouse: slide     Wheel: zoom     F: go to what is selected";
             Ui.Text(hint, Theme.Muted);
-            if (_building is null && _lastBuild is not null)
+            if (!_builds.Busy && _lastBuild is not null)
             {
                 var fine = _lastBuild.Succeeded && !AllProblems.Any();
                 var state = fine ? $"{Icon.Done}  Content and scripts are up to date" : $"{Icon.Error}  The last build has errors";

@@ -108,7 +108,7 @@ public enum RoomRefusal : byte
     RoomFull = 2,
     /// <summary>The server already has as many rooms as it allows.</summary>
     TooManyRooms = 3,
-    /// <summary>Too many wrong codes; wait a minute.</summary>
+    /// <summary>Too many wrong codes, or new rooms; wait a minute.</summary>
     TooManyTries = 4,
     AlreadyInRoom = 5,
     /// <summary>Only the leader can start the game, open or close the room, or remove somebody.</summary>
@@ -355,7 +355,7 @@ public sealed class LobbyClient
         RoomRefusal.NoSuchRoom => "No room has that code",
         RoomRefusal.RoomFull => "That room is full",
         RoomRefusal.TooManyRooms => "The server has no space for another room",
-        RoomRefusal.TooManyTries => "Too many wrong codes; wait a minute and try again",
+        RoomRefusal.TooManyTries => "Too many tries; wait a minute and try again",
         RoomRefusal.AlreadyInRoom => "You are already in a room",
         RoomRefusal.NotLeader => "Only the room's leader can do that",
         RoomRefusal.Removed => "The room's leader removed you from it",

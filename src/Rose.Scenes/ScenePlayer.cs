@@ -67,23 +67,38 @@ public sealed class ScenePlayer
     /// <summary>With a player: one step of what is theirs and runs here ahead of the server, as the server does it.</summary>
     internal void StepMine(IEnumerable<Behaviour> mine, float seconds, int steps)
     {
-        var all = mine.Where(b => b.RunsOn == RunsOn.ServerAndOwner && !b.Faulted && b.Object.ActiveInScene).ToList();
+        var all = mine.Where(b => b.RunsOn == RunsOn.ServerAndOwner && !b.Faulted && b.Object is { ActiveInScene: true }).ToList();
         Scene.StepSeconds = seconds;
         foreach (var b in all)
         {
-            if (!b.Started) Try(b, Begin);
-            if (!b.Faulted) Try(b, b => b.Update(seconds * steps));
+            if (!b.Started && b.Object is not null) Try(b, Begin);
+            if (!b.Faulted && b.Object is not null) Try(b, b => b.Update(seconds * steps));
         }
         for (var i = 0; i < steps; i++)
             foreach (var b in all)
-                if (!b.Faulted) Try(b, b => b.FixedUpdate(seconds));
+                if (!b.Faulted && b.Object is not null) Try(b, b => b.FixedUpdate(seconds));
     }
 
     /// <summary>One message to one component.</summary>
     internal void Tell(Behaviour b, Action<Behaviour> what)
     {
-        if (!b.Faulted) Try(b, what);
+        if (!b.Faulted && b.Object is not null) Try(b, what);
     }
+
+    /// <summary>What a player asks of one component. Their words may be anything, so what fails is only their message.</summary>
+    internal void Ask(Behaviour b, Player player, string message)
+    {
+        if (b.Faulted || b.Object is null) return;
+        ScriptGuard.RunForSomebody(b, (player, message), static (b, asked) => b.OnAsked(asked.player, asked.message), Fail, (b, ex) =>
+        {
+            // Somebody who does it all the time must not fill the log.
+            if (_refusedAt is { } last && Stopwatch.GetElapsedTime(last) < TimeSpan.FromSeconds(10)) return;
+            _refusedAt = Stopwatch.GetTimestamp();
+            _error($"{b.DataTypeName} on '{b.Object?.Name}' could not take what player {player.Number} asked, and goes on without it: {WhatHappened(ex)}");
+        });
+    }
+
+    private long? _refusedAt;
 
     /// <summary>With a player: the server went on to another scene.</summary>
     internal Scene Open(string name) => _load(name);
@@ -200,6 +215,7 @@ public sealed class ScenePlayer
     {
         b.Started = true;
         b.Start();
+        if (b.Object is null) return; // it took itself off
         foreach (var player in b.Scene.Players.ToArray()) b.OnJoin(player);
     }
 
@@ -235,25 +251,18 @@ public sealed class ScenePlayer
 
     private readonly List<Behaviour> _each = new();
 
-    private void Try(Behaviour b, Action<Behaviour> action)
-    {
-        var since = Timings is null ? default : SceneTimings.Now;
-        try { action(b); }
-        catch (Exception ex) { Fail(b, ex); }
-        Timings?.Add(b.GetType(), since);
-    }
+    private void Try(Behaviour b, Action<Behaviour> action) => ScriptGuard.Run(b, action, static (b, action) => action(b), _fail ??= Fail, Timings);
 
-    private void Fail(Behaviour b, Exception ex)
+    private Action<Behaviour, Exception>? _fail; // one for all calls: making it anew each time is garbage
+
+    private void Fail(Behaviour b, Exception ex) => _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {WhatHappened(ex)}");
+
+    private static string WhatHappened(Exception ex)
     {
-        b.Faulted = true;
-        if (ex is ScriptException script)
-        {
-            _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {script.Message}{(script.File is null ? "" : $" ({script.File}:line {script.Line})")}");
-            return;
-        }
+        if (ex is ScriptException script) return $"{script.Message}{(script.File is null ? "" : $" ({script.File}:line {script.Line})")}";
         // The first line of the stack is where in the script it happened.
         var where = ex.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains(".cs:line", StringComparison.Ordinal))?.Trim();
-        _error($"{b.DataTypeName} on '{b.Object?.Name}' stopped: {ex.GetType().Name}: {ex.Message}{(where is null ? "" : $" ({where})")}");
+        return $"{ex.GetType().Name}: {ex.Message}{(where is null ? "" : $" ({where})")}";
     }
 
     private void FindPairs()

@@ -35,7 +35,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
     private readonly Targets _window = new();
     private readonly List<Targets> _pictures = new();
     private const int MostPictures = 6;
-    private readonly InstanceBuffer _instances;
+    private readonly GrowingBuffer _instances;
     private readonly nint[] _storageBinding = new nint[1];
     private readonly List<SeeThroughThing> _seeThrough = new();
     private readonly nint _shadowSampler;
@@ -61,7 +61,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
     public MeshRenderer(GpuDevice device, AssetStore assets, IReadOnlyList<SDL.GPUTextureFormat> targets, FlagRenderer flags, ModelRenderer models, BillboardRenderer billboards)
     {
         _device = device;
-        _instances = new InstanceBuffer(device, "meshes");
+        _instances = new GrowingBuffer(device, SDL.GPUBufferUsageFlags.GraphicsStorageRead, "meshes");
         try
         {
             _vertexShader = device.CreateShader(assets.LoadShader("Engine/Shaders/mesh.vert"), "mesh.vert");
@@ -287,6 +287,7 @@ internal sealed unsafe class MeshRenderer : IDisposable
             if (_shadowSize != size)
             {
                 if (_shadowMap != 0) SDL.ReleaseGPUTexture(_device.Handle, _shadowMap);
+                (_shadowMap, _shadowSize) = (0, 0); // in case there is no room for the new one
                 _shadowMap = CreateShadowTexture(size);
                 _shadowSize = size;
             }

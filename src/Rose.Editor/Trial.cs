@@ -93,7 +93,7 @@ internal sealed class Trial : IDisposable
     {
         lock (_gate) return _port ??= Task.Run(async () =>
         {
-            _project.WriteTrial(_scripts, _engineContent, _scene, ServerScene);
+            _project.Exporter.WriteTrial(_scripts, _engineContent, _scene, ServerScene);
             _server = Start(Helper.Server, 0) ?? throw new IOException("playing has ended");
             return await _server.Port.ConfigureAwait(false);
         });
@@ -101,7 +101,7 @@ internal sealed class Trial : IDisposable
 
     private Helper? Start(string name, int port, params string[] arguments)
     {
-        var program = EditorProject.PlayerProgram(_playerFolder);
+        var program = GameExporter.PlayerProgram(_playerFolder);
         lock (_gate)
         {
             if (_over) return null;
