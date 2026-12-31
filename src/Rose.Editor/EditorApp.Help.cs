@@ -36,7 +36,7 @@ internal sealed partial class EditorApp
         if (!_showHelp || _helpPages is null) return;
         var k = ImGui.GetStyle().FontScaleDpi;
         var screen = ImGui.GetMainViewport();
-        var size = Vector2.Min(new Vector2(480, 600) * k, screen.WorkSize * 0.9f);
+        var size = Vector2.Min(new Vector2(520, 640) * k, screen.WorkSize * 0.9f);
         ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
         // Beside the Inspector, which a tutorial speaks of all the time.
         var right = _scene is null ? screen.WorkPos.X + screen.WorkSize.X : _viewMin.X + _viewSize.X;
@@ -49,20 +49,19 @@ internal sealed partial class EditorApp
         if (ImGui.Begin(HelpWindow, ref _showHelp, ImGuiWindowFlags.NoCollapse))
         {
             ImGui.BeginDisabled(_helpBefore.Count == 0);
-            if (ImGui.Button("Back")) { (_helpPage, _helpSearch) = (_helpBefore.Pop(), ""); (_helpScroll, _helpScrollFrames) = (0, 2); }
+            if (Ui.Ghost($"{Icon.Back}  Back")) { (_helpPage, _helpSearch) = (_helpBefore.Pop(), ""); (_helpScroll, _helpScrollFrames) = (0, 2); }
             ImGui.EndDisabled();
             ImGui.SameLine();
-            if (ImGui.Button("Contents")) ShowHelp();
+            if (Ui.Ghost($"{Icon.List}  Contents")) ShowHelp();
             ImGui.SameLine();
-            ImGui.SetNextItemWidth(-1);
-            ImGui.InputTextWithHint("##search", "search", ref _helpSearch, 100);
+            Ui.Search("##search", ref _helpSearch);
             ImGui.Separator();
             // A page of its own, so each is where it was left only until another is shown.
             if (ImGui.BeginChild("page"))
             {
                 if (_helpSearch.Trim().Length > 0) DrawHelpFound();
                 else if (_helpPages.FirstOrDefault(p => p.Name == _helpPage) is { } page) DrawHelpPage(page);
-                else ImGui.TextWrapped("The help is missing from this copy of the editor.");
+                else Ui.Wrapped("The help is missing from this copy of the editor.");
             }
             ImGui.EndChild();
         }
@@ -72,14 +71,14 @@ internal sealed partial class EditorApp
     private void DrawHelpFound()
     {
         var found = HelpPage.Find(_helpPages!, _helpSearch);
-        if (found.Count == 0) ImGui.TextDisabled("Nothing has all these words.");
+        if (found.Count == 0) Ui.Faint("Nothing has all these words.");
         foreach (var (page, at) in found.Take(50))
         {
             var heading = page.Blocks[at].Text;
             if (ImGui.Selectable($"{heading}##{page.Name}{at}")) { ShowHelp(page.Name, heading); return; }
             if (heading == page.Title) continue;
             ImGui.SameLine();
-            ImGui.TextDisabled(page.Title);
+            Ui.Faint(page.Title);
         }
     }
 
@@ -94,9 +93,9 @@ internal sealed partial class EditorApp
             {
                 case HelpPage.Kind.Heading:
                     if (i > 0) ImGui.Dummy(new Vector2(1, 6 * k));
-                    ImGui.PushFont(null, block.Level switch { 1 => 26, 2 => 20, _ => 17 });
-                    ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1, 0.72f, 0.78f, 1));
-                    ImGui.TextWrapped(block.Text);
+                    ImGui.PushFont(Theme.Bold, block.Level switch { 1 => Theme.Title, 2 => Theme.Heading, _ => Theme.Body });
+                    ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
+                    Ui.Wrapped(block.Text);
                     ImGui.PopStyleColor();
                     ImGui.PopFont();
                     break;
@@ -120,7 +119,7 @@ internal sealed partial class EditorApp
     private void DrawHelpCode(int id, string code)
     {
         ImGui.PushID(id);
-        if (!_codeFont.IsNull) ImGui.PushFont(_codeFont, 0);
+        ImGui.PushFont(Theme.Code, 0);
         var lines = code.AsSpan().Count('\n') + 1;
         var style = ImGui.GetStyle();
         ImGui.PushStyleColor(ImGuiCol.ChildBg, style.Colors[(int)ImGuiCol.FrameBg]);
@@ -134,11 +133,11 @@ internal sealed partial class EditorApp
         ImGui.EndChild();
         ImGui.PopStyleVar();
         ImGui.PopStyleColor();
-        if (!_codeFont.IsNull) ImGui.PopFont();
+        ImGui.PopFont();
         var after = ImGui.GetCursorPos();
         ImGui.SetCursorScreenPos(start + new Vector2(wide - ImGui.CalcTextSize("Copy").X - style.FramePadding.X * 2 - 4, 4));
         // A window of its own: the code is one too, and would lie over a plain button.
-        if (ImGui.BeginChild("copy", new Vector2(0, ImGui.GetFrameHeight()))) if (ImGui.Button("Copy")) ImGui.SetClipboardText(code);
+        if (ImGui.BeginChild("copy", new Vector2(0, ImGui.GetFrameHeight()))) if (ImGui.Button("Copy")) { ImGui.SetClipboardText(code); _toasts.Done("Copied"); }
         ImGui.EndChild();
         ImGui.SetCursorPos(after);
         ImGui.Dummy(default);
@@ -156,14 +155,14 @@ internal sealed partial class EditorApp
         for (var n = 0; n < all.Count; n++)
         {
             var words = all[n];
-            var code = words.Look == HelpPage.Look.Code && !_codeFont.IsNull;
-            if (code) ImGui.PushFont(_codeFont, 0);
+            var code = words.Look == HelpPage.Look.Code;
+            if (code) ImGui.PushFont(Theme.Code, 0);
             ImGui.PushStyleColor(ImGuiCol.Text, words.Look switch
             {
-                HelpPage.Look.Bold => new Vector4(1, 1, 1, 1),
-                HelpPage.Look.Code => new Vector4(1, 0.82f, 0.55f, 1),
-                HelpPage.Look.Link => new Vector4(0.55f, 0.75f, 1, 1),
-                _ => new Vector4(0.80f, 0.79f, 0.83f, 1),
+                HelpPage.Look.Bold => Theme.Text,
+                HelpPage.Look.Code => Theme.Warning,
+                HelpPage.Look.Link => Theme.Link,
+                _ => Theme.Text with { W = 0.86f },
             });
             foreach (var word in Pieces(words.Text))
             {

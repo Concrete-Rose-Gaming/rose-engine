@@ -3,11 +3,16 @@
 A script is a component of your own, written in C# or in Lua. This page is about C#. [Scripts in Lua](lua.md) says the same
 about Lua, and a game can have both.
 
-**Project > New script** makes one. It is compiled when you save it. If something is wrong, the line and the reason show beside the **Save** button and
-in the **Console**, and the game keeps the last scripts that worked. Then add it to an object with **+ Add component**.
+**Project > New script** makes one. It is compiled when you save it. If something is wrong, the line and the reason show behind that line and
+in the **Console**, and the game keeps the last scripts that worked. Then add it to an object with **Add component**.
 
 You can write in the editor, or in a program such as Visual Studio Code: scripts are ordinary files in the project's `Scripts` folder, and the
 editor notices when they change.
+
+## Writing in the editor
+
+**Code**, at the top of the window, or F2, puts your scripts in place of the scene. The project's files are on the left and those that are open in tabs.
+F11 leaves only the code. The other keys are in [Keys of the editor](keys.md). Play starts from here too, and stopping brings you back.
 
 ## Visual Studio Code and Visual Studio
 

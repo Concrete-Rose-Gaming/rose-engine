@@ -9,9 +9,12 @@ New here? Start with [Your first 2D game](first-2d-game.md). It takes about half
 
 - **Objects**, on the left, lists everything in the scene.
 - **The scene**, in the middle, is where you place things. What the game's camera sees is what you get when you press **Play**.
-- The **Inspector**, on the right, shows what is selected, and changes it. Point at a name there to read what it is for.
+- The **Inspector**, on the right, shows what is selected, and changes it. Point at a name there to read what it is for, and what scripts
+  call it: **Jump Height** is `JumpHeight` in a script, and in this help.
 - **Content**, below, has the project's scenes, pictures, models, sounds, materials, prefabs and scripts. Drag things from there into the scene.
-- Beside it are **Animation**, **Console** for messages and errors, **Speed**, and the scripts you have open.
+- Beside it are **Animation**, **Console** for messages and errors, and **Speed**.
+
+**Code**, at the top, gives the whole window to your scripts, and **Scene** brings the panels back. F2 does the same.
 
 Drag the tab of a panel to put it elsewhere. **View > Reset panels** puts them all back.
 

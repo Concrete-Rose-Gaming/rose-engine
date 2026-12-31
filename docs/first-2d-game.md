@@ -36,8 +36,8 @@ Press **Play** now and then and see if you can get everywhere.
 
 1. Choose **Add > Sprite**. At the top of the Inspector, change its name to `Coin`.
 2. Under **Sprite**, set **Size** to 28, 28 and choose a yellow **Color**.
-3. Press **+ Add component** and choose **Box Collider**. Take the tick off **Solid**, so the player can run into it without being stopped.
-4. Press **+ Add component** and choose **Spin**.
+3. Press **Add component** and choose **Box Collider**. Take the tick off **Solid**, so the player can run into it without being stopped.
+4. Press **Add component** and choose **Spin**.
 
 A coin goes away when it is touched, which takes a script. Choose **Project > New script**, call it `Coin`, and put this in it:
 
@@ -53,8 +53,8 @@ public partial class Coin : Behaviour
 }
 ```
 
-Press **Save** above the script. If something is wrong with it, the line and the reason appear beside the button. Then select the coin in the
-Objects list, press **+ Add component** and choose **Coin**, which is at the end of the list.
+Press **Save**, at the top right. If something is wrong with the script, the reason appears behind the line it is about. Then press **Scene**, at the
+top left, to get back from the code, select the coin in the Objects list, press **Add component** and choose **Coin**, which is at the end of the list.
 
 Drag the coin to a place where the player gets to, press **Play** and collect it.
 

@@ -153,7 +153,7 @@ internal sealed unsafe partial class EditorApp
         }
         if (all.Count > 0) ImGui.Separator();
         if (ImGui.MenuItem("New tool...")) Ask("New tool");
-        ImGui.SetItemTooltip("A script that works here in the editor: it fills a scene, checks it, or shows something in it");
+        Ui.Tip("A script that works here in the editor: it fills a scene, checks it, or shows something in it");
         if (ImGui.MenuItem("Plugins...")) _showPlugins = true;
         if (ImGui.MenuItem("What are tools?")) ShowHelp("tools");
     }
@@ -167,7 +167,7 @@ internal sealed unsafe partial class EditorApp
             ImGui.SetNextWindowPos(_viewMin + new Vector2(24 + 32 * _tools.IndexOf(t)), ImGuiCond.FirstUseEver);
             if (ImGui.Begin($"{t.Title}###tool {t.Tool.DataTypeName}", ref open, ImGuiWindowFlags.NoCollapse))
             {
-                if (t.Faulted) ImGui.TextWrapped("This tool has stopped after an error, which the Console has. Mend its script, and it starts again.");
+                if (t.Faulted) Ui.Wrapped("This tool has stopped after an error, which the Console has. Mend its script, and it starts again.");
                 else LetEveryFrame(t, () => DrawTool(t));
             }
             ImGui.End();
@@ -180,10 +180,9 @@ internal sealed unsafe partial class EditorApp
     {
         if (t.Tool.About is { Length: > 0 } about)
         {
-            ImGui.TextWrapped(about);
+            Ui.Wrapped(about);
             ImGui.Spacing();
         }
-        ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X * 0.6f);
         _dataEditor!.Changed = false;
         t.Tool.VisitData(_dataEditor);
         if (_dataEditor.Changed) Attempt(() =>
@@ -191,13 +190,14 @@ internal sealed unsafe partial class EditorApp
             Directory.CreateDirectory(Path.GetDirectoryName(ToolValues(t.Tool))!);
             File.WriteAllText(ToolValues(t.Tool), DataJson.Write(t.Tool, nameOf: _host.Data.NameOf, anyNumber: true));
         });
+        ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X * 0.6f);
         t.Tool.Window();
         ImGui.PopItemWidth();
         if (!t.Runs) return;
         ImGui.Spacing();
         ImGui.BeginDisabled(_playing is not null);
         // After this frame: it may change what is being drawn right now.
-        if (ImGui.Button(t.Title, new Vector2(-1, 0))) _pending = () => RunTool(t);
+        if (Ui.Primary(t.Title, new Vector2(-1, 0))) _pending = () => RunTool(t);
         ImGui.EndDisabled();
     }
 
@@ -299,33 +299,33 @@ internal sealed unsafe partial class EditorApp
         ImGui.SetNextWindowPos(_viewMin + _viewSize * 0.5f, ImGuiCond.Appearing, new Vector2(0.5f));
         if (ImGui.Begin("Plugins", ref _showPlugins, ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoCollapse))
         {
-            ImGui.TextWrapped("A plugin is a folder with scripts, tools, content or prefabs that somebody made for more than one game. Those in this project:");
+            Ui.Wrapped("A plugin is a folder with scripts, tools, content or prefabs that somebody made for more than one game. Those in this project:");
             ImGui.Spacing();
-            if (_project!.Plugins.Count == 0) ImGui.TextDisabled("None yet.");
+            if (_project!.Plugins.Count == 0) Ui.Text("None yet.", Theme.Muted);
             foreach (var p in _project.Plugins)
             {
                 ImGui.PushID(p.Folder);
                 ImGui.SeparatorText(p.Author.Length > 0 ? $"{p.Text}, by {p.Author}" : p.Text);
-                if (p.About.Length > 0) ImGui.TextWrapped(p.About);
-                if (EngineVersion.Compare(p.Engine, EngineVersion.Number) > 0) ImGui.TextWrapped($"It is made for Rose Engine {p.Engine}, and may not work in this one.");
+                if (p.About.Length > 0) Ui.Wrapped(p.About);
+                if (EngineVersion.Compare(p.Engine, EngineVersion.Number) > 0) Ui.Wrapped($"It is made for Rose Engine {p.Engine}, and may not work in this one.");
                 if (ImGui.Button("Open folder")) SDL.OpenURL(new Uri(p.Folder).AbsoluteUri);
                 ImGui.SameLine();
                 ImGui.BeginDisabled(_playing is not null);
-                if (ImGui.Button("Remove")) _pending = () => ChangePlugins(() => Log.Info($"{p.Text} is out of the project. It is in {Path.GetRelativePath(_project.Root, _project.RemovePlugin(p))} now."));
-                ImGui.SetItemTooltip("Components and content of it that scenes use are then missing there");
+                if (Ui.Danger("Remove")) _pending = () => ChangePlugins(() => Log.Info($"{p.Text} is out of the project. It is in {Path.GetRelativePath(_project.Root, _project.RemovePlugin(p))} now."));
+                Ui.Tip("Components and content of it that scenes use are then missing there");
                 ImGui.EndDisabled();
                 ImGui.PopID();
             }
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.BeginDisabled(_playing is not null);
-            if (ImGui.Button("Add from a folder...")) ChooseFolder(OfferPlugin);
-            ImGui.SetItemTooltip("Or drop the plugin's folder or zip file on this window");
+            if (Ui.Primary("Add from a folder...")) ChooseFolder(OfferPlugin);
+            Ui.Tip("Or drop the plugin's folder or zip file on this window");
             ImGui.SameLine();
             if (ImGui.Button("New plugin...")) Ask("New plugin");
             ImGui.EndDisabled();
             ImGui.SameLine();
-            if (ImGui.Button("What are plugins?")) ShowHelp("plugins");
+            if (Ui.Ghost("What are plugins?")) ShowHelp("plugins");
         }
         ImGui.End();
     }
@@ -342,10 +342,10 @@ internal sealed unsafe partial class EditorApp
         if (_offered is { } p)
         {
             ImGui.TextUnformatted(p.Author.Length > 0 ? $"{p.Text}, by {p.Author}" : p.Text);
-            if (p.About.Length > 0) ImGui.TextWrapped(p.About);
+            if (p.About.Length > 0) Ui.Wrapped(p.About);
             ImGui.Spacing();
-            if (_project!.Plugins.FirstOrDefault(o => o.Name == p.Name) is { } old) ImGui.TextWrapped($"It takes the place of {old.Text}, which goes to Backups.");
-            if (p.HasPrograms) ImGui.TextWrapped("It has scripts, which are programs: they can do on this computer whatever you can. Add it only if you trust who made it.");
+            if (_project!.Plugins.FirstOrDefault(o => o.Name == p.Name) is { } old) Ui.Wrapped($"It takes the place of {old.Text}, which goes to Backups.");
+            if (p.HasPrograms) Ui.Wrapped("It has scripts, which are programs: they can do on this computer whatever you can. Add it only if you trust who made it.");
             if (Buttons("Add", true, false))
             {
                 ImGui.CloseCurrentPopup();

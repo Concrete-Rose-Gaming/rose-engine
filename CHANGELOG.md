@@ -4,6 +4,13 @@ What the numbers mean is in [docs/versions.md](docs/versions.md).
 
 ## Not in a numbered version yet
 
+- **Code has the whole window:** **Code**, at the top, or F2, puts scripts in place of the scene, with the project's files, tabs, line numbers, colours,
+  finding, and errors behind the lines they are about. F11 leaves only the code. New lines keep their place in a block, and Escape no longer throws away
+  what was typed.
+- **A new look for Rose Editor:** clearer panels, icons for objects and components, names on the left of their fields in the Inspector, a Content panel
+  with cards, filters and search, a list of components to search, and short messages when something is saved or exported.
+- **Fewer ways for the editor to end by itself:** making a panel very small, or a % in an error message, can't do it any more, and a fault in one panel
+  leaves the others as they are. **Don't save** now really goes back to the saved scripts.
 - **Scripts in Lua:** a script can be written in Lua as well as in C#, and a game can have both. Fields show in the Inspector, and saved games, online
   play, exported games and servers work the same. The guide is [docs/lua.md](docs/lua.md).
 - **Visual Studio Code and Visual Studio know the engine:** point at a method, field or class of the engine in a script to read what it does, what it needs

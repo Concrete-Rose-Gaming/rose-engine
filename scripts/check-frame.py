@@ -44,9 +44,9 @@ def models(px, frames):
 
 def editor2d(px, frames):
     return {
-        'editor: Stop button lit while playing': any(near(px(x, 40), (204, 77, 107)) for x in range(500, 800, 2)),
+        'editor: Stop button lit while playing': any(near(px(x, 40), (204, 77, 107), 15) for x in range(560, 720, 2)),
         'editor: the game draws between the panels': any(near(px(x, y), (115, 184, 107)) for x in range(300, 800, 10) for y in range(200, 480, 2)),
-        'editor: panels on both sides': max(px(100, 650)) < 45 and max(px(1200, 650)) < 45,
+        'editor: panels on both sides': all(sum(1 for x in xs if max(px(x, 640)) < 60) > 40 for xs in (range(20, 200, 2), range(920, 1270, 2))),
     }
 
 
